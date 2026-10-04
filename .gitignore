@@ -218,3 +218,20 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+
+
+
+# Data (tracked by DVC, not Git)
+data/*
+!data/.gitkeep
+
+# Secrets
+.env
+*.json.key
+*service-account*.json
+
+# Environments
+.venv/
+
+.DS_Store
