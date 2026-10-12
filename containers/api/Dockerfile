@@ -1,0 +1,41 @@
+# TrustMerge API: FastAPI service behind the review application.
+# Same base and uv setup as the course containers.
+FROM python:3.12-slim-bookworm
+
+ARG DEBIAN_PACKAGES="curl"
+
+ENV DEBIAN_FRONTEND=noninteractive
+ENV LANG=C.UTF-8
+ENV PYTHONUNBUFFERED=1
+ENV UV_LINK_MODE=copy
+ENV UV_PROJECT_ENVIRONMENT=/.venv
+ENV PATH="/.venv/bin:$PATH"
+
+RUN set -ex; \
+    apt-get update && \
+    apt-get upgrade -y && \
+    apt-get install -y --no-install-recommends $DEBIAN_PACKAGES && \
+    apt-get clean && \
+    rm -rf /var/lib/apt/lists/* && \
+    pip install --no-cache-dir --upgrade pip && \
+    pip install --no-cache-dir uv==0.12.23 && \
+    useradd -ms /bin/bash app -d /home/app -u 1000 && \
+    mkdir -p /app /.venv /data && \
+    chown app:app /app /.venv /data
+
+USER app
+WORKDIR /app
+
+# Dependencies first, so code changes do not reinstall them.
+COPY --chown=app:app pyproject.toml uv.lock .python-version README.md ./
+RUN uv sync --frozen --no-dev --no-install-project
+
+COPY --chown=app:app . ./
+RUN uv sync --frozen --no-dev
+
+ENV TM_RUNS_DIR=/data/runs \
+    TM_STATE_DIR=/data/app_state \
+    PORT=9000
+EXPOSE 9000
+
+ENTRYPOINT ["/bin/bash", "docker-entrypoint.sh"]

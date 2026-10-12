@@ -1,0 +1,1948 @@
+{
+    "openapi": "3.1.0",
+    "info": {
+        "title": "TrustMerge API",
+        "description": "Confidence-aware review of fused company records.",
+        "version": "0.1.0"
+    },
+    "paths": {
+        "/api/health": {
+            "get": {
+                "tags": [
+                    "meta"
+                ],
+                "summary": "Health",
+                "operationId": "health_api_health_get",
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Health"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/schema": {
+            "get": {
+                "tags": [
+                    "meta"
+                ],
+                "summary": "Schema",
+                "operationId": "schema_api_schema_get",
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "items": {
+                                        "$ref": "#/components/schemas/SchemaAttribute"
+                                    },
+                                    "type": "array",
+                                    "title": "Response Schema Api Schema Get"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/sources/preview": {
+            "post": {
+                "tags": [
+                    "sources"
+                ],
+                "summary": "Preview Source",
+                "description": "Profile an uploaded CSV and suggest how its columns map to the target schema.",
+                "operationId": "preview_source_api_sources_preview_post",
+                "requestBody": {
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Body_preview_source_api_sources_preview_post"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SourcePreview"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/runs": {
+            "get": {
+                "tags": [
+                    "runs"
+                ],
+                "summary": "List Runs",
+                "operationId": "list_runs_api_runs_get",
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "items": {
+                                        "$ref": "#/components/schemas/RunInfo"
+                                    },
+                                    "type": "array",
+                                    "title": "Response List Runs Api Runs Get"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/runs/{run_id}": {
+            "get": {
+                "tags": [
+                    "runs"
+                ],
+                "summary": "Run Summary",
+                "operationId": "run_summary_api_runs__run_id__get",
+                "parameters": [
+                    {
+                        "name": "run_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "title": "Run Id"
+                        }
+                    },
+                    {
+                        "name": "threshold",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "number",
+                                    "maximum": 1.0,
+                                    "minimum": 0.0
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "description": "Auto-accept threshold.",
+                            "title": "Threshold"
+                        },
+                        "description": "Auto-accept threshold."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RunSummary"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/runs/{run_id}/cells": {
+            "get": {
+                "tags": [
+                    "review"
+                ],
+                "summary": "List Cells",
+                "description": "The review queue. By default: cells below the threshold, least confident first.",
+                "operationId": "list_cells_api_runs__run_id__cells_get",
+                "parameters": [
+                    {
+                        "name": "run_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "title": "Run Id"
+                        }
+                    },
+                    {
+                        "name": "threshold",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "number",
+                                    "maximum": 1.0,
+                                    "minimum": 0.0
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "description": "Auto-accept threshold.",
+                            "title": "Threshold"
+                        },
+                        "description": "Auto-accept threshold."
+                    },
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "enum": [
+                                "needs_review",
+                                "auto_accepted",
+                                "unresolved",
+                                "all"
+                            ],
+                            "type": "string",
+                            "default": "needs_review",
+                            "title": "Status"
+                        }
+                    },
+                    {
+                        "name": "reviewed",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "boolean"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "description": "Filter on having a reviewer decision.",
+                            "title": "Reviewed"
+                        },
+                        "description": "Filter on having a reviewer decision."
+                    },
+                    {
+                        "name": "attribute",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "title": "Attribute"
+                        }
+                    },
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "description": "Case-insensitive search in the entity name.",
+                            "title": "Q"
+                        },
+                        "description": "Case-insensitive search in the entity name."
+                    },
+                    {
+                        "name": "sort",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "enum": [
+                                "confidence",
+                                "entity"
+                            ],
+                            "type": "string",
+                            "default": "confidence",
+                            "title": "Sort"
+                        }
+                    },
+                    {
+                        "name": "offset",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "default": 0,
+                            "title": "Offset"
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "maximum": 500,
+                            "minimum": 1,
+                            "default": 50,
+                            "title": "Limit"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CellPage"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/runs/{run_id}/cells/{cell_id}": {
+            "get": {
+                "tags": [
+                    "review"
+                ],
+                "summary": "Get Cell",
+                "operationId": "get_cell_api_runs__run_id__cells__cell_id__get",
+                "parameters": [
+                    {
+                        "name": "run_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "title": "Run Id"
+                        }
+                    },
+                    {
+                        "name": "cell_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "title": "Cell Id"
+                        }
+                    },
+                    {
+                        "name": "threshold",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "number",
+                                    "maximum": 1.0,
+                                    "minimum": 0.0
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "description": "Auto-accept threshold.",
+                            "title": "Threshold"
+                        },
+                        "description": "Auto-accept threshold."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CellDetail"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/runs/{run_id}/decisions": {
+            "post": {
+                "tags": [
+                    "review"
+                ],
+                "summary": "Record Decision",
+                "operationId": "record_decision_api_runs__run_id__decisions_post",
+                "parameters": [
+                    {
+                        "name": "run_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "title": "Run Id"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/DecisionIn"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/DecisionOut"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "get": {
+                "tags": [
+                    "review"
+                ],
+                "summary": "List Decisions",
+                "operationId": "list_decisions_api_runs__run_id__decisions_get",
+                "parameters": [
+                    {
+                        "name": "run_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "title": "Run Id"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/DecisionOut"
+                                    },
+                                    "title": "Response List Decisions Api Runs  Run Id  Decisions Get"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/runs/{run_id}/records": {
+            "get": {
+                "tags": [
+                    "records"
+                ],
+                "summary": "List Records",
+                "description": "Consolidated records, one per entity, with the status of every value.",
+                "operationId": "list_records_api_runs__run_id__records_get",
+                "parameters": [
+                    {
+                        "name": "run_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "title": "Run Id"
+                        }
+                    },
+                    {
+                        "name": "threshold",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "number",
+                                    "maximum": 1.0,
+                                    "minimum": 0.0
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "description": "Auto-accept threshold.",
+                            "title": "Threshold"
+                        },
+                        "description": "Auto-accept threshold."
+                    },
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "title": "Q"
+                        }
+                    },
+                    {
+                        "name": "offset",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "default": 0,
+                            "title": "Offset"
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "maximum": 500,
+                            "minimum": 1,
+                            "default": 50,
+                            "title": "Limit"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RecordPage"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/runs/{run_id}/export.csv": {
+            "get": {
+                "tags": [
+                    "export"
+                ],
+                "summary": "Export",
+                "operationId": "export_api_runs__run_id__export_csv_get",
+                "parameters": [
+                    {
+                        "name": "run_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "title": "Run Id"
+                        }
+                    },
+                    {
+                        "name": "threshold",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "number",
+                                    "maximum": 1.0,
+                                    "minimum": 0.0
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "description": "Auto-accept threshold.",
+                            "title": "Threshold"
+                        },
+                        "description": "Auto-accept threshold."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response"
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/runs/{run_id}/decisions.jsonl": {
+            "get": {
+                "tags": [
+                    "export"
+                ],
+                "summary": "Export Decisions",
+                "operationId": "export_decisions_api_runs__run_id__decisions_jsonl_get",
+                "parameters": [
+                    {
+                        "name": "run_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "title": "Run Id"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "text/plain": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "components": {
+        "schemas": {
+            "AttributeCounts": {
+                "properties": {
+                    "total": {
+                        "type": "integer",
+                        "title": "Total"
+                    },
+                    "auto_accepted": {
+                        "type": "integer",
+                        "title": "Auto Accepted"
+                    },
+                    "needs_review": {
+                        "type": "integer",
+                        "title": "Needs Review"
+                    },
+                    "unresolved": {
+                        "type": "integer",
+                        "title": "Unresolved"
+                    },
+                    "reviewed": {
+                        "type": "integer",
+                        "title": "Reviewed",
+                        "description": "Cells with a reviewer decision, whatever their auto status."
+                    },
+                    "pending_review": {
+                        "type": "integer",
+                        "title": "Pending Review",
+                        "description": "needs_review cells without a reviewer decision yet."
+                    },
+                    "attribute": {
+                        "type": "string",
+                        "title": "Attribute"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "total",
+                    "auto_accepted",
+                    "needs_review",
+                    "unresolved",
+                    "reviewed",
+                    "pending_review",
+                    "attribute"
+                ],
+                "title": "AttributeCounts"
+            },
+            "Body_preview_source_api_sources_preview_post": {
+                "properties": {
+                    "file": {
+                        "type": "string",
+                        "contentMediaType": "application/octet-stream",
+                        "title": "File"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "file"
+                ],
+                "title": "Body_preview_source_api_sources_preview_post"
+            },
+            "CandidateOut": {
+                "properties": {
+                    "record_id": {
+                        "type": "string",
+                        "title": "Record Id"
+                    },
+                    "source": {
+                        "type": "string",
+                        "title": "Source"
+                    },
+                    "value": {
+                        "type": "string",
+                        "title": "Value"
+                    },
+                    "score": {
+                        "anyOf": [
+                            {
+                                "type": "number"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Score"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "record_id",
+                    "source",
+                    "value",
+                    "score"
+                ],
+                "title": "CandidateOut"
+            },
+            "CellDetail": {
+                "properties": {
+                    "cell_id": {
+                        "type": "string",
+                        "title": "Cell Id"
+                    },
+                    "entity_key": {
+                        "type": "string",
+                        "title": "Entity Key"
+                    },
+                    "cluster_id": {
+                        "type": "string",
+                        "title": "Cluster Id"
+                    },
+                    "entity_name": {
+                        "type": "string",
+                        "title": "Entity Name"
+                    },
+                    "attribute": {
+                        "type": "string",
+                        "title": "Attribute"
+                    },
+                    "fused_value": {
+                        "type": "string",
+                        "title": "Fused Value"
+                    },
+                    "confidence": {
+                        "anyOf": [
+                            {
+                                "type": "number"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Confidence"
+                    },
+                    "confidence_source": {
+                        "type": "string",
+                        "enum": [
+                            "model",
+                            "agreement"
+                        ],
+                        "title": "Confidence Source"
+                    },
+                    "support": {
+                        "type": "integer",
+                        "title": "Support"
+                    },
+                    "n_sources": {
+                        "type": "integer",
+                        "title": "N Sources"
+                    },
+                    "auto_status": {
+                        "type": "string",
+                        "enum": [
+                            "auto_accepted",
+                            "needs_review",
+                            "unresolved",
+                            "reviewer_accepted",
+                            "reviewer_edited",
+                            "reviewer_unresolved"
+                        ],
+                        "title": "Auto Status"
+                    },
+                    "final_status": {
+                        "type": "string",
+                        "enum": [
+                            "auto_accepted",
+                            "needs_review",
+                            "unresolved",
+                            "reviewer_accepted",
+                            "reviewer_edited",
+                            "reviewer_unresolved"
+                        ],
+                        "title": "Final Status"
+                    },
+                    "final_value": {
+                        "type": "string",
+                        "title": "Final Value"
+                    },
+                    "evidence": {
+                        "type": "string",
+                        "title": "Evidence"
+                    },
+                    "options": {
+                        "items": {
+                            "$ref": "#/components/schemas/OptionOut"
+                        },
+                        "type": "array",
+                        "title": "Options"
+                    },
+                    "candidates": {
+                        "items": {
+                            "$ref": "#/components/schemas/CandidateOut"
+                        },
+                        "type": "array",
+                        "title": "Candidates"
+                    },
+                    "decision": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/DecisionOut"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    },
+                    "history": {
+                        "items": {
+                            "$ref": "#/components/schemas/DecisionOut"
+                        },
+                        "type": "array",
+                        "title": "History"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "cell_id",
+                    "entity_key",
+                    "cluster_id",
+                    "entity_name",
+                    "attribute",
+                    "fused_value",
+                    "confidence",
+                    "confidence_source",
+                    "support",
+                    "n_sources",
+                    "auto_status",
+                    "final_status",
+                    "final_value",
+                    "evidence",
+                    "options",
+                    "candidates",
+                    "decision",
+                    "history"
+                ],
+                "title": "CellDetail"
+            },
+            "CellOut": {
+                "properties": {
+                    "cell_id": {
+                        "type": "string",
+                        "title": "Cell Id"
+                    },
+                    "entity_key": {
+                        "type": "string",
+                        "title": "Entity Key"
+                    },
+                    "cluster_id": {
+                        "type": "string",
+                        "title": "Cluster Id"
+                    },
+                    "entity_name": {
+                        "type": "string",
+                        "title": "Entity Name"
+                    },
+                    "attribute": {
+                        "type": "string",
+                        "title": "Attribute"
+                    },
+                    "fused_value": {
+                        "type": "string",
+                        "title": "Fused Value"
+                    },
+                    "confidence": {
+                        "anyOf": [
+                            {
+                                "type": "number"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Confidence"
+                    },
+                    "confidence_source": {
+                        "type": "string",
+                        "enum": [
+                            "model",
+                            "agreement"
+                        ],
+                        "title": "Confidence Source"
+                    },
+                    "support": {
+                        "type": "integer",
+                        "title": "Support"
+                    },
+                    "n_sources": {
+                        "type": "integer",
+                        "title": "N Sources"
+                    },
+                    "auto_status": {
+                        "type": "string",
+                        "enum": [
+                            "auto_accepted",
+                            "needs_review",
+                            "unresolved",
+                            "reviewer_accepted",
+                            "reviewer_edited",
+                            "reviewer_unresolved"
+                        ],
+                        "title": "Auto Status"
+                    },
+                    "final_status": {
+                        "type": "string",
+                        "enum": [
+                            "auto_accepted",
+                            "needs_review",
+                            "unresolved",
+                            "reviewer_accepted",
+                            "reviewer_edited",
+                            "reviewer_unresolved"
+                        ],
+                        "title": "Final Status"
+                    },
+                    "final_value": {
+                        "type": "string",
+                        "title": "Final Value"
+                    },
+                    "evidence": {
+                        "type": "string",
+                        "title": "Evidence"
+                    },
+                    "options": {
+                        "items": {
+                            "$ref": "#/components/schemas/OptionOut"
+                        },
+                        "type": "array",
+                        "title": "Options"
+                    },
+                    "candidates": {
+                        "items": {
+                            "$ref": "#/components/schemas/CandidateOut"
+                        },
+                        "type": "array",
+                        "title": "Candidates"
+                    },
+                    "decision": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/DecisionOut"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "cell_id",
+                    "entity_key",
+                    "cluster_id",
+                    "entity_name",
+                    "attribute",
+                    "fused_value",
+                    "confidence",
+                    "confidence_source",
+                    "support",
+                    "n_sources",
+                    "auto_status",
+                    "final_status",
+                    "final_value",
+                    "evidence",
+                    "options",
+                    "candidates",
+                    "decision"
+                ],
+                "title": "CellOut"
+            },
+            "CellPage": {
+                "properties": {
+                    "total": {
+                        "type": "integer",
+                        "title": "Total"
+                    },
+                    "offset": {
+                        "type": "integer",
+                        "title": "Offset"
+                    },
+                    "limit": {
+                        "type": "integer",
+                        "title": "Limit"
+                    },
+                    "items": {
+                        "items": {
+                            "$ref": "#/components/schemas/CellOut"
+                        },
+                        "type": "array",
+                        "title": "Items"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "total",
+                    "offset",
+                    "limit",
+                    "items"
+                ],
+                "title": "CellPage"
+            },
+            "ColumnPreview": {
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "title": "Name"
+                    },
+                    "non_empty": {
+                        "type": "integer",
+                        "title": "Non Empty"
+                    },
+                    "sample_values": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "title": "Sample Values"
+                    },
+                    "suggested_attribute": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Suggested Attribute"
+                    },
+                    "score": {
+                        "type": "number",
+                        "title": "Score"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "name",
+                    "non_empty",
+                    "sample_values",
+                    "suggested_attribute",
+                    "score"
+                ],
+                "title": "ColumnPreview"
+            },
+            "Counts": {
+                "properties": {
+                    "total": {
+                        "type": "integer",
+                        "title": "Total"
+                    },
+                    "auto_accepted": {
+                        "type": "integer",
+                        "title": "Auto Accepted"
+                    },
+                    "needs_review": {
+                        "type": "integer",
+                        "title": "Needs Review"
+                    },
+                    "unresolved": {
+                        "type": "integer",
+                        "title": "Unresolved"
+                    },
+                    "reviewed": {
+                        "type": "integer",
+                        "title": "Reviewed",
+                        "description": "Cells with a reviewer decision, whatever their auto status."
+                    },
+                    "pending_review": {
+                        "type": "integer",
+                        "title": "Pending Review",
+                        "description": "needs_review cells without a reviewer decision yet."
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "total",
+                    "auto_accepted",
+                    "needs_review",
+                    "unresolved",
+                    "reviewed",
+                    "pending_review"
+                ],
+                "title": "Counts"
+            },
+            "DecisionIn": {
+                "properties": {
+                    "cell_id": {
+                        "type": "string",
+                        "title": "Cell Id"
+                    },
+                    "action": {
+                        "type": "string",
+                        "enum": [
+                            "accept",
+                            "edit",
+                            "unresolved"
+                        ],
+                        "title": "Action"
+                    },
+                    "value": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Value",
+                        "description": "accept: the chosen value (defaults to the fused value). edit: required."
+                    },
+                    "reviewer": {
+                        "type": "string",
+                        "maxLength": 100,
+                        "title": "Reviewer",
+                        "default": "anonymous"
+                    },
+                    "note": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "maxLength": 2000
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Note"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "cell_id",
+                    "action"
+                ],
+                "title": "DecisionIn"
+            },
+            "DecisionOut": {
+                "properties": {
+                    "decision_id": {
+                        "type": "string",
+                        "title": "Decision Id"
+                    },
+                    "run_id": {
+                        "type": "string",
+                        "title": "Run Id"
+                    },
+                    "cell_id": {
+                        "type": "string",
+                        "title": "Cell Id"
+                    },
+                    "cluster_id": {
+                        "type": "string",
+                        "title": "Cluster Id"
+                    },
+                    "attribute": {
+                        "type": "string",
+                        "title": "Attribute"
+                    },
+                    "action": {
+                        "type": "string",
+                        "enum": [
+                            "accept",
+                            "edit",
+                            "unresolved"
+                        ],
+                        "title": "Action"
+                    },
+                    "value": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Value"
+                    },
+                    "previous_value": {
+                        "type": "string",
+                        "title": "Previous Value"
+                    },
+                    "confidence": {
+                        "anyOf": [
+                            {
+                                "type": "number"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Confidence"
+                    },
+                    "reviewer": {
+                        "type": "string",
+                        "title": "Reviewer"
+                    },
+                    "note": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Note"
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "title": "Created At"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "decision_id",
+                    "run_id",
+                    "cell_id",
+                    "cluster_id",
+                    "attribute",
+                    "action",
+                    "value",
+                    "previous_value",
+                    "confidence",
+                    "reviewer",
+                    "note",
+                    "created_at"
+                ],
+                "title": "DecisionOut"
+            },
+            "HTTPValidationError": {
+                "properties": {
+                    "detail": {
+                        "items": {
+                            "$ref": "#/components/schemas/ValidationError"
+                        },
+                        "type": "array",
+                        "title": "Detail"
+                    }
+                },
+                "type": "object",
+                "title": "HTTPValidationError"
+            },
+            "Health": {
+                "properties": {
+                    "status": {
+                        "type": "string",
+                        "const": "ok",
+                        "title": "Status",
+                        "default": "ok"
+                    },
+                    "version": {
+                        "type": "string",
+                        "title": "Version"
+                    },
+                    "runs": {
+                        "type": "integer",
+                        "title": "Runs"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "version",
+                    "runs"
+                ],
+                "title": "Health"
+            },
+            "OptionOut": {
+                "properties": {
+                    "value": {
+                        "type": "string",
+                        "title": "Value"
+                    },
+                    "sources": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "title": "Sources"
+                    },
+                    "record_ids": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "title": "Record Ids"
+                    },
+                    "support": {
+                        "type": "integer",
+                        "title": "Support"
+                    },
+                    "share": {
+                        "type": "number",
+                        "title": "Share"
+                    },
+                    "score": {
+                        "anyOf": [
+                            {
+                                "type": "number"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Score"
+                    },
+                    "is_selected": {
+                        "type": "boolean",
+                        "title": "Is Selected"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "value",
+                    "sources",
+                    "record_ids",
+                    "support",
+                    "share",
+                    "score",
+                    "is_selected"
+                ],
+                "title": "OptionOut"
+            },
+            "RecordCell": {
+                "properties": {
+                    "cell_id": {
+                        "type": "string",
+                        "title": "Cell Id"
+                    },
+                    "value": {
+                        "type": "string",
+                        "title": "Value"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "auto_accepted",
+                            "needs_review",
+                            "unresolved",
+                            "reviewer_accepted",
+                            "reviewer_edited",
+                            "reviewer_unresolved"
+                        ],
+                        "title": "Status"
+                    },
+                    "confidence": {
+                        "anyOf": [
+                            {
+                                "type": "number"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Confidence"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "cell_id",
+                    "value",
+                    "status",
+                    "confidence"
+                ],
+                "title": "RecordCell"
+            },
+            "RecordOut": {
+                "properties": {
+                    "entity_key": {
+                        "type": "string",
+                        "title": "Entity Key"
+                    },
+                    "cluster_id": {
+                        "type": "string",
+                        "title": "Cluster Id"
+                    },
+                    "name": {
+                        "type": "string",
+                        "title": "Name"
+                    },
+                    "sources": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "title": "Sources"
+                    },
+                    "cells": {
+                        "additionalProperties": {
+                            "$ref": "#/components/schemas/RecordCell"
+                        },
+                        "type": "object",
+                        "title": "Cells"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "entity_key",
+                    "cluster_id",
+                    "name",
+                    "sources",
+                    "cells"
+                ],
+                "title": "RecordOut"
+            },
+            "RecordPage": {
+                "properties": {
+                    "total": {
+                        "type": "integer",
+                        "title": "Total"
+                    },
+                    "offset": {
+                        "type": "integer",
+                        "title": "Offset"
+                    },
+                    "limit": {
+                        "type": "integer",
+                        "title": "Limit"
+                    },
+                    "items": {
+                        "items": {
+                            "$ref": "#/components/schemas/RecordOut"
+                        },
+                        "type": "array",
+                        "title": "Items"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "total",
+                    "offset",
+                    "limit",
+                    "items"
+                ],
+                "title": "RecordPage"
+            },
+            "RunInfo": {
+                "properties": {
+                    "run_id": {
+                        "type": "string",
+                        "title": "Run Id"
+                    },
+                    "method": {
+                        "type": "string",
+                        "title": "Method"
+                    },
+                    "description": {
+                        "type": "string",
+                        "title": "Description"
+                    },
+                    "created_at": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Created At"
+                    },
+                    "is_sample": {
+                        "type": "boolean",
+                        "title": "Is Sample"
+                    },
+                    "n_entities": {
+                        "type": "integer",
+                        "title": "N Entities"
+                    },
+                    "n_cells": {
+                        "type": "integer",
+                        "title": "N Cells"
+                    },
+                    "confidence_source": {
+                        "type": "string",
+                        "enum": [
+                            "model",
+                            "agreement"
+                        ],
+                        "title": "Confidence Source"
+                    },
+                    "threshold": {
+                        "type": "number",
+                        "title": "Threshold",
+                        "description": "In /runs: the server's default threshold. In /runs/{id}: the threshold applied."
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "run_id",
+                    "method",
+                    "description",
+                    "created_at",
+                    "is_sample",
+                    "n_entities",
+                    "n_cells",
+                    "confidence_source",
+                    "threshold"
+                ],
+                "title": "RunInfo"
+            },
+            "RunSummary": {
+                "properties": {
+                    "run_id": {
+                        "type": "string",
+                        "title": "Run Id"
+                    },
+                    "method": {
+                        "type": "string",
+                        "title": "Method"
+                    },
+                    "description": {
+                        "type": "string",
+                        "title": "Description"
+                    },
+                    "created_at": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Created At"
+                    },
+                    "is_sample": {
+                        "type": "boolean",
+                        "title": "Is Sample"
+                    },
+                    "n_entities": {
+                        "type": "integer",
+                        "title": "N Entities"
+                    },
+                    "n_cells": {
+                        "type": "integer",
+                        "title": "N Cells"
+                    },
+                    "confidence_source": {
+                        "type": "string",
+                        "enum": [
+                            "model",
+                            "agreement"
+                        ],
+                        "title": "Confidence Source"
+                    },
+                    "threshold": {
+                        "type": "number",
+                        "title": "Threshold",
+                        "description": "In /runs: the server's default threshold. In /runs/{id}: the threshold applied."
+                    },
+                    "attributes": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "title": "Attributes"
+                    },
+                    "sources": {
+                        "items": {
+                            "$ref": "#/components/schemas/SourceCount"
+                        },
+                        "type": "array",
+                        "title": "Sources"
+                    },
+                    "counts": {
+                        "$ref": "#/components/schemas/Counts"
+                    },
+                    "per_attribute": {
+                        "items": {
+                            "$ref": "#/components/schemas/AttributeCounts"
+                        },
+                        "type": "array",
+                        "title": "Per Attribute"
+                    },
+                    "scores": {
+                        "anyOf": [
+                            {
+                                "additionalProperties": {
+                                    "$ref": "#/components/schemas/SplitScores"
+                                },
+                                "type": "object"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Scores",
+                        "description": "madi-score-fusion output keyed by split (validation, test), if present."
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "run_id",
+                    "method",
+                    "description",
+                    "created_at",
+                    "is_sample",
+                    "n_entities",
+                    "n_cells",
+                    "confidence_source",
+                    "threshold",
+                    "attributes",
+                    "sources",
+                    "counts",
+                    "per_attribute",
+                    "scores"
+                ],
+                "title": "RunSummary"
+            },
+            "SchemaAttribute": {
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "title": "Name"
+                    },
+                    "title": {
+                        "type": "string",
+                        "title": "Title"
+                    },
+                    "type": {
+                        "type": "string",
+                        "title": "Type"
+                    },
+                    "description": {
+                        "type": "string",
+                        "title": "Description"
+                    },
+                    "required": {
+                        "type": "boolean",
+                        "title": "Required"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "name",
+                    "title",
+                    "type",
+                    "description",
+                    "required"
+                ],
+                "title": "SchemaAttribute"
+            },
+            "SourceCount": {
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "title": "Name"
+                    },
+                    "n_records": {
+                        "type": "integer",
+                        "title": "N Records"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "name",
+                    "n_records"
+                ],
+                "title": "SourceCount"
+            },
+            "SourcePreview": {
+                "properties": {
+                    "filename": {
+                        "type": "string",
+                        "title": "Filename"
+                    },
+                    "n_rows": {
+                        "type": "integer",
+                        "title": "N Rows"
+                    },
+                    "n_columns": {
+                        "type": "integer",
+                        "title": "N Columns"
+                    },
+                    "columns": {
+                        "items": {
+                            "$ref": "#/components/schemas/ColumnPreview"
+                        },
+                        "type": "array",
+                        "title": "Columns"
+                    },
+                    "unmapped_required": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "title": "Unmapped Required"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "filename",
+                    "n_rows",
+                    "n_columns",
+                    "columns",
+                    "unmapped_required"
+                ],
+                "title": "SourcePreview"
+            },
+            "SplitScores": {
+                "properties": {
+                    "overall_accuracy_all_gold": {
+                        "anyOf": [
+                            {
+                                "type": "number"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Overall Accuracy All Gold"
+                    },
+                    "overall_accuracy_evaluated": {
+                        "anyOf": [
+                            {
+                                "type": "number"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Overall Accuracy Evaluated"
+                    },
+                    "gold_coverage": {
+                        "anyOf": [
+                            {
+                                "type": "number"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Gold Coverage"
+                    },
+                    "attribute_cell_coverage": {
+                        "anyOf": [
+                            {
+                                "type": "number"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Attribute Cell Coverage"
+                    },
+                    "n_gold": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "N Gold"
+                    },
+                    "gold_cells_gradeable": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Gold Cells Gradeable"
+                    },
+                    "per_attribute_accuracy_all_gold": {
+                        "additionalProperties": {
+                            "type": "number"
+                        },
+                        "type": "object",
+                        "title": "Per Attribute Accuracy All Gold"
+                    },
+                    "per_attribute_accuracy_evaluated": {
+                        "additionalProperties": {
+                            "type": "number"
+                        },
+                        "type": "object",
+                        "title": "Per Attribute Accuracy Evaluated"
+                    }
+                },
+                "additionalProperties": true,
+                "type": "object",
+                "title": "SplitScores",
+                "description": "One split of the madi-score-fusion output. Extra fields from the scorer are kept."
+            },
+            "ValidationError": {
+                "properties": {
+                    "loc": {
+                        "items": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        "type": "array",
+                        "title": "Location"
+                    },
+                    "msg": {
+                        "type": "string",
+                        "title": "Message"
+                    },
+                    "type": {
+                        "type": "string",
+                        "title": "Error Type"
+                    },
+                    "input": {
+                        "title": "Input"
+                    },
+                    "ctx": {
+                        "type": "object",
+                        "title": "Context"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "loc",
+                    "msg",
+                    "type"
+                ],
+                "title": "ValidationError"
+            }
+        }
+    }
+}
