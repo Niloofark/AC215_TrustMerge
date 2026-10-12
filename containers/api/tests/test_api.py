@@ -1,0 +1,310 @@
+"""Endpoint tests against the tiny run defined in conftest (expected counts derived there)."""
+
+import csv
+import io
+import os
+
+from conftest import cell_id
+
+
+class TestMeta:
+    def test_health(self, client):
+        assert client.get("/api/health").json() == {"status": "ok", "version": "0.1.0", "runs": 1}
+
+    def test_schema_lists_target_attributes_without_id(self, client):
+        attrs = client.get("/api/schema").json()
+        assert [a["name"] for a in attrs] == [
+            "name",
+            "founded",
+            "country",
+            "city",
+            "industry",
+            "assets",
+            "revenue",
+            "keypeople",
+        ]
+        assert {a["name"] for a in attrs if a["required"]} == {
+            "name",
+            "founded",
+            "country",
+            "city",
+            "industry",
+            "assets",
+            "revenue",
+        }
+
+
+class TestRuns:
+    def test_list(self, client):
+        [run] = client.get("/api/runs").json()
+        assert run["run_id"] == "tiny"
+        assert run["method"] == "Tiny test run"
+        assert (run["n_entities"], run["n_cells"]) == (2, 16)
+        assert run["threshold"] == 0.75  # server default
+
+    def test_summary_counts_default_threshold(self, client):
+        body = client.get("/api/runs/tiny").json()
+        assert body["threshold"] == 0.75
+        assert body["counts"] == {
+            "total": 16,
+            "auto_accepted": 3,
+            "needs_review": 8,
+            "unresolved": 5,
+            "reviewed": 0,
+            "pending_review": 8,
+        }
+        per = {a["attribute"]: a for a in body["per_attribute"]}
+        assert (per["country"]["auto_accepted"], per["country"]["needs_review"]) == (1, 1)
+        assert per["keypeople"]["unresolved"] == 2
+        assert body["sources"] == [
+            {"name": "dbpedia", "n_records": 2},
+            {"name": "forbes", "n_records": 2},
+            {"name": "fullcontact", "n_records": 1},
+        ]
+
+    def test_summary_types_scores(self, client):
+        scores = client.get("/api/runs/tiny").json()["scores"]
+        assert scores["validation"]["overall_accuracy_all_gold"] == 0.5
+        assert scores["validation"]["per_attribute_accuracy_all_gold"] == {}
+
+    def test_summary_lower_threshold_accepts_more(self, client):
+        # at 0.5: c1 has 7 cells >= 0.5, c2 has name, country, industry -> 10; c2 founded (0.0) stays
+        counts = client.get("/api/runs/tiny", params={"threshold": 0.5}).json()["counts"]
+        assert (counts["auto_accepted"], counts["needs_review"], counts["unresolved"]) == (10, 1, 5)
+
+    def test_one_broken_run_does_not_hide_the_others(self, client, runs_dir):
+        broken = runs_dir / "broken"
+        broken.mkdir()
+        (broken / "fused.csv").write_text("_id,name\nb1,B\n")
+        (broken / "run.json").write_text('{"method": "trunc')
+        assert [r["run_id"] for r in client.get("/api/runs").json()] == ["tiny"]
+        assert client.get("/api/runs/broken").status_code == 422
+
+    def test_malformed_score_fields_are_dropped(self, client, runs_dir):
+        (runs_dir / "tiny" / "scores.json").write_text('{"test": {"overall_accuracy_all_gold": "high"}}')
+        assert client.get("/api/runs/tiny").json()["scores"] is None
+
+    def test_unknown_run_and_bad_threshold(self, client):
+        assert client.get("/api/runs/nope").status_code == 404
+        assert client.get("/api/runs/tiny", params={"threshold": 1.5}).status_code == 422
+
+
+class TestQueue:
+    def test_default_queue_is_needs_review_least_confident_first(self, client):
+        page = client.get("/api/runs/tiny/cells").json()
+        assert page["total"] == 8
+        confs = [i["confidence"] for i in page["items"]]
+        assert confs == sorted(confs)
+        first = page["items"][0]
+        assert (first["entity_name"], first["attribute"], first["confidence"]) == (
+            "Globex",
+            "founded",
+            0.0,
+        )
+        assert first["evidence"] == "1 source provides a value, but the fusion step selected none."
+
+    def test_filters_and_paging(self, client):
+        assert client.get("/api/runs/tiny/cells", params={"attribute": "revenue"}).json()["total"] == 1
+        assert client.get("/api/runs/tiny/cells", params={"q": "glob"}).json()["total"] == 4
+        assert client.get("/api/runs/tiny/cells", params={"status": "unresolved"}).json()["total"] == 5
+        page = client.get("/api/runs/tiny/cells", params={"status": "all", "limit": 5, "offset": 15}).json()
+        assert (page["total"], len(page["items"])) == (16, 1)
+
+    def test_cell_item_carries_options_and_candidates(self, client):
+        cid = cell_id(client, "tiny", "Acme", "revenue")
+        item = client.get(f"/api/runs/tiny/cells/{cid}").json()
+        assert item["fused_value"] == "500000000"
+        assert [(o["value"], o["is_selected"]) for o in item["options"]] == [
+            ("500000000", True),
+            ("600000000", False),
+        ]
+        assert {c["record_id"] for c in item["candidates"]} == {"r1", "r2"}
+        assert item["history"] == []
+
+    def test_unknown_cell(self, client):
+        assert client.get("/api/runs/tiny/cells/nope.name").status_code == 404
+
+
+class TestDecisions:
+    def test_accept_other_option_then_edit_latest_wins(self, client):
+        cid = cell_id(client, "tiny", "Acme", "revenue")
+        r1 = client.post(
+            "/api/runs/tiny/decisions",
+            json={"cell_id": cid, "action": "accept", "value": "600000000", "reviewer": "lily"},
+        )
+        assert r1.status_code == 201
+        assert r1.json()["previous_value"] == "500000000"
+        assert r1.json()["confidence"] == 0.5
+        client.post(
+            "/api/runs/tiny/decisions",
+            json={"cell_id": cid, "action": "edit", "value": "550000000"},
+        )
+
+        item = client.get(f"/api/runs/tiny/cells/{cid}").json()
+        assert (item["final_status"], item["final_value"]) == ("reviewer_edited", "550000000")
+        assert [h["action"] for h in item["history"]] == ["accept", "edit"]
+
+        counts = client.get("/api/runs/tiny").json()["counts"]
+        assert (counts["reviewed"], counts["pending_review"]) == (1, 7)
+        assert client.get("/api/runs/tiny/cells", params={"reviewed": False}).json()["total"] == 7
+
+    def test_accept_without_value_keeps_fused_and_unresolved_clears_value(self, client):
+        cid = cell_id(client, "tiny", "Acme", "city")
+        assert (
+            client.post("/api/runs/tiny/decisions", json={"cell_id": cid, "action": "accept"}).json()["value"]
+            == "Boston"
+        )
+        body = client.post("/api/runs/tiny/decisions", json={"cell_id": cid, "action": "unresolved"}).json()
+        assert body["value"] is None
+        assert len(client.get("/api/runs/tiny/decisions").json()) == 2
+        lines = client.get("/api/runs/tiny/decisions.jsonl").text.strip().splitlines()
+        assert len(lines) == 2
+
+    def test_accept_rejects_empty_and_invented_values(self, client):
+        # Globex founded: fused value empty, one source says 1950
+        cid = cell_id(client, "tiny", "Globex", "founded")
+        post = lambda body: client.post("/api/runs/tiny/decisions", json={"cell_id": cid, **body})  # noqa: E731
+        assert post({"action": "accept"}).status_code == 422
+        assert post({"action": "accept", "value": "1999"}).status_code == 422
+        assert post({"action": "accept", "value": "1950-01-01"}).json()["value"] == "1950-01-01"
+        assert post({"action": "edit", "value": "1999"}).status_code == 201
+
+    def test_stale_decision_is_ignored_after_fused_value_changes(self, client, runs_dir):
+        cid = cell_id(client, "tiny", "Acme", "revenue")
+        client.post("/api/runs/tiny/decisions", json={"cell_id": cid, "action": "edit", "value": "7"})
+        fused = runs_dir / "tiny" / "fused.csv"
+        fused.write_text(fused.read_text().replace("500000000", "600000000"))
+        stat = fused.stat()
+        os.utime(fused, ns=(stat.st_atime_ns, stat.st_mtime_ns + 5_000_000_000))
+        item = client.get(f"/api/runs/tiny/cells/{cid}").json()
+        assert (item["final_status"], item["final_value"], item["decision"]) == (
+            "needs_review",
+            "600000000",
+            None,
+        )
+        assert len(item["history"]) == 1  # still visible in the audit trail
+        assert client.get("/api/runs/tiny").json()["counts"]["reviewed"] == 0
+
+    def test_validation(self, client):
+        cid = cell_id(client, "tiny", "Acme", "city")
+        assert (
+            client.post("/api/runs/tiny/decisions", json={"cell_id": cid, "action": "edit"}).status_code
+            == 422
+        )
+        assert (
+            client.post("/api/runs/tiny/decisions", json={"cell_id": cid, "action": "drop"}).status_code
+            == 422
+        )
+        assert (
+            client.post(
+                "/api/runs/tiny/decisions", json={"cell_id": "x.name", "action": "accept"}
+            ).status_code
+            == 404
+        )
+
+
+class TestRecordsAndExport:
+    def test_records(self, client):
+        page = client.get("/api/runs/tiny/records", params={"q": "acme"}).json()
+        assert page["total"] == 1
+        rec = page["items"][0]
+        assert rec["sources"] == ["dbpedia", "forbes", "fullcontact"]
+        assert rec["cells"]["country"] == {
+            "cell_id": rec["cells"]["country"]["cell_id"],
+            "value": "United States",
+            "status": "auto_accepted",
+            "confidence": 0.8,
+        }
+        assert rec["cells"]["keypeople"]["status"] == "unresolved"
+
+    def test_export_csv_reflects_decisions_and_provenance(self, client):
+        cid = cell_id(client, "tiny", "Acme", "revenue")
+        client.post("/api/runs/tiny/decisions", json={"cell_id": cid, "action": "edit", "value": "1"})
+        assert client.head("/api/runs/tiny/export.csv").status_code == 200
+        resp = client.get("/api/runs/tiny/export.csv")
+        assert resp.headers["content-type"].startswith("text/csv")
+        rows = {r["cluster_id"]: r for r in csv.DictReader(io.StringIO(resp.text))}
+        acme = rows["c1"]
+        assert acme["member_records"] == "r1|r2|r3"
+        assert (acme["revenue"], acme["revenue_status"], acme["revenue_sources"]) == (
+            "1",
+            "reviewer_edited",
+            "reviewer",
+        )
+        assert (acme["country_status"], acme["country_confidence"], acme["country_sources"]) == (
+            "auto_accepted",
+            "0.8000",
+            "r1|r2|r3",
+        )
+        assert acme["founded_sources"] == "r2"  # only the 1921 source agrees with the fused 1921
+        assert (rows["c2"]["city"], rows["c2"]["city_status"]) == ("", "unresolved")
+
+    def test_export_confidence_belongs_to_the_exported_value(self, client):
+        cid = cell_id(client, "tiny", "Acme", "revenue")
+        client.post(
+            "/api/runs/tiny/decisions", json={"cell_id": cid, "action": "accept", "value": "600000000"}
+        )
+        rows = {
+            r["cluster_id"]: r
+            for r in csv.DictReader(io.StringIO(client.get("/api/runs/tiny/export.csv").text))
+        }
+        acme = rows["c1"]
+        assert (acme["revenue"], acme["revenue_confidence"], acme["revenue_sources"]) == (
+            "600000000",
+            "",
+            "r2",
+        )
+        rec = client.get("/api/runs/tiny/records", params={"q": "acme"}).json()["items"][0]
+        assert rec["cells"]["revenue"]["confidence"] is None
+
+    def test_export_escapes_formulas(self, client):
+        cid = cell_id(client, "tiny", "Acme", "city")
+        client.post(
+            "/api/runs/tiny/decisions", json={"cell_id": cid, "action": "edit", "value": "=HYPERLINK(1)"}
+        )
+        rows = {
+            r["cluster_id"]: r
+            for r in csv.DictReader(io.StringIO(client.get("/api/runs/tiny/export.csv").text))
+        }
+        assert rows["c1"]["city"] == "'=HYPERLINK(1)"
+
+
+class TestSourcePreview:
+    def test_maps_columns_to_target_schema(self, client):
+        data = "Company,Country,Sales,Assets,Industry,Founded,Ticker\nAcme,US,5,9,Software,1921,ACM\n,,,,,,\n"
+        body = client.post("/api/sources/preview", files={"file": ("forbes.csv", data, "text/csv")}).json()
+        mapping = {c["name"]: c["suggested_attribute"] for c in body["columns"]}
+        assert mapping == {
+            "Company": "name",
+            "Country": "country",
+            "Sales": "revenue",
+            "Assets": "assets",
+            "Industry": "industry",
+            "Founded": "founded",
+            "Ticker": None,
+        }
+        assert body["unmapped_required"] == ["city"]
+        assert (body["n_rows"], body["n_columns"]) == (2, 7)
+        company = next(c for c in body["columns"] if c["name"] == "Company")
+        assert (company["non_empty"], company["sample_values"]) == (1, ["Acme"])
+
+    def test_extra_fields_do_not_shift_columns(self, client):
+        body = client.post(
+            "/api/sources/preview", files={"file": ("x.csv", "a,b\n1,2,3,4\n", "text/csv")}
+        ).json()
+        assert [c["sample_values"] for c in body["columns"]] == [["1"], ["2"]]
+
+    def test_rejects_unparseable_file(self, client):
+        resp = client.post("/api/sources/preview", files={"file": ("x.csv", b"", "text/csv")})
+        assert resp.status_code == 422
+
+
+def test_openapi_file_matches_the_api(client):
+    """The frontend generates its types from containers/frontend/openapi.json; keep it in sync."""
+    import json
+    from pathlib import Path
+
+    spec_path = Path(__file__).resolve().parents[2] / "frontend" / "openapi.json"
+    assert json.loads(spec_path.read_text()) == client.app.openapi(), (
+        "openapi.json is stale: regenerate it (see containers/frontend/README.md)"
+    )

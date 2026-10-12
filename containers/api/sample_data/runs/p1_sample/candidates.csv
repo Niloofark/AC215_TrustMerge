@@ -1,0 +1,449 @@
+cluster_id,attribute,record_id,source,value
+fullcontact_408,assets,http://www.forbes.com/companies/icbc/,forbes,3124900000000
+fullcontact_408,city,fullcontact_408,fullcontact,North Vancouver
+fullcontact_408,country,http://www.forbes.com/companies/icbc/,forbes,China
+fullcontact_408,country,fullcontact_408,fullcontact,Canada
+fullcontact_408,founded,fullcontact_408,fullcontact,1973-01-01
+fullcontact_408,industry,http://www.forbes.com/companies/icbc/,forbes,Major Banks
+fullcontact_408,name,http://www.forbes.com/companies/icbc/,forbes,ICBC
+fullcontact_408,name,fullcontact_408,fullcontact,ICBC
+fullcontact_408,revenue,http://www.forbes.com/companies/icbc/,forbes,148700000000
+http://dbpedia.org/resource/China_Construction_Bank,assets,http://www.forbes.com/companies/china-construction-bank/,forbes,2449500000000
+http://dbpedia.org/resource/China_Construction_Bank,city,http://dbpedia.org/resource/China_Construction_Bank,dbpedia,Beijing
+http://dbpedia.org/resource/China_Construction_Bank,country,http://www.forbes.com/companies/china-construction-bank/,forbes,China
+http://dbpedia.org/resource/China_Construction_Bank,country,http://dbpedia.org/resource/China_Construction_Bank,dbpedia,China
+http://dbpedia.org/resource/China_Construction_Bank,founded,http://dbpedia.org/resource/China_Construction_Bank,dbpedia,1954-01-01
+http://dbpedia.org/resource/China_Construction_Bank,industry,http://dbpedia.org/resource/China_Construction_Bank,dbpedia,Investment
+http://dbpedia.org/resource/China_Construction_Bank,industry,http://www.forbes.com/companies/china-construction-bank/,forbes,Regional Banks
+http://dbpedia.org/resource/China_Construction_Bank,name,http://www.forbes.com/companies/china-construction-bank/,forbes,China Construction Bank
+http://dbpedia.org/resource/China_Construction_Bank,name,http://dbpedia.org/resource/China_Construction_Bank,dbpedia,China Construction Bank
+http://dbpedia.org/resource/China_Construction_Bank,revenue,http://www.forbes.com/companies/china-construction-bank/,forbes,121300000000
+http://dbpedia.org/resource/Industrial_and_Commercial_Bank_of_China,assets,http://www.forbes.com/companies/agricultural-bank-of-china/,forbes,2405400000000
+http://dbpedia.org/resource/Industrial_and_Commercial_Bank_of_China,city,http://dbpedia.org/resource/Industrial_and_Commercial_Bank_of_China,dbpedia,Beijing
+http://dbpedia.org/resource/Industrial_and_Commercial_Bank_of_China,country,http://www.forbes.com/companies/agricultural-bank-of-china/,forbes,China
+http://dbpedia.org/resource/Industrial_and_Commercial_Bank_of_China,country,http://dbpedia.org/resource/Industrial_and_Commercial_Bank_of_China,dbpedia,China
+http://dbpedia.org/resource/Industrial_and_Commercial_Bank_of_China,founded,http://dbpedia.org/resource/Industrial_and_Commercial_Bank_of_China,dbpedia,1984-01-01
+http://dbpedia.org/resource/Industrial_and_Commercial_Bank_of_China,industry,http://dbpedia.org/resource/Industrial_and_Commercial_Bank_of_China,dbpedia,Investment
+http://dbpedia.org/resource/Industrial_and_Commercial_Bank_of_China,industry,http://www.forbes.com/companies/agricultural-bank-of-china/,forbes,Regional Banks
+http://dbpedia.org/resource/Industrial_and_Commercial_Bank_of_China,name,http://www.forbes.com/companies/agricultural-bank-of-china/,forbes,Agricultural Bank of China
+http://dbpedia.org/resource/Industrial_and_Commercial_Bank_of_China,name,http://dbpedia.org/resource/Industrial_and_Commercial_Bank_of_China,dbpedia,Industrial and Commercial Bank of China
+http://dbpedia.org/resource/Industrial_and_Commercial_Bank_of_China,revenue,http://www.forbes.com/companies/agricultural-bank-of-china/,forbes,136400000000
+http://dbpedia.org/resource/Chase_Aircraft,assets,http://www.forbes.com/companies/jpmorgan-chase/,forbes,2435300000000
+http://dbpedia.org/resource/Chase_Aircraft,city,http://dbpedia.org/resource/Chase_Aircraft,dbpedia,"New JerseyTrenton, New Jersey"
+http://dbpedia.org/resource/Chase_Aircraft,country,http://www.forbes.com/companies/jpmorgan-chase/,forbes,United States
+http://dbpedia.org/resource/Chase_Aircraft,country,http://dbpedia.org/resource/Chase_Aircraft,dbpedia,United States
+http://dbpedia.org/resource/Chase_Aircraft,founded,http://dbpedia.org/resource/Chase_Aircraft,dbpedia,1943-01-01
+http://dbpedia.org/resource/Chase_Aircraft,industry,http://dbpedia.org/resource/Chase_Aircraft,dbpedia,Aerospace manufacturer
+http://dbpedia.org/resource/Chase_Aircraft,industry,http://www.forbes.com/companies/jpmorgan-chase/,forbes,Major Banks
+http://dbpedia.org/resource/Chase_Aircraft,keypeople,http://dbpedia.org/resource/Chase_Aircraft,dbpedia,Michael Stroukoff
+http://dbpedia.org/resource/Chase_Aircraft,name,http://www.forbes.com/companies/jpmorgan-chase/,forbes,JPMorgan Chase
+http://dbpedia.org/resource/Chase_Aircraft,name,http://dbpedia.org/resource/Chase_Aircraft,dbpedia,Chase Aircraft
+http://dbpedia.org/resource/Chase_Aircraft,revenue,http://www.forbes.com/companies/jpmorgan-chase/,forbes,105700000000
+http://dbpedia.org/resource/Berkshire_Hathaway,assets,http://www.forbes.com/companies/berkshire-hathaway/,forbes,493400000000
+http://dbpedia.org/resource/Berkshire_Hathaway,assets,http://dbpedia.org/resource/Berkshire_Hathaway,dbpedia,484931000000
+http://dbpedia.org/resource/Berkshire_Hathaway,city,http://dbpedia.org/resource/Berkshire_Hathaway,dbpedia,"Kiewit PlazaOmaha, NebraskaNebraska"
+http://dbpedia.org/resource/Berkshire_Hathaway,country,http://www.forbes.com/companies/berkshire-hathaway/,forbes,United States
+http://dbpedia.org/resource/Berkshire_Hathaway,country,http://dbpedia.org/resource/Berkshire_Hathaway,dbpedia,United States
+http://dbpedia.org/resource/Berkshire_Hathaway,founded,http://dbpedia.org/resource/Berkshire_Hathaway,dbpedia,1839-01-01
+http://dbpedia.org/resource/Berkshire_Hathaway,industry,http://dbpedia.org/resource/Berkshire_Hathaway,dbpedia,Conglomerate (company)
+http://dbpedia.org/resource/Berkshire_Hathaway,industry,http://www.forbes.com/companies/berkshire-hathaway/,forbes,Investment Services
+http://dbpedia.org/resource/Berkshire_Hathaway,keypeople,http://dbpedia.org/resource/Berkshire_Hathaway,dbpedia,Oliver Chace
+http://dbpedia.org/resource/Berkshire_Hathaway,name,http://www.forbes.com/companies/berkshire-hathaway/,forbes,Berkshire Hathaway
+http://dbpedia.org/resource/Berkshire_Hathaway,name,http://dbpedia.org/resource/Berkshire_Hathaway,dbpedia,Berkshire Hathaway
+http://dbpedia.org/resource/Berkshire_Hathaway,revenue,http://www.forbes.com/companies/berkshire-hathaway/,forbes,178800000000
+fullcontact_6,assets,http://www.forbes.com/companies/exxon-mobil/,forbes,346800000000
+fullcontact_6,city,fullcontact_6,fullcontact,Houston
+fullcontact_6,country,http://www.forbes.com/companies/exxon-mobil/,forbes,United States
+fullcontact_6,country,http://dbpedia.org/resource/Oskar_Mobil_a.s.,dbpedia,Czechia
+fullcontact_6,country,fullcontact_6,fullcontact,United States
+fullcontact_6,founded,http://dbpedia.org/resource/Oskar_Mobil_a.s.,dbpedia,1999-01-01
+fullcontact_6,industry,http://dbpedia.org/resource/Oskar_Mobil_a.s.,dbpedia,Telecommunication
+fullcontact_6,industry,http://www.forbes.com/companies/exxon-mobil/,forbes,Oil & Gas Operations
+fullcontact_6,name,http://www.forbes.com/companies/exxon-mobil/,forbes,Exxon Mobil
+fullcontact_6,name,http://dbpedia.org/resource/Oskar_Mobil_a.s.,dbpedia,Oskar Mobil a.s.
+fullcontact_6,name,fullcontact_6,fullcontact,Exon Mobil
+fullcontact_6,revenue,http://www.forbes.com/companies/exxon-mobil/,forbes,394000000000
+fullcontact_707,assets,http://www.forbes.com/companies/general-electric/,forbes,656600000000
+fullcontact_707,city,http://dbpedia.org/resource/Prestolite_Electric,dbpedia,"Plymouth, Michigan"
+fullcontact_707,city,fullcontact_707,fullcontact,Raleigh
+fullcontact_707,country,http://www.forbes.com/companies/general-electric/,forbes,United States
+fullcontact_707,country,http://dbpedia.org/resource/Prestolite_Electric,dbpedia,United States
+fullcontact_707,country,fullcontact_707,fullcontact,United States
+fullcontact_707,founded,http://dbpedia.org/resource/Prestolite_Electric,dbpedia,1911-01-01
+fullcontact_707,industry,http://dbpedia.org/resource/Prestolite_Electric,dbpedia,Automotive industry
+fullcontact_707,industry,http://www.forbes.com/companies/general-electric/,forbes,Conglomerates
+fullcontact_707,name,http://www.forbes.com/companies/general-electric/,forbes,General Electric
+fullcontact_707,name,http://dbpedia.org/resource/Prestolite_Electric,dbpedia,Prestolite Electric
+fullcontact_707,name,fullcontact_707,fullcontact,Sumitomo Electric Lightwave
+fullcontact_707,revenue,http://www.forbes.com/companies/general-electric/,forbes,143300000000
+fullcontact_812,assets,http://www.forbes.com/companies/wells-fargo/,forbes,1543000000000
+fullcontact_812,assets,http://dbpedia.org/resource/Wells_Fargo,dbpedia,1527000000000
+fullcontact_812,city,http://dbpedia.org/resource/Wells_Fargo,dbpedia,"Charlotte, North CarolinaSan Francisco"
+fullcontact_812,city,fullcontact_812,fullcontact,Grafton
+fullcontact_812,country,http://www.forbes.com/companies/wells-fargo/,forbes,United States
+fullcontact_812,country,http://dbpedia.org/resource/Wells_Fargo,dbpedia,United States
+fullcontact_812,country,fullcontact_812,fullcontact,United States
+fullcontact_812,founded,http://dbpedia.org/resource/Wells_Fargo,dbpedia,1852-01-01
+fullcontact_812,founded,fullcontact_812,fullcontact,1852-01-01
+fullcontact_812,industry,http://dbpedia.org/resource/Wells_Fargo,dbpedia,Financial services
+fullcontact_812,industry,http://www.forbes.com/companies/wells-fargo/,forbes,Major Banks
+fullcontact_812,keypeople,http://dbpedia.org/resource/Wells_Fargo,dbpedia,"['Henry Wells', 'William Fargo']"
+fullcontact_812,name,http://www.forbes.com/companies/wells-fargo/,forbes,Wells Fargo
+fullcontact_812,name,http://dbpedia.org/resource/Wells_Fargo,dbpedia,Wells Fargo
+fullcontact_812,name,fullcontact_812,fullcontact,Wells Fargo
+fullcontact_812,revenue,http://www.forbes.com/companies/wells-fargo/,forbes,88700000000
+fullcontact_812,revenue,http://dbpedia.org/resource/Wells_Fargo,dbpedia,83780000000
+fullcontact_852,assets,http://www.forbes.com/companies/bank-of-china/,forbes,2291800000000
+fullcontact_852,city,http://dbpedia.org/resource/Bank_of_China,dbpedia,Beijing
+fullcontact_852,city,fullcontact_852,fullcontact,Beijing
+fullcontact_852,country,http://www.forbes.com/companies/bank-of-china/,forbes,China
+fullcontact_852,country,http://dbpedia.org/resource/Bank_of_China,dbpedia,"Taiwan, Province of China"
+fullcontact_852,country,fullcontact_852,fullcontact,China
+fullcontact_852,founded,http://dbpedia.org/resource/Bank_of_China,dbpedia,1912-01-01
+fullcontact_852,industry,http://dbpedia.org/resource/Bank_of_China,dbpedia,Financial services
+fullcontact_852,industry,http://www.forbes.com/companies/bank-of-china/,forbes,Major Banks
+fullcontact_852,name,http://www.forbes.com/companies/bank-of-china/,forbes,Bank of China
+fullcontact_852,name,http://dbpedia.org/resource/Bank_of_China,dbpedia,Bank of China
+fullcontact_852,name,fullcontact_852,fullcontact,Bank of China
+fullcontact_852,revenue,http://www.forbes.com/companies/bank-of-china/,forbes,105100000000
+http://dbpedia.org/resource/Royal_Worcester,assets,http://www.forbes.com/companies/royal-dutch-shell/,forbes,357500000000
+http://dbpedia.org/resource/Royal_Worcester,city,http://dbpedia.org/resource/Royal_Worcester,dbpedia,Stoke-on-Trent
+http://dbpedia.org/resource/Royal_Worcester,country,http://www.forbes.com/companies/royal-dutch-shell/,forbes,Netherlands
+http://dbpedia.org/resource/Royal_Worcester,country,http://dbpedia.org/resource/Royal_Worcester,dbpedia,United Kingdom
+http://dbpedia.org/resource/Royal_Worcester,founded,http://dbpedia.org/resource/Royal_Worcester,dbpedia,1751-01-01
+http://dbpedia.org/resource/Royal_Worcester,industry,http://dbpedia.org/resource/Royal_Worcester,dbpedia,Pottery
+http://dbpedia.org/resource/Royal_Worcester,industry,http://www.forbes.com/companies/royal-dutch-shell/,forbes,Oil & Gas Operations
+http://dbpedia.org/resource/Royal_Worcester,name,http://www.forbes.com/companies/royal-dutch-shell/,forbes,Royal Dutch Shell
+http://dbpedia.org/resource/Royal_Worcester,name,http://dbpedia.org/resource/Royal_Worcester,dbpedia,Royal Worcester
+http://dbpedia.org/resource/Royal_Worcester,revenue,http://www.forbes.com/companies/royal-dutch-shell/,forbes,451400000000
+fullcontact_1793,assets,http://www.forbes.com/companies/toyota-motor/,forbes,385500000000
+fullcontact_1793,city,http://dbpedia.org/resource/Foton_Motor,dbpedia,BeijingChangping District
+fullcontact_1793,city,fullcontact_1793,fullcontact,Burnaston
+fullcontact_1793,country,http://www.forbes.com/companies/toyota-motor/,forbes,Japan
+fullcontact_1793,country,http://dbpedia.org/resource/Foton_Motor,dbpedia,China
+fullcontact_1793,country,fullcontact_1793,fullcontact,United Kingdom
+fullcontact_1793,founded,http://dbpedia.org/resource/Foton_Motor,dbpedia,1996-01-01
+fullcontact_1793,founded,fullcontact_1793,fullcontact,1989-01-01
+fullcontact_1793,industry,http://dbpedia.org/resource/Foton_Motor,dbpedia,Automotive industry
+fullcontact_1793,industry,http://www.forbes.com/companies/toyota-motor/,forbes,Auto & Truck Manufacturers
+fullcontact_1793,name,http://www.forbes.com/companies/toyota-motor/,forbes,Toyota Motor
+fullcontact_1793,name,http://dbpedia.org/resource/Foton_Motor,dbpedia,Foton Motor
+fullcontact_1793,name,fullcontact_1793,fullcontact,Toyota Motor Manufacturing UK
+fullcontact_1793,revenue,http://www.forbes.com/companies/toyota-motor/,forbes,255600000000
+fullcontact_134,assets,http://www.forbes.com/companies/bank-of-america/,forbes,2113800000000
+fullcontact_134,city,http://dbpedia.org/resource/Bank_of_Florida,dbpedia,"Naples, Florida"
+fullcontact_134,city,fullcontact_134,fullcontact,Charlotte
+fullcontact_134,country,http://www.forbes.com/companies/bank-of-america/,forbes,United States
+fullcontact_134,country,http://dbpedia.org/resource/Bank_of_Florida,dbpedia,United States
+fullcontact_134,country,fullcontact_134,fullcontact,United States
+fullcontact_134,founded,http://dbpedia.org/resource/Bank_of_Florida,dbpedia,1998-01-01
+fullcontact_134,industry,http://dbpedia.org/resource/Bank_of_Florida,dbpedia,Financial services
+fullcontact_134,industry,http://www.forbes.com/companies/bank-of-america/,forbes,Major Banks
+fullcontact_134,name,http://www.forbes.com/companies/bank-of-america/,forbes,Bank of America
+fullcontact_134,name,http://dbpedia.org/resource/Bank_of_Florida,dbpedia,Bank of Florida
+fullcontact_134,name,fullcontact_134,fullcontact,Bank of America Corporation
+fullcontact_134,revenue,http://www.forbes.com/companies/bank-of-america/,forbes,101500000000
+fullcontact_390,assets,http://www.forbes.com/companies/hsbc-holdings/,forbes,2671300000000
+fullcontact_390,city,http://dbpedia.org/resource/Hansteen_Holdings,dbpedia,London
+fullcontact_390,city,fullcontact_390,fullcontact,London
+fullcontact_390,country,http://www.forbes.com/companies/hsbc-holdings/,forbes,United Kingdom
+fullcontact_390,country,http://dbpedia.org/resource/Hansteen_Holdings,dbpedia,United Kingdom
+fullcontact_390,country,fullcontact_390,fullcontact,United Kingdom
+fullcontact_390,founded,http://dbpedia.org/resource/Hansteen_Holdings,dbpedia,2005-01-01
+fullcontact_390,founded,fullcontact_390,fullcontact,1865-01-01
+fullcontact_390,industry,http://dbpedia.org/resource/Hansteen_Holdings,dbpedia,Property
+fullcontact_390,industry,http://www.forbes.com/companies/hsbc-holdings/,forbes,Major Banks
+fullcontact_390,name,http://www.forbes.com/companies/hsbc-holdings/,forbes,HSBC Holdings
+fullcontact_390,name,http://dbpedia.org/resource/Hansteen_Holdings,dbpedia,Hansteen Holdings
+fullcontact_390,name,fullcontact_390,fullcontact,HSBC
+fullcontact_390,revenue,http://www.forbes.com/companies/hsbc-holdings/,forbes,79600000000
+fullcontact_390,revenue,http://dbpedia.org/resource/Hansteen_Holdings,dbpedia,83000000
+fullcontact_102,assets,http://www.forbes.com/companies/apple/,forbes,225200000000
+fullcontact_102,assets,http://dbpedia.org/resource/Apple_Inc.,dbpedia,207000000000
+fullcontact_102,city,http://dbpedia.org/resource/Apple_Inc.,dbpedia,"Cupertino, CaliforniaApple CampusCaliforniaInfinite Loop (street)"
+fullcontact_102,city,fullcontact_102,fullcontact,Cupertino
+fullcontact_102,country,http://www.forbes.com/companies/apple/,forbes,United States
+fullcontact_102,country,http://dbpedia.org/resource/Apple_Inc.,dbpedia,United States
+fullcontact_102,country,fullcontact_102,fullcontact,United States
+fullcontact_102,founded,http://dbpedia.org/resource/Apple_Inc.,dbpedia,1976-01-01
+fullcontact_102,industry,http://dbpedia.org/resource/Apple_Inc.,dbpedia,Computer hardware
+fullcontact_102,industry,http://www.forbes.com/companies/apple/,forbes,Computer Hardware
+fullcontact_102,name,http://www.forbes.com/companies/apple/,forbes,Apple
+fullcontact_102,name,http://dbpedia.org/resource/Apple_Inc.,dbpedia,Apple Inc.
+fullcontact_102,name,fullcontact_102,fullcontact,Apple Inc.
+fullcontact_102,revenue,http://www.forbes.com/companies/apple/,forbes,173800000000
+fullcontact_102,revenue,http://dbpedia.org/resource/Apple_Inc.,dbpedia,170910000000
+fullcontact_215,assets,http://www.forbes.com/companies/citigroup/,forbes,1883400000000
+fullcontact_215,city,fullcontact_215,fullcontact,New York
+fullcontact_215,country,http://www.forbes.com/companies/citigroup/,forbes,United States
+fullcontact_215,country,fullcontact_215,fullcontact,United States
+fullcontact_215,founded,fullcontact_215,fullcontact,1812-01-01
+fullcontact_215,industry,http://www.forbes.com/companies/citigroup/,forbes,Major Banks
+fullcontact_215,name,http://www.forbes.com/companies/citigroup/,forbes,Citigroup
+fullcontact_215,name,fullcontact_215,fullcontact,Citigroup
+fullcontact_215,revenue,http://www.forbes.com/companies/citigroup/,forbes,94100000000
+fullcontact_607,assets,http://www.forbes.com/companies/prudential/,forbes,528500000000
+fullcontact_607,city,http://dbpedia.org/resource/Prudential_plc,dbpedia,London
+fullcontact_607,city,fullcontact_607,fullcontact,Newark
+fullcontact_607,country,http://www.forbes.com/companies/prudential/,forbes,United Kingdom
+fullcontact_607,country,http://dbpedia.org/resource/Prudential_plc,dbpedia,United Kingdom
+fullcontact_607,country,fullcontact_607,fullcontact,United States
+fullcontact_607,founded,http://dbpedia.org/resource/Prudential_plc,dbpedia,1848-01-01
+fullcontact_607,founded,fullcontact_607,fullcontact,1875-01-01
+fullcontact_607,industry,http://dbpedia.org/resource/Prudential_plc,dbpedia,Financial services
+fullcontact_607,industry,http://www.forbes.com/companies/prudential/,forbes,Life & Health Insurance
+fullcontact_607,name,http://www.forbes.com/companies/prudential/,forbes,Prudential
+fullcontact_607,name,http://dbpedia.org/resource/Prudential_plc,dbpedia,Prudential plc
+fullcontact_607,name,fullcontact_607,fullcontact,Prudential - Bring your Challenges
+fullcontact_607,revenue,http://www.forbes.com/companies/prudential/,forbes,81900000000
+fullcontact_607,revenue,http://dbpedia.org/resource/Prudential_plc,dbpedia,30502000000
+fullcontact_114,assets,http://www.forbes.com/companies/astrazeneca/,forbes,55900000000
+fullcontact_114,city,fullcontact_114,fullcontact,London
+fullcontact_114,country,http://www.forbes.com/companies/astrazeneca/,forbes,United Kingdom
+fullcontact_114,country,fullcontact_114,fullcontact,United Kingdom
+fullcontact_114,industry,http://www.forbes.com/companies/astrazeneca/,forbes,Pharmaceuticals
+fullcontact_114,name,http://www.forbes.com/companies/astrazeneca/,forbes,AstraZeneca
+fullcontact_114,name,fullcontact_114,fullcontact,AstraZeneca Careers
+fullcontact_114,revenue,http://www.forbes.com/companies/astrazeneca/,forbes,25700000000
+http://dbpedia.org/resource/B&N_Bank,assets,http://www.forbes.com/companies/vtb-bank/,forbes,262000000000
+http://dbpedia.org/resource/B&N_Bank,assets,http://dbpedia.org/resource/B&N_Bank,dbpedia,3954000
+http://dbpedia.org/resource/B&N_Bank,city,http://dbpedia.org/resource/B&N_Bank,dbpedia,Moscow
+http://dbpedia.org/resource/B&N_Bank,country,http://www.forbes.com/companies/vtb-bank/,forbes,Russian Federation
+http://dbpedia.org/resource/B&N_Bank,country,http://dbpedia.org/resource/B&N_Bank,dbpedia,Russian Federation
+http://dbpedia.org/resource/B&N_Bank,founded,http://dbpedia.org/resource/B&N_Bank,dbpedia,1993-01-01
+http://dbpedia.org/resource/B&N_Bank,industry,http://dbpedia.org/resource/B&N_Bank,dbpedia,Bank
+http://dbpedia.org/resource/B&N_Bank,industry,http://www.forbes.com/companies/vtb-bank/,forbes,Regional Banks
+http://dbpedia.org/resource/B&N_Bank,name,http://www.forbes.com/companies/vtb-bank/,forbes,VTB Bank
+http://dbpedia.org/resource/B&N_Bank,name,http://dbpedia.org/resource/B&N_Bank,dbpedia,B&N Bank
+http://dbpedia.org/resource/B&N_Bank,revenue,http://www.forbes.com/companies/vtb-bank/,forbes,22800000000
+fullcontact_48,assets,http://www.forbes.com/companies/accenture/,forbes,16400000000
+fullcontact_48,city,fullcontact_48,fullcontact,San Diego
+fullcontact_48,country,http://www.forbes.com/companies/accenture/,forbes,Ireland
+fullcontact_48,country,fullcontact_48,fullcontact,United States
+fullcontact_48,industry,http://www.forbes.com/companies/accenture/,forbes,Computer Services
+fullcontact_48,name,http://www.forbes.com/companies/accenture/,forbes,Accenture
+fullcontact_48,name,fullcontact_48,fullcontact,Accenture
+fullcontact_48,revenue,http://www.forbes.com/companies/accenture/,forbes,30600000000
+http://dbpedia.org/resource/English_Indian_Clays,assets,http://www.forbes.com/companies/indian-oil/,forbes,43700000000
+http://dbpedia.org/resource/English_Indian_Clays,city,http://dbpedia.org/resource/English_Indian_Clays,dbpedia,KollamNew DelhiYamuna NagarShimogaThiruvananthapuram
+http://dbpedia.org/resource/English_Indian_Clays,country,http://www.forbes.com/companies/indian-oil/,forbes,India
+http://dbpedia.org/resource/English_Indian_Clays,country,http://dbpedia.org/resource/English_Indian_Clays,dbpedia,India
+http://dbpedia.org/resource/English_Indian_Clays,founded,http://dbpedia.org/resource/English_Indian_Clays,dbpedia,0018-01-01
+http://dbpedia.org/resource/English_Indian_Clays,industry,http://dbpedia.org/resource/English_Indian_Clays,dbpedia,Manufacturing
+http://dbpedia.org/resource/English_Indian_Clays,industry,http://www.forbes.com/companies/indian-oil/,forbes,Oil & Gas Operations
+http://dbpedia.org/resource/English_Indian_Clays,name,http://www.forbes.com/companies/indian-oil/,forbes,Indian Oil
+http://dbpedia.org/resource/English_Indian_Clays,name,http://dbpedia.org/resource/English_Indian_Clays,dbpedia,English Indian Clays
+http://dbpedia.org/resource/English_Indian_Clays,revenue,http://www.forbes.com/companies/indian-oil/,forbes,74600000000
+fullcontact_279,assets,http://www.forbes.com/companies/ecolab/,forbes,19600000000
+fullcontact_279,country,http://www.forbes.com/companies/ecolab/,forbes,United States
+fullcontact_279,founded,fullcontact_279,fullcontact,1923-01-01
+fullcontact_279,industry,http://www.forbes.com/companies/ecolab/,forbes,Specialized Chemicals
+fullcontact_279,name,http://www.forbes.com/companies/ecolab/,forbes,Ecolab
+fullcontact_279,name,fullcontact_279,fullcontact,Ecolab
+fullcontact_279,revenue,http://www.forbes.com/companies/ecolab/,forbes,13300000000
+fullcontact_483,assets,http://www.forbes.com/companies/deutsche-lufthansa/,forbes,40100000000
+fullcontact_483,city,http://dbpedia.org/resource/Deutsche_Flugsicherung,dbpedia,"Langen, Hesse"
+fullcontact_483,city,fullcontact_483,fullcontact,Cologne
+fullcontact_483,country,http://dbpedia.org/resource/Deutsche_Flugsicherung,dbpedia,Germany
+fullcontact_483,country,fullcontact_483,fullcontact,Germany
+fullcontact_483,founded,http://dbpedia.org/resource/Deutsche_Flugsicherung,dbpedia,1993-01-01
+fullcontact_483,founded,fullcontact_483,fullcontact,1955-01-01
+fullcontact_483,industry,http://dbpedia.org/resource/Deutsche_Flugsicherung,dbpedia,Air traffic control
+fullcontact_483,industry,http://www.forbes.com/companies/deutsche-lufthansa/,forbes,Airline
+fullcontact_483,name,http://www.forbes.com/companies/deutsche-lufthansa/,forbes,Deutsche Lufthansa
+fullcontact_483,name,http://dbpedia.org/resource/Deutsche_Flugsicherung,dbpedia,Deutsche Flugsicherung
+fullcontact_483,name,fullcontact_483,fullcontact,Lufthansa
+fullcontact_483,revenue,http://www.forbes.com/companies/deutsche-lufthansa/,forbes,39900000000
+http://dbpedia.org/resource/Afghan_Telecom,assets,http://www.forbes.com/companies/chunghwa-telecom/,forbes,14300000000
+http://dbpedia.org/resource/Afghan_Telecom,city,http://dbpedia.org/resource/Afghan_Telecom,dbpedia,Kabul
+http://dbpedia.org/resource/Afghan_Telecom,country,http://www.forbes.com/companies/chunghwa-telecom/,forbes,"Taiwan, Province of China[a]"
+http://dbpedia.org/resource/Afghan_Telecom,country,http://dbpedia.org/resource/Afghan_Telecom,dbpedia,Afghanistan
+http://dbpedia.org/resource/Afghan_Telecom,founded,http://dbpedia.org/resource/Afghan_Telecom,dbpedia,2005-01-01
+http://dbpedia.org/resource/Afghan_Telecom,industry,http://dbpedia.org/resource/Afghan_Telecom,dbpedia,Telecommunication
+http://dbpedia.org/resource/Afghan_Telecom,industry,http://www.forbes.com/companies/chunghwa-telecom/,forbes,Telecommunications services
+http://dbpedia.org/resource/Afghan_Telecom,name,http://www.forbes.com/companies/chunghwa-telecom/,forbes,Chunghwa Telecom
+http://dbpedia.org/resource/Afghan_Telecom,name,http://dbpedia.org/resource/Afghan_Telecom,dbpedia,Afghan Telecom
+http://dbpedia.org/resource/Afghan_Telecom,revenue,http://www.forbes.com/companies/chunghwa-telecom/,forbes,7700000000
+fullcontact_691,assets,http://www.forbes.com/companies/solvay/,forbes,25400000000
+fullcontact_691,city,http://dbpedia.org/resource/Solvay_Indupa,dbpedia,Buenos Aires
+fullcontact_691,city,fullcontact_691,fullcontact,Brussels
+fullcontact_691,country,http://www.forbes.com/companies/solvay/,forbes,Belgium
+fullcontact_691,country,http://dbpedia.org/resource/Solvay_Indupa,dbpedia,Argentina
+fullcontact_691,country,fullcontact_691,fullcontact,Belgium
+fullcontact_691,founded,http://dbpedia.org/resource/Solvay_Indupa,dbpedia,1948-01-01
+fullcontact_691,industry,http://dbpedia.org/resource/Solvay_Indupa,dbpedia,Petrochemical
+fullcontact_691,industry,http://www.forbes.com/companies/solvay/,forbes,Diversified Chemicals
+fullcontact_691,name,http://www.forbes.com/companies/solvay/,forbes,Solvay
+fullcontact_691,name,http://dbpedia.org/resource/Solvay_Indupa,dbpedia,Solvay Indupa
+fullcontact_691,name,fullcontact_691,fullcontact,Solvay Group
+fullcontact_691,revenue,http://www.forbes.com/companies/solvay/,forbes,15100000000
+fullcontact_691,revenue,http://dbpedia.org/resource/Solvay_Indupa,dbpedia,654900000
+fullcontact_385,assets,http://www.forbes.com/companies/hollyfrontier/,forbes,10100000000
+fullcontact_385,assets,http://dbpedia.org/resource/HollyFrontier,dbpedia,10328000000
+fullcontact_385,city,http://dbpedia.org/resource/HollyFrontier,dbpedia,TexasDallas
+fullcontact_385,city,fullcontact_385,fullcontact,Dallas
+fullcontact_385,country,http://www.forbes.com/companies/hollyfrontier/,forbes,United States
+fullcontact_385,country,http://dbpedia.org/resource/HollyFrontier,dbpedia,United States
+fullcontact_385,country,fullcontact_385,fullcontact,United States
+fullcontact_385,founded,http://dbpedia.org/resource/HollyFrontier,dbpedia,1947-01-01
+fullcontact_385,founded,fullcontact_385,fullcontact,1947-01-01
+fullcontact_385,industry,http://dbpedia.org/resource/HollyFrontier,dbpedia,List of oil exploration and production companies
+fullcontact_385,industry,http://www.forbes.com/companies/hollyfrontier/,forbes,Oil & Gas Operations
+fullcontact_385,name,http://www.forbes.com/companies/hollyfrontier/,forbes,HollyFrontier
+fullcontact_385,name,http://dbpedia.org/resource/HollyFrontier,dbpedia,HollyFrontier
+fullcontact_385,name,fullcontact_385,fullcontact,HollyFrontier Corporation
+fullcontact_385,revenue,http://www.forbes.com/companies/hollyfrontier/,forbes,20200000000
+fullcontact_882,assets,http://www.forbes.com/companies/industries-qatar/,forbes,9600000000
+fullcontact_882,city,http://dbpedia.org/resource/Qatar_Investment_Authority,dbpedia,Doha
+fullcontact_882,city,fullcontact_882,fullcontact,Moffett Field
+fullcontact_882,country,http://www.forbes.com/companies/industries-qatar/,forbes,Qatar
+fullcontact_882,country,http://dbpedia.org/resource/Qatar_Investment_Authority,dbpedia,Qatar
+fullcontact_882,founded,http://dbpedia.org/resource/Qatar_Investment_Authority,dbpedia,2005-01-01
+fullcontact_882,industry,http://www.forbes.com/companies/industries-qatar/,forbes,Specialized Chemicals
+fullcontact_882,name,http://www.forbes.com/companies/industries-qatar/,forbes,Industries Qatar
+fullcontact_882,name,http://dbpedia.org/resource/Qatar_Investment_Authority,dbpedia,Qatar Investment Authority
+fullcontact_882,name,fullcontact_882,fullcontact,Deep Space Industries
+fullcontact_882,revenue,http://www.forbes.com/companies/industries-qatar/,forbes,1600000000
+fullcontact_1436,assets,http://www.forbes.com/companies/bank-of-greece/,forbes,150900000000
+fullcontact_1436,city,http://dbpedia.org/resource/Geniki_Bank,dbpedia,Athens
+fullcontact_1436,country,http://www.forbes.com/companies/bank-of-greece/,forbes,Greece
+fullcontact_1436,country,http://dbpedia.org/resource/Geniki_Bank,dbpedia,Greece
+fullcontact_1436,founded,http://dbpedia.org/resource/Geniki_Bank,dbpedia,1937-01-01
+fullcontact_1436,industry,http://dbpedia.org/resource/Geniki_Bank,dbpedia,Financial services
+fullcontact_1436,industry,http://www.forbes.com/companies/bank-of-greece/,forbes,Major Banks
+fullcontact_1436,name,http://www.forbes.com/companies/bank-of-greece/,forbes,Bank of Greece
+fullcontact_1436,name,http://dbpedia.org/resource/Geniki_Bank,dbpedia,Geniki Bank
+fullcontact_1436,name,fullcontact_1436,fullcontact,Rise of the Triad
+fullcontact_1436,revenue,http://www.forbes.com/companies/bank-of-greece/,forbes,2800000000
+fullcontact_616,assets,http://www.forbes.com/companies/randstad-holding/,forbes,9100000000
+fullcontact_616,assets,http://dbpedia.org/resource/NKT_Holding,dbpedia,12995
+fullcontact_616,city,http://dbpedia.org/resource/NKT_Holding,dbpedia,Copenhagen
+fullcontact_616,city,fullcontact_616,fullcontact,Amsterdam
+fullcontact_616,country,http://www.forbes.com/companies/randstad-holding/,forbes,Netherlands
+fullcontact_616,country,http://dbpedia.org/resource/NKT_Holding,dbpedia,Denmark
+fullcontact_616,country,fullcontact_616,fullcontact,Netherlands
+fullcontact_616,founded,http://dbpedia.org/resource/NKT_Holding,dbpedia,1891-01-01
+fullcontact_616,founded,fullcontact_616,fullcontact,1960-01-01
+fullcontact_616,industry,http://www.forbes.com/companies/randstad-holding/,forbes,Business & Personal Services
+fullcontact_616,name,http://www.forbes.com/companies/randstad-holding/,forbes,Randstad Holding
+fullcontact_616,name,http://dbpedia.org/resource/NKT_Holding,dbpedia,NKT Holding
+fullcontact_616,name,fullcontact_616,fullcontact,Randstad USA
+fullcontact_616,revenue,http://www.forbes.com/companies/randstad-holding/,forbes,22000000000
+fullcontact_616,revenue,http://dbpedia.org/resource/NKT_Holding,dbpedia,15809000000
+http://dbpedia.org/resource/Banco_Ita%C3%BA_Chile,assets,http://www.forbes.com/companies/bci-banco-credito/,forbes,38500000000
+http://dbpedia.org/resource/Banco_Ita%C3%BA_Chile,assets,http://dbpedia.org/resource/Banco_Ita%C3%BA_Chile,dbpedia,11300000000
+http://dbpedia.org/resource/Banco_Ita%C3%BA_Chile,city,http://dbpedia.org/resource/Banco_Ita%C3%BA_Chile,dbpedia,Santiago
+http://dbpedia.org/resource/Banco_Ita%C3%BA_Chile,country,http://www.forbes.com/companies/bci-banco-credito/,forbes,Chile
+http://dbpedia.org/resource/Banco_Ita%C3%BA_Chile,country,http://dbpedia.org/resource/Banco_Ita%C3%BA_Chile,dbpedia,Chile
+http://dbpedia.org/resource/Banco_Ita%C3%BA_Chile,founded,http://dbpedia.org/resource/Banco_Ita%C3%BA_Chile,dbpedia,2006-01-01
+http://dbpedia.org/resource/Banco_Ita%C3%BA_Chile,industry,http://dbpedia.org/resource/Banco_Ita%C3%BA_Chile,dbpedia,Financial services
+http://dbpedia.org/resource/Banco_Ita%C3%BA_Chile,industry,http://www.forbes.com/companies/bci-banco-credito/,forbes,Regional Banks
+http://dbpedia.org/resource/Banco_Ita%C3%BA_Chile,name,http://www.forbes.com/companies/bci-banco-credito/,forbes,BCI-Banco Credito
+http://dbpedia.org/resource/Banco_Ita%C3%BA_Chile,name,http://dbpedia.org/resource/Banco_Ita%C3%BA_Chile,dbpedia,Banco Itaú Chile
+http://dbpedia.org/resource/Banco_Ita%C3%BA_Chile,revenue,http://www.forbes.com/companies/bci-banco-credito/,forbes,3200000000
+http://dbpedia.org/resource/Banco_Ita%C3%BA_Chile,revenue,http://dbpedia.org/resource/Banco_Ita%C3%BA_Chile,dbpedia,436600000
+fullcontact_591,assets,http://www.forbes.com/companies/pldt/,forbes,9000000000
+fullcontact_591,city,fullcontact_591,fullcontact,Makati
+fullcontact_591,country,http://www.forbes.com/companies/pldt/,forbes,Philippines
+fullcontact_591,country,fullcontact_591,fullcontact,Philippines
+fullcontact_591,industry,http://www.forbes.com/companies/pldt/,forbes,Telecommunications services
+fullcontact_591,name,http://www.forbes.com/companies/pldt/,forbes,PLDT
+fullcontact_591,name,fullcontact_591,fullcontact,PLDT Public Affairs
+fullcontact_591,revenue,http://www.forbes.com/companies/pldt/,forbes,4000000000
+fullcontact_594,assets,http://www.forbes.com/companies/popular/,forbes,35700000000
+fullcontact_594,city,fullcontact_594,fullcontact,Hato Rey
+fullcontact_594,founded,fullcontact_594,fullcontact,1948-01-01
+fullcontact_594,industry,http://www.forbes.com/companies/popular/,forbes,Regional Banks
+fullcontact_594,name,http://www.forbes.com/companies/popular/,forbes,Popular
+fullcontact_594,name,fullcontact_594,fullcontact,Id Popular
+fullcontact_594,revenue,http://www.forbes.com/companies/popular/,forbes,2500000000
+http://dbpedia.org/resource/Urban_Air,assets,http://www.forbes.com/companies/korean-air/,forbes,21700000000
+http://dbpedia.org/resource/Urban_Air,city,http://dbpedia.org/resource/Urban_Air,dbpedia,Ústí nad Orlicí
+http://dbpedia.org/resource/Urban_Air,country,http://www.forbes.com/companies/korean-air/,forbes,Korea (Republic of)
+http://dbpedia.org/resource/Urban_Air,country,http://dbpedia.org/resource/Urban_Air,dbpedia,Czechia
+http://dbpedia.org/resource/Urban_Air,founded,http://dbpedia.org/resource/Urban_Air,dbpedia,1998-01-01
+http://dbpedia.org/resource/Urban_Air,industry,http://dbpedia.org/resource/Urban_Air,dbpedia,Aerospace
+http://dbpedia.org/resource/Urban_Air,industry,http://www.forbes.com/companies/korean-air/,forbes,Airline
+http://dbpedia.org/resource/Urban_Air,name,http://www.forbes.com/companies/korean-air/,forbes,Korean Air
+http://dbpedia.org/resource/Urban_Air,name,http://dbpedia.org/resource/Urban_Air,dbpedia,Urban Air
+http://dbpedia.org/resource/Urban_Air,revenue,http://www.forbes.com/companies/korean-air/,forbes,10900000000
+http://dbpedia.org/resource/China_Dongxiang,assets,http://www.forbes.com/companies/china-longyuan-power/,forbes,18300000000
+http://dbpedia.org/resource/China_Dongxiang,city,http://dbpedia.org/resource/China_Dongxiang,dbpedia,Beijing
+http://dbpedia.org/resource/China_Dongxiang,country,http://www.forbes.com/companies/china-longyuan-power/,forbes,China
+http://dbpedia.org/resource/China_Dongxiang,country,http://dbpedia.org/resource/China_Dongxiang,dbpedia,China
+http://dbpedia.org/resource/China_Dongxiang,founded,http://dbpedia.org/resource/China_Dongxiang,dbpedia,2007-01-01
+http://dbpedia.org/resource/China_Dongxiang,industry,http://dbpedia.org/resource/China_Dongxiang,dbpedia,Sport
+http://dbpedia.org/resource/China_Dongxiang,industry,http://www.forbes.com/companies/china-longyuan-power/,forbes,Diversified Utilities
+http://dbpedia.org/resource/China_Dongxiang,name,http://www.forbes.com/companies/china-longyuan-power/,forbes,China Longyuan Power
+http://dbpedia.org/resource/China_Dongxiang,name,http://dbpedia.org/resource/China_Dongxiang,dbpedia,China Dongxiang
+http://dbpedia.org/resource/China_Dongxiang,revenue,http://www.forbes.com/companies/china-longyuan-power/,forbes,3100000000
+fullcontact_823,assets,http://www.forbes.com/companies/wistron/,forbes,9700000000
+fullcontact_823,city,fullcontact_823,fullcontact,Taipei
+fullcontact_823,country,http://www.forbes.com/companies/wistron/,forbes,"Taiwan, Province of China[a]"
+fullcontact_823,country,http://dbpedia.org/resource/Wistron_Corporation,dbpedia,"Taiwan, Province of China"
+fullcontact_823,country,fullcontact_823,fullcontact,"Taiwan, Province of China"
+fullcontact_823,founded,http://dbpedia.org/resource/Wistron_Corporation,dbpedia,2001-01-01
+fullcontact_823,industry,http://www.forbes.com/companies/wistron/,forbes,Computer Hardware
+fullcontact_823,name,http://www.forbes.com/companies/wistron/,forbes,Wistron
+fullcontact_823,name,http://dbpedia.org/resource/Wistron_Corporation,dbpedia,Wistron Corporation
+fullcontact_823,name,fullcontact_823,fullcontact,Wistron Corporation
+fullcontact_823,revenue,http://www.forbes.com/companies/wistron/,forbes,22000000000
+fullcontact_1963,assets,http://www.forbes.com/companies/federal-grid-of-ues/,forbes,38300000000
+fullcontact_1963,city,http://dbpedia.org/resource/RAO_UES,dbpedia,Moscow
+fullcontact_1963,city,fullcontact_1963,fullcontact,Moscow
+fullcontact_1963,country,http://www.forbes.com/companies/federal-grid-of-ues/,forbes,Russian Federation
+fullcontact_1963,country,http://dbpedia.org/resource/RAO_UES,dbpedia,Russian Federation
+fullcontact_1963,country,fullcontact_1963,fullcontact,Russian Federation
+fullcontact_1963,founded,http://dbpedia.org/resource/RAO_UES,dbpedia,1992-01-01
+fullcontact_1963,industry,http://dbpedia.org/resource/RAO_UES,dbpedia,Electricity
+fullcontact_1963,industry,http://www.forbes.com/companies/federal-grid-of-ues/,forbes,Electric Utilities
+fullcontact_1963,name,http://www.forbes.com/companies/federal-grid-of-ues/,forbes,Federal Grid of UES
+fullcontact_1963,name,http://dbpedia.org/resource/RAO_UES,dbpedia,RAO UES
+fullcontact_1963,name,fullcontact_1963,fullcontact,Federal State Unitary Enterprise Russian Post
+fullcontact_1963,revenue,http://www.forbes.com/companies/federal-grid-of-ues/,forbes,4800000000
+fullcontact_1235,assets,http://www.forbes.com/companies/realogy-holdings/,forbes,7300000000
+fullcontact_1235,city,http://dbpedia.org/resource/Automotive_Components_Holdings,dbpedia,"MichiganDearborn, Michigan"
+fullcontact_1235,city,fullcontact_1235,fullcontact,Madison
+fullcontact_1235,country,http://www.forbes.com/companies/realogy-holdings/,forbes,United States
+fullcontact_1235,country,http://dbpedia.org/resource/Automotive_Components_Holdings,dbpedia,United States
+fullcontact_1235,country,fullcontact_1235,fullcontact,United States
+fullcontact_1235,founded,http://dbpedia.org/resource/Automotive_Components_Holdings,dbpedia,2005-01-01
+fullcontact_1235,industry,http://dbpedia.org/resource/Automotive_Components_Holdings,dbpedia,Automotive industry
+fullcontact_1235,name,http://www.forbes.com/companies/realogy-holdings/,forbes,Realogy Holdings
+fullcontact_1235,name,http://dbpedia.org/resource/Automotive_Components_Holdings,dbpedia,Automotive Components Holdings
+fullcontact_1235,name,fullcontact_1235,fullcontact,Realogy Holdings Corp.
+fullcontact_1235,revenue,http://www.forbes.com/companies/realogy-holdings/,forbes,5300000000
+http://dbpedia.org/resource/SMS_Holdings_Corporation,assets,http://www.forbes.com/companies/rmb-holdings/,forbes,3000000000
+http://dbpedia.org/resource/SMS_Holdings_Corporation,city,http://dbpedia.org/resource/SMS_Holdings_Corporation,dbpedia,"Nashville, Tennessee"
+http://dbpedia.org/resource/SMS_Holdings_Corporation,country,http://www.forbes.com/companies/rmb-holdings/,forbes,South Africa
+http://dbpedia.org/resource/SMS_Holdings_Corporation,country,http://dbpedia.org/resource/SMS_Holdings_Corporation,dbpedia,United States
+http://dbpedia.org/resource/SMS_Holdings_Corporation,founded,http://dbpedia.org/resource/SMS_Holdings_Corporation,dbpedia,1988-01-01
+http://dbpedia.org/resource/SMS_Holdings_Corporation,industry,http://www.forbes.com/companies/rmb-holdings/,forbes,Investment Services
+http://dbpedia.org/resource/SMS_Holdings_Corporation,name,http://www.forbes.com/companies/rmb-holdings/,forbes,RMB Holdings
+http://dbpedia.org/resource/SMS_Holdings_Corporation,name,http://dbpedia.org/resource/SMS_Holdings_Corporation,dbpedia,SMS Holdings Corporation
+http://dbpedia.org/resource/SMS_Holdings_Corporation,revenue,http://www.forbes.com/companies/rmb-holdings/,forbes,0
+fullcontact_142,assets,http://www.forbes.com/companies/air-canada/,forbes,8900000000
+fullcontact_142,city,http://dbpedia.org/resource/Pixar_Canada,dbpedia,VancouverBritish Columbia
+fullcontact_142,city,fullcontact_142,fullcontact,Toronto
+fullcontact_142,country,http://www.forbes.com/companies/air-canada/,forbes,Canada
+fullcontact_142,country,http://dbpedia.org/resource/Pixar_Canada,dbpedia,Canada
+fullcontact_142,country,fullcontact_142,fullcontact,Canada
+fullcontact_142,founded,http://dbpedia.org/resource/Pixar_Canada,dbpedia,2009-01-01
+fullcontact_142,industry,http://www.forbes.com/companies/air-canada/,forbes,Airline
+fullcontact_142,name,http://www.forbes.com/companies/air-canada/,forbes,Air Canada
+fullcontact_142,name,http://dbpedia.org/resource/Pixar_Canada,dbpedia,Pixar Canada
+fullcontact_142,name,fullcontact_142,fullcontact,Bell Canada
+fullcontact_142,revenue,http://www.forbes.com/companies/air-canada/,forbes,12000000000
+fullcontact_1187,assets,http://www.forbes.com/companies/shui-on-land/,forbes,16300000000
+fullcontact_1187,city,http://dbpedia.org/resource/Shui_On_Land,dbpedia,Shanghai
+fullcontact_1187,city,fullcontact_1187,fullcontact,Bradenton
+fullcontact_1187,country,http://www.forbes.com/companies/shui-on-land/,forbes,China
+fullcontact_1187,country,http://dbpedia.org/resource/Shui_On_Land,dbpedia,China
+fullcontact_1187,country,fullcontact_1187,fullcontact,United States
+fullcontact_1187,founded,http://dbpedia.org/resource/Shui_On_Land,dbpedia,2004-01-01
+fullcontact_1187,industry,http://dbpedia.org/resource/Shui_On_Land,dbpedia,Real estate
+fullcontact_1187,industry,http://www.forbes.com/companies/shui-on-land/,forbes,Real Estate
+fullcontact_1187,name,http://www.forbes.com/companies/shui-on-land/,forbes,Shui On Land
+fullcontact_1187,name,http://dbpedia.org/resource/Shui_On_Land,dbpedia,Shui On Land
+fullcontact_1187,name,fullcontact_1187,fullcontact,Game on
+fullcontact_1187,revenue,http://www.forbes.com/companies/shui-on-land/,forbes,1700000000

@@ -235,3 +235,7 @@ data/*
 .venv/
 
 .DS_Store
+
+# Node (frontend)
+node_modules/
+.vite/
