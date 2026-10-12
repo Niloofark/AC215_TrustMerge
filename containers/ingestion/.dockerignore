@@ -1,0 +1,6 @@
+.venv
+__pycache__
+*.pyc
+# Source data is mounted at run time, never copied into the image
+src/companies/
+output/
