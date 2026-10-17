@@ -8,7 +8,7 @@ args="$@"
 echo $args
 
 # Activate virtual environment
-source /.venv/bin/activate
+source /home/app/.venv/bin/activate
 
 if [[ -z ${args} ]]; 
 then

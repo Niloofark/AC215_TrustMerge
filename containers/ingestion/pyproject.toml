@@ -9,6 +9,8 @@ dependencies = [
     "uma-pydi @ git+https://github.com/wbsg-uni-mannheim/PyDI.git@8623244f872d4662211abb48dd92f2ad5a5e3acf",
     "pandas>=2.0,<3.0",
     "pyarrow>=17.0",
+    # Gemini (Vertex AI) for schema matching in test_cli.py
+    "langchain-google-genai>=4.0",
 ]
 
 [tool.uv]

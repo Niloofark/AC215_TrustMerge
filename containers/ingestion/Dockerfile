@@ -3,8 +3,8 @@
 # Python 3.12 because PyDI pins numpy<2.2.
 FROM python:3.12-slim-bookworm
 
-# git is needed to install PyDI from GitHub
-ARG DEBIAN_PACKAGES="git"
+# git is needed to install PyDI from GitHub; build-essential (gcc) compiles packages with no ARM wheel, like pyxdameraulevenshtein
+ARG DEBIAN_PACKAGES="git build-essential"
 
 # Prevent apt from showing prompts
 ENV DEBIAN_FRONTEND=noninteractive
@@ -31,8 +31,8 @@ RUN set -ex; \
     pip install --no-cache-dir --upgrade pip && \
     pip install --no-cache-dir uv && \
     useradd -ms /bin/bash app -d /home/app -u 1000 && \
-    mkdir -p /app /output && \
-    chown app:app /app /output
+    mkdir -p /app /data && \
+    chown app:app /app /data
 
 # Switch to the new user
 USER app
@@ -44,13 +44,9 @@ COPY --chown=app:app pyproject.toml uv.lock ./
 # Install dependencies in a separate layer (re-runs only when pyproject/uv.lock change)
 RUN uv sync --frozen --no-install-project
 
-# Copy the rest of the source code (src/companies is excluded by .dockerignore)
+# Copy the rest of the source code
 COPY --chown=app:app . ./
-
-# The companies data is mounted read-only at /companies; outputs go to /output
-ENV COMPANIES_DIR=/companies \
-    OUTPUT_DIR=/output
 
 # Entry point: runs the CLI, or opens a shell with `shell`
 ENTRYPOINT ["/bin/bash", "docker-entrypoint.sh"]
-CMD ["--all"]
+# No default command: with no arguments the entrypoint opens a shell
