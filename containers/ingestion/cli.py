@@ -1,4 +1,4 @@
-"""TrustMerge ingestion, general version (follows MaDI's companies_workflow.ipynb, Part 1):
+"""TrustMerge ingestion:
 
     python cli.py    # Step 1: load the target schema and normalization spec
                           # Step 2: load every CSV in the data folder
@@ -31,16 +31,13 @@ OUTPUT_DIR = Path("/data/normalized")
 # Saved mapping, so reruns don't call Gemini
 MAPPING_PATH = Path("/data/normalized/schema_mapping.csv")
 
-# Taxonomy mappings for country and industry, written by PyDI in step 6 (output/ is gitignored)
-TAXONOMY_CACHE_DIR = Path("output/normalization")
-
 # Gemini on Vertex AI; credentials come from GOOGLE_APPLICATION_CREDENTIALS
 GEMINI_MODEL = "gemini-2.5-pro"
 GCP_PROJECT = "trustmerge"
 GCP_LOCATION = "us-central1"
 
 
-# ---------------------------------------------------------------- Step 1 (notebook cell 6)
+# ---------------------------------------------------------------- Step 1
 
 
 def load_schema():
@@ -66,7 +63,7 @@ def load_schema():
     return target_schema, spec, df_target
 
 
-# ---------------------------------------------------------------- Step 2 (notebook cells 8-10)
+# ---------------------------------------------------------------- Step 2
 
 
 def load_sources():
@@ -81,7 +78,7 @@ def load_sources():
     return sources
 
 
-# ---------------------------------------------------------------- Step 3 (notebook cells 12-14)
+# ---------------------------------------------------------------- Step 3
 
 
 def match_schemas(sources, target_schema, df_target):
@@ -119,7 +116,7 @@ def match_schemas(sources, target_schema, df_target):
     return mapping
 
 
-# ---------------------------------------------------------------- Step 4 (notebook cell 16)
+# ---------------------------------------------------------------- Step 4
 
 
 def evaluate_mapping(mapping):
@@ -145,7 +142,7 @@ def evaluate_mapping(mapping):
         print(f"  {name}: precision={metrics['precision']:.2f} recall={metrics['recall']:.2f} f1={metrics['f1']:.2f}")
 
 
-# ---------------------------------------------------------------- Step 5 (notebook cells 18 and 22)
+# ---------------------------------------------------------------- Step 5
 
 
 def translate_sources(sources, mapping, df_target):
@@ -164,7 +161,7 @@ def translate_sources(sources, mapping, df_target):
     return translated
 
 
-# ---------------------------------------------------------------- Step 6 (notebook cells 8, 10 and 18)
+# ---------------------------------------------------------------- Step 6
 
 
 def normalize_iso_date_column(df, column):
@@ -184,31 +181,32 @@ def normalize_iso_date_column(df, column):
 def normalize_sources(sources, spec):
     """Normalize the values of every source. Runs on the target column names, so it works for any source."""
     print("Step 6: normalize values")
+    # Countries: standard ISO names only (via pycountry); this replaces the schema's CLDR list lookup
     spec.set_column("country", country_format="name")
 
     normalized = {}
     for name, df in sources.items():
-        # Dates to YYYY-MM-DD (MaDI did this on dbpedia "established" and fullcontact "Attribute_6")
+        # Dates to YYYY-MM-DD
         normalize_iso_date_column(df, "founded")
 
-        # Empty key people to missing (MaDI did this on dbpedia "keypeople_name")
+        # Empty key people to missing
         if "keypeople" in df.columns:
             df["keypeople"] = df["keypeople"].apply(lambda x: x if x else np.nan)
 
-        # Remove , from financials (MaDI did this on dbpedia "total_assets_val" and "annual_income")
+        # Remove , from financials
         for col in ["assets", "revenue"]:
             if col in df.columns:
                 df[col] = df[col].astype(str).str.replace(",", "", regex=False)
                 df[col] = pd.to_numeric(df[col], errors="coerce")
                 df[col] = df[col].round().astype("Int64")
 
-        # The spec's rules from the target schema: types, country names, country and industry taxonomies.
-        # Same as MaDI's translate(..., normalize=spec, on_failure="keep"); "keep" is the spec's default
+        # The spec's rules from the target schema: types, country names and the industry taxonomy
+        # Values that can't be normalized are kept as they were
         result = transform_dataframe(
             df,
             spec,
             schema_base_path=str(INPUT_DIR.parent),  # the schema's taxonomy paths start at input/
-            taxonomy_cache_dir=str(TAXONOMY_CACHE_DIR),  # data/raw is read-only
+            taxonomy_cache_dir="output",  # PyDI's industry mapping file; data/raw is read-only
         )
         df = result.dataframe
 
@@ -230,7 +228,7 @@ def write_sources(sources):
     print("Step 7: write one CSV per source")
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     for name, df in sources.items():
-        # The id becomes record_id, as the team guide's 5.1 asks
+        # The id becomes record_id
         table = df.rename(columns={"id": "record_id"})
         table.insert(1, "source", name)
 
@@ -241,7 +239,7 @@ def write_sources(sources):
 
 def main():
     # Fail early with a clear message if data/ wasn't mounted
-    assert INPUT_DIR.exists(), f"MaDI input folder not found: {INPUT_DIR} (is data/ mounted at /data?)"
+    assert INPUT_DIR.exists(), f"Input folder not found: {INPUT_DIR} (is data/ mounted at /data?)"
 
     target_schema, spec, df_target = load_schema()
     sources = load_sources()

@@ -1,37 +1,8 @@
 # ingestion container
 
-Loads the MaDI-Bench Companies target schema and source datasets, run in a container.
-
-`python cli.py` runs three steps:
-
-1. Load `target_schema.json` and build the PyDI NormalizationSpec.
-2. Load `forbes.csv`, `dbpedia.csv`, `fullcontact.csv` with PyDI `load_csv` (dates to `YYYY-MM-DD`, empty DBpedia
-   key people to null).
-3. Write one prepared table per source (team guide 5.1 and 5.2): source columns renamed to the target attributes
-   with MaDI's `sm_mapping_gold.json`, the source's own ID as `record_id`, plus a `source` column. Attributes a
-   source doesn't have are left out. Values are as loaded; normalizing them to the section 6 formats comes next.
-
-Outputs go to the repo's `data/normalized/`: `forbes.csv`, `dbpedia.csv`, `fullcontact.csv` and `sources.json`
-(publication and coverage dates from each source's `*_metadata.json`).
-
-## Source data
-
-The data is committed in this repo at `data/raw/madi/use cases/companies/`: MaDI-Bench's `use cases/companies`
-folder ([MaDI-Bench](https://github.com/wbsg-uni-mannheim/MaDI-Bench), commit `f6b2b7b0`; see
-`data/raw/madi/SOURCE.md`). Only `base/` is used for now; `easy/`, `medium/` and `hard/` are kept for later testing.
-
-The repo's `data/` folder is mounted at `/data` when the container runs (`data/raw` read-only), never copied into
-the image. `cli.py` reads from `/data/raw/madi/use cases/companies/base/input` and writes to `/data/normalized`.
-
-## Layout
-
-```
-containers/ingestion/
-  Dockerfile  pyproject.toml  uv.lock  docker-entrypoint.sh  docker-shell.sh  cli.py
-data/
-  raw/madi/use cases/companies/   source data (base/input/data/*.csv, ...), read only
-  normalized/                     created on the first run (not in git)
-```
+Turns a folder of raw source CSVs into one cleaned table per source, all using the same target schema. Fusion
+needs this as input. It roughly follows the steps of MaDI-Bench's Companies workflow, runs in
+Docker, and never names a source file in code.
 
 ## Run it
 
@@ -40,26 +11,73 @@ Requires Docker Desktop (running) and git.
 ```bash
 git clone https://github.com/Niloofark/ac215-trust-the-merge.git
 cd ac215-trust-the-merge/containers/ingestion
-
-sh docker-shell.sh         # build the image and open a shell inside it (first build takes a few minutes)
-python cli.py              # inside the container: runs steps 1 and 2
-exit                       # leave the container
+sh docker-shell.sh         # build the image, open a shell in the container
+python cli.py              # run all 7 steps
+exit
 ```
 
-You should see the 9 target columns printed, then `forbes: 2,000 rows`, `dbpedia: 10,085 rows`,
-`fullcontact: 1,931 rows`. The CSV files and `sources.json` appear in `data/normalized/` at the repo root.
+Results land in `data/normalized/` at the repo root.
 
-Or build and run in one go, without a shell:
+Gemini is only called when `data/normalized/schema_mapping.csv` doesn't exist. To re-run matching, delete that
+file and export the path to a GCP service-account key before `sh docker-shell.sh`:
+`export GOOGLE_APPLICATION_CREDENTIALS=/path/to/key.json`. Keep the key outside the repo.
 
-```bash
-docker build -t trustmerge-ingestion .
-docker run --rm -v "$(pwd)/../../data":/data -v "$(pwd)/../../data/raw":/data/raw:ro trustmerge-ingestion cli.py
-```
+## Steps
+
+| Step | What it does |
+|---|---|
+| 1. Load schema | Reads `target_schema.json` (9 columns: id, name, founded, country, city, industry, assets, revenue, keypeople) and builds PyDI's NormalizationSpec from it. |
+| 2. Load sources | Loads every `*.csv` in `<input>/data/`. Each file is a source named after the file. |
+| 3. Schema matching | PyDI `LLMBasedSchemaMatcher` on Gemini 2.5 Pro (Vertex AI, temperature 0, 40 sample rows per source), or the saved mapping. |
+| 4. Evaluate | Scores the mapping against `sm_mapping_gold.json` when the input has one. |
+| 5. Rename | Renames source columns to target columns and drops the rest. |
+| 6. Normalize | Dates to `YYYY-MM-DD`, empty key people to missing, money to whole numbers, then PyDI's spec rules (types, standard ISO country names, GICS industry lookup). |
+| 7. Write | One CSV per source: `record_id`, `source`, then the target columns that source has. |
+
+## How it differs from MaDI-Bench
+
+- **General, not Companies-specific.** MaDI loads forbes, dbpedia and fullcontact by name and fixes named columns
+  (`established`, `Attribute_6`). Here, any CSVs in the input folder are loaded, and every cleaning rule runs on
+  target column names after matching. So the same code works for any set of files described by a `target_schema.json`.
+- **Gemini instead of GPT-5**, matching the class stack (Vertex AI). The mapping is run once and saved, so later
+  runs and teammates don't need a key.
+- **Containerized.** Class-style `Dockerfile` (uv, non-root user) plus `docker-shell.sh`. The repo's `data/` is
+  mounted at `/data` (`data/raw` read-only); data is never copied into the image.
+
+## How the data is mounted
+
+The image holds only the code and Python packages. `docker-shell.sh` mounts folders from your Mac into the
+container when it starts, so the container reads and writes your real files:
+
+| On your Mac | In the container | Access | Used for |
+|---|---|---|---|
+| `containers/ingestion/` | `/app` | read/write | the code; edits on your Mac show up right away, and PyDI's scratch files go to `/app/output` |
+| `data/` (repo root) | `/data` | read/write | `cli.py` writes its results to `/data/normalized` |
+| `data/raw/` | `/data/raw` | read-only | the source data, so the pipeline can't change it |
+| your GCP key (only if `GOOGLE_APPLICATION_CREDENTIALS` is set) | `/secrets/gcp-key.json` | read-only | Gemini login for schema matching |
+
+Because these are mounts, not copies, results appear in `data/normalized/` on your Mac as soon as the run finishes,
+and nothing is lost when the container exits. The data is never baked into the image.
+
+## Performance (Companies, base)
+
+| | Result |
+|---|---|
+| Rows | forbes 2,000, dbpedia 10,085, fullcontact 1,931 |
+| Schema matching | 21/21 correct (precision, recall, F1 = 1.0). MaDI's notebook run with GPT-5: 19/21. |
+
+## Known gaps / next steps
+
+- The input folder is set in `cli.py` (`INPUT_DIR`, Companies `base`); change it to run another domain.
+- A `target_schema.json` is required; inferring one with the LLM is not built yet.
+
+## Source data
+
+`data/raw/madi/use cases/companies/`: the Companies datasets from
+[MaDI-Bench](https://github.com/wbsg-uni-mannheim/MaDI-Bench) (see `data/raw/madi/SOURCE.md`). Only `base/` is used;
+`easy/`, `medium/` and `hard/` are kept for testing.
 
 ## Notes
 
-- Don't delete `data/normalized/` while the container shell is open; the container keeps writing to the deleted folder.
-  Exit and rerun `sh docker-shell.sh` if you do.
-- On a Linux host the container user (uid 1000) must be able to write to `data/`. Docker Desktop on macOS and
-  Windows needs nothing.
-- If you change `pyproject.toml`, run `uv lock` before rebuilding (the build uses `uv sync --frozen`).
+- Don't delete `data/normalized/` while the container shell is open; exit and rerun `sh docker-shell.sh` if you do.
+- After changing `pyproject.toml`, run `uv lock` before rebuilding.
