@@ -21,13 +21,28 @@ Ingestion, the API, and the review app are implemented. Matching, fusion, evalua
 
 ## Data flow
 
-The planned end-to-end flow is:
+The end-to-end flow is shown below. Dashed nodes mark planned stages.
 
-    raw inputs -> ingestion (normalization) -> normalized CSVs -> matching -> fusion
-                                                                              |
-                                                            data/runs/<run_id>/ -> api -> frontend
-                                                                              |
-                                                                          evaluation
+```mermaid
+flowchart TD
+    raw["Raw MaDI inputs"] --> ingestion["Ingestion and normalization"]
+    ingestion --> normalized["Normalized CSVs"]
+    normalized --> matching["Matching (planned)"]
+    matching --> fusion["Fusion (planned)"]
+    fusion --> runs[("Run folder")]
+
+    p1["Stored P1 output"] --> importer["P1 importer"]
+    importer --> runs
+
+    runs --> api["API"]
+    api --> frontend["Review app"]
+    runs --> evaluation["Evaluation (planned)"]
+    evaluation --> scores["scores.json in run folder"]
+    scores --> api
+
+    classDef planned stroke-dasharray: 5 5
+    class matching,fusion,evaluation planned
+```
 
 Ingestion currently produces the normalized CSVs. The app can use its bundled sample or imported P1 output while the remaining stages are built. Each run needs `fused.csv`, plus `candidates.csv` for review; `membership.csv`, `scores.json`, and `run.json` are optional. Evaluation scores belong in `scores.json` in the run folder. The full format is in the [API README](containers/api/README.md).
 
