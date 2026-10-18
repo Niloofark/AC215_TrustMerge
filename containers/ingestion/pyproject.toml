@@ -1,0 +1,28 @@
+[project]
+name = "trustmerge-ingestion"
+version = "0.1.0"
+description = "TrustMerge ingestion: map source columns to a target schema and normalize company records"
+# PyDI pins numpy<2.2, which has no wheels for Python 3.14, so this container uses 3.12
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    # PyDI pinned to a commit so every teammate and every build gets the same code
+    "uma-pydi @ git+https://github.com/wbsg-uni-mannheim/PyDI.git@8623244f872d4662211abb48dd92f2ad5a5e3acf",
+    "pandas>=2.0,<3.0",
+    "pyarrow>=17.0",
+    # Gemini (Vertex AI) for schema matching in cli.py
+    "langchain-google-genai>=4.0",
+]
+
+[dependency-groups]
+dev = ["pytest>=8.0"]
+
+[tool.uv]
+# PyDI depends on torch, transformers and profiling libraries that ingestion never imports.
+# Dropping them keeps the image around 450 MB instead of about 6 GB.
+override-dependencies = [
+    "sentence-transformers; sys_platform == 'never'",
+    "transformers; sys_platform == 'never'",
+    "torch; sys_platform == 'never'",
+    "ydata-profiling; sys_platform == 'never'",
+    "sweetviz; sys_platform == 'never'",
+]

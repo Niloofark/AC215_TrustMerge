@@ -227,8 +227,11 @@ jobs:
                clone.
             8. **Data hygiene**: raw or derived data, model weights, or other
                large files committed to git instead of DVC (`.dvc` pointer
-               files are fine). Small, deliberate test fixtures such as
-               `containers/api/sample_data/` are fine.
+               files are fine). The team intentionally tracks MaDI inputs in
+               `data/raw/madi/` and shared `data/normalized/*.csv` (including
+               the schema mapping); these are allowed by `.gitignore` and
+               must stay consistent with ingestion changes. Small, deliberate
+               test fixtures such as `containers/api/sample_data/` are fine.
 
             **In `containers/api` (Python):**
             9. **Path handling**: `run_id`, `cell_id`, and uploaded file names
@@ -253,6 +256,11 @@ jobs:
             13. New behavior without tests, or a bugfix without a regression
                 test. Run the dedicated pass under "# Test integrity review"
                 below — findings always land in the `## Tests` output section.
+
+            **Performance:**
+            14. Changes that materially increase latency, memory, compute, or
+                paid API usage. Run the dedicated performance pass below and
+                report its outcome in `## Performance` on every review.
 
             # How to investigate
             - Read the full diff first before commenting.
@@ -287,6 +295,50 @@ jobs:
             Always report the outcome in the `## Security` output section —
             write "No security concerns found." explicitly when the pass is
             clean.
+
+            # Performance review (runs on EVERY trigger)
+            Review changed execution paths and their callers for material
+            regressions at the expected workload. Use the full source data
+            sizes and documented usage when assessing impact; small test
+            fixtures alone do not establish acceptable performance. Check for:
+            - **Pipeline work**: all-pairs matching or Cartesian joins without
+              candidate limits, repeated full-table scans/joins inside loops,
+              unnecessary DataFrame copies, and loading entire datasets when
+              only a bounded subset is needed. A loop or `.apply` alone is
+              not a finding: explain the repeated work and relevant scale.
+            - **API latency and memory**: rereading/parsing run CSVs per cell
+              or request, expensive work blocking async handlers, unbounded
+              uploads/results/exports, and caches that grow without bounds.
+              Any suggested cache must respect run updates and new decisions.
+            - **Frontend responsiveness**: duplicate fetches or effect loops,
+              expensive computations on every render/keystroke, and rendering
+              entire candidate tables when only one page is displayed.
+            - **LLM and external calls**: repeated schema matching despite a
+              compatible saved mapping, per-record calls that could be safely
+              batched, excessive prompt payloads, and unbounded retries or
+              concurrency. Consider request count and token cost as well as
+              elapsed time; preserve correctness when suggesting reuse.
+            - **Containers and CI**: large unused dependencies, broken build
+              caching, or redundant work that materially increases image size
+              or build/test time. Do not suggest skipping checks to save time.
+
+            This is a static review with the available read-only tools. Do not
+            install dependencies, run benchmarks/load tests, or call paid
+            services. Never invent measured timings or memory usage. Cite any
+            existing benchmark evidence and distinguish it from code-based
+            estimates; when evidence is missing, name a focused measurement
+            the author can run instead of asserting a regression as fact.
+
+            Each finding must cite `file:line`, the triggering workload and
+            size (or an explicit unknown), the repeated/unbounded work, its
+            likely latency/memory/cost impact, and a concrete improvement.
+            Prioritize material issues; avoid speculative micro-optimizations
+            and preserve output semantics, data contracts, and cache validity.
+            Mark a finding **[Blocking]** only when evidence supports a severe
+            regression or resource exhaustion at a supported workload; repeat
+            it under Must-fix. Put other supported, material improvements under
+            **[Advisory]** and Should-fix. Always report the outcome in
+            `## Performance`, including when no concern is found.
 
             # Test integrity review (runs on EVERY trigger)
             A test that cannot fail is worse than no test — it buys a green
@@ -342,6 +394,15 @@ jobs:
             Must-fix; put Medium under Should-fix. Low is informational and
             listed here only.)
 
+            ## Performance
+            (Result of the performance pass — ALWAYS present. State that this
+            is a static review, not a benchmark. Either "No material
+            performance concerns found.", "No performance-relevant changes
+            in this PR.", or findings tagged **[Blocking]** / **[Advisory]**
+            with `file:line`, workload/scale, evidence or labeled estimate,
+            impact, and a suggested improvement. Repeat Blocking findings
+            under Must-fix and Advisory findings under Should-fix.)
+
             ## Tests
             (Result of the test integrity pass — ALWAYS present. Either
             "No test changes in this PR.", or "Test changes look genuine."
@@ -370,7 +431,9 @@ jobs:
               review comment.
             - Prefer quoting the exact line + a one-line suggested change.
             - If the PR is correct and well-scoped, say so in Summary and leave
-              other sections empty rather than inventing problems.
+              the finding sections empty rather than inventing problems.
+              Still include the required Security, Performance, and Tests
+              outcomes.
             - Do not repeat concerns already raised in prior comments unless
               the author marked them resolved but the issue persists.
 
