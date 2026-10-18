@@ -18,36 +18,122 @@ Ingestion, the API, and the review app are implemented. Matching, fusion, evalua
 | `data/raw/madi/` | Committed MaDI-Bench inputs at the team-pinned revision ([provenance](data/raw/madi/SOURCE.md)) |
 | `data/normalized/` | Committed source CSVs and the cached schema mapping |
 | `data/runs/<run_id>/` | Local fusion runs read by the API; ignored by Git |
+| `data/app_state/<run_id>/` | Append-only reviewer decision logs; ignored by Git |
 | `docs/` | [Project plan](docs/plan.md), [team guide (PDF)](docs/TrustMerge_Team_Guide_1.pdf), and [Claude PR reviewer](docs/pr-reviewer.md) |
 | `AGENTS.md` | Repository instructions for coding agents, including the required PR review loop |
 | `CLAUDE.md`, `GEMINI.md` | Import the shared instructions from `AGENTS.md` for Claude Code and Gemini CLI |
 
-## Data flow
+## Architecture
 
-The end-to-end flow is shown below. Dashed nodes mark planned stages.
+This container view shows the implemented services, their technologies, and their storage dependencies. `just app` starts the two services inside the Docker Compose boundary. Ingestion runs separately.
 
 ```mermaid
-flowchart TD
-    raw["Raw MaDI inputs"] --> ingestion["Ingestion and normalization"]
-    ingestion --> normalized["Normalized CSVs"]
-    normalized --> matching["Matching (planned)"]
-    matching --> fusion["Fusion (planned)"]
-    fusion --> runs[("Run folder")]
+flowchart TB
+    accTitle: TrustMerge container architecture
+    accDescr: A reviewer uses the React app served by nginx. nginx proxies API requests to FastAPI, which reads run files and the bundled sample and stores decisions separately. Standalone ingestion normalizes source files and optionally calls Gemini for schema mapping.
 
-    p1["Stored P1 output"] --> importer["P1 importer"]
-    importer --> runs
+    reviewer["Reviewer<br/>React + TypeScript app in browser"]
 
-    runs --> api["API"]
-    api --> frontend["Review app"]
-    runs --> evaluation["Evaluation (planned)"]
-    evaluation --> scores["scores.json in run folder"]
-    scores --> api
+    subgraph compose["Docker Compose · just app"]
+        frontend["Frontend container<br/>nginx · port 80<br/>Static app + API proxy"]
+        api["API container<br/>FastAPI · port 9000<br/>Confidence, review, export"]
+    end
+
+    files[("Shared filesystem · data/<br/>raw/ · normalized/<br/>runs/ · app_state/")]
+
+    subgraph batch["Standalone batch processing"]
+        ingestion["Ingestion container<br/>Python + PyDI<br/>Schema mapping + normalization"]
+    end
+    gemini["External service<br/>Gemini on Vertex AI"]
+
+    reviewer -->|"HTTP · localhost:3000"| frontend
+    frontend -->|"Proxy /api/* · HTTP to api:9000"| api
+    api -->|"Read runs / read and append decisions"| files
+    ingestion -->|"Read raw inputs / write normalized CSVs"| files
+    ingestion -->|"Schema matching when cache is absent"| gemini
+```
+
+The [Compose configuration](docker-compose.yml) mounts the repository's `data/` at `/data` in the API container. The API treats run files as read-only and saves decisions separately; this is application behavior, not a read-only Docker mount. It also includes a bundled sample in [containers/api/sample_data/runs/p1_sample/](containers/api/sample_data/runs/p1_sample/). nginx serves the app at `http://localhost:3000` and forwards `/api/` requests to FastAPI. The API is also exposed locally at `http://localhost:9000`.
+
+Ingestion already handles normalization. Separate preprocessing, matching, fusion, and evaluation containers remain scaffolds and are not started by Compose. The data-flow diagram below shows where the planned stages fit.
+
+## Data flow
+
+Numbered rounded boxes are processes, cylinders are file stores, and rectangles are external inputs or users. Arrows name the data passed between them. Dashed boxes and arrows mark planned stages.
+
+```mermaid
+flowchart TB
+    accTitle: TrustMerge data flow from source records to reviewed exports
+    accDescr: Ingestion writes normalized source CSVs. Planned matching and fusion will produce run files, while the implemented P1 importer and bundled sample already supply the API. The API scores values, presents evidence to a reviewer, saves decisions separately, and exports records with provenance. Planned evaluation adds benchmark scores to the run.
+
+    raw["MaDI-Bench inputs<br/>Forbes · DBpedia · FullContact"]
+    ingestion("1. Map and normalize<br/>Ingestion")
+    normalized[("D1 · Normalized source tables<br/>data/normalized/*.csv")]
+    matching("2. Match entities<br/>Planned")
+    fusion("3. Fuse values<br/>Planned")
+    runs[("D2 · Run artifacts<br/>data/runs/&lt;run_id&gt;/")]
+
+    p1["Stored P1 output<br/>fused.csv + debug_fusion.jsonl"]
+    importer("4. Import stored output<br/>tm-import-pydi")
+    evaluation("5. Evaluate fusion<br/>Planned")
+    gold["MaDI-Bench gold labels<br/>Validation / test splits"]
+
+    sample[("D3 · Bundled sample<br/>p1_sample · 39 companies")]
+    review("6. Score, review and export<br/>FastAPI")
+    reviewer["Reviewer<br/>React app"]
+    decisions[("D4 · Review decisions<br/>data/app_state/&lt;run_id&gt;/decisions.jsonl")]
+
+    raw -->|"Source CSVs + target schema"| ingestion
+    ingestion -->|"Cleaned source records"| normalized
+    normalized -.->|"Normalized records"| matching
+    matching -.->|"Cluster membership"| fusion
+    normalized -.->|"Candidate source values"| fusion
+    fusion -.->|"Fused values + candidates + membership"| runs
+    p1 -->|"Stored output + optional benchmark scores"| importer
+    importer -->|"Run files"| runs
+    runs -.->|"Fused values + membership"| evaluation
+    gold -.->|"Expected values"| evaluation
+    evaluation -.->|"Benchmark scores.json"| runs
+
+    runs -->|"Run files"| review
+    sample -->|"Sample run files"| review
+    review <-->|"Decisions + history"| decisions
+    reviewer -->|"Threshold, decisions, export requests"| review
+    review -->|"Queue, evidence, provenance, CSV / JSONL"| reviewer
 
     classDef planned stroke-dasharray: 5 5
     class matching,fusion,evaluation planned
 ```
 
-Ingestion currently produces the normalized CSVs. The app can use its bundled sample or imported P1 output while the remaining stages are built. Each run needs `fused.csv`, plus `candidates.csv` for review; `membership.csv`, `scores.json`, and `run.json` are optional. Evaluation scores belong in `scores.json` in the run folder. The full format is in the [API README](containers/api/README.md).
+Ingestion reads the cached `data/normalized/schema_mapping.csv`, or generates and saves it through Gemini when absent. The normalized tables are ready for the planned matching and fusion stages. In that planned pipeline, matching produces cluster membership; fusion carries that membership into the run folder alongside fused values and candidates. Today, the app reads the bundled sample or a run created by the P1 importer.
+
+Each run needs `fused.csv`, plus `candidates.csv` for review; `membership.csv`, `scores.json`, and `run.json` are optional. `scores.json` contains benchmark accuracy, not per-value confidence. The API computes confidence from source agreement, or uses matching candidates' model scores when supplied. The full contract and scoring rules are in the [API README](containers/api/README.md).
+
+Review decisions are appended to `decisions.jsonl` and applied when assembling the queue and exports. A decision whose original fused value has changed stays in history but no longer applies. Exports combine run data with applicable decisions without rewriting the run files. CSV upload on the Sources screen only previews columns and suggested mappings; it does not start ingestion or change a run.
+
+## Application screenshots
+
+These captures show the current app with the bundled 39-company `p1_sample`, an auto-accept threshold of **0.75**, and no saved review decisions.
+
+### Inspect sources
+
+The first step, **Upload sources**, shows loaded-source counts, reference column mappings, and target-schema coverage. Additional CSV files can be previewed before opening the selected run for review. Loaded-source mappings are reference metadata from the bundled MaDI inputs; uploaded-file previews come from the API.
+
+![Sources screen showing the three loaded sources, reference column mappings, and target-schema coverage](docs/screenshots/sources.png)
+
+### Review uncertain values
+
+Compare candidate values, source evidence, and confidence before accepting a value, editing it, or marking it unresolved. The queue below includes a conflicting Air Canada record.
+
+![Review screen showing status counts, the confidence threshold, the Air Canada review case, candidate values, and decision controls](docs/screenshots/review.png)
+
+### Export with provenance
+
+Inspect consolidated records and the selected value's provenance, then download the CSV and reviewer decision log. The records table scrolls within the page, so the capture shows part of the 39-company result. Strings such as `New JerseyTrenton, New Jersey` are preserved from the [bundled P1 output](containers/api/sample_data/runs/p1_sample/fused.csv).
+
+![Export screen showing consolidated records, status highlights, selected-value provenance, and CSV and JSONL downloads](docs/screenshots/export.png)
+
+To refresh the screenshots, follow the [local API instructions](containers/api/README.md#local-api-without-docker), replacing `TM_STATE_DIR=../../data/app_state` in the startup command with `TM_STATE_DIR="$(mktemp -d)"` to use an empty temporary directory. In another terminal, run `just frontend-dev` and open http://localhost:5173. Select `p1_sample` and set the threshold to `0.75`. Capture each screen at a 1440 px viewport width after it loads, without saving review decisions. Keep the images in `docs/screenshots/` in sync with the UI.
 
 ## Run the application
 
