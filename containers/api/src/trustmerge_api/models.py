@@ -158,6 +158,12 @@ class CellOut(BaseModel):
 
 
 class CellDetail(CellOut):
+    final_sources: list[str] = Field(
+        description=(
+            "Distinct source names whose candidate values agree with the final value "
+            "under the attribute rule."
+        )
+    )
     history: list[DecisionOut]
 
 

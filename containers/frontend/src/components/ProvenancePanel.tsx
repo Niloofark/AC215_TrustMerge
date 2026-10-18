@@ -25,7 +25,6 @@ export function ProvenancePanel({ runId, cellId, confidence, threshold, titleOf 
   const detail = useApi(() => api.cell(runId, cellId, threshold), [runId, cellId, threshold]);
   const cell = detail.data;
   const raw = cell && rawIfDifferent(cell.attribute, cell.final_value);
-  const selectedOption = cell?.options.find((option) => option.value === cell.final_value);
 
   return (
     <section
@@ -45,7 +44,7 @@ export function ProvenancePanel({ runId, cellId, confidence, threshold, titleOf 
               <span>Selected: {formatValue(cell.attribute, cell.final_value) || "none"}</span>
               <span>Confidence: {formatConfidence(confidence)}</span>
             </p>
-            <p>Sources: {cell.final_value && selectedOption?.sources.length ? selectedOption.sources.join(", ") : "none"}</p>
+            <p>Sources: {cell.final_sources.length ? cell.final_sources.join(", ") : cell.final_status === "reviewer_edited" ? "none (reviewer-provided value)" : "none"}</p>
             <p>
               Decision: {STATUS_INFO[cell.final_status].label.toLowerCase()}
               {cell.decision && ` by ${cell.decision.reviewer}`}

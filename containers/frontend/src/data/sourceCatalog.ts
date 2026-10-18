@@ -21,6 +21,7 @@ const sourceCatalog: Record<string, SourceReference[]> = {
   ],
   dbpedia: [
     { name: "entity_uri", attribute: "id", examples: ["http://dbpedia.org/resource/%C3%80_la_Table_de_Spanghero", "http://dbpedia.org/resource/%C3%81guas_de_Portugal"] },
+    // The second name is malformed in upstream dbpedia.csv, row 3; preserve the source example verbatim.
     { name: "org_name", attribute: "name", examples: ["À la Table de Spanghero", "�?guas de Portugal"] },
     { name: "established", attribute: "founded", examples: ["1970-01-01", "1993-01-01"] },
     { name: "nation", attribute: "country", examples: ["France", "Portugal"] },

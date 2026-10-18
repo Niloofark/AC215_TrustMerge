@@ -8,6 +8,7 @@ import { TriageBar } from "../components/TriageBar";
 import { formatConfidence, formatCount, formatValue } from "../utils/format";
 import { useApi, useAttributeTitles, useDebouncedValue, useShortcuts } from "../utils/hooks";
 import { clampIndex, lastPageOffset } from "../utils/queue";
+import { nameConflict } from "../utils/review";
 import { loadReviewer, saveReviewer } from "../utils/reviewer";
 import { THRESHOLD_MAX, THRESHOLD_MIN, THRESHOLD_STEP, runPagePath, useThreshold } from "../utils/routes";
 import { actionLabel } from "../utils/status";
@@ -167,15 +168,13 @@ export function ReviewPage() {
             <ol className="queue-list" aria-busy={queue.loading}>
               {items.map((cell, i) => {
                 const selected = cell === current;
-                const names = cell.attribute === "name"
-                  ? cell.options.filter((option) => option.sources.length > 0 && option.value.trim()).length
-                  : 0;
+                const { possibleWrongMatch, nameCount } = nameConflict(cell);
                 return (
                   <li key={cell.cell_id}>
                     <button
                       type="button"
                       ref={selected ? selectedRef : undefined}
-                      className={`queue-item${selected ? " is-selected" : ""}${names > 1 ? " is-conflicting" : ""}`}
+                      className={`queue-item${selected ? " is-selected" : ""}${possibleWrongMatch ? " is-conflicting" : ""}`}
                       aria-current={selected}
                       onClick={() => setIndex(i)}
                     >
@@ -184,8 +183,8 @@ export function ReviewPage() {
                         {formatConfidence(cell.confidence)}
                       </span>
                       <span className="qi-detail">
-                        {names > 1
-                          ? `Possible wrong match · ${names} names`
+                        {possibleWrongMatch
+                          ? `Possible wrong match · ${nameCount} names`
                           : `${titleOf(cell.attribute)} · ${cell.options.length > 1 ? `${cell.options.length} values` : cell.n_sources === 1 ? "one source only" : `${cell.n_sources} sources`}`}
                       </span>
                     </button>
@@ -259,7 +258,7 @@ export function ReviewPage() {
           <details className="shortcuts">
             <summary>Keyboard shortcuts</summary>
             <p>
-              Keys: <kbd>j</kbd> <kbd>k</kbd> move, <kbd>1</kbd>–<kbd>9</kbd> choose a value, <kbd>a</kbd> accept,{" "}
+              Keys: <kbd>j</kbd> <kbd>k</kbd> move, <kbd>1</kbd>–<kbd>9</kbd> choose a value, <kbd>0</kbd> choose None supported, <kbd>a</kbd> accept,{" "}
               <kbd>e</kbd> edit, <kbd>u</kbd> mark unresolved.
             </p>
           </details>

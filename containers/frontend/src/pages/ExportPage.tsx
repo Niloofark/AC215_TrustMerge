@@ -6,6 +6,7 @@ import { Pager } from "../components/Pager";
 import { ProvenancePanel } from "../components/ProvenancePanel";
 import { formatConfidence, formatCount, formatValue } from "../utils/format";
 import { useApi, useAttributeTitles, useDebouncedValue } from "../utils/hooks";
+import { defaultProvenanceCell } from "../utils/provenance";
 import { useThreshold } from "../utils/routes";
 import { STATUS_INFO, type Tone } from "../utils/status";
 
@@ -33,8 +34,7 @@ export function ExportPage() {
   const attributes = run?.attributes ?? [];
   const activeThreshold = threshold ?? run?.threshold;
   const items = records.data?.items ?? [];
-  const firstRecord = items[0];
-  const defaultCell = firstRecord?.cells.founded ?? (firstRecord && Object.values(firstRecord.cells)[0]);
+  const defaultCell = defaultProvenanceCell(items, attributes);
   const selectedIsVisible = selection?.runId === runId && items.some((record) =>
     Object.values(record.cells).some((cell) => cell.cell_id === selection.cellId),
   );

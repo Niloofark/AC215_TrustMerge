@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import type { Cell, DecisionIn } from "../api/client";
+import type { Cell } from "../api/client";
 import { formatConfidence, formatValue, rawIfDifferent, shortRecordId } from "../utils/format";
 import { useShortcuts } from "../utils/hooks";
+import { acceptanceDecision, nameConflict, type Decision } from "../utils/review";
 
-export type Decision = { action: DecisionIn["action"]; value: string | null; note: string };
+export type { Decision } from "../utils/review";
 
 type Props = {
   cell: Cell;
@@ -22,15 +23,13 @@ export function CellReview({ cell, attributeTitle, sourceOrder, threshold, savin
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [note, setNote] = useState("");
-  const [confirmedMatch, setConfirmedMatch] = useState(false);
-  const sourceNames = cell.options.filter((option) => option.sources.length > 0 && option.value.trim());
-  const possibleWrongMatch = cell.attribute === "name" && sourceNames.length > 1 && !confirmedMatch;
-  const canAccept = chosen === null || chosen.trim() !== "";
+  const [warningDismissed, setWarningDismissed] = useState(false);
+  const { possibleWrongMatch, nameCount } = nameConflict(cell);
+  const acceptedDecision = acceptanceDecision(chosen, note);
+  const canAccept = acceptedDecision !== null;
   const markUnresolved = () => onDecide({ action: "unresolved", value: null, note });
   const accept = () => {
-    if (!canAccept) return;
-    if (chosen === null) markUnresolved();
-    else onDecide({ action: "accept", value: chosen, note });
+    if (acceptedDecision) onDecide(acceptedDecision);
   };
   const startEdit = () => {
     setDraft(chosen ?? "");
@@ -41,7 +40,7 @@ export function CellReview({ cell, attributeTitle, sourceOrder, threshold, savin
     if (draft.trim() && !saving) onDecide({ action: "edit", value: draft.trim(), note });
   };
 
-  const shortcuts: Record<string, () => void> = { a: accept, e: startEdit, u: markUnresolved };
+  const shortcuts: Record<string, () => void> = { a: accept, e: startEdit, u: markUnresolved, "0": () => setChosen(null) };
   cell.options.slice(0, 9).forEach((option, index) => {
     shortcuts[String(index + 1)] = () => setChosen(option.value);
   });
@@ -57,11 +56,12 @@ export function CellReview({ cell, attributeTitle, sourceOrder, threshold, savin
       <h2 id="cell-title" ref={titleRef} tabIndex={-1}>
         {cell.entity_name} — {attributeTitle}
       </h2>
-      {possibleWrongMatch && (
+      {possibleWrongMatch && !warningDismissed && (
         <div className="match-notice" role="note">
-          <p><strong>Possible wrong match.</strong> The sources give {sourceNames.length} different names, so these records may not be the same company.</p>
+          <p><strong>Possible wrong match.</strong> The sources give {nameCount} different names, so these records may not be the same company.</p>
+          <p id="match-dismiss-help">Dismissing this warning is temporary and does not confirm or change the matched records.</p>
           <div className="actions">
-            <button type="button" className="button small" onClick={() => setConfirmedMatch(true)} disabled={saving}>Same company</button>
+            <button type="button" className="button small" aria-describedby="match-dismiss-help" onClick={() => setWarningDismissed(true)} disabled={saving}>Dismiss warning for now</button>
           </div>
         </div>
       )}
@@ -69,7 +69,7 @@ export function CellReview({ cell, attributeTitle, sourceOrder, threshold, savin
         <legend className="visually-hidden">Candidate values</legend>
         <div className="candidate-head" aria-hidden="true"><span>Candidate values</span><span>share of sources</span></div>
         {cell.options.length === 0 && <p className="muted">No source gives a value for this attribute.</p>}
-        {cell.options.map((option) => {
+        {cell.options.map((option, index) => {
           const raw = rawIfDifferent(cell.attribute, option.value);
           const sourceShare = cell.n_sources > 0 ? option.sources.length / cell.n_sources : 0;
           return (
@@ -78,11 +78,15 @@ export function CellReview({ cell, attributeTitle, sourceOrder, threshold, savin
                 className="visually-hidden"
                 type="radio"
                 name={`option-${cell.cell_id}`}
+                aria-keyshortcuts={index < 9 ? String(index + 1) : undefined}
                 checked={option.value === chosen}
                 onChange={() => setChosen(option.value)}
               />
               <span className="option-body">
-                <span className="option-value">{formatValue(cell.attribute, option.value) || "empty"}</span>
+                <span className="option-value">
+                  {index < 9 && <><kbd className="option-key" aria-hidden="true">{index + 1}</kbd>{" "}</>}
+                  {formatValue(cell.attribute, option.value) || "empty"}
+                </span>
                 {raw && <span className="option-raw">{raw}</span>}
                 <span className="option-meta">{option.sources.join(", ") || "no source"}{option.is_selected && " · fused"}</span>
                 <span className="option-ids" title={option.record_ids.join("\n")}>
@@ -95,8 +99,8 @@ export function CellReview({ cell, attributeTitle, sourceOrder, threshold, savin
           );
         })}
         <label className={`option${chosen === null ? " is-chosen" : ""}`}>
-          <input className="visually-hidden" type="radio" name={`option-${cell.cell_id}`} checked={chosen === null} onChange={() => setChosen(null)} />
-          <span className="option-value">None supported</span>
+          <input className="visually-hidden" type="radio" name={`option-${cell.cell_id}`} aria-keyshortcuts="0" checked={chosen === null} onChange={() => setChosen(null)} />
+          <span className="option-value"><kbd className="option-key" aria-hidden="true">0</kbd> None supported</span>
           <span className="option-score">–</span>
         </label>
       </fieldset>
