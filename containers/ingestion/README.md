@@ -31,7 +31,7 @@ file and export the path to a GCP service-account key before `sh docker-shell.sh
 | 3. Schema matching | PyDI `LLMBasedSchemaMatcher` on Gemini 2.5 Pro (Vertex AI, temperature 0, 40 sample rows per source), or the saved mapping. |
 | 4. Evaluate | Scores the mapping against `sm_mapping_gold.json` when the input has one. |
 | 5. Rename | Renames source columns to target columns and drops the rest. |
-| 6. Normalize | Dates to `YYYY-MM-DD`, empty key people to missing, money to whole numbers, then PyDI's spec rules (types, standard ISO country names, GICS industry lookup). |
+| 6. Normalize | PyDI's spec rules from the schema (types, GICS industry lookup), plus:<br>• `founded`: `YYYY-MM-DD`<br>• `country`: the schema's CLDR names, as in the gold (e.g. "Korea, Republic of" → "South Korea")<br>• `assets`, `revenue`: commas removed, not rounded, so values that look like billions ("2.8") stay visible<br>• `keypeople`: a JSON list in every row (`["A", "B"]`, one person as `["A"]`, empty if none) |
 | 7. Write | One CSV per source: `record_id`, `source`, then the target columns that source has. |
 
 ## How it differs from MaDI-Bench

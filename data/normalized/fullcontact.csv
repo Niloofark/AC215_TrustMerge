@@ -1,21 +1,21 @@
 record_id,source,name,founded,country,city,keypeople
-fullcontact_1,fullcontact,BBMG,,United States,Brooklyn,Raphael Bemporad
+fullcontact_1,fullcontact,BBMG,,United States,Brooklyn,"[""Raphael Bemporad""]"
 fullcontact_2,fullcontact,CIT Group Inc (DEL),1908-01-01,Canada,Toronto,
 fullcontact_3,fullcontact,City & National Employment,1957-01-01,United States,Waterloo,
 fullcontact_4,fullcontact,Ingersoll Rand South East Asia (Pte) Ltd,1871-01-01,Ireland,Swords,
 fullcontact_5,fullcontact,Evonik,2007-01-01,Germany,Essen,
 fullcontact_6,fullcontact,Exon Mobil,,United States,Houston,
-fullcontact_7,fullcontact,PPG Industries,1883-01-01,United States,Pittsburgh,John Pitcairn
+fullcontact_7,fullcontact,PPG Industries,1883-01-01,United States,Pittsburgh,"[""John Pitcairn""]"
 fullcontact_8,fullcontact,Walmart,1962-01-01,United States,Bentonville,
 fullcontact_9,fullcontact,Deutsche Börse AG,2001-01-01,Germany,Eschborn,
 fullcontact_10,fullcontact,Tabbs,,,,
 fullcontact_11,fullcontact,eNaming,,,,
 fullcontact_12,fullcontact,Hermès,1837-01-01,,,
 fullcontact_13,fullcontact,Kyocera Fineceramics Ltd,,Japan,,
-fullcontact_14,fullcontact,Bushi-go,,,,Douglas Sun
+fullcontact_14,fullcontact,Bushi-go,,,,"[""Douglas Sun""]"
 fullcontact_15,fullcontact,Camilion Solutions Inc,1972-01-01,Canada,Markham,
 fullcontact_16,fullcontact,SimplyCrush,,,,
-fullcontact_17,fullcontact,Renault,1932-01-01,France,Boulogne Billancourt Cedex,"['Fernand Renault', 'Louis Renault', 'Marcel Renault']"
+fullcontact_17,fullcontact,Renault,1932-01-01,France,Boulogne Billancourt Cedex,"[""Fernand Renault"", ""Louis Renault"", ""Marcel Renault""]"
 fullcontact_18,fullcontact,Harris Corporation,1895-01-01,United States,Puyallup,
 fullcontact_19,fullcontact,Hexagon AB,1992-01-01,Sweden,Stockholm,
 fullcontact_20,fullcontact,Singtel Europe,1938-01-01,United Kingdom,London,
@@ -49,8 +49,8 @@ fullcontact_48,fullcontact,Accenture,,United States,San Diego,
 fullcontact_49,fullcontact,Acciona - English,1861-01-01,Spain,Alcobendas,
 fullcontact_50,fullcontact,AccorHotels Group,,France,Paris,
 fullcontact_51,fullcontact,Acebright Limited,2008-01-01,Hong Kong,,
-fullcontact_52,fullcontact,Acer,,"Taiwan, Province of China",Taipei,
-fullcontact_53,fullcontact,Actelion Pharmaceuticals Ltd,1997-01-01,Switzerland,Allschwil,"['Martine Clozel', 'Thomas Widmann', 'Walter Fischli']"
+fullcontact_52,fullcontact,Acer,,Taiwan,Taipei,
+fullcontact_53,fullcontact,Actelion Pharmaceuticals Ltd,1997-01-01,Switzerland,Allschwil,"[""Martine Clozel"", ""Thomas Widmann"", ""Walter Fischli""]"
 fullcontact_54,fullcontact,Adidas,,,,
 fullcontact_55,fullcontact,Advanced Helicopter Services,2001-01-01,United States,Woodland,
 fullcontact_56,fullcontact,Aegon,1844-01-01,Netherlands,The Hague,
@@ -98,8 +98,8 @@ fullcontact_97,fullcontact,Anglo American,1917-01-01,United Kingdom,London,
 fullcontact_98,fullcontact,Antero Resources,,,,
 fullcontact_99,fullcontact,"Anthem Inc (former WellPoint, Inc.)",,,,
 fullcontact_100,fullcontact,ANZ Australia,1835-01-01,Australia,Melbourne,
-fullcontact_101,fullcontact,Aon Corporation,1987-01-01,United Kingdom,London,Jim Gasper
-fullcontact_102,fullcontact,Apple Inc.,,United States,Cupertino,"['Ron Wayne', 'Steve Jobs', 'Steve Wozniak']"
+fullcontact_101,fullcontact,Aon Corporation,1987-01-01,United Kingdom,London,"[""Jim Gasper""]"
+fullcontact_102,fullcontact,Apple Inc.,,United States,Cupertino,"[""Ron Wayne"", ""Steve Jobs"", ""Steve Wozniak""]"
 fullcontact_103,fullcontact,"Applied Materials, Inc.",1967-01-01,United States,Santa Clara,
 fullcontact_104,fullcontact,Aramark,1936-01-01,Ireland,Dublin,
 fullcontact_105,fullcontact,Arca Continental,,Mexico,Monterrey,
@@ -112,7 +112,7 @@ fullcontact_111,fullcontact,Ashland Inc.,1924-01-01,United States,Covington,
 fullcontact_112,fullcontact,ASSA ABLOY,1994-01-01,Sweden,Stockholm,
 fullcontact_113,fullcontact,Assurant,,United States,New York,
 fullcontact_114,fullcontact,AstraZeneca Careers,,United Kingdom,London,
-fullcontact_115,fullcontact,ATCO Group,1947-01-01,Canada,Calgary,Richard MAINDRON
+fullcontact_115,fullcontact,ATCO Group,1947-01-01,Canada,Calgary,"[""Richard MAINDRON""]"
 fullcontact_116,fullcontact,Atlas Copco,1873-01-01,Sweden,Stockholm,
 fullcontact_117,fullcontact,AT&T,1876-01-01,United States,Dallas,
 fullcontact_118,fullcontact,Attijariwafa Bank,,France,,
@@ -124,9 +124,9 @@ fullcontact_123,fullcontact,"Avis Budget Group, Inc.",,,,
 fullcontact_124,fullcontact,Aviva,,United Kingdom,London,
 fullcontact_125,fullcontact,Avnet,1921-01-01,United States,Phoenix,
 fullcontact_126,fullcontact,RealNames,,,,
-fullcontact_127,fullcontact,"BAE Systems, Inc.",1971-01-01,United States,Arlington,Stav Braun
+fullcontact_127,fullcontact,"BAE Systems, Inc.",1971-01-01,United States,Arlington,"[""Stav Braun""]"
 fullcontact_128,fullcontact,Baidu,,,,
-fullcontact_129,fullcontact,Ball Corporation,1880-01-01,United States,Broomfield,Terry Ruddell
+fullcontact_129,fullcontact,Ball Corporation,1880-01-01,United States,Broomfield,"[""Terry Ruddell""]"
 fullcontact_130,fullcontact,Baloise Jobs,1863-01-01,Switzerland,Basel,
 fullcontact_131,fullcontact,Bankia,2010-01-01,Spain,Madrid,
 fullcontact_132,fullcontact,Bankinter,,Spain,Madrid,
@@ -140,14 +140,14 @@ fullcontact_139,fullcontact,Bayer,1863-01-01,Germany,Leverkusen,
 fullcontact_140,fullcontact,BayWa AG,,,,
 fullcontact_141,fullcontact,BB&T,1872-01-01,,,
 fullcontact_142,fullcontact,Bell Canada,,Canada,Toronto,
-fullcontact_143,fullcontact,Becton Dickinson,,United States,Franklin Lakes,Marc Zemel
+fullcontact_143,fullcontact,Becton Dickinson,,United States,Franklin Lakes,"[""Marc Zemel""]"
 fullcontact_144,fullcontact,B/e Aerospace,,United States,West Palm Beach,
 fullcontact_145,fullcontact,Beam Central Vacuums,,,,
 fullcontact_146,fullcontact,Bed Bath & Beyond,1971-01-01,,,
 fullcontact_147,fullcontact,Beiersdorf AG,,Germany,Hamburg,
 fullcontact_148,fullcontact,"Best Buy Co., Inc.",1966-01-01,United Kingdom,Berkhamsted,
 fullcontact_149,fullcontact,BG Group,,United Kingdom,Reading,
-fullcontact_150,fullcontact,Bharat Petroleum Corporation Limited,1977-01-01,India,Mumbai,"Anand Bhaskar, PCC"
+fullcontact_150,fullcontact,Bharat Petroleum Corporation Limited,1977-01-01,India,Mumbai,"[""Anand Bhaskar, PCC""]"
 fullcontact_151,fullcontact,BHP Billiton,,Australia,Melbourne,
 fullcontact_152,fullcontact,Bidvest,1988-01-01,South Africa,Johannesburg,
 fullcontact_153,fullcontact,Bilfinger,1880-01-01,Germany,Mannheim,
@@ -161,9 +161,9 @@ fullcontact_160,fullcontact,The Boeing Store,1916-01-01,United States,Seattle,
 fullcontact_161,fullcontact,Bombardier Services Corporation,,United States,Bridgeport,
 fullcontact_162,fullcontact,Bank of Queensland - BOQ,1971-01-01,,,
 fullcontact_163,fullcontact,BorgWarner Inc.,1928-01-01,,,
-fullcontact_164,fullcontact,Boston Scientific,1979-01-01,United States,Marlborough,John E. Abele
+fullcontact_164,fullcontact,Boston Scientific,1979-01-01,United States,Marlborough,"[""John E. Abele""]"
 fullcontact_165,fullcontact,Bouygues Group,1952-01-01,France,,
-fullcontact_166,fullcontact,BP P.l.c.,1870-01-01,United Kingdom,London,Ryan Moynagh
+fullcontact_166,fullcontact,BP P.l.c.,1870-01-01,United Kingdom,London,"[""Ryan Moynagh""]"
 fullcontact_167,fullcontact,Jonathan Brambles - Full Service Email Consultant,,Australia,Sydney,
 fullcontact_168,fullcontact,Braskem,,Brazil,São Paulo,
 fullcontact_169,fullcontact,Brenntag AG,,Germany,Mülheim An Der Ruhr,
@@ -193,12 +193,12 @@ fullcontact_192,fullcontact,CareFusion Corporation,2015-01-01,United States,San 
 fullcontact_193,fullcontact,Carlsberg,,,,
 fullcontact_194,fullcontact,CarMax Inc,1993-01-01,United States,Richmond,
 fullcontact_195,fullcontact,Carnival Cruise Line,1972-01-01,United States,Miami,
-fullcontact_196,fullcontact,Carrefour Global Sourcing,1995-01-01,France,Évry,Rafael Orbaneja
+fullcontact_196,fullcontact,Carrefour Global Sourcing,1995-01-01,France,Évry,"[""Rafael Orbaneja""]"
 fullcontact_197,fullcontact,Caterpillar Inc.,1925-01-01,,,
 fullcontact_198,fullcontact,Cathay Pacific Airways Ltd.,,Hong Kong,Chek Lap Kok,
 fullcontact_199,fullcontact,Cbs Usa Inc,,United States,New York,
 fullcontact_200,fullcontact,Celanese Corporation,1921-01-01,United States,Irving,
-fullcontact_201,fullcontact,Celgene Corporation,1986-01-01,,Summit,Robert Hariri
+fullcontact_201,fullcontact,Celgene Corporation,1986-01-01,,Summit,"[""Robert Hariri""]"
 fullcontact_202,fullcontact,Cemex S.A.B. De C.V.,1906-01-01,Mexico,Nuevo León,
 fullcontact_203,fullcontact,Cencosud,,Argentina,,
 fullcontact_204,fullcontact,Centrica,,United Kingdom,Windsor,
@@ -239,7 +239,7 @@ fullcontact_238,fullcontact,Crédit Agricole,1885-01-01,France,Paris,
 fullcontact_239,fullcontact,Crescent Point Energy Corp.,2001-01-01,Canada,Calgary,
 fullcontact_240,fullcontact,CRH,1970-01-01,Ireland,Dublin 22,
 fullcontact_241,fullcontact,Crown Holding,,United States,Ponte Vedra Beach,
-fullcontact_242,fullcontact,CSR,1999-01-01,United Kingdom,Cambridge,Rohan Cole
+fullcontact_242,fullcontact,CSR,1999-01-01,United Kingdom,Cambridge,"[""Rohan Cole""]"
 fullcontact_243,fullcontact,"CST Brands, Inc.",,United States,San Antonio,
 fullcontact_244,fullcontact,CSX Corporation,1980-01-01,United States,Jacksonville,
 fullcontact_245,fullcontact,Daimler AG,1886-01-01,Germany,Stuttgart,
@@ -304,9 +304,9 @@ fullcontact_303,fullcontact,Etisalat UAE,1976-01-01,,,
 fullcontact_304,fullcontact,Eurazeo,,France,Paris,
 fullcontact_305,fullcontact,Eutelsat SA,1977-01-01,France,Paris,
 fullcontact_306,fullcontact,Everest Re Group Ltd (ERE),,,,
-fullcontact_307,fullcontact,Accelerated Sciences,,Italy,Torino,"['Integrated Concepts Vehicles', 'Motorious Motors, llc', 'Motorious, Inc.']"
+fullcontact_307,fullcontact,Accelerated Sciences,,Italy,Torino,"[""Integrated Concepts Vehicles"", ""Motorious Motors, llc"", ""Motorious, Inc.""]"
 fullcontact_308,fullcontact,Experian,1980-01-01,United States,Costa Mesa,
-fullcontact_309,fullcontact,Facebook,2004-01-01,United States,Menlo Park,"['HessKiyaafa BirikiSindaa', 'Mark Zuckerberg']"
+fullcontact_309,fullcontact,Facebook,2004-01-01,United States,Menlo Park,"[""HessKiyaafa BirikiSindaa"", ""Mark Zuckerberg""]"
 fullcontact_310,fullcontact,Falabella Chile,,,,
 fullcontact_311,fullcontact,Federal National Mortgage Association (Fannie Mae),,United States,"Washington, District of Columbia",
 fullcontact_312,fullcontact,Fastenal,1967-01-01,United States,Winona,
@@ -339,7 +339,7 @@ fullcontact_338,fullcontact,"Gannett Co., Inc.",1960-01-01,United States,McLean,
 fullcontact_339,fullcontact,Mobile-Gap,1969-01-01,,,
 fullcontact_340,fullcontact,Garmin,1989-01-01,United States,Olathe,
 fullcontact_341,fullcontact,Gas Natural Fenosa Telecomunicaciones,,Spain,Barcelona,
-fullcontact_342,fullcontact,Gazprom,1989-01-01,Russian Federation,Moscow,
+fullcontact_342,fullcontact,Gazprom,1989-01-01,Russia,Moscow,
 fullcontact_343,fullcontact,General Electric Company,1878-01-01,,,
 fullcontact_344,fullcontact,Gea Capital,,United States,Brooklyn,
 fullcontact_345,fullcontact,Geberit,1874-01-01,Switzerland,Jona,
@@ -386,7 +386,7 @@ fullcontact_385,fullcontact,HollyFrontier Corporation,1947-01-01,United States,D
 fullcontact_386,fullcontact,The Home Depot,1978-01-01,United States,Atlanta,
 fullcontact_387,fullcontact,Hormel Foods Corporation,1891-01-01,United States,Austin,
 fullcontact_388,fullcontact,Hoya Surgical Optics,,Germany,Frankfurt,
-fullcontact_389,fullcontact,Hewlett-Packard,1939-01-01,United States,Palo Alto,David Packard
+fullcontact_389,fullcontact,Hewlett-Packard,1939-01-01,United States,Palo Alto,"[""David Packard""]"
 fullcontact_390,fullcontact,HSBC,1865-01-01,United Kingdom,London,
 fullcontact_391,fullcontact,HugeDomains.com,,United States,Denver,
 fullcontact_392,fullcontact,HugeDomains.com,,United States,Denver,
@@ -414,17 +414,17 @@ fullcontact_413,fullcontact,Inchcape Plc,,United Kingdom,,
 fullcontact_414,fullcontact,INDITEX GROUP,,Spain,A Coruña,
 fullcontact_415,fullcontact,Industrial Bank,1934-01-01,United States,Washington,
 fullcontact_416,fullcontact,Infineon Technologies,2000-01-01,Germany,"Neubiberg, München",
-fullcontact_417,fullcontact,Infor,2002-01-01,United States,New York,Chuck Sacco
-fullcontact_418,fullcontact,Infosys,1981-01-01,India,Bangalore,Jomis Kakozhayil
+fullcontact_417,fullcontact,Infor,2002-01-01,United States,New York,"[""Chuck Sacco""]"
+fullcontact_418,fullcontact,Infosys,1981-01-01,India,Bangalore,"[""Jomis Kakozhayil""]"
 fullcontact_419,fullcontact,Ingram Micro Inc.,1979-01-01,United States,Irvine,
 fullcontact_420,fullcontact,Ingredion Incorporated (former Corn Products International),1906-01-01,United States,Westchester,
-fullcontact_421,fullcontact,INNOLUX群創光電,,"Taiwan, Province of China",苗栗縣,
+fullcontact_421,fullcontact,INNOLUX群創光電,,Taiwan,苗栗縣,
 fullcontact_422,fullcontact,Constellation,1816-01-01,United States,Baltimore,
 fullcontact_423,fullcontact,Intel in Deutschland,1968-01-01,,,
-fullcontact_424,fullcontact,Inter RAO,1997-01-01,Russian Federation,Moscow,
+fullcontact_424,fullcontact,Inter RAO,1997-01-01,Russia,Moscow,
 fullcontact_425,fullcontact,Intesa Sanpaolo Help,,,,
-fullcontact_426,fullcontact,Intuit,1983-01-01,United States,Mountain View,Scott Cook
-fullcontact_427,fullcontact,Intuitive Surgical,,,,Fred Moll
+fullcontact_426,fullcontact,Intuit,1983-01-01,United States,Mountain View,"[""Scott Cook""]"
+fullcontact_427,fullcontact,Intuitive Surgical,,,,"[""Fred Moll""]"
 fullcontact_428,fullcontact,Inventec,,,,
 fullcontact_429,fullcontact,Invesco Canada,1958-01-01,Canada,Toronto,
 fullcontact_430,fullcontact,Investec,,South Africa,Cape Town,
@@ -452,11 +452,11 @@ fullcontact_451,fullcontact,Kellogg's Froot Loops®,,,,
 fullcontact_452,fullcontact,Kering,1963-01-01,France,PARIS,
 fullcontact_453,fullcontact,Kesko,1940-01-01,Finland,Helsinki,
 fullcontact_454,fullcontact,Keyence Corporation,1974-01-01,Japan,Osaka,
-fullcontact_455,fullcontact,Kia Motors America,1992-01-01,"Korea, Republic of",Seoul,
+fullcontact_455,fullcontact,Kia Motors America,1992-01-01,South Korea,Seoul,
 fullcontact_456,fullcontact,Kimberly-Clark Corporation (United States),1872-01-01,United States,Neenah,
 fullcontact_457,fullcontact,Kinnevik,,,,
 fullcontact_458,fullcontact,Kintetsu International,1965-01-01,United States,Gardena,
-fullcontact_459,fullcontact,KLA Tencor,,,,Eric Hosick
+fullcontact_459,fullcontact,KLA Tencor,,,,"[""Eric Hosick""]"
 fullcontact_460,fullcontact,Kohl's Department Stores,1962-01-01,,,
 fullcontact_461,fullcontact,Komatsu Rental Ltd.,,Japan,Yokohama,
 fullcontact_462,fullcontact,KONE Areeco,,,,
@@ -474,31 +474,31 @@ fullcontact_473,fullcontact,Lear Corporation,,,,
 fullcontact_474,fullcontact,Legrand,,,,
 fullcontact_475,fullcontact,Lennar Corporation,1954-01-01,United States,Miami,
 fullcontact_476,fullcontact,LG Electronics USA,1977-01-01,,,
-fullcontact_477,fullcontact,LG Display Co,,"Korea, Republic of",Seoul,
+fullcontact_477,fullcontact,LG Display Co,,South Korea,Seoul,
 fullcontact_478,fullcontact,Liberty Global Partners,2002-01-01,,,
 fullcontact_479,fullcontact,Linde Services Group LLC,,Germany,Munich,
-fullcontact_480,fullcontact,LinkedIn,,United States,Mountain View,"['Allen Blue', 'Jean-Luc Vaillant']"
+fullcontact_480,fullcontact,LinkedIn,,United States,Mountain View,"[""Allen Blue"", ""Jean-Luc Vaillant""]"
 fullcontact_481,fullcontact,LKQ Rt 16 Used Auto Parts,,United States,Webster,
 fullcontact_482,fullcontact,Lloyds Banking Group Plc,,,,
 fullcontact_483,fullcontact,Lufthansa,1955-01-01,Germany,Cologne,
 fullcontact_484,fullcontact,Lundbergs Produkter AB,,Sweden,Nyköping,
 fullcontact_485,fullcontact,LyondellBasell,,,Houston,
-fullcontact_486,fullcontact,Manpower,1948-01-01,United States,Milwaukee,Vidya Gowda
+fullcontact_486,fullcontact,Manpower,1948-01-01,United States,Milwaukee,"[""Vidya Gowda""]"
 fullcontact_487,fullcontact,Manulife Financial Corp,1887-01-01,Canada,Toronto,
 fullcontact_488,fullcontact,MAPFRE España,1935-01-01,Spain,Madrid,
 fullcontact_489,fullcontact,Markel Corporation,,United States,Glen Allen,
 fullcontact_490,fullcontact,Marubeni Metal,,United States,Howell,
 fullcontact_491,fullcontact,MasterCard,1966-01-01,United States,Purchase,
 fullcontact_492,fullcontact,Johnson Matthey Graduate Recruitment,1817-01-01,United Kingdom,London,
-fullcontact_493,fullcontact,Maxim Integrated,1983-01-01,United States,San Jose,FRED BECK
-fullcontact_494,fullcontact,Maxis,,,,"['Jeff Braun', 'Will Wright']"
+fullcontact_493,fullcontact,Maxim Integrated,1983-01-01,United States,San Jose,"[""FRED BECK""]"
+fullcontact_494,fullcontact,Maxis,,,,"[""Jeff Braun"", ""Will Wright""]"
 fullcontact_495,fullcontact,Maybank,,Malaysia,Kuala Lumpur,
 fullcontact_496,fullcontact,McDonald's Corporation,1955-01-01,United States,Oak Brook,
 fullcontact_497,fullcontact,McKesson Corporation,1833-01-01,United States,San Francisco,
 fullcontact_498,fullcontact,Mead Johnson,,,,
-fullcontact_499,fullcontact,Mechel OAO,,Russian Federation,Moscow,
+fullcontact_499,fullcontact,Mechel OAO,,Russia,Moscow,
 fullcontact_500,fullcontact,Media Options,2007-01-01,,,
-fullcontact_501,fullcontact,MediaTek,1997-01-01,"Taiwan, Province of China",Hsin-Chu,
+fullcontact_501,fullcontact,MediaTek,1997-01-01,Taiwan,Hsin-Chu,
 fullcontact_502,fullcontact,Medtronic,1949-01-01,United States,Minneapolis,
 fullcontact_504,fullcontact,"Merck & Company, Inc.",1891-01-01,United States,Kenilworth,
 fullcontact_505,fullcontact,Metcash,,Australia,Sydney,
@@ -521,17 +521,17 @@ fullcontact_521,fullcontact,Mosaic Sales Solutions,,United States,Irving,
 fullcontact_522,fullcontact,"Motorola Solutions, Inc.",1928-01-01,United States,Schaumburg,
 fullcontact_524,fullcontact,MWV Netherlands B.V.,,Netherlands,Roosendaal,
 fullcontact_525,fullcontact,Mylan Inc.,,,,
-fullcontact_526,fullcontact,Nasdaq,,United States,New York,Lisa Weiner
+fullcontact_526,fullcontact,Nasdaq,,United States,New York,"[""Lisa Weiner""]"
 fullcontact_527,fullcontact,National Grid,1990-01-01,,,
 fullcontact_528,fullcontact,Natixis,,France,Paris,
 fullcontact_529,fullcontact,NCC Group Website Performance & Optimisation,,United Kingdom,Manchester,
 fullcontact_530,fullcontact,NCR Corporation,,United States,Denver,
-fullcontact_531,fullcontact,NEC Corporation,,"Taiwan, Province of China",,
+fullcontact_531,fullcontact,NEC Corporation,,Taiwan,,
 fullcontact_532,fullcontact,"Nelnet, Inc.",,United States,Lincoln,
 fullcontact_533,fullcontact,Neste,,Finland,Espoo,
 fullcontact_534,fullcontact,Nestlé,1866-01-01,Switzerland,Vevey,
-fullcontact_535,fullcontact,NetApp,1992-01-01,United States,Sunnyvale,Dave Hitz
-fullcontact_536,fullcontact,Netflix,1997-01-01,United States,Los Gatos,Reed Hastings
+fullcontact_535,fullcontact,NetApp,1992-01-01,United States,Sunnyvale,"[""Dave Hitz""]"
+fullcontact_536,fullcontact,Netflix,1997-01-01,United States,Los Gatos,"[""Reed Hastings""]"
 fullcontact_537,fullcontact,New Media Investment Group,,United States,New York,
 fullcontact_538,fullcontact,Nidec Corporation,,Japan,Kyoto-shi,
 fullcontact_539,fullcontact,"Nike, Inc.",1972-01-01,United States,Beaverton,
@@ -544,13 +544,13 @@ fullcontact_545,fullcontact,Nokia Corporation,2012-01-01,Finland,Helsinki,
 fullcontact_546,fullcontact,Nomura’s Healthcare,,Japan,Tokyo,
 fullcontact_547,fullcontact,Northern Trust Corporation,1889-01-01,United States,Cleveland,
 fullcontact_548,fullcontact,Northrop Grumman Corporation,,United States,Falls Church,
-fullcontact_549,fullcontact,Novatek,,United States,Provo,H. Tracy
+fullcontact_549,fullcontact,Novatek,,United States,Provo,"[""H. Tracy""]"
 fullcontact_550,fullcontact,Novozymes,2000-01-01,Denmark,Bagsvaerd,
 fullcontact_551,fullcontact,Norfolk Southern Corporation,,United States,Norfolk,
-fullcontact_552,fullcontact,BarNY,,,,"['Aleksey Frolkov', 'Denis Korepanov']"
+fullcontact_552,fullcontact,BarNY,,,,"[""Aleksey Frolkov"", ""Denis Korepanov""]"
 fullcontact_553,fullcontact,NTPC News,,,,
 fullcontact_554,fullcontact,Nucor Corporation,,United States,Carlotta,
-fullcontact_555,fullcontact,Nvidia,1993-01-01,,,"['Chris Malachowsky', 'Jen-Hsun Huang']"
+fullcontact_555,fullcontact,Nvidia,1993-01-01,,,"[""Chris Malachowsky"", ""Jen-Hsun Huang""]"
 fullcontact_556,fullcontact,LeaveXpert by Optis,,,,
 fullcontact_557,fullcontact,OLYMPUS OPTICAL LIMITED,,,LEICESTER,
 fullcontact_558,fullcontact,Omron Corporation,,Japan,Kyoto,
@@ -568,7 +568,7 @@ fullcontact_569,fullcontact,Outokumpu Group,1921-01-01,Finland,Espoo,
 fullcontact_570,fullcontact,PACCAR,1905-01-01,United States,Bellevue,
 fullcontact_571,fullcontact,Pall Corporation,,United States,Port Washington,
 fullcontact_572,fullcontact,Panasonic / Worldwide Olympic Partner and Worldwide Paralympic Partner,1957-01-01,United States,Newark,
-fullcontact_573,fullcontact,Pandora,2000-01-01,United States,Oakland,"['Jon Kraft', 'Tim Westergren', 'Will Glaser']"
+fullcontact_573,fullcontact,Pandora,2000-01-01,United States,Oakland,"[""Jon Kraft"", ""Tim Westergren"", ""Will Glaser""]"
 fullcontact_574,fullcontact,Parker Hannifin,,United States,Marion,
 fullcontact_575,fullcontact,PartnerRe Ltd.,1993-01-01,Bermuda,Pembroke,
 fullcontact_576,fullcontact,"Paychex, Inc.",1971-01-01,United States,Rochester,
@@ -579,7 +579,7 @@ fullcontact_580,fullcontact,PepsiCo,1898-01-01,United States,Purchase,
 fullcontact_581,fullcontact,Perrigo Company Plc,1887-01-01,,,
 fullcontact_582,fullcontact,Petroleo Brasileiro S.A.- Petrobras,1970-01-01,Brazil,Rio de Janeiro,
 fullcontact_583,fullcontact,Petro Rabigh,2005-01-01,Saudi Arabia,Rabigh,
-fullcontact_584,fullcontact,"PetSmart, Inc",1987-01-01,United States,Phoenix,Tom McGovern
+fullcontact_584,fullcontact,"PetSmart, Inc",1987-01-01,United States,Phoenix,"[""Tom McGovern""]"
 fullcontact_585,fullcontact,Peugeot,,,,
 fullcontact_586,fullcontact,Pfizer,1848-01-01,United States,New York,
 fullcontact_587,fullcontact,Pacific Gas and Electric (PG&E),1905-01-01,United States,Norman,
@@ -588,10 +588,10 @@ fullcontact_589,fullcontact,Σκέψου Πάσινα,,,,
 fullcontact_590,fullcontact,Pirelli,,Italy,Milan,
 fullcontact_591,fullcontact,PLDT Public Affairs,,Philippines,Makati,
 fullcontact_592,fullcontact,Philip Morris International,,United States,New York,
-fullcontact_593,fullcontact,Polaris Industries,1954-01-01,United States,Medina,Olivia L Dubreuil
+fullcontact_593,fullcontact,Polaris Industries,1954-01-01,United States,Medina,"[""Olivia L Dubreuil""]"
 fullcontact_594,fullcontact,Id Popular,1948-01-01,,Hato Rey,
 fullcontact_595,fullcontact,Portland General Electric,1889-01-01,,,
-fullcontact_596,fullcontact,POSCO,1968-01-01,"Korea, Republic of",Seoul,Park Tae-Joon
+fullcontact_596,fullcontact,POSCO,1968-01-01,South Korea,Seoul,"[""Park Tae-Joon""]"
 fullcontact_597,fullcontact,Pacific Power,1910-01-01,United States,Portland,
 fullcontact_598,fullcontact,Prada,,United Kingdom,UK,
 fullcontact_599,fullcontact,"Praxair, Inc.",,,,
@@ -600,7 +600,7 @@ fullcontact_601,fullcontact,Principal Financial Group,1879-01-01,United States,D
 fullcontact_602,fullcontact,Progressive Insurance,1937-01-01,United States,Mayfield Village,
 fullcontact_603,fullcontact,Prologis,,United States,San Francisco,
 fullcontact_604,fullcontact,Protective Life Corporation,,United States,Birmingham,
-fullcontact_605,fullcontact,Proximus,,Belgium,Brussels,Evgeny Popravko
+fullcontact_605,fullcontact,Proximus,,Belgium,Brussels,"[""Evgeny Popravko""]"
 fullcontact_606,fullcontact,Prudential - Bring your Challenges,1875-01-01,United States,Newark,
 fullcontact_607,fullcontact,Prudential - Bring your Challenges,1875-01-01,United States,Newark,
 fullcontact_608,fullcontact,Prysmian Group,1879-01-01,Italy,Milan,
@@ -608,7 +608,7 @@ fullcontact_609,fullcontact,Publicis Groupe,1926-01-01,France,Paris,
 fullcontact_610,fullcontact,Public Storage,1972-01-01,,,
 fullcontact_611,fullcontact,Built to Honor,,,,
 fullcontact_612,fullcontact,PVH Corp.,1881-01-01,United States,New York City,
-fullcontact_613,fullcontact,QUALCOMM Incorporated,1985-01-01,United States,San Diego,"['Bob Forutan', 'Franklin P. Antonio']"
+fullcontact_613,fullcontact,QUALCOMM Incorporated,1985-01-01,United States,San Diego,"[""Bob Forutan"", ""Franklin P. Antonio""]"
 fullcontact_614,fullcontact,"Quanta Services, Inc.",1997-01-01,United States,Houston,
 fullcontact_615,fullcontact,Rakuten.com,1997-01-01,United States,Aliso Viejo,
 fullcontact_616,fullcontact,Randstad USA,1960-01-01,Netherlands,Amsterdam,
@@ -624,9 +624,9 @@ fullcontact_625,fullcontact,Richemont,1988-01-01,,,
 fullcontact_626,fullcontact,リコー / RICOH,1936-01-01,Japan,Chuo-ku,
 fullcontact_627,fullcontact,Rio Tinto Plc,,,,
 fullcontact_628,fullcontact,Rite Aid Corporation,1962-01-01,,,
-fullcontact_629,fullcontact,"Rockwell Automation, Inc.",1919-01-01,United States,Wolcott,Vatsal Shah
+fullcontact_629,fullcontact,"Rockwell Automation, Inc.",1919-01-01,United States,Wolcott,"[""Vatsal Shah""]"
 fullcontact_630,fullcontact,"Rockwell Collins, Inc.",1933-01-01,,,
-fullcontact_631,fullcontact,Rosneft,,Russian Federation,,
+fullcontact_631,fullcontact,Rosneft,,Russia,,
 fullcontact_632,fullcontact,Ross Dress for Less,1982-01-01,United States,Dublin,
 fullcontact_633,fullcontact,RTL Group,,Luxembourg,Luxembourg,
 fullcontact_634,fullcontact,RWE Intelligente Energie,,Germany,Essen,
@@ -634,10 +634,10 @@ fullcontact_635,fullcontact,SABMiller PLC,1895-01-01,United Kingdom,London,
 fullcontact_636,fullcontact,Safeway Inc.,,,,
 fullcontact_637,fullcontact,Safran Software Solutions,1997-01-01,Norway,Stavanger,
 fullcontact_638,fullcontact,SAINT-GOBAIN,1665-01-01,France,Courbevoie,
-fullcontact_639,fullcontact,Salesforce,1999-01-01,United States,San Francisco,"['Marc Benioff', 'Parker Harris']"
+fullcontact_639,fullcontact,Salesforce,1999-01-01,United States,San Francisco,"[""Marc Benioff"", ""Parker Harris""]"
 fullcontact_640,fullcontact,Salzgitter AG - HR,,,,
 fullcontact_641,fullcontact,Sampo_plc,,,,
-fullcontact_642,fullcontact,SanDisk,1988-01-01,United States,Milpitas,Sanjay Mehrotra
+fullcontact_642,fullcontact,SanDisk,1988-01-01,United States,Milpitas,"[""Sanjay Mehrotra""]"
 fullcontact_643,fullcontact,Las Vegas Sands,,United States,Las Vegas,
 fullcontact_644,fullcontact,Sanlam,1918-01-01,South Africa,Bellville,
 fullcontact_645,fullcontact,Sanofi,,,,
@@ -655,10 +655,10 @@ fullcontact_656,fullcontact,"Scripps Networks Interactive, Inc",,,,
 fullcontact_657,fullcontact,Seadrill,,,,
 fullcontact_658,fullcontact,Securitas Group,,United Kingdom,Uxbridge,
 fullcontact_659,fullcontact,SES Satellites,,Luxembourg,Betzdorf,
-fullcontact_660,fullcontact,Северталь,1940-01-01,Russian Federation,Moscow,
+fullcontact_660,fullcontact,Северталь,1940-01-01,Russia,Moscow,
 fullcontact_661,fullcontact,SGS GROUP,1878-01-01,Switzerland,Geneva,
 fullcontact_662,fullcontact,Sharp HealthCare,1991-01-01,United States,San Diego,
-fullcontact_663,fullcontact,Sherwin-Williams,,United States,Cleveland,Edward Williams
+fullcontact_663,fullcontact,Sherwin-Williams,,United States,Cleveland,"[""Edward Williams""]"
 fullcontact_664,fullcontact,Shimano American Corp.,1961-01-01,United States,Irvine,
 fullcontact_665,fullcontact,Shimizu America,,United States,Portland,
 fullcontact_666,fullcontact,"Shinsei Bank, Ltd",,Japan,Tokyo,
@@ -667,16 +667,16 @@ fullcontact_668,fullcontact,The Official Shiseido (USA) Page,1872-01-01,Canada,M
 fullcontact_669,fullcontact,The Shoprite Group of Companies,1979-01-01,,,
 fullcontact_670,fullcontact,Siemens,1847-01-01,Germany,Munich,
 fullcontact_671,fullcontact,Sigma-Aldrich Corporation,1951-01-01,United States,St. Louis,
-fullcontact_672,fullcontact,Signature Bank,2006-01-01,,,Bryan Duncan
+fullcontact_672,fullcontact,Signature Bank,2006-01-01,,,"[""Bryan Duncan""]"
 fullcontact_673,fullcontact,Sika,1910-01-01,Switzerland,Baar,
 fullcontact_674,fullcontact,Silver Wheaton Corp,,,,
 fullcontact_675,fullcontact,Sime Darby,,,,
 fullcontact_676,fullcontact,"Simon Property Group, Inc.",,United States,Indianapolis,
 fullcontact_677,fullcontact,Singapore Airlines,1972-01-01,Singapore,Singapore,
-fullcontact_678,fullcontact,Sistema,1993-01-01,Russian Federation,Moscow,
+fullcontact_678,fullcontact,Sistema,1993-01-01,Russia,Moscow,
 fullcontact_679,fullcontact,Skanska,1887-01-01,Sweden,Stockholm,
 fullcontact_680,fullcontact,Seven Kings Holdings Inc,,,,
-fullcontact_681,fullcontact,SK Hynix,,"Korea, Republic of",Seoul,
+fullcontact_681,fullcontact,SK Hynix,,South Korea,Seoul,
 fullcontact_682,fullcontact,Schlumberger Limited,,United Kingdom,London,
 fullcontact_683,fullcontact,SM Investments Corporation,1960-01-01,Philippines,Pasay City,
 fullcontact_684,fullcontact,Smith & Nephew Plc,1856-01-01,United Kingdom,London,
@@ -704,14 +704,14 @@ fullcontact_705,fullcontact,Stryker Corporation,,United States,Kalamazoo,
 fullcontact_706,fullcontact,Subsea 7,,,,
 fullcontact_707,fullcontact,Sumitomo Electric Lightwave,,United States,Raleigh,
 fullcontact_708,fullcontact,Super Value Market,,United States,Riverdale,
-fullcontact_709,fullcontact,Swatch Group,,Switzerland,Biel,Nicolas G. Hayek
+fullcontact_709,fullcontact,Swatch Group,,Switzerland,Biel,"[""Nicolas G. Hayek""]"
 fullcontact_710,fullcontact,Swedbank,,Sweden,,
 fullcontact_711,fullcontact,Sicap AG (Swisscom),1998-01-01,,,
 fullcontact_712,fullcontact,Swiss RE,1863-01-01,Switzerland,Zürich,
 fullcontact_713,fullcontact,Symantec Corporation,1982-01-01,United States,Mountain View,
 fullcontact_714,fullcontact,Syngenta,2000-01-01,Switzerland,Basel,
 fullcontact_715,fullcontact,Sysco Corporation,,United States,Houston,
-fullcontact_716,fullcontact,Taiwan Mobile,1997-01-01,"Taiwan, Province of China",北市,
+fullcontact_716,fullcontact,Taiwan Mobile,1997-01-01,Taiwan,北市,
 fullcontact_717,fullcontact,Talisman Energy Inc.,1992-01-01,Canada,Calgary,
 fullcontact_718,fullcontact,Tata Motors,1868-01-01,,Mumbai,
 fullcontact_719,fullcontact,TDC as,1882-01-01,Denmark,København C,
@@ -733,7 +733,7 @@ fullcontact_734,fullcontact,Teradata International,1979-01-01,,,
 fullcontact_735,fullcontact,Terna - Zentrum Für Business Software,2005-01-01,Austria,Innsbruck,
 fullcontact_736,fullcontact,Ternium En Monterrey,2005-01-01,Mexico,Monterrey,
 fullcontact_737,fullcontact,Tesco,1919-01-01,,,
-fullcontact_738,fullcontact,Tesla Motors,2003-01-01,United States,Palo Alto,"['John Dixon', 'Marc Tarpenning']"
+fullcontact_738,fullcontact,Tesla Motors,2003-01-01,United States,Palo Alto,"[""John Dixon"", ""Marc Tarpenning""]"
 fullcontact_739,fullcontact,Textron Inc.,1923-01-01,United States,Providence,
 fullcontact_740,fullcontact,Thales Fund Management LLC,,United States,New York,
 fullcontact_741,fullcontact,HEINEKEN Company,,,,
@@ -772,11 +772,11 @@ fullcontact_773,fullcontact,UnitedHealth Group,,United States,Minneapolis,
 fullcontact_774,fullcontact,United Utilities,1995-01-01,United Kingdom,Sankey,
 fullcontact_775,fullcontact,Universal Health Hospice,,United States,Fort Worth,
 fullcontact_776,fullcontact,Unum Group,1848-01-01,United States,Chattanooga,
-fullcontact_777,fullcontact,Union Pacific Corporation,1862-01-01,United States,Omaha,"['John J Koraleski', 'Mohan Rajagopalan']"
+fullcontact_777,fullcontact,Union Pacific Corporation,1862-01-01,United States,Omaha,"[""John J Koraleski"", ""Mohan Rajagopalan""]"
 fullcontact_778,fullcontact,UPM - the Biofore Company,1996-01-01,Finland,Helsinki,
 fullcontact_779,fullcontact,"United Parcel Service, Inc.",1907-01-01,United States,Atlanta,
 fullcontact_780,fullcontact,Uralkali,1918-01-01,,,
-fullcontact_781,fullcontact,United States Steel Corporation,,United States,Pittsburgh,Elbert H. Gary
+fullcontact_781,fullcontact,United States Steel Corporation,,United States,Pittsburgh,"[""Elbert H. Gary""]"
 fullcontact_782,fullcontact,VakıfBank,1954-01-01,Turkey,İstanbul,
 fullcontact_783,fullcontact,Vale,,Brazil,Rio de Janeiro,
 fullcontact_784,fullcontact,Vallourec,,France,Boulogne-Billancourt,
@@ -794,7 +794,7 @@ fullcontact_795,fullcontact,VimpelCom Ltd.,1992-01-01,Netherlands,Amsterdam,
 fullcontact_796,fullcontact,VINCI,1899-01-01,France,Rueil-malmaison,
 fullcontact_797,fullcontact,Visteon Corporation,2000-01-01,,,
 fullcontact_798,fullcontact,The Vivendi Create Joy Fund,,France,Paris,
-fullcontact_799,fullcontact,VMware,2004-01-01,United States,Arlington,"['Edouard Bugnion', 'Edward Wang', 'Mendel Rosenblum', 'Scott Devine']"
+fullcontact_799,fullcontact,VMware,2004-01-01,United States,Arlington,"[""Edouard Bugnion"", ""Edward Wang"", ""Mendel Rosenblum"", ""Scott Devine""]"
 fullcontact_800,fullcontact,Vodafone,,United Kingdom,,
 fullcontact_801,fullcontact,Voestalpine Karriere,,Austria,Linz,
 fullcontact_802,fullcontact,Volkswagen Group,1937-01-01,Germany,Wolfsburg,
@@ -818,11 +818,11 @@ fullcontact_819,fullcontact,Whole Foods Market,1980-01-01,United States,"Austin,
 fullcontact_820,fullcontact,Wilmar International Ltd,,,,
 fullcontact_821,fullcontact,Windstream at Home,,United States,Little Rock,
 fullcontact_822,fullcontact,Wipro Technologies,,India,Bangalore,
-fullcontact_823,fullcontact,Wistron Corporation,,"Taiwan, Province of China",Taipei,
-fullcontact_824,fullcontact,Wix.com Ltd.,2006-01-01,Israel,Tel Aviv,"['Angel Fuentes', 'Avishai Abrahami', 'Dr. Eric Johnson', 'Giora Kaplan', 'Giora Kaplan (Gig)', 'Nadav Abrahami', 'Richard Oldale']"
-fullcontact_825,fullcontact,Wix.com Ltd.,2006-01-01,Israel,Tel Aviv,"['Angel Fuentes', 'Avishai Abrahami', 'Dr. Eric Johnson', 'Giora Kaplan', 'Giora Kaplan (Gig)', 'Nadav Abrahami', 'Richard Oldale']"
+fullcontact_823,fullcontact,Wistron Corporation,,Taiwan,Taipei,
+fullcontact_824,fullcontact,Wix.com Ltd.,2006-01-01,Israel,Tel Aviv,"[""Angel Fuentes"", ""Avishai Abrahami"", ""Dr. Eric Johnson"", ""Giora Kaplan"", ""Giora Kaplan (Gig)"", ""Nadav Abrahami"", ""Richard Oldale""]"
+fullcontact_825,fullcontact,Wix.com Ltd.,2006-01-01,Israel,Tel Aviv,"[""Angel Fuentes"", ""Avishai Abrahami"", ""Dr. Eric Johnson"", ""Giora Kaplan"", ""Giora Kaplan (Gig)"", ""Nadav Abrahami"", ""Richard Oldale""]"
 fullcontact_826,fullcontact,Wolseley,1887-01-01,Switzerland,Grafenauweg 10,
-fullcontact_827,fullcontact,"Workday, Inc.",2005-01-01,United States,Pleasanton,"['Aneel Bushri', 'Dave Duffield']"
+fullcontact_827,fullcontact,"Workday, Inc.",2005-01-01,United States,Pleasanton,"[""Aneel Bushri"", ""Dave Duffield""]"
 fullcontact_828,fullcontact,WPP Plc,1986-01-01,United Kingdom,London,
 fullcontact_829,fullcontact,W. R. Berkley Corporation,,,,
 fullcontact_830,fullcontact,Wyndham Worldwide,2006-01-01,United States,Parsippany,
@@ -831,10 +831,10 @@ fullcontact_832,fullcontact,Xcel Energy Inc.,2000-01-01,,,
 fullcontact_833,fullcontact,Xerox,1906-01-01,United States,Norwalk,
 fullcontact_834,fullcontact,XFINITY,2010-01-01,,,
 fullcontact_835,fullcontact,"Xilinx, Inc.",1984-01-01,,,
-fullcontact_836,fullcontact,Yahoo!,1994-01-01,United States,Sunnyvale,"['Adam Cahan', 'David Filo']"
+fullcontact_836,fullcontact,Yahoo!,1994-01-01,United States,Sunnyvale,"[""Adam Cahan"", ""David Filo""]"
 fullcontact_837,fullcontact,Yamaha Motorcycle Sales,,United States,Pikeville,
 fullcontact_838,fullcontact,YTL Group,,,,
-fullcontact_839,fullcontact,Zain,1983-01-01,Kuwait,Kuwait,nasim akhter
+fullcontact_839,fullcontact,Zain,1983-01-01,Kuwait,Kuwait,"[""nasim akhter""]"
 fullcontact_840,fullcontact,Ziggo,2007-01-01,Netherlands,3542 AB,
 fullcontact_841,fullcontact,Zoetis Inc.,2013-01-01,United States,Florham Park,
 fullcontact_842,fullcontact,Zurich Financial Services,1872-01-01,Switzerland,Zürich,
@@ -843,7 +843,7 @@ fullcontact_844,fullcontact,Avery Dennison Corporation,,United States,Glendale,
 fullcontact_846,fullcontact,The Walt Disney Company,1923-01-01,United States,Burbank,
 fullcontact_848,fullcontact,Bottega Veneta,1966-01-01,,,
 fullcontact_849,fullcontact,Warner Bros. Entertainment,1950-01-01,United States,Burbank,
-fullcontact_850,fullcontact,Valve Software,1996-01-01,United States,Bellevue,Mike Harrington
+fullcontact_850,fullcontact,Valve Software,1996-01-01,United States,Bellevue,"[""Mike Harrington""]"
 fullcontact_851,fullcontact,Artix Entertainment,,,,
 fullcontact_852,fullcontact,Bank of China,,China,Beijing,
 fullcontact_853,fullcontact,Citroën,1919-01-01,France,Paris,
@@ -870,7 +870,7 @@ fullcontact_878,fullcontact,Hillstone Restaurant Group,1976-01-01,United States,
 fullcontact_879,fullcontact,DAI,,,,
 fullcontact_880,fullcontact,Camper,,,,
 fullcontact_881,fullcontact,Cheltenham & Gloucester Plc,,,,
-fullcontact_882,fullcontact,Deep Space Industries,,,Moffett Field,"['Christopher Cassell', 'James Wolff', 'Jim Luebke']"
+fullcontact_882,fullcontact,Deep Space Industries,,,Moffett Field,"[""Christopher Cassell"", ""James Wolff"", ""Jim Luebke""]"
 fullcontact_883,fullcontact,FDJ®,,,,
 fullcontact_884,fullcontact,SAP,1972-01-01,Germany,Walldorf,
 fullcontact_886,fullcontact,Manitoba Hydro,,Canada,Winnipeg,
@@ -901,18 +901,18 @@ fullcontact_912,fullcontact,Silver Spring Networks,2002-01-01,United States,Redw
 fullcontact_913,fullcontact,Shamrock Holdings,,United States,Burbank,
 fullcontact_914,fullcontact,Wye Valley Brewery,,,,
 fullcontact_915,fullcontact,Anchor Brewing Company,1896-01-01,United States,San Francisco,
-fullcontact_916,fullcontact,Armada Skis,2002-01-01,,,Boyd Easley
+fullcontact_916,fullcontact,Armada Skis,2002-01-01,,,"[""Boyd Easley""]"
 fullcontact_918,fullcontact,Convergys Corporation,1998-01-01,United States,Cincinnati,
-fullcontact_919,fullcontact,Google Inc.,1998-01-01,United States,Mountain View,Sergey Brin
+fullcontact_919,fullcontact,Google Inc.,1998-01-01,United States,Mountain View,"[""Sergey Brin""]"
 fullcontact_920,fullcontact,BBK - Bank of Bahrain and Kuwait,,,,
 fullcontact_922,fullcontact,Leap Wireless,,United States,San Diego,
 fullcontact_923,fullcontact,Merck Group,1668-01-01,Germany,Darmstadt,
-fullcontact_924,fullcontact,Infor,2002-01-01,United States,New York,Chuck Sacco
+fullcontact_924,fullcontact,Infor,2002-01-01,United States,New York,"[""Chuck Sacco""]"
 fullcontact_925,fullcontact,Encore Capital Group,1953-01-01,United States,San Diego,
 fullcontact_926,fullcontact,Moody's Analytics,,United States,New York,
-fullcontact_927,fullcontact,Mediaocean,2012-01-01,United States,New York,Brad Keywell
+fullcontact_927,fullcontact,Mediaocean,2012-01-01,United States,New York,"[""Brad Keywell""]"
 fullcontact_928,fullcontact,Harley Ellis Devereaux (HED),1908-01-01,,,
-fullcontact_929,fullcontact,Lark Technologies,2010-01-01,United States,Mountain View,"['Jeff Zira', 'Julia Hu']"
+fullcontact_929,fullcontact,Lark Technologies,2010-01-01,United States,Mountain View,"[""Jeff Zira"", ""Julia Hu""]"
 fullcontact_930,fullcontact,"ELS Educational Services, Inc.",,United States,Emery,
 fullcontact_931,fullcontact,Charter Arms,1964-01-01,United States,Shelton,
 fullcontact_932,fullcontact,Dwell UK,2003-01-01,United Kingdom,,
@@ -925,11 +925,11 @@ fullcontact_940,fullcontact,ZF Friedrichshafen AG,1915-01-01,United States,Verno
 fullcontact_941,fullcontact,Riceland Foods,,United States,Stuttgart,
 fullcontact_942,fullcontact,American Family Fitness,,United States,Glen Allen,
 fullcontact_943,fullcontact,FRITZ!Box International,1986-01-01,Germany,Berlin,
-fullcontact_944,fullcontact,Traction,2001-01-01,United States,San Francisco,"['Adam Kleinberg', 'Ben Hazzard']"
+fullcontact_944,fullcontact,Traction,2001-01-01,United States,San Francisco,"[""Adam Kleinberg"", ""Ben Hazzard""]"
 fullcontact_945,fullcontact,Telos Corporation,1983-01-01,United States,Ashburn,
 fullcontact_946,fullcontact,Wahoo's Fish Taco,1988-01-01,United States,Torrance,
 fullcontact_947,fullcontact,Daniel Department Store,1901-01-01,United Kingdom,"West Ealing, London",
-fullcontact_948,fullcontact,New Media Strategies,,,,Pete Snyder
+fullcontact_948,fullcontact,New Media Strategies,,,,"[""Pete Snyder""]"
 fullcontact_949,fullcontact,David Suzuki Foundation,1990-01-01,Canada,Vancouver,
 fullcontact_950,fullcontact,Sunkist,1893-01-01,,,
 fullcontact_951,fullcontact,Super 8 Hotels China,,United States,Aberdeen,
@@ -944,7 +944,7 @@ fullcontact_959,fullcontact,Super Fight League,,,,
 fullcontact_960,fullcontact,Walden Media,,United States,,
 fullcontact_962,fullcontact,"Envision Financial, A Division of First West Credit Union",1946-01-01,,,
 fullcontact_963,fullcontact,GTBank,1990-01-01,Nigeria,Lagos,
-fullcontact_964,fullcontact,Revision3,2005-01-01,United States,San Francisco,"['David Huard', 'Kevin Rose']"
+fullcontact_964,fullcontact,Revision3,2005-01-01,United States,San Francisco,"[""David Huard"", ""Kevin Rose""]"
 fullcontact_965,fullcontact,SCHOTT UK Limited,1884-01-01,,Stafford,
 fullcontact_966,fullcontact,Globus,1828-01-01,Germany,Sankt Wendel,
 fullcontact_967,fullcontact,ICE - International Currency Exchange,1973-01-01,United Kingdom,London,
@@ -959,20 +959,20 @@ fullcontact_976,fullcontact,Lithium Technologies,2001-01-01,United States,San Fr
 fullcontact_977,fullcontact,Schott NYC,1913-01-01,United States,,
 fullcontact_978,fullcontact,MOES SOUTHWEST GRILL,1000-01-01,United States,DURHAM,
 fullcontact_979,fullcontact,Farmers,1909-01-01,,,
-fullcontact_980,fullcontact,GUNNAR Optiks,2006-01-01,United States,Carlsbad,"['Jennifer Michelsen', 'Joe Croft', 'Matt Michelsen']"
-fullcontact_981,fullcontact,Horizon Fuel Cell Technologies,2003-01-01,Singapore,Singapore,George Gu
+fullcontact_980,fullcontact,GUNNAR Optiks,2006-01-01,United States,Carlsbad,"[""Jennifer Michelsen"", ""Joe Croft"", ""Matt Michelsen""]"
+fullcontact_981,fullcontact,Horizon Fuel Cell Technologies,2003-01-01,Singapore,Singapore,"[""George Gu""]"
 fullcontact_982,fullcontact,KELME,,Spain,,
 fullcontact_983,fullcontact,Time Warner Cable Business Class,1998-01-01,,,
 fullcontact_984,fullcontact,Convera,1981-01-01,,,
-fullcontact_985,fullcontact,Wix.com Ltd.,2006-01-01,Israel,Tel Aviv,"['Angel Fuentes', 'Avishai Abrahami', 'Dr. Eric Johnson', 'Giora Kaplan', 'Giora Kaplan (Gig)', 'Nadav Abrahami', 'Richard Oldale']"
+fullcontact_985,fullcontact,Wix.com Ltd.,2006-01-01,Israel,Tel Aviv,"[""Angel Fuentes"", ""Avishai Abrahami"", ""Dr. Eric Johnson"", ""Giora Kaplan"", ""Giora Kaplan (Gig)"", ""Nadav Abrahami"", ""Richard Oldale""]"
 fullcontact_986,fullcontact,Sunrise,2000-01-01,Switzerland,Zürich,
 fullcontact_987,fullcontact,CentraCare Health,,United States,Saint Cloud,
-fullcontact_988,fullcontact,Crackle,2009-01-01,United States,Culver City,"['Aviv Eyal', 'Josh Felser']"
+fullcontact_988,fullcontact,Crackle,2009-01-01,United States,Culver City,"[""Aviv Eyal"", ""Josh Felser""]"
 fullcontact_989,fullcontact,Oink Offers,,,,
 fullcontact_991,fullcontact,WellPet,,United States,Tewksbury,
 fullcontact_992,fullcontact,Interactive Brokers Group,1977-01-01,,,
 fullcontact_993,fullcontact,Talbots,1947-01-01,United States,Hingham,
-fullcontact_994,fullcontact,Hearts on Fire,1996-01-01,,,maria nomikos
+fullcontact_994,fullcontact,Hearts on Fire,1996-01-01,,,"[""maria nomikos""]"
 fullcontact_995,fullcontact,Terranet AB,,,,
 fullcontact_996,fullcontact,21st Century,,,,
 fullcontact_997,fullcontact,Mary Murphy's Champion Ballroom Academy,,United States,San Diego,
@@ -980,7 +980,7 @@ fullcontact_998,fullcontact,Developing Minds Software,,United States,Denver,
 fullcontact_999,fullcontact,Geetha Arts,,,,
 fullcontact_1000,fullcontact,"SmartDrive Systems, Inc",2004-01-01,United States,San Diego,
 fullcontact_1001,fullcontact,FareCompare.com,2007-01-01,United States,Dallas,
-fullcontact_1002,fullcontact,Zeitgeist Films,,United States,New York,"['Emily Russo', 'Nancy Gerstman']"
+fullcontact_1002,fullcontact,Zeitgeist Films,,United States,New York,"[""Emily Russo"", ""Nancy Gerstman""]"
 fullcontact_1003,fullcontact,Cheddars Casual Cafe,,United States,Hendersonville,
 fullcontact_1004,fullcontact,GreatCall,2006-01-01,United States,San Diego,
 fullcontact_1005,fullcontact,Infinite Computer Solutions,1999-01-01,India,Bangalore,
@@ -991,30 +991,30 @@ fullcontact_1009,fullcontact,First Calgary Financial,1987-01-01,,,
 fullcontact_1010,fullcontact,SETEC,1957-01-01,France,PARIS CEDEX 12,
 fullcontact_1011,fullcontact,Poliya,1983-01-01,Turkey,Istanbul,
 fullcontact_1012,fullcontact,Corneliani,,,,
-fullcontact_1013,fullcontact,Futurice,2000-01-01,Finland,Helsinki,Markku Taulamo
+fullcontact_1013,fullcontact,Futurice,2000-01-01,Finland,Helsinki,"[""Markku Taulamo""]"
 fullcontact_1014,fullcontact,Inside Lacrosse,1996-01-01,United States,Baltimore,
-fullcontact_1015,fullcontact,ZipRecruiter,,United States,Santa Monica,"['Ian Siegel', 'Joe Edmonds', 'Will Redd', 'Willis Redd']"
+fullcontact_1015,fullcontact,ZipRecruiter,,United States,Santa Monica,"[""Ian Siegel"", ""Joe Edmonds"", ""Will Redd"", ""Willis Redd""]"
 fullcontact_1016,fullcontact,Curacao,1981-01-01,United States,Los Angeles,
 fullcontact_1017,fullcontact,Backupify,2008-01-01,United States,Cambridge,
 fullcontact_1018,fullcontact,LizardTech,1992-01-01,,,
 fullcontact_1019,fullcontact,Doxim,2000-01-01,Canada,Markham,
-fullcontact_1020,fullcontact,BookIt.com,2004-01-01,United States,Panama City Beach,Bud Finlaw
+fullcontact_1020,fullcontact,BookIt.com,2004-01-01,United States,Panama City Beach,"[""Bud Finlaw""]"
 fullcontact_1021,fullcontact,Kontor Records,,Germany,Hamburg,
 fullcontact_1022,fullcontact,"Riverbed Technology, Inc.",2005-01-01,United States,San Francisco,
 fullcontact_1023,fullcontact,WeeWorld,,United Kingdom,Glasgow,
 fullcontact_1024,fullcontact,Pizza Inn,,,,
-fullcontact_1025,fullcontact,Scalado,,,,"['Maziar Jahanshahi', 'Pierre Elzouki', 'Sami Niemi']"
+fullcontact_1025,fullcontact,Scalado,,,,"[""Maziar Jahanshahi"", ""Pierre Elzouki"", ""Sami Niemi""]"
 fullcontact_1026,fullcontact,Big Talk Productions,,,,
 fullcontact_1027,fullcontact,Gufram,1966-01-01,,,
 fullcontact_1028,fullcontact,Participant Media,2004-01-01,United States,Beverly Hills,
 fullcontact_1029,fullcontact,Resilience Capital Partners,,United States,Cleveland,
 fullcontact_1030,fullcontact,Precision Dynamics Corporation,1956-01-01,United States,Valencia,
 fullcontact_1031,fullcontact,Cricket Wireless,1999-01-01,,,
-fullcontact_1032,fullcontact,NewsBlur,,,,Samuel Clay
+fullcontact_1032,fullcontact,NewsBlur,,,,"[""Samuel Clay""]"
 fullcontact_1033,fullcontact,DCI Group,,United States,"Washington, District of Columbia",
 fullcontact_1034,fullcontact,Ironbound Films Inc,,United States,Garrison,
 fullcontact_1035,fullcontact,DTEK (ДТЭК),2005-01-01,Ukraine,Kyiv,
-fullcontact_1036,fullcontact,Maximum Games,2009-01-01,United States,Walnut Creek,Christina Seelye
+fullcontact_1036,fullcontact,Maximum Games,2009-01-01,United States,Walnut Creek,"[""Christina Seelye""]"
 fullcontact_1037,fullcontact,Ernest Hillier Chocolates,,Spain,,
 fullcontact_1038,fullcontact,İZBAN(İzmir Banliyö Sistemleri A.Ş.),2010-01-01,,,
 fullcontact_1039,fullcontact,DHX Media,,Canada,Halifax,
@@ -1025,13 +1025,13 @@ fullcontact_1043,fullcontact,First West CU,,,,
 fullcontact_1044,fullcontact,Central 1 Credit Union,,Canada,Vancouver,
 fullcontact_1045,fullcontact,TurquoiseHill,,,,
 fullcontact_1046,fullcontact,Jammu and Kashmir Bank Ltd,1938-01-01,India,Srinagar,
-fullcontact_1047,fullcontact,Paylocity,1997-01-01,United States,Arlington Heights,Steve Sarowitz
+fullcontact_1047,fullcontact,Paylocity,1997-01-01,United States,Arlington Heights,"[""Steve Sarowitz""]"
 fullcontact_1048,fullcontact,Tamedia,1893-01-01,Switzerland,Zürich,
 fullcontact_1049,fullcontact,Arecont Vision,2003-01-01,United States,Glendale,
 fullcontact_1050,fullcontact,Gertrude Hawk Chocolates,1936-01-01,United States,"Dunmore, PA",
 fullcontact_1051,fullcontact,Kiloo Games,2000-01-01,Denmark,Aarhus,
 fullcontact_1052,fullcontact,Molex,1938-01-01,United States,Lisle,
-fullcontact_1053,fullcontact,Plextronics,,United States,Pittsburgh,"['Andrew W. Hannah', 'Richard D. McCullough']"
+fullcontact_1053,fullcontact,Plextronics,,United States,Pittsburgh,"[""Andrew W. Hannah"", ""Richard D. McCullough""]"
 fullcontact_1054,fullcontact,Grundig Business Systems GmbH,,,,
 fullcontact_1055,fullcontact,Konarka Technologies,2001-01-01,United States,,
 fullcontact_1056,fullcontact,Mozy,2005-01-01,United States,Pleasant Grove,
@@ -1047,29 +1047,29 @@ fullcontact_1065,fullcontact,Jumboking,2001-01-01,India,Mumbai,
 fullcontact_1066,fullcontact,Wittnauer,,,,
 fullcontact_1067,fullcontact,Currenex,,United States,New York,
 fullcontact_1068,fullcontact,SteelSeries,2001-01-01,Denmark,Valby,
-fullcontact_1069,fullcontact,Euroinvestor.com,1999-01-01,Denmark,Copenhagen,Søren Alminde
+fullcontact_1069,fullcontact,Euroinvestor.com,1999-01-01,Denmark,Copenhagen,"[""Søren Alminde""]"
 fullcontact_1070,fullcontact,Mackie's Ice Cream & Chocolate,1907-01-01,United Kingdom,Rothienorman,
-fullcontact_1071,fullcontact,Biomatrica,,United States,San Diego,"['Judy Müller-Cohn', 'Rolf Müller']"
+fullcontact_1071,fullcontact,Biomatrica,,United States,San Diego,"[""Judy Müller-Cohn"", ""Rolf Müller""]"
 fullcontact_1072,fullcontact,Entertainment Studios,1993-01-01,,,
 fullcontact_1073,fullcontact,Electric Time Company,,,,
 fullcontact_1074,fullcontact,Eyevine,,,,
 fullcontact_1075,fullcontact,Hunter Industries,1981-01-01,United States,Los Angeles,
 fullcontact_1076,fullcontact,Papa Cristo's Greek Grill,,United States,Los Angeles,
-fullcontact_1077,fullcontact,Petplan Pet Insurance - North America,,United States,Newtown Square,Chris Ashton
+fullcontact_1077,fullcontact,Petplan Pet Insurance - North America,,United States,Newtown Square,"[""Chris Ashton""]"
 fullcontact_1078,fullcontact,Hong Kong Exchanges and Clearing Limited (HKEX),2000-01-01,Hong Kong,Hong Kong,
 fullcontact_1079,fullcontact,Towergate Insurance,2010-01-01,,,
-fullcontact_1080,fullcontact,Workiva,2008-01-01,,Ames,"['Dan Murray', 'John-Paul Cross']"
+fullcontact_1080,fullcontact,Workiva,2008-01-01,,Ames,"[""Dan Murray"", ""John-Paul Cross""]"
 fullcontact_1081,fullcontact,IKUSI,,,,
 fullcontact_1082,fullcontact,Interbrand,1974-01-01,United States,New York,
 fullcontact_1083,fullcontact,Sensenich Composites Co,,,,
-fullcontact_1084,fullcontact,Foxconn Technology Group,1974-01-01,"Taiwan, Province of China",Taipei,
-fullcontact_1085,fullcontact,OpenTable,1998-01-01,United States,San Francisco,Glenn Allen
-fullcontact_1086,fullcontact,"PitchBook Data, Inc.",2007-01-01,United States,Seattle,John Gabbert
+fullcontact_1084,fullcontact,Foxconn Technology Group,1974-01-01,Taiwan,Taipei,
+fullcontact_1085,fullcontact,OpenTable,1998-01-01,United States,San Francisco,"[""Glenn Allen""]"
+fullcontact_1086,fullcontact,"PitchBook Data, Inc.",2007-01-01,United States,Seattle,"[""John Gabbert""]"
 fullcontact_1087,fullcontact,Wooldale Co-Op,,,,
 fullcontact_1088,fullcontact,SciQuest,1995-01-01,United States,Morrisville,
 fullcontact_1089,fullcontact,Computer Repair | Computer Support,,United States,Syracuse,
-fullcontact_1090,fullcontact,Stone Soft,,Finland,Helsinki,Hannu Turunen
-fullcontact_1091,fullcontact,GoodData Corporation,2007-01-01,United States,San Francisco,Roman Stanek
+fullcontact_1090,fullcontact,Stone Soft,,Finland,Helsinki,"[""Hannu Turunen""]"
+fullcontact_1091,fullcontact,GoodData Corporation,2007-01-01,United States,San Francisco,"[""Roman Stanek""]"
 fullcontact_1092,fullcontact,Beckhoff Automation,1980-01-01,Germany,Verl,
 fullcontact_1093,fullcontact,Rewards Network,1984-01-01,United States,Chicago,
 fullcontact_1094,fullcontact,"Ze-gen, Inc.",,United States,Boston,
@@ -1078,11 +1078,11 @@ fullcontact_1096,fullcontact,Consona Corporation,,,,
 fullcontact_1097,fullcontact,Ebuyer,1999-01-01,United Kingdom,Howden,
 fullcontact_1098,fullcontact,Grange Co-Op,1934-01-01,United States,Central Point,
 fullcontact_1099,fullcontact,Shake Shack,2004-01-01,United States,New York,
-fullcontact_1100,fullcontact,eLitmus Evaluation Private Limited,2005-01-01,India,Bangalore,"['Aseem Marwaha', 'Sandeep Sehgal', 'Shireesh Jayashetty']"
+fullcontact_1100,fullcontact,eLitmus Evaluation Private Limited,2005-01-01,India,Bangalore,"[""Aseem Marwaha"", ""Sandeep Sehgal"", ""Shireesh Jayashetty""]"
 fullcontact_1101,fullcontact,Southeast Bank Limited,1995-01-01,Bangladesh,Dhaka,
 fullcontact_1102,fullcontact,Brainsway,,United States,Bala Cynwyd,
 fullcontact_1103,fullcontact,Auto-Sleepers Limited,,United Kingdom,,
-fullcontact_1104,fullcontact,TradeGecko,2012-01-01,Singapore,Singapore,"['Bradley Priest', 'Cameron Priest', 'Carl Thompson']"
+fullcontact_1104,fullcontact,TradeGecko,2012-01-01,Singapore,Singapore,"[""Bradley Priest"", ""Cameron Priest"", ""Carl Thompson""]"
 fullcontact_1105,fullcontact,CapacityGrid,,,,
 fullcontact_1106,fullcontact,Ginetta Cars,1958-01-01,United Kingdom,Garforth,
 fullcontact_1107,fullcontact,WFT Cloud,2010-01-01,United States,Lawrenceville,
@@ -1093,28 +1093,28 @@ fullcontact_1111,fullcontact,Pescanova,,Spain,Vigo,
 fullcontact_1112,fullcontact,Enea,,Sweden,Kista,
 fullcontact_1113,fullcontact,Temenos,1993-01-01,Switzerland,Geneva,
 fullcontact_1114,fullcontact,Geofoto LLC,1993-01-01,Croatia,Zagreb,
-fullcontact_1115,fullcontact,AdvoCare,1993-01-01,United States,Plano,James Smithey
+fullcontact_1115,fullcontact,AdvoCare,1993-01-01,United States,Plano,"[""James Smithey""]"
 fullcontact_1116,fullcontact,Microsoft Azure,2006-01-01,United States,San Jose,
 fullcontact_1117,fullcontact,Quest CE,,United States,Milwaukee,
-fullcontact_1118,fullcontact,Hisense Group,1969-01-01,,,James Z. Jian
-fullcontact_1119,fullcontact,Open Garden,2011-01-01,United States,San Francisco,"['Greg Hazel', 'Micha Benoliel', 'Stanislav Shalunov']"
+fullcontact_1118,fullcontact,Hisense Group,1969-01-01,,,"[""James Z. Jian""]"
+fullcontact_1119,fullcontact,Open Garden,2011-01-01,United States,San Francisco,"[""Greg Hazel"", ""Micha Benoliel"", ""Stanislav Shalunov""]"
 fullcontact_1120,fullcontact,Somtel,1998-01-01,Somalia,Hargeysa,
-fullcontact_1121,fullcontact,Ngmoco,,,,Joe Keene
-fullcontact_1122,fullcontact,MAPNA Group,1993-01-01,"Iran, Islamic Republic of",Tehran,
+fullcontact_1121,fullcontact,Ngmoco,,,,"[""Joe Keene""]"
+fullcontact_1122,fullcontact,MAPNA Group,1993-01-01,Iran,Tehran,
 fullcontact_1123,fullcontact,Best Western GB,,,,
-fullcontact_1124,fullcontact,Indix,2010-01-01,United States,Seattle,"['Rajesh Muppalla', 'Sanjay Parthasarathy', 'Sridhar Venkatesh', 'Satya Kaliki']"
+fullcontact_1124,fullcontact,Indix,2010-01-01,United States,Seattle,"[""Rajesh Muppalla"", ""Sanjay Parthasarathy"", ""Sridhar Venkatesh"", ""Satya Kaliki""]"
 fullcontact_1125,fullcontact,Assetline Australia,,,,
-fullcontact_1126,fullcontact,Spin Master,,,,Anton Rabie
+fullcontact_1126,fullcontact,Spin Master,,,,"[""Anton Rabie""]"
 fullcontact_1127,fullcontact,Denton Community Hospital,,United States,Denton,
 fullcontact_1128,fullcontact,Zync World Pvt. Ltd.,2011-01-01,,,
-fullcontact_1129,fullcontact,Starmind International AG,,Switzerland,Kusnacht,"['Marc Vontobel', 'Pascal Kaufmann']"
-fullcontact_1130,fullcontact,Casengo,2011-01-01,Netherlands,Amsterdam,"['Floris van der Veen', 'Thijs van der Veen']"
-fullcontact_1131,fullcontact,College Hunks Hauling Junk and Moving,2003-01-01,United States,Tampa,Omar Soliman
+fullcontact_1129,fullcontact,Starmind International AG,,Switzerland,Kusnacht,"[""Marc Vontobel"", ""Pascal Kaufmann""]"
+fullcontact_1130,fullcontact,Casengo,2011-01-01,Netherlands,Amsterdam,"[""Floris van der Veen"", ""Thijs van der Veen""]"
+fullcontact_1131,fullcontact,College Hunks Hauling Junk and Moving,2003-01-01,United States,Tampa,"[""Omar Soliman""]"
 fullcontact_1132,fullcontact,Arup,1946-01-01,United Kingdom,London,
 fullcontact_1133,fullcontact,AbbottVision,2007-01-01,United Kingdom,London,
 fullcontact_1134,fullcontact,Legacy Games,1998-01-01,United States,Los Angeles,
-fullcontact_1135,fullcontact,800score,1999-01-01,,,Sean Selinger
-fullcontact_1136,fullcontact,CrowdRise,2010-01-01,United States,Detroit,"['Edward Norton', 'Jeffrey Wolfe', 'Robert Wolfe']"
+fullcontact_1135,fullcontact,800score,1999-01-01,,,"[""Sean Selinger""]"
+fullcontact_1136,fullcontact,CrowdRise,2010-01-01,United States,Detroit,"[""Edward Norton"", ""Jeffrey Wolfe"", ""Robert Wolfe""]"
 fullcontact_1137,fullcontact,Lm3labs Interaction Designers,2003-01-01,,,
 fullcontact_1138,fullcontact,Anyoption,2008-01-01,Cyprus,Nicosia,
 fullcontact_1139,fullcontact,Granton Institute of Technology,,United States,Chicago,
@@ -1128,18 +1128,18 @@ fullcontact_1146,fullcontact,Petrobank,,,,
 fullcontact_1147,fullcontact,DLF,,,,
 fullcontact_1148,fullcontact,Tata Elxsi,1989-01-01,India,Bangalore,
 fullcontact_1149,fullcontact,Spell Capital Partners,,,,
-fullcontact_1150,fullcontact,Candid Properties Ltd,2014-01-01,Hong Kong,Hong Kong,Alastair Hoyne
+fullcontact_1150,fullcontact,Candid Properties Ltd,2014-01-01,Hong Kong,Hong Kong,"[""Alastair Hoyne""]"
 fullcontact_1151,fullcontact,Wagner Solar,2004-01-01,Spain,Leganés,
 fullcontact_1152,fullcontact,Dotsub,2007-01-01,United States,New York City,
 fullcontact_1153,fullcontact,Umbrella Worldwide Corporation,2009-01-01,Colombia,Bogotá,
-fullcontact_1154,fullcontact,"Philadelphia Media Network: Philly.com, Inquirer and Daily News",,United States,Philadelphia,Keith Wallace
+fullcontact_1154,fullcontact,"Philadelphia Media Network: Philly.com, Inquirer and Daily News",,United States,Philadelphia,"[""Keith Wallace""]"
 fullcontact_1155,fullcontact,Living Oceans Society,1998-01-01,Canada,Sointula,
 fullcontact_1156,fullcontact,Siemens Canada,1912-01-01,Canada,Oakville,
 fullcontact_1157,fullcontact,LatentView Analytics,,United States,Princeton,
-fullcontact_1158,fullcontact,"Green Box Batteries, LLC",2012-01-01,United States,Portland,"['Charlie Kawasaki', 'Shem Zakem']"
-fullcontact_1159,fullcontact,SYMPHONY INFOSPACE INDIA PRIVATE LIMITED,,United States,Mountain View,Romesh T Wadhwani
+fullcontact_1158,fullcontact,"Green Box Batteries, LLC",2012-01-01,United States,Portland,"[""Charlie Kawasaki"", ""Shem Zakem""]"
+fullcontact_1159,fullcontact,SYMPHONY INFOSPACE INDIA PRIVATE LIMITED,,United States,Mountain View,"[""Romesh T Wadhwani""]"
 fullcontact_1160,fullcontact,INQ Mobile,,United Kingdom,London,
-fullcontact_1161,fullcontact,PrivateCore,2011-01-01,United States,Palo Alto,Oded Horovitz
+fullcontact_1161,fullcontact,PrivateCore,2011-01-01,United States,Palo Alto,"[""Oded Horovitz""]"
 fullcontact_1162,fullcontact,Izenpe,,Spain,,
 fullcontact_1163,fullcontact,WILDDESIGN,1990-01-01,Germany,Gelsenkirchen,
 fullcontact_1164,fullcontact,Jar Pictures,,,,
@@ -1147,7 +1147,7 @@ fullcontact_1165,fullcontact,Vapor Apparel,2004-01-01,,,
 fullcontact_1166,fullcontact,Presence Networks Limited,,United Kingdom,,
 fullcontact_1167,fullcontact,Рзанкий Завод По Переработке Цветных Металлов,,,,
 fullcontact_1168,fullcontact,Matari Advertising,1971-01-01,Indonesia,Jakarta,
-fullcontact_1169,fullcontact,Cumulus Networks,2010-01-01,United States,Mountain View,"['JR Rivers', 'Nolan Leake']"
+fullcontact_1169,fullcontact,Cumulus Networks,2010-01-01,United States,Mountain View,"[""JR Rivers"", ""Nolan Leake""]"
 fullcontact_1170,fullcontact,AUDI AG,1904-01-01,Germany,Ingolstadt,
 fullcontact_1171,fullcontact,Oracle Corporation,1977-01-01,United States,Redwood Shores,
 fullcontact_1172,fullcontact,General Motors,1908-01-01,South Africa,Stanger,
@@ -1156,21 +1156,21 @@ fullcontact_1174,fullcontact,Gelson's Markets,,United States,Encino,
 fullcontact_1175,fullcontact,UFP Technologies,,United States,Newburyport,
 fullcontact_1176,fullcontact,Hearst Corporation,1887-01-01,United States,New York,
 fullcontact_1177,fullcontact,Paramount Pictures,,United States,Fremont,
-fullcontact_1178,fullcontact,Rehab|neXt,,United States,Redwood City,Kjell Fornander
+fullcontact_1178,fullcontact,Rehab|neXt,,United States,Redwood City,"[""Kjell Fornander""]"
 fullcontact_1180,fullcontact,Nortel Networks,1895-01-01,Canada,Toronto,
 fullcontact_1181,fullcontact,Starship,2013-01-01,United Kingdom,Liverpool,
 fullcontact_1182,fullcontact,Adam Opel AG,,,,
-fullcontact_1183,fullcontact,Coupay,2013-01-01,Singapore,Singapore,Hemang Lashkary
+fullcontact_1183,fullcontact,Coupay,2013-01-01,Singapore,Singapore,"[""Hemang Lashkary""]"
 fullcontact_1184,fullcontact,"HighCom Security, Inc.",1997-01-01,United States,Clearwater,
 fullcontact_1185,fullcontact,Swiss Mergers and Acquisitions (a.k.a SwissMandA),2009-01-01,Switzerland,Meggen,
 fullcontact_1186,fullcontact,Jeep International,,United States,Marlboro,
 fullcontact_1187,fullcontact,Game on,,United States,Bradenton,
 fullcontact_1188,fullcontact,Privateer Holdings,2010-01-01,,,
 fullcontact_1189,fullcontact,Celestial Games,,,,
-fullcontact_1190,fullcontact,Carvana,,,,Ben Huston
-fullcontact_1191,fullcontact,BeGood Clothing,2012-01-01,United States,San Francisco,"['Dean Ramadan', 'Mark Spera']"
+fullcontact_1190,fullcontact,Carvana,,,,"[""Ben Huston""]"
+fullcontact_1191,fullcontact,BeGood Clothing,2012-01-01,United States,San Francisco,"[""Dean Ramadan"", ""Mark Spera""]"
 fullcontact_1192,fullcontact,Groupe Artémis,,,,
-fullcontact_1193,fullcontact,Aecom Technology Corporation,1990-01-01,United States,Los Angeles,Grant McCullagh
+fullcontact_1193,fullcontact,Aecom Technology Corporation,1990-01-01,United States,Los Angeles,"[""Grant McCullagh""]"
 fullcontact_1194,fullcontact,ABM Building Value,1909-01-01,United States,Lilburn,
 fullcontact_1195,fullcontact,"AMERIPRISE FINANCIAL SERVICES, INC.",,United States,Hot Springs,
 fullcontact_1196,fullcontact,Beam Inc,,United States,Deerfield,
@@ -1195,8 +1195,8 @@ fullcontact_1217,fullcontact,Heron Foods,,,,
 fullcontact_1218,fullcontact,IAI - Israel Aerospace Industries,1953-01-01,,,
 fullcontact_1219,fullcontact,Kings Food Markets,,,,
 fullcontact_1220,fullcontact,Holland & Holland,1835-01-01,United Kingdom,London,
-fullcontact_1221,fullcontact,Japan Tobacco,,Japan,Tokyo,Mitsuomi Koizumi
-fullcontact_1222,fullcontact,Glam Media,,,,"['Dianna Mullins', 'Ernie Cicogna', 'Fernando Ruarte', 'Raj Narayan']"
+fullcontact_1221,fullcontact,Japan Tobacco,,Japan,Tokyo,"[""Mitsuomi Koizumi""]"
+fullcontact_1222,fullcontact,Glam Media,,,,"[""Dianna Mullins"", ""Ernie Cicogna"", ""Fernando Ruarte"", ""Raj Narayan""]"
 fullcontact_1223,fullcontact,Martin Professional,1987-01-01,Denmark,Aarhus N,
 fullcontact_1224,fullcontact,Habitat,1964-01-01,United Kingdom,London,
 fullcontact_1225,fullcontact,Fulton Homes,1975-01-01,United States,Tempe,
@@ -1216,7 +1216,7 @@ fullcontact_1238,fullcontact,R.J. Reynolds Tobacco,,,,
 fullcontact_1239,fullcontact,Same DEUTZ-FAHR,,,,
 fullcontact_1240,fullcontact,Saga Plc.,1967-01-01,United Kingdom,Folkestone,
 fullcontact_1241,fullcontact,Setanta Sports,1992-01-01,Ireland,,
-fullcontact_1242,fullcontact,Storage Made Easy,2008-01-01,United Kingdom,Sutton,Ian Osborne
+fullcontact_1242,fullcontact,Storage Made Easy,2008-01-01,United Kingdom,Sutton,"[""Ian Osborne""]"
 fullcontact_1243,fullcontact,Norman Safeground as,1984-01-01,Norway,Lysaker,
 fullcontact_1244,fullcontact,Tips for Actors,,,,
 fullcontact_1245,fullcontact,IamROGUE,,United States,Los Angeles,
@@ -1229,9 +1229,9 @@ fullcontact_1251,fullcontact,Yamaha Inc,,United States,Lahaina,
 fullcontact_1252,fullcontact,Web.com,1997-01-01,United States,Jacksonville,
 fullcontact_1253,fullcontact,CONSOL Energy Inc.,,United States,Renton,
 fullcontact_1254,fullcontact,The Co-operative Insurance,,,,
-fullcontact_1255,fullcontact,AVG Technologies,1991-01-01,Netherlands,Amsterdam,Erez Halewa
+fullcontact_1255,fullcontact,AVG Technologies,1991-01-01,Netherlands,Amsterdam,"[""Erez Halewa""]"
 fullcontact_1256,fullcontact,Walt Disney Animation Studios,1923-01-01,United States,Burbank,
-fullcontact_1257,fullcontact,Aras PLM,2000-01-01,United States,Andover,Peter Schroer
+fullcontact_1257,fullcontact,Aras PLM,2000-01-01,United States,Andover,"[""Peter Schroer""]"
 fullcontact_1258,fullcontact,Walt Disney Studios,,,,
 fullcontact_1259,fullcontact,A10 Networks,2004-01-01,United States,San Jose,
 fullcontact_1260,fullcontact,BBDO Worldwide,1891-01-01,United States,New York,
@@ -1261,28 +1261,28 @@ fullcontact_1283,fullcontact,MSD Performance,1970-01-01,United States,El Paso,
 fullcontact_1284,fullcontact,Gerber Life Insurance Company,1967-01-01,United States,Fremont,
 fullcontact_1285,fullcontact,IRB INFRASTRUCTURE DEVELOPERS (i) LTD,,India,Mumbai,
 fullcontact_1286,fullcontact,ImperialCollegePress,,,,
-fullcontact_1287,fullcontact,Legendary Entertainment,2004-01-01,United States,Stillwater,Thomas Tull
+fullcontact_1287,fullcontact,Legendary Entertainment,2004-01-01,United States,Stillwater,"[""Thomas Tull""]"
 fullcontact_1288,fullcontact,Neiman Marcus,1907-01-01,United States,Dallas,
 fullcontact_1289,fullcontact,Hummel,1923-01-01,Denmark,Aarhus C,
-fullcontact_1290,fullcontact,Instructure,,United States,Salt Lake City,"['Brian Whitmer', 'Devlin Daley']"
+fullcontact_1290,fullcontact,Instructure,,United States,Salt Lake City,"[""Brian Whitmer"", ""Devlin Daley""]"
 fullcontact_1291,fullcontact,Target,,United States,Minneapolis,
 fullcontact_1292,fullcontact,"Waste Management, Inc.",,,,
 fullcontact_1293,fullcontact,Thompson Creek Metals Company Inc.,,United States,Littleton,
 fullcontact_1294,fullcontact,The Mosaic Company,2004-01-01,United States,Plymouth,
 fullcontact_1295,fullcontact,Viacom Inc.,,United States,New York,
-fullcontact_1296,fullcontact,Sage Group,1981-01-01,United Kingdom,Newcastle upon Tyne,Candace Bradshaw
+fullcontact_1296,fullcontact,Sage Group,1981-01-01,United Kingdom,Newcastle upon Tyne,"[""Candace Bradshaw""]"
 fullcontact_1297,fullcontact,Standard Chartered,,,,
-fullcontact_1299,fullcontact,Xero,2006-01-01,New Zealand,Wellington,"['Hamish Edwards', 'Philip Fierlinger', 'Rod Drury']"
+fullcontact_1299,fullcontact,Xero,2006-01-01,New Zealand,Wellington,"[""Hamish Edwards"", ""Philip Fierlinger"", ""Rod Drury""]"
 fullcontact_1300,fullcontact,Sprint,,,,
 fullcontact_1301,fullcontact,S3 Group,,,,
-fullcontact_1302,fullcontact,SlingMedia (SlingBox),2004-01-01,United States,Foster City,"['Peter Weinberg', 'Ryan Stephens']"
+fullcontact_1302,fullcontact,SlingMedia (SlingBox),2004-01-01,United States,Foster City,"[""Peter Weinberg"", ""Ryan Stephens""]"
 fullcontact_1303,fullcontact,True Value Hardware,,,,
 fullcontact_1304,fullcontact,Waltham Watch Company SA,1850-01-01,Switzerland,Mendrisio,
 fullcontact_1305,fullcontact,Waterman - the Official,1883-01-01,France,BOULOGNE BILLANCOURT,
 fullcontact_1306,fullcontact,Red Giant,2002-01-01,,,
 fullcontact_1307,fullcontact,STI International,,,,
 fullcontact_1308,fullcontact,Sony BMG Music Entertainment,,,,
-fullcontact_1309,fullcontact,Samba TV,,United States,San Francisco,"['Alvir Navin', 'Ashwin Navin', 'David Harrison']"
+fullcontact_1309,fullcontact,Samba TV,,United States,San Francisco,"[""Alvir Navin"", ""Ashwin Navin"", ""David Harrison""]"
 fullcontact_1310,fullcontact,Shoprite of Chatham,,United States,Chatham,
 fullcontact_1311,fullcontact,Quark,,United States,Denver,
 fullcontact_1312,fullcontact,Revolution Games,1994-01-01,,,
@@ -1315,7 +1315,7 @@ fullcontact_1338,fullcontact,Epicor Software,1972-01-01,,,
 fullcontact_1339,fullcontact,Tillamook,1909-01-01,,,
 fullcontact_1340,fullcontact,Fontana North,,,,
 fullcontact_1341,fullcontact,"Gannett Co., Inc.",1934-01-01,United States,McLean,
-fullcontact_1342,fullcontact,LUKOIL,1991-01-01,Russian Federation,Moscow,
+fullcontact_1342,fullcontact,LUKOIL,1991-01-01,Russia,Moscow,
 fullcontact_1343,fullcontact,Mutual of Omaha Insurance,1909-01-01,United States,Omaha,
 fullcontact_1344,fullcontact,Scotmid Co-operative,1859-01-01,,,
 fullcontact_1345,fullcontact,Zenith Bank,,,,
@@ -1324,11 +1324,11 @@ fullcontact_1347,fullcontact,Cytec Norge KS,,Norway,LillestrÃÂ¸m,
 fullcontact_1348,fullcontact,AMResorts,2001-01-01,United States,Newtown Square,
 fullcontact_1349,fullcontact,Double-Cola,1933-01-01,,,
 fullcontact_1350,fullcontact,"EGS, Inc.",,,,
-fullcontact_1351,fullcontact,ZARA BRANDS LIMITED,1975-01-01,Spain,A Coruña,Amancio Gaona
-fullcontact_1352,fullcontact,D-Link,,"Taiwan, Province of China",Taipei,
+fullcontact_1351,fullcontact,ZARA BRANDS LIMITED,1975-01-01,Spain,A Coruña,"[""Amancio Gaona""]"
+fullcontact_1352,fullcontact,D-Link,,Taiwan,Taipei,
 fullcontact_1353,fullcontact,Silver Jeans Co.,1991-01-01,,,
-fullcontact_1354,fullcontact,First Choice Emergency Room,,United States,Lewisville,"['Jack Novak', 'Richard Covert']"
-fullcontact_1355,fullcontact,Magic Logix,,,,Hassan Bawab
+fullcontact_1354,fullcontact,First Choice Emergency Room,,United States,Lewisville,"[""Jack Novak"", ""Richard Covert""]"
+fullcontact_1355,fullcontact,Magic Logix,,,,"[""Hassan Bawab""]"
 fullcontact_1356,fullcontact,eCourier.co.uk,2003-01-01,United Kingdom,London,
 fullcontact_1357,fullcontact,Telstra 24x7,2011-01-01,,,
 fullcontact_1358,fullcontact,Colayer,,,,
@@ -1339,12 +1339,12 @@ fullcontact_1362,fullcontact,OPSWAT,2002-01-01,United States,San Francisco,
 fullcontact_1363,fullcontact,Workbooks.com,2007-01-01,United Kingdom,Reading,
 fullcontact_1364,fullcontact,Zenith Watches,1865-01-01,,,
 fullcontact_1365,fullcontact,Shea Homes,,,,
-fullcontact_1366,fullcontact,WorldAPP,2002-01-01,United States,Braintree,"['Cal Brown', 'Stan Liachev']"
+fullcontact_1366,fullcontact,WorldAPP,2002-01-01,United States,Braintree,"[""Cal Brown"", ""Stan Liachev""]"
 fullcontact_1367,fullcontact,Baugur Group,,United Kingdom,,
-fullcontact_1368,fullcontact,Attentio,,Belgium,Brussels,Per SiljubergsÃ¥sen
-fullcontact_1369,fullcontact,Betaworks,2008-01-01,United States,New York,"['Alex Kolundzija', 'John Borthwick']"
+fullcontact_1368,fullcontact,Attentio,,Belgium,Brussels,"[""Per SiljubergsÃ¥sen""]"
+fullcontact_1369,fullcontact,Betaworks,2008-01-01,United States,New York,"[""Alex Kolundzija"", ""John Borthwick""]"
 fullcontact_1370,fullcontact,Karen Millen,1981-01-01,,,
-fullcontact_1371,fullcontact,Fotolia,2004-01-01,United States,New York,Thibaud Elziere
+fullcontact_1371,fullcontact,Fotolia,2004-01-01,United States,New York,"[""Thibaud Elziere""]"
 fullcontact_1372,fullcontact,Disney/ABC Television Group,,United States,Burbank,
 fullcontact_1373,fullcontact,Telehouse Europe,1988-01-01,United Kingdom,London,
 fullcontact_1374,fullcontact,Acromas Healthcare,,,,
@@ -1353,12 +1353,12 @@ fullcontact_1376,fullcontact,Avenda Systems,,United States,Santa Clara,
 fullcontact_1377,fullcontact,ModeDesignGroup,,,,
 fullcontact_1378,fullcontact,Toms Snacks,,United States,Hampton,
 fullcontact_1379,fullcontact,Irish Ferries,,Ireland,Dublin 1,
-fullcontact_1380,fullcontact,Exorbyte,,United States,Portland,Benno Nieswand
-fullcontact_1381,fullcontact,Altova,1992-01-01,Austria,Vienna,Alexander Falk
+fullcontact_1380,fullcontact,Exorbyte,,United States,Portland,"[""Benno Nieswand""]"
+fullcontact_1381,fullcontact,Altova,1992-01-01,Austria,Vienna,"[""Alexander Falk""]"
 fullcontact_1382,fullcontact,OhioHealth,,United States,Columbus,
 fullcontact_1383,fullcontact,DENTSPLY International Inc.,,United States,York Haven,
 fullcontact_1384,fullcontact,Komercijalna Banka Ad Beograd,1970-01-01,Serbia,Belgrade,
-fullcontact_1385,fullcontact,"Neustar, Inc.",1996-01-01,United States,Sterling,jeff ganek
+fullcontact_1385,fullcontact,"Neustar, Inc.",1996-01-01,United States,Sterling,"[""jeff ganek""]"
 fullcontact_1386,fullcontact,Macquarie Infrastructure Co Trust,,United States,New York,
 fullcontact_1387,fullcontact,Wirsol Solar UK,,,,
 fullcontact_1388,fullcontact,"The TJX Companies, Inc.",,United States,,
@@ -1369,7 +1369,7 @@ fullcontact_1393,fullcontact,Mintel,1972-01-01,United Kingdom,London,
 fullcontact_1394,fullcontact,American Appraisal,1896-01-01,United States,Milwaukee,
 fullcontact_1395,fullcontact,Markus Paeschke,,,,
 fullcontact_1396,fullcontact,Reliance MediaWorks (Film and Media Services),,India,Mumbai,
-fullcontact_1397,fullcontact,DealDash Reviews Tips Strategies,2009-01-01,United States,Minneapolis,William Wolfram
+fullcontact_1397,fullcontact,DealDash Reviews Tips Strategies,2009-01-01,United States,Minneapolis,"[""William Wolfram""]"
 fullcontact_1398,fullcontact,LEVEL Studios,1995-01-01,United States,San Jose,
 fullcontact_1399,fullcontact,Sensio,1999-01-01,Canada,Montréal,
 fullcontact_1400,fullcontact,Certina – Official Page,1888-01-01,,,
@@ -1378,7 +1378,7 @@ fullcontact_1402,fullcontact,Accessible Home Health Care,2001-01-01,United State
 fullcontact_1403,fullcontact,WATSONIAN SQUIRE LIMITED,,,NR. MORETON-IN-MARSH,
 fullcontact_1404,fullcontact,Primrose Schools,1982-01-01,United States,Acworth,
 fullcontact_1405,fullcontact,Northern Racing Limited,,,,
-fullcontact_1406,fullcontact,VJ MOVEMENT,,Netherlands,Amsterdam,"['Arend Jan van den Beld', 'Thomas Loudon']"
+fullcontact_1406,fullcontact,VJ MOVEMENT,,Netherlands,Amsterdam,"[""Arend Jan van den Beld"", ""Thomas Loudon""]"
 fullcontact_1407,fullcontact,Mondetta Clothing,1986-01-01,Canada,Winnipeg,
 fullcontact_1408,fullcontact,Kevin Roche John Dinkeloo and Associates,1961-01-01,United States,Hamden,
 fullcontact_1409,fullcontact,Western Pest Services,1928-01-01,United States,Parsippany,
@@ -1395,29 +1395,29 @@ fullcontact_1419,fullcontact,CMA CGM GROUP (Official),1978-01-01,France,Marseill
 fullcontact_1420,fullcontact,Brightspark Travel,,,,
 fullcontact_1421,fullcontact,Books-A-Million,,,,
 fullcontact_1422,fullcontact,Toyota (GB) Plc,,United Kingdom,,
-fullcontact_1423,fullcontact,FireSprite,,United Kingdom,Liverpool,Stuart Tilley
+fullcontact_1423,fullcontact,FireSprite,,United Kingdom,Liverpool,"[""Stuart Tilley""]"
 fullcontact_1424,fullcontact,BackupGoo - Backup for Google Services,2010-01-01,,,
-fullcontact_1425,fullcontact,Blue Mobile,,,,"['Dirk Freise', 'Martin Easter', 'Thorsten Rehling']"
+fullcontact_1425,fullcontact,Blue Mobile,,,,"[""Dirk Freise"", ""Martin Easter"", ""Thorsten Rehling""]"
 fullcontact_1426,fullcontact,Baker's Drive-Thru,1952-01-01,United States,Moreno Valley,
 fullcontact_1427,fullcontact,Umbro USA,1924-01-01,United Kingdom,Manchester,
 fullcontact_1428,fullcontact,Imperial Tea Court,1993-01-01,United States,San Francisco,
-fullcontact_1429,fullcontact,Ixigo.com,2006-01-01,India,Gurgaon,"['Aloke Bajpai', 'Rajnish Kumar']"
+fullcontact_1429,fullcontact,Ixigo.com,2006-01-01,India,Gurgaon,"[""Aloke Bajpai"", ""Rajnish Kumar""]"
 fullcontact_1430,fullcontact,"Mason & Associates, Inc.",,United States,Los Angeles,
 fullcontact_1431,fullcontact,Axiom Films,,United Kingdom,London,
 fullcontact_1432,fullcontact,Shearer's Potato Chips and Snacks,1974-01-01,United States,Massillon,
-fullcontact_1433,fullcontact,HouseTrip,2009-01-01,,,"['Junjun Chen', 'Junjun Chen-Bertrand']"
+fullcontact_1433,fullcontact,HouseTrip,2009-01-01,,,"[""Junjun Chen"", ""Junjun Chen-Bertrand""]"
 fullcontact_1434,fullcontact,Franco Tosi Meccanica,1881-01-01,Italy,Legnano,
-fullcontact_1435,fullcontact,BoatSetter,2012-01-01,United States,Miami,Jaclyn Baumgarten
+fullcontact_1435,fullcontact,BoatSetter,2012-01-01,United States,Miami,"[""Jaclyn Baumgarten""]"
 fullcontact_1436,fullcontact,Rise of the Triad,,,,
 fullcontact_1437,fullcontact,CBS Radio,,United States,New York,
 fullcontact_1438,fullcontact,DMZGlobal,2001-01-01,New Zealand,,
 fullcontact_1439,fullcontact,Jeni's Splendid Ice Creams,2002-01-01,,,
 fullcontact_1440,fullcontact,Black Sheep Brewery,,United Kingdom,Masham,
 fullcontact_1441,fullcontact,Continua Health Alliance,2006-01-01,United States,Beaverton,
-fullcontact_1442,fullcontact,Pinot's Palette Dubuque,,,,"['Craig Ceccanti', 'Kerry Sue Bowman']"
+fullcontact_1442,fullcontact,Pinot's Palette Dubuque,,,,"[""Craig Ceccanti"", ""Kerry Sue Bowman""]"
 fullcontact_1443,fullcontact,Christie's,1766-01-01,United Kingdom,London,
 fullcontact_1445,fullcontact,Ansaldo STS Malaysia,,Italy,Genoa,
-fullcontact_1446,fullcontact,Nordstrom,1901-01-01,United States,Seattle,John W. Nordstrom
+fullcontact_1446,fullcontact,Nordstrom,1901-01-01,United States,Seattle,"[""John W. Nordstrom""]"
 fullcontact_1447,fullcontact,"East West Bancorp, Inc.",,United States,Pasadena,
 fullcontact_1448,fullcontact,Banco Sabadell,,Spain,Barcelona,
 fullcontact_1449,fullcontact,"Toys ""R"" Us",1948-01-01,,,
@@ -1426,10 +1426,10 @@ fullcontact_1451,fullcontact,ARMANI,,,,
 fullcontact_1452,fullcontact,EVS Broadcast Equipment,1994-01-01,Belgium,Seraing,
 fullcontact_1453,fullcontact,Jordans & Ryvita Company,1931-01-01,United Kingdom,Biggleswade,
 fullcontact_1454,fullcontact,Lend Lease Ventures,,,,
-fullcontact_1455,fullcontact,Tableau Software,2003-01-01,,,"['Chris Stolte', 'Christian Chabot', 'Pat Hanrahan']"
+fullcontact_1455,fullcontact,Tableau Software,2003-01-01,,,"[""Chris Stolte"", ""Christian Chabot"", ""Pat Hanrahan""]"
 fullcontact_1456,fullcontact,The Upper Deck Company,1988-01-01,United States,Carlsbad,
 fullcontact_1457,fullcontact,Gtech,,,,
-fullcontact_1458,fullcontact,GAIN Capital,,United States,New York,Mark Galant
+fullcontact_1458,fullcontact,GAIN Capital,,United States,New York,"[""Mark Galant""]"
 fullcontact_1459,fullcontact,PEUGEOT MALAYSIA,,,,
 fullcontact_1460,fullcontact,PEP,,South Africa,Cape Town,
 fullcontact_1461,fullcontact,Moen,,,,
@@ -1437,9 +1437,9 @@ fullcontact_1462,fullcontact,Intermountain Healthcare,1975-01-01,United States,S
 fullcontact_1463,fullcontact,The J. Peterman Company,1987-01-01,,,
 fullcontact_1464,fullcontact,WTS Paradigm,,United States,Middleton,
 fullcontact_1465,fullcontact,Mercator Shipping Ltd,,United States,Doral,
-fullcontact_1466,fullcontact,TinderBox,2010-01-01,United States,Indianapolis,"['Dustin Sapp', 'Kristian Andersen', 'Mike Fitzgerald']"
+fullcontact_1466,fullcontact,TinderBox,2010-01-01,United States,Indianapolis,"[""Dustin Sapp"", ""Kristian Andersen"", ""Mike Fitzgerald""]"
 fullcontact_1467,fullcontact,Tri-State,,,,
-fullcontact_1468,fullcontact,Bottlenose,2010-01-01,United States,Los Angeles,Nova Spivack
+fullcontact_1468,fullcontact,Bottlenose,2010-01-01,United States,Los Angeles,"[""Nova Spivack""]"
 fullcontact_1469,fullcontact,Fiat Professional,,,,
 fullcontact_1470,fullcontact,Dorna Sports,,Spain,,
 fullcontact_1471,fullcontact,LRG EUROPE LTD,,United Kingdom,ST ALBANS,
@@ -1464,10 +1464,10 @@ fullcontact_1490,fullcontact,PSE's Green Power Program,,United States,Bellevue,
 fullcontact_1491,fullcontact,Grainger Games,,,,
 fullcontact_1492,fullcontact,Priva,1959-01-01,Netherlands,De Lier,
 fullcontact_1493,fullcontact,Numenta,,,,
-fullcontact_1494,fullcontact,Surf Canyon,,,,"['Mark Cramer', 'Mike Wertheim']"
+fullcontact_1494,fullcontact,Surf Canyon,,,,"[""Mark Cramer"", ""Mike Wertheim""]"
 fullcontact_1495,fullcontact,TAPI - Teva Active Pharmaceutical Ingredients,1935-01-01,Israel,Petah Tikva,
 fullcontact_1496,fullcontact,American Book Company,1996-01-01,United States,Woodstock,
-fullcontact_1497,fullcontact,Skyfire,,,,"['Erik Swenson', 'Nitin Bhandari']"
+fullcontact_1497,fullcontact,Skyfire,,,,"[""Erik Swenson"", ""Nitin Bhandari""]"
 fullcontact_1498,fullcontact,JASCO Applied Sciences,1981-01-01,Canada,,
 fullcontact_1499,fullcontact,Peroni Spa,,Italy,,
 fullcontact_1500,fullcontact,Entel,1964-01-01,Chile,Santiago,
@@ -1488,7 +1488,7 @@ fullcontact_1514,fullcontact,Office Depot,,United States,Boca Raton,
 fullcontact_1515,fullcontact,Italdesign Giugiaro,1968-01-01,Italy,Moncalieri,
 fullcontact_1516,fullcontact,Ping an,,China,,
 fullcontact_1518,fullcontact,AB „Lietuvos Geležinkeliai“,1991-01-01,Lithuania,Vilnius,
-fullcontact_1519,fullcontact,Providence Equity Partners,,United States,Providence,Paul Salem
+fullcontact_1519,fullcontact,Providence Equity Partners,,United States,Providence,"[""Paul Salem""]"
 fullcontact_1520,fullcontact,"Spectrum Brands, Inc",,United States,Middleton,
 fullcontact_1521,fullcontact,Del Monte Foods,,United States,San Francisco,
 fullcontact_1522,fullcontact,River Island,,United Kingdom,London,
@@ -1520,12 +1520,12 @@ fullcontact_1547,fullcontact,EllisDon,,Canada,London,
 fullcontact_1548,fullcontact,WeirFoulds,,,,
 fullcontact_1549,fullcontact,Canada Bread Foodservice,,Canada,Etobicoke,
 fullcontact_1550,fullcontact,Hamilton Company,,United States,Reno,
-fullcontact_1551,fullcontact,Benefit Cosmetics,1976-01-01,United States,San Francisco,Jean Ford
+fullcontact_1551,fullcontact,Benefit Cosmetics,1976-01-01,United States,San Francisco,"[""Jean Ford""]"
 fullcontact_1552,fullcontact,Glass Alchemy,,United States,Sterling Heights,
 fullcontact_1553,fullcontact,Andrew Marc,1982-01-01,,,
 fullcontact_1554,fullcontact,FILM Ferrania,,,,
 fullcontact_1555,fullcontact,Cimatron,1982-01-01,,,
-fullcontact_1556,fullcontact,RainStor,,United States,San Francisco,"['Andy Ben-Dyke', 'Jonathan Teague']"
+fullcontact_1556,fullcontact,RainStor,,United States,San Francisco,"[""Andy Ben-Dyke"", ""Jonathan Teague""]"
 fullcontact_1557,fullcontact,PD Ports,,,,
 fullcontact_1558,fullcontact,112dB,,Netherlands,,
 fullcontact_1559,fullcontact,YourSports,,United States,San Mateo,
@@ -1537,11 +1537,11 @@ fullcontact_1564,fullcontact,Siskel/Jacobs Productions,,United States,Chicago,
 fullcontact_1565,fullcontact,MrsFreshleysSnacks,,,,
 fullcontact_1566,fullcontact,Standard Ethics,,,,
 fullcontact_1567,fullcontact,Aecon,,Canada,Toronto,
-fullcontact_1568,fullcontact,Nextel Communications,,,,"['Christopher Rogers', 'Christopher T Rogers']"
+fullcontact_1568,fullcontact,Nextel Communications,,,,"[""Christopher Rogers"", ""Christopher T Rogers""]"
 fullcontact_1569,fullcontact,Falkland Oil and Gas,,,,
 fullcontact_1570,fullcontact,Smith Micro Software,1995-01-01,United States,Aliso Viejo,
 fullcontact_1571,fullcontact,Cabela's Inc,1961-01-01,United States,Sidney,
-fullcontact_1572,fullcontact,Naftiran Intertrade Company Limited,,"Iran, Islamic Republic of",Tehran,
+fullcontact_1572,fullcontact,Naftiran Intertrade Company Limited,,Iran,Tehran,
 fullcontact_1573,fullcontact,Great Lakes Dredge & Dock Corporation,,United States,Oak Brook,
 fullcontact_1574,fullcontact,People's United Bank,,United States,Bridgeport,
 fullcontact_1575,fullcontact,AAFMAA,1879-01-01,United States,Arlington,
@@ -1550,7 +1550,7 @@ fullcontact_1578,fullcontact,Motech,,,,
 fullcontact_1579,fullcontact,T-Systems,2001-01-01,Germany,Frankfurt,
 fullcontact_1580,fullcontact,"Chetu, Inc.",2000-01-01,United States,Plantation,
 fullcontact_1581,fullcontact,Horween Leather Co.,,,,
-fullcontact_1582,fullcontact,Trustwave,1995-01-01,United States,Chicago,Lawrence T Levine
+fullcontact_1582,fullcontact,Trustwave,1995-01-01,United States,Chicago,"[""Lawrence T Levine""]"
 fullcontact_1583,fullcontact,Climax Studios,,,,
 fullcontact_1584,fullcontact,XMission,,United States,Salt Lake City,
 fullcontact_1585,fullcontact,SkyWave Mobile Communications Inc.,1997-01-01,Canada,Ottawa,
@@ -1577,7 +1577,7 @@ fullcontact_1605,fullcontact,iCreate Software,,,,
 fullcontact_1606,fullcontact,Audiokinetic,2000-01-01,Canada,Montréal,
 fullcontact_1607,fullcontact,Bynari,,United States,Dallas,
 fullcontact_1608,fullcontact,OANDA Corporation,1995-01-01,Canada,Toronto,
-fullcontact_1609,fullcontact,NexGen Storage,2010-01-01,United States,Louisville,"['John Spiers', 'Kelly Long']"
+fullcontact_1609,fullcontact,NexGen Storage,2010-01-01,United States,Louisville,"[""John Spiers"", ""Kelly Long""]"
 fullcontact_1610,fullcontact,BIG Bundesimmobiliengesellschaft M.b.H.,,Austria,Vienna,
 fullcontact_1611,fullcontact,Comp En De Mn Cemig ADS,1952-01-01,Brazil,Belo Horizonte,
 fullcontact_1612,fullcontact,Ferrellgas,1939-01-01,United States,Overland Park,
@@ -1585,19 +1585,19 @@ fullcontact_1613,fullcontact,Rulenta,,,,
 fullcontact_1614,fullcontact,Jerry's Foods - Eden Prairie,,United States,Oklahoma City,
 fullcontact_1615,fullcontact,World Duty Free Group - WDFG,1955-01-01,Spain,Madrid,
 fullcontact_1616,fullcontact,Telia Eesti,,Estonia,Tallinn,
-fullcontact_1617,fullcontact,"Tapad, Inc.",2010-01-01,United States,New York,Are Traasdahl
-fullcontact_1618,fullcontact,Edelman,1952-01-01,United States,New York,Daniel J. Edelman
+fullcontact_1617,fullcontact,"Tapad, Inc.",2010-01-01,United States,New York,"[""Are Traasdahl""]"
+fullcontact_1618,fullcontact,Edelman,1952-01-01,United States,New York,"[""Daniel J. Edelman""]"
 fullcontact_1619,fullcontact,Papa Gino's,1961-01-01,United States,Dedham,
 fullcontact_1620,fullcontact,Serpro,1964-01-01,Brazil,Brasília,
 fullcontact_1621,fullcontact,Balfin Group,1993-01-01,Albania,Tirana,
-fullcontact_1622,fullcontact,DrinkBox Studios,2008-01-01,Canada,Toronto,Graham Smith
+fullcontact_1622,fullcontact,DrinkBox Studios,2008-01-01,Canada,Toronto,"[""Graham Smith""]"
 fullcontact_1623,fullcontact,Byyd,2008-01-01,United Kingdom,London,
 fullcontact_1624,fullcontact,Tilt,2012-01-01,United States,San Francisco,
 fullcontact_1626,fullcontact,Contiki Holidays,1962-01-01,United States,Anaheim,
 fullcontact_1627,fullcontact,Gazelle,2007-01-01,United States,Boston,
 fullcontact_1628,fullcontact,Armitron Watches,1950-01-01,,Little Neck,
 fullcontact_1629,fullcontact,"Global Force Entertainment, LLC (Global Force Wrestling)",2014-01-01,United States,Nashville,
-fullcontact_1630,fullcontact,Metaweb Technologies,,,,Danny Hillis
+fullcontact_1630,fullcontact,Metaweb Technologies,,,,"[""Danny Hillis""]"
 fullcontact_1631,fullcontact,Newflyer Industries,,United States,Milwaukee,
 fullcontact_1632,fullcontact,Norconex,2007-01-01,Canada,Gatineau,
 fullcontact_1633,fullcontact,Kerala State Road Transport Corporation (KSRTC),,India,Thiruvananthapuram,
@@ -1623,7 +1623,7 @@ fullcontact_1652,fullcontact,The Community,2001-01-01,United States,Miami,
 fullcontact_1653,fullcontact,Pacha Group,1966-01-01,Spain,Ibiza,
 fullcontact_1654,fullcontact,Stanley Park Ecology Society,1988-01-01,Canada,Vancouver,
 fullcontact_1655,fullcontact,Animusic,,,,
-fullcontact_1656,fullcontact,Cobra Beer,,,,Karan Bilimoria
+fullcontact_1656,fullcontact,Cobra Beer,,,,"[""Karan Bilimoria""]"
 fullcontact_1657,fullcontact,Dawes Cycles,,,,
 fullcontact_1658,fullcontact,Haggar Clothing Co.,1926-01-01,United States,Dallas,
 fullcontact_1659,fullcontact,Rooibee Red Tea,2008-01-01,,,
@@ -1645,8 +1645,8 @@ fullcontact_1674,fullcontact,"SunEdison, Inc.",,,,
 fullcontact_1675,fullcontact,Dave & Buster's,1982-01-01,United States,Dallas,
 fullcontact_1676,fullcontact,And Automotive Navigation Data,1984-01-01,Netherlands,Capelle aan den IJssel,
 fullcontact_1677,fullcontact,Serpent,1980-01-01,,,
-fullcontact_1678,fullcontact,Roots,,Canada,Toronto,don green
-fullcontact_1679,fullcontact,Wonga,,United Kingdom,London,"['Errol Damelin', 'Jonty Hurwitz']"
+fullcontact_1678,fullcontact,Roots,,Canada,Toronto,"[""don green""]"
+fullcontact_1679,fullcontact,Wonga,,United Kingdom,London,"[""Errol Damelin"", ""Jonty Hurwitz""]"
 fullcontact_1680,fullcontact,Go Native,1997-01-01,United Kingdom,London,
 fullcontact_1681,fullcontact,Lundin Mining Corporation,,Canada,Toronto,
 fullcontact_1682,fullcontact,"Hoshino Gakki Co., Ltd.",,,,
@@ -1672,7 +1672,7 @@ fullcontact_1701,fullcontact,Zildjian Company,,United States,Moundville,
 fullcontact_1702,fullcontact,Quiznos,1981-01-01,United States,Denver,
 fullcontact_1704,fullcontact,Genesco,1924-01-01,United States,Nashville,
 fullcontact_1705,fullcontact,"Gentiva Health Services, Inc.",1971-01-01,United States,Atlanta,
-fullcontact_1706,fullcontact,льфа-Банк,,Russian Federation,Moscow,
+fullcontact_1706,fullcontact,льфа-Банк,,Russia,Moscow,
 fullcontact_1707,fullcontact,Comarch,1993-01-01,Poland,Kraków,
 fullcontact_1709,fullcontact,Greene King,1799-01-01,United Kingdom,Bury Saint Edmunds,
 fullcontact_1710,fullcontact,Snecma (Safran),,,,
@@ -1682,14 +1682,14 @@ fullcontact_1713,fullcontact,Marimekko,1951-01-01,Finland,,
 fullcontact_1714,fullcontact,SpaceX,2002-01-01,United States,Hawthorne,
 fullcontact_1715,fullcontact,Sun Pharma,,,,
 fullcontact_1716,fullcontact,Hipercor,,,,
-fullcontact_1717,fullcontact,Channel Frederator,,,,Fred Seibert
+fullcontact_1717,fullcontact,Channel Frederator,,,,"[""Fred Seibert""]"
 fullcontact_1718,fullcontact,NOCTI,1966-01-01,United States,Big Rapids,
 fullcontact_1719,fullcontact,Banpresto,,,,
 fullcontact_1720,fullcontact,Sergio Rossi,1968-01-01,Italy,,
 fullcontact_1721,fullcontact,Iiyama,1973-01-01,Netherlands,Haarlem,
 fullcontact_1722,fullcontact,Annapurna Studios,,India,Hyderabad,
 fullcontact_1724,fullcontact,Silver Wheaton Corp,,,,
-fullcontact_1725,fullcontact,John Paul Mitchell Systems,,,,John Paul DeJoria
+fullcontact_1725,fullcontact,John Paul Mitchell Systems,,,,"[""John Paul DeJoria""]"
 fullcontact_1726,fullcontact,COPEL,,Brazil,Curitiba,
 fullcontact_1727,fullcontact,Gilat Satellite Networks Ltd.,1993-01-01,,,
 fullcontact_1728,fullcontact,Pearson's Candy Company,,United States,Saint Paul,
@@ -1716,9 +1716,9 @@ fullcontact_1748,fullcontact,"Girardin Minibus, Inc.",,Canada,Drummondville,
 fullcontact_1749,fullcontact,McTay Marine Services,1974-01-01,,,
 fullcontact_1750,fullcontact,Eutechnyx,1987-01-01,United Kingdom,Gateshead,
 fullcontact_1751,fullcontact,Visonic,1973-01-01,Israel,Tel-Aviv,
-fullcontact_1752,fullcontact,ClickSoftware,1985-01-01,Israel,Petah Tiqva,Moshe BenBassat
+fullcontact_1752,fullcontact,ClickSoftware,1985-01-01,Israel,Petah Tiqva,"[""Moshe BenBassat""]"
 fullcontact_1753,fullcontact,Nabholz Corporation,1949-01-01,United States,Conway,
-fullcontact_1754,fullcontact,Couch Commerce Inc. (TeamBuy.ca | Dealfind.com),2009-01-01,Canada,Toronto,Andrew Hutchings
+fullcontact_1754,fullcontact,Couch Commerce Inc. (TeamBuy.ca | Dealfind.com),2009-01-01,Canada,Toronto,"[""Andrew Hutchings""]"
 fullcontact_1755,fullcontact,Mole Valley Farmers,,,,
 fullcontact_1756,fullcontact,Motorola,1928-01-01,United States,Chicago,
 fullcontact_1757,fullcontact,Inteliment Technologies,2004-01-01,India,Pune,
@@ -1734,11 +1734,11 @@ fullcontact_1766,fullcontact,AltaLink,2002-01-01,Canada,Calgary,
 fullcontact_1767,fullcontact,Staubli,1892-01-01,Switzerland,Pfäffikon,
 fullcontact_1768,fullcontact,Sinopec International (Middle East) FZE,2008-01-01,United States,Boiling Springs,
 fullcontact_1769,fullcontact,King Schools,1975-01-01,United States,San Diego,
-fullcontact_1770,fullcontact,TuneIn,,United States,San Francisco,Bill Moore
+fullcontact_1770,fullcontact,TuneIn,,United States,San Francisco,"[""Bill Moore""]"
 fullcontact_1771,fullcontact,COMEXI GROUP,1954-01-01,Spain,Riudellots de la Selva,
-fullcontact_1772,fullcontact,Acumatica,2007-01-01,United States,Kirkland,"['Andrew Boulanov', 'Mike Chtchelkonogov']"
+fullcontact_1772,fullcontact,Acumatica,2007-01-01,United States,Kirkland,"[""Andrew Boulanov"", ""Mike Chtchelkonogov""]"
 fullcontact_1773,fullcontact,Biofuels Center of North Carolina,2006-01-01,,,
-fullcontact_1774,fullcontact,PlumChoice,2001-01-01,United States,Billerica,Ted Werth
+fullcontact_1774,fullcontact,PlumChoice,2001-01-01,United States,Billerica,"[""Ted Werth""]"
 fullcontact_1775,fullcontact,ACD,,,,
 fullcontact_1776,fullcontact,Cone Health,1953-01-01,United States,Greensboro,
 fullcontact_1777,fullcontact,Tejas Networks India,,India,Bangalore,
@@ -1747,21 +1747,21 @@ fullcontact_1779,fullcontact,IASO Backup Technology,2004-01-01,Netherlands,Emmel
 fullcontact_1780,fullcontact,SRIT,,,,
 fullcontact_1781,fullcontact,Tavant Technologies,2000-01-01,United States,Santa Clara,
 fullcontact_1782,fullcontact,Supermercados Peruanos S.A.,,Peru,,
-fullcontact_1783,fullcontact,ViSalus,2005-01-01,United States,Los Angeles,"['Blake Mallen', 'Nick Sarnicola', 'Robert Watson', 'Ryan Blair']"
+fullcontact_1783,fullcontact,ViSalus,2005-01-01,United States,Los Angeles,"[""Blake Mallen"", ""Nick Sarnicola"", ""Robert Watson"", ""Ryan Blair""]"
 fullcontact_1784,fullcontact,Streits Matzo,,,,
-fullcontact_1785,fullcontact,پارس دیتا - Pars Data - ParsData,1999-01-01,"Iran, Islamic Republic of",Tehran,
+fullcontact_1785,fullcontact,پارس دیتا - Pars Data - ParsData,1999-01-01,Iran,Tehran,
 fullcontact_1786,fullcontact,Rasta Taco,2006-01-01,United States,Pasadena,
 fullcontact_1787,fullcontact,Voxan Motors,,Monaco,Monaco-Ville,
 fullcontact_1788,fullcontact,Jeremy Rogers Limited,1961-01-01,United Kingdom,Lymington,
-fullcontact_1789,fullcontact,Liquid Comics,2005-01-01,,,Gotham Chopra
+fullcontact_1789,fullcontact,Liquid Comics,2005-01-01,,,"[""Gotham Chopra""]"
 fullcontact_1790,fullcontact,"Rentech, Inc.",,United States,Los Angeles,
-fullcontact_1791,fullcontact,Onefinestay,2009-01-01,United Kingdom,London,"['Demetrios Zoppos', 'Tim Davey']"
+fullcontact_1791,fullcontact,Onefinestay,2009-01-01,United Kingdom,London,"[""Demetrios Zoppos"", ""Tim Davey""]"
 fullcontact_1792,fullcontact,ZPMC,,China,Shanghai,
 fullcontact_1793,fullcontact,Toyota Motor Manufacturing UK,1989-01-01,United Kingdom,Burnaston,
 fullcontact_1794,fullcontact,"IonSense, Inc.",2005-01-01,United States,Saugus,
 fullcontact_1795,fullcontact,WAM Entertainment,,,,
 fullcontact_1796,fullcontact,Texas De Brazil,1998-01-01,United States,Dallas,
-fullcontact_1797,fullcontact,Coveo,,Canada,Quebec,Laurent Simoneau
+fullcontact_1797,fullcontact,Coveo,,Canada,Quebec,"[""Laurent Simoneau""]"
 fullcontact_1798,fullcontact,Interislander,,New Zealand,Wellington,
 fullcontact_1799,fullcontact,Modern Art Foundry,1932-01-01,United States,Astoria,
 fullcontact_1800,fullcontact,Eddie Deighton,,,,
@@ -1775,14 +1775,14 @@ fullcontact_1807,fullcontact,Guylian Chocolates,,,,
 fullcontact_1808,fullcontact,Cincinnati Financial Corporation,1950-01-01,United States,Fairfield,
 fullcontact_1809,fullcontact,Lantiq an Intel Company,2009-01-01,Germany,Neubiberg,
 fullcontact_1810,fullcontact,Odersun,,,,
-fullcontact_1811,fullcontact,Fish in A Bottle,,,,Justin Eames
-fullcontact_1812,fullcontact,Telemach BiH,2010-01-01,Bosnia and Herzegovina,Sarajevo,
+fullcontact_1811,fullcontact,Fish in A Bottle,,,,"[""Justin Eames""]"
+fullcontact_1812,fullcontact,Telemach BiH,2010-01-01,Bosnia & Herzegovina,Sarajevo,
 fullcontact_1813,fullcontact,Hill’s Pet Nutrition,,United States,Kenmore,
 fullcontact_1814,fullcontact,The Institute,,United States,Los Angeles,
 fullcontact_1815,fullcontact,Altibase,1999-01-01,United States,Fort Lee,
 fullcontact_1816,fullcontact,Final Frontier Design,2009-01-01,United States,Brooklyn,
 fullcontact_1817,fullcontact,Knowledge Ontario,2007-01-01,,,
-fullcontact_1818,fullcontact,PreEmptive Solutions,1996-01-01,United States,Mayfield,Paul Tyma
+fullcontact_1818,fullcontact,PreEmptive Solutions,1996-01-01,United States,Mayfield,"[""Paul Tyma""]"
 fullcontact_1819,fullcontact,Bahrain Petroleum Company,,,,
 fullcontact_1820,fullcontact,Hiwatt Amplification,1966-01-01,,,
 fullcontact_1821,fullcontact,Hero Certified Burgers,,,,
@@ -1796,9 +1796,9 @@ fullcontact_1828,fullcontact,Annalee Dolls,1930-01-01,United States,Meredith,
 fullcontact_1829,fullcontact,Organic Valley,1988-01-01,United States,La Farge,
 fullcontact_1830,fullcontact,US Federation of Worker Cooperatives,,United States,Oakland,
 fullcontact_1831,fullcontact,Esprida Corporation,2001-01-01,Canada,Mississauga,
-fullcontact_1832,fullcontact,Redfin,2006-01-01,,,"['David Eraker', 'David Selinger']"
+fullcontact_1832,fullcontact,Redfin,2006-01-01,,,"[""David Eraker"", ""David Selinger""]"
 fullcontact_1833,fullcontact,MMA Creative,,United States,Nashville,
-fullcontact_1834,fullcontact,Noble Studios,2003-01-01,United States,Reno,Jarrod Lopiccolo
+fullcontact_1834,fullcontact,Noble Studios,2003-01-01,United States,Reno,"[""Jarrod Lopiccolo""]"
 fullcontact_1835,fullcontact,RØDE Microphones,1967-01-01,,,
 fullcontact_1836,fullcontact,Nissan,1933-01-01,,,
 fullcontact_1837,fullcontact,iRunway,2006-01-01,United States,Austin,
@@ -1811,7 +1811,7 @@ fullcontact_1843,fullcontact,Herradura Tequila,,,,
 fullcontact_1844,fullcontact,Manhattan Prep,2000-01-01,United States,New York,
 fullcontact_1845,fullcontact,NanoScale Corporation,1995-01-01,United States,Manhattan,
 fullcontact_1846,fullcontact,Elio Motors,2008-01-01,United States,Phoenix,
-fullcontact_1847,fullcontact,Next Star Industries,,United States,,Matthew LaTray
+fullcontact_1847,fullcontact,Next Star Industries,,United States,,"[""Matthew LaTray""]"
 fullcontact_1848,fullcontact,British Insurance Services,2003-01-01,United Kingdom,Southport,
 fullcontact_1849,fullcontact,H.Stern,1945-01-01,,,
 fullcontact_1850,fullcontact,Automic Software,,,,
@@ -1825,7 +1825,7 @@ fullcontact_1857,fullcontact,Morfik Technology,,,,
 fullcontact_1858,fullcontact,Proenza Schouler,2002-01-01,United States,New York,
 fullcontact_1859,fullcontact,Thomas Swan & Co. Ltd.,1926-01-01,United Kingdom,Consett,
 fullcontact_1860,fullcontact,Volusion,,,,
-fullcontact_1861,fullcontact,Cywee,2007-01-01,"Taiwan, Province of China",Taipei,
+fullcontact_1861,fullcontact,Cywee,2007-01-01,Taiwan,Taipei,
 fullcontact_1862,fullcontact,Sparkling Ice,,United States,Preston,
 fullcontact_1863,fullcontact,50Hertz Transmission GmbH,,,,
 fullcontact_1864,fullcontact,Coop - Litt Ditt,1906-01-01,Norway,Oslo,
@@ -1835,11 +1835,11 @@ fullcontact_1867,fullcontact,Cadac Group Benelux,1986-01-01,Netherlands,Heerlen,
 fullcontact_1868,fullcontact,Welspun Group,,India,Mumbai,
 fullcontact_1869,fullcontact,Biobase,1997-01-01,Germany,Wolfenbuettel,
 fullcontact_1870,fullcontact,Viewzi,2005-01-01,United States,,
-fullcontact_1871,fullcontact,WANdisco,2005-01-01,United States,San Ramon,"['David Richards', 'Trevor Thompson']"
-fullcontact_1872,fullcontact,Appcelerator,2006-01-01,United States,San Jose,"['Jeff Haynie', 'Nolan Wright']"
+fullcontact_1871,fullcontact,WANdisco,2005-01-01,United States,San Ramon,"[""David Richards"", ""Trevor Thompson""]"
+fullcontact_1872,fullcontact,Appcelerator,2006-01-01,United States,San Jose,"[""Jeff Haynie"", ""Nolan Wright""]"
 fullcontact_1873,fullcontact,Buw Unternehmensgruppe,1993-01-01,Germany,Osnabrück,
 fullcontact_1874,fullcontact,Henny Penny,1957-01-01,United States,Eaton,
-fullcontact_1875,fullcontact,Core Security Technologies,,United States,Boston,"['Emiliano Kargieman', 'Jonatan Altszul', 'Sebastian Muñiz']"
+fullcontact_1875,fullcontact,Core Security Technologies,,United States,Boston,"[""Emiliano Kargieman"", ""Jonatan Altszul"", ""Sebastian Muñiz""]"
 fullcontact_1876,fullcontact,TS2 Satellite Technologies,,,,
 fullcontact_1877,fullcontact,Orbus Software,2004-01-01,United Kingdom,London,
 fullcontact_1878,fullcontact,Aimsun,,,,
@@ -1857,13 +1857,13 @@ fullcontact_1889,fullcontact,Luxoft,2000-01-01,Switzerland,Zug,
 fullcontact_1890,fullcontact,Auchan Portugal,1996-01-01,Portugal,Lisboa,
 fullcontact_1891,fullcontact,Yanceys Fancy Inc,,United States,Corfu,
 fullcontact_1892,fullcontact,"Smule, Inc.",2008-01-01,United States,San Francisco,
-fullcontact_1893,fullcontact,Cellebrite- Mobile Lifecycle,1999-01-01,Israel,Petah Tikva,Yossi Carmil
+fullcontact_1893,fullcontact,Cellebrite- Mobile Lifecycle,1999-01-01,Israel,Petah Tikva,"[""Yossi Carmil""]"
 fullcontact_1894,fullcontact,Miss Millie,,,,
 fullcontact_1895,fullcontact,Bettcher Industries,,,,
-fullcontact_1896,fullcontact,Transtutors,2006-01-01,United States,Albany,"['Aditya Singhal', 'Nishant Sinha']"
+fullcontact_1896,fullcontact,Transtutors,2006-01-01,United States,Albany,"[""Aditya Singhal"", ""Nishant Sinha""]"
 fullcontact_1897,fullcontact,Ventus Networks LLC,,United States,Wickliffe,
-fullcontact_1898,fullcontact,MegaMeeting.com,2003-01-01,United States,Encino,Dan Richmond
-fullcontact_1899,fullcontact,NueMD,1993-01-01,United States,Marietta,Massoud Alibakhsh
+fullcontact_1898,fullcontact,MegaMeeting.com,2003-01-01,United States,Encino,"[""Dan Richmond""]"
+fullcontact_1899,fullcontact,NueMD,1993-01-01,United States,Marietta,"[""Massoud Alibakhsh""]"
 fullcontact_1900,fullcontact,Bedat & Co.,1996-01-01,,,
 fullcontact_1901,fullcontact,ETRO Official,,,,
 fullcontact_1902,fullcontact,Real Story Group,,United States,Olney,
@@ -1874,9 +1874,9 @@ fullcontact_1906,fullcontact,Railinc Corp.,1999-01-01,United States,Cary,
 fullcontact_1907,fullcontact,SoBe Entertainment,,,,
 fullcontact_1908,fullcontact,Acorn DVD,,,,
 fullcontact_1909,fullcontact,Superkombat Fighting Championship,,,,
-fullcontact_1910,fullcontact,Synology,2000-01-01,"Taiwan, Province of China",Taipei,
+fullcontact_1910,fullcontact,Synology,2000-01-01,Taiwan,Taipei,
 fullcontact_1911,fullcontact,Wharfedale International Limited,,United Kingdom,Huntingdon,
-fullcontact_1912,fullcontact,Leadspace,,United States,San Francisco,Amnon Mishor
+fullcontact_1912,fullcontact,Leadspace,,United States,San Francisco,"[""Amnon Mishor""]"
 fullcontact_1913,fullcontact,Silver + Partners,2010-01-01,United States,NY,
 fullcontact_1914,fullcontact,CLASSICAL COMICS LIMITED,,United Kingdom,Birmingham,
 fullcontact_1916,fullcontact,Ziraat Bankası,1863-01-01,,,
@@ -1884,12 +1884,12 @@ fullcontact_1917,fullcontact,Lewis & Cooper,1899-01-01,United Kingdom,Northaller
 fullcontact_1918,fullcontact,Ontario Municipal Employees Retirement System,,,,
 fullcontact_1919,fullcontact,My IGA,,United States,Evansville,
 fullcontact_1920,fullcontact,GenieKnows,,Canada,Dartmouth,
-fullcontact_1921,fullcontact,CONJECT,,,,Andrew Boaden
-fullcontact_1922,fullcontact,Aquent,1986-01-01,United States,Boston,John Chuang
+fullcontact_1921,fullcontact,CONJECT,,,,"[""Andrew Boaden""]"
+fullcontact_1922,fullcontact,Aquent,1986-01-01,United States,Boston,"[""John Chuang""]"
 fullcontact_1923,fullcontact,Greyston,1982-01-01,United States,Yonkers,
 fullcontact_1924,fullcontact,LMS Samtech Samcef,1986-01-01,Belgium,Angleur,
 fullcontact_1925,fullcontact,Warners Solicitors,1785-01-01,United Kingdom,Sevenoaks,
-fullcontact_1926,fullcontact,Akamon Entertainment,2011-01-01,Spain,Barcelona,Akamon
+fullcontact_1926,fullcontact,Akamon Entertainment,2011-01-01,Spain,Barcelona,"[""Akamon""]"
 fullcontact_1927,fullcontact,Kras D.d.,1911-01-01,Croatia,Zagreb,
 fullcontact_1928,fullcontact,Sleep Experts,,United States,Carrollton,
 fullcontact_1929,fullcontact,A. Eicoff & Company,,,,
@@ -1899,10 +1899,10 @@ fullcontact_1932,fullcontact,Havas Media,1835-01-01,France,Puteaux,
 fullcontact_1933,fullcontact,Khukuri Beer,2003-01-01,United Kingdom,Ealing Broadway,
 fullcontact_1934,fullcontact,Fluid Operations,2008-01-01,Germany,Walldorf,
 fullcontact_1935,fullcontact,Lili Jewelry,,,,
-fullcontact_1936,fullcontact,Coupa Software,2006-01-01,United States,San Mateo,Dave Stephens
+fullcontact_1936,fullcontact,Coupa Software,2006-01-01,United States,San Mateo,"[""Dave Stephens""]"
 fullcontact_1937,fullcontact,44 Blue Productions,1984-01-01,United States,Studio City,
 fullcontact_1938,fullcontact,NBBJ Design,1943-01-01,,,
-fullcontact_1939,fullcontact,NewDealDesign,,United States,San Francisco,"['Gadi Amit', 'NewDealDesign']"
+fullcontact_1939,fullcontact,NewDealDesign,,United States,San Francisco,"[""Gadi Amit"", ""NewDealDesign""]"
 fullcontact_1940,fullcontact,Charlie Kitchen,,United States,Hialeah,
 fullcontact_1941,fullcontact,TransForce Inc.,,Canada,Saint Laurent,
 fullcontact_1942,fullcontact,"Aruba, A Hewlett Packard Enterprise Company",2002-01-01,United States,Sunnyvale,
@@ -1925,8 +1925,8 @@ fullcontact_1958,fullcontact,Framepool AG,,Germany,Munich,
 fullcontact_1960,fullcontact,The Media Kitchen,2001-01-01,United States,New York,
 fullcontact_1961,fullcontact,AFC Energy,,,,
 fullcontact_1962,fullcontact,Green Packet Berhad,2000-01-01,Malaysia,Petaling Jaya,
-fullcontact_1963,fullcontact,Federal State Unitary Enterprise Russian Post,,Russian Federation,Moscow,
+fullcontact_1963,fullcontact,Federal State Unitary Enterprise Russian Post,,Russia,Moscow,
 fullcontact_1964,fullcontact,Atcom Internet & Multimedia S.A.,2000-01-01,Greece,Acharnae,
-fullcontact_1965,fullcontact,"Calix, Inc",,,,Tom Corker
-fullcontact_1966,fullcontact,Mediaocean,2012-01-01,United States,New York,Brad Keywell
+fullcontact_1965,fullcontact,"Calix, Inc",,,,"[""Tom Corker""]"
+fullcontact_1966,fullcontact,Mediaocean,2012-01-01,United States,New York,"[""Brad Keywell""]"
 fullcontact_1967,fullcontact,Pulse-K,,,,

@@ -15,13 +15,16 @@ Outputs:
     /data/normalized/<name>.csv           record_id, source, then the target attributes the source has
 """
 
+import ast
 import json
+import re
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 from PyDI.io import load_csv
 from PyDI.normalization import load_normalization_spec, transform_dataframe
+from PyDI.normalization.integrations.country import normalize_country
 from PyDI.schemamatching import LLMBasedSchemaMatcher, SchemaMappingEvaluator, SchemaTranslator
 
 # The repo's data/ folder is mounted at /data (data/raw read-only)
@@ -178,11 +181,68 @@ def normalize_iso_date_column(df, column):
     return df
 
 
+def load_country_names(taxonomy_path):
+    """Read the schema's country list: code -> official name, names to keep as is, and alternative spellings."""
+    countries = pd.read_csv(taxonomy_path, keep_default_na=False)
+    by_code = dict(zip(countries["Territory Code"], countries["Country Name"]))
+    keep = (set(countries["Country Name"]) | set(countries["Country Short Name"])) - {""}
+    variants = {v.lower(): name for v, name in zip(countries["Country Variant Name"], countries["Country Name"]) if v}
+    return by_code, keep, variants
+
+
+def to_country_list_name(value, by_code, keep, variants):
+    """Rename a country to the list's name, e.g. "Korea, Republic of" -> "South Korea". Unknown values stay as they are."""
+    if pd.isna(value):
+        return value
+    text = re.sub(r"\[.*?\]", "", str(value)).strip()  # drop footnotes like "[a]"
+    if text in keep:
+        return text
+    if text.lower() in variants:
+        return variants[text.lower()]
+    # Look up the country code, also trying "Korea (Republic of)" as "Korea, Republic of"
+    for candidate in (text, re.sub(r"^(.*) \((.*)\)$", r"\1, \2", text)):
+        code = normalize_country(candidate, "alpha_2")
+        if code in by_code:
+            return by_code[code]
+    return value
+
+
+def to_json_list(value):
+    """Turn one list value into JSON text, e.g. "['A', 'B']" -> '["A", "B"]' and "A" -> '["A"]'. Empty -> missing.
+
+    Reads Python or JSON lists and values separated by ";" or "|". Commas are not split on,
+    because they also appear inside single names ("Powel Crosley, Jr.").
+    """
+    if isinstance(value, (list, tuple, np.ndarray)):
+        items = list(value)
+    elif pd.isna(value) or not str(value).strip():
+        return np.nan
+    else:
+        text = str(value).strip()
+        try:
+            parsed = ast.literal_eval(text) if text.startswith("[") else None
+        except (ValueError, SyntaxError):
+            parsed = None
+        items = parsed if isinstance(parsed, list) else re.split(r"\s*[;|]\s*", text)
+    items = [str(item).strip() for item in items if item is not None and str(item).strip()]
+    return json.dumps(items, ensure_ascii=False) if items else np.nan
+
+
 def normalize_sources(sources, spec):
     """Normalize the values of every source. Runs on the target column names, so it works for any source."""
     print("Step 6: normalize values")
-    # Countries: standard ISO names only (via pycountry); this replaces the schema's CLDR list lookup
+    # Countries: PyDI writes standard ISO names ("Russian Federation"); afterwards they are renamed to the
+    # schema's country list ("Russia"), which the gold uses. Without an LLM, PyDI's own list lookup only
+    # keeps exact matches, so it is replaced by the renaming below.
+    country_list = spec.columns["country"].taxonomy_path if "country" in spec.columns else None
+    country_names = load_country_names(INPUT_DIR.parent / country_list) if country_list else None
     spec.set_column("country", country_format="name")
+
+    # Money is not rounded: some values look like billions ("2.8"), and rounding would hide that.
+    # The schema says integer, so PyDI would round; read them as decimals instead.
+    for col in ["assets", "revenue"]:
+        if col in spec.columns:
+            spec.set_column(col, output_type="float")
 
     normalized = {}
     for name, df in sources.items():
@@ -198,7 +258,6 @@ def normalize_sources(sources, spec):
             if col in df.columns:
                 df[col] = df[col].astype(str).str.replace(",", "", regex=False)
                 df[col] = pd.to_numeric(df[col], errors="coerce")
-                df[col] = df[col].round().astype("Int64")
 
         # The spec's rules from the target schema: types, country names and the industry taxonomy
         # Values that can't be normalized are kept as they were
@@ -210,10 +269,19 @@ def normalize_sources(sources, spec):
         )
         df = result.dataframe
 
-        # Force-fix financials to actual numbers
+        # Write whole amounts without ".0" (3124900000000), and keep decimals as they are (2.8)
         for col in ["assets", "revenue"]:
             if col in df.columns:
-                df[col] = pd.to_numeric(df[col], errors="coerce").round().astype("Int64")
+                values = [int(x) if pd.notna(x) and float(x).is_integer() else x for x in df[col]]
+                df[col] = pd.Series(values, index=df.index, dtype="object")
+
+        # List columns (keypeople) as JSON lists, the same format in every row
+        for col, col_spec in spec.columns.items():
+            if col in df.columns and str(col_spec.output_type).startswith("list"):
+                df[col] = df[col].apply(to_json_list)
+
+        if country_names and "country" in df.columns:
+            df["country"] = df["country"].apply(to_country_list_name, args=country_names)
 
         normalized[name] = df
         print(f"  {name}: {result.total_transformed:,} values normalized, {result.total_failed:,} could not be and were kept as they were")

@@ -19,8 +19,8 @@ http://www.forbes.com/companies/bp/,forbes,BP,United Kingdom,Oil & Gas Operation
 http://www.forbes.com/companies/chevron/,forbes,Chevron,United States,Oil & Gas Operations,253800000000,211800000000
 http://www.forbes.com/companies/volkswagen-group/,forbes,Volkswagen Group,,Auto & Truck Manufacturers,446900000000,261500000000
 http://www.forbes.com/companies/wal-mart-stores/,forbes,Wal-Mart Stores,United States,Discount Stores,204800000000,476500000000
-http://www.forbes.com/companies/gazprom/,forbes,Gazprom,Russian Federation,Oil & Gas Operations,397200000000,164600000000
-http://www.forbes.com/companies/samsung-electronics/,forbes,Samsung Electronics,Korea (Republic of),Semiconductors,202800000000,208900000000
+http://www.forbes.com/companies/gazprom/,forbes,Gazprom,Russia,Oil & Gas Operations,397200000000,164600000000
+http://www.forbes.com/companies/samsung-electronics/,forbes,Samsung Electronics,South Korea,Semiconductors,202800000000,208900000000
 http://www.forbes.com/companies/att/,forbes,AT&T,United States,Telecommunications services,277800000000,128800000000
 http://www.forbes.com/companies/bnp-paribas/,forbes,BNP Paribas,France,Major Banks,2480500000000,123200000000
 http://www.forbes.com/companies/total/,forbes,Total,France,Oil & Gas Operations,239100000000,227900000000
@@ -32,7 +32,7 @@ http://www.forbes.com/companies/petrobras/,forbes,Petrobras,Brazil,Oil & Gas Ope
 http://www.forbes.com/companies/daimler/,forbes,Daimler,,Auto & Truck Manufacturers,232200000000,156600000000
 http://www.forbes.com/companies/microsoft/,forbes,Microsoft,United States,Software & Programming,153500000000,83300000000
 http://www.forbes.com/companies/axa-group/,forbes,AXA Group,France,Diversified Insurance,1018900000000,138900000000
-http://www.forbes.com/companies/rosneft/,forbes,Rosneft,Russian Federation,Oil & Gas Operations,229400000000,142600000000
+http://www.forbes.com/companies/rosneft/,forbes,Rosneft,Russia,Oil & Gas Operations,229400000000,142600000000
 http://www.forbes.com/companies/ibm/,forbes,IBM,United States,Computer Services,126200000000,99800000000
 http://www.forbes.com/companies/nestle/,forbes,Nestle,Switzerland,Food Processing,135400000000,99400000000
 http://www.forbes.com/companies/mitsubishi-ufj-financial/,forbes,Mitsubishi UFJ Financial,Japan,Major Banks,2458900000000,48600000000
@@ -56,7 +56,7 @@ http://www.forbes.com/companies/novartis/,forbes,Novartis,Switzerland,Pharmaceut
 http://www.forbes.com/companies/royal-bank-of-canada/,forbes,Royal Bank of Canada,Canada,Major Banks,811400000000,37800000000
 http://www.forbes.com/companies/sumitomo-mitsui-financial/,forbes,Sumitomo Mitsui Financial,Japan,Major Banks,1494700000000,46200000000
 http://www.forbes.com/companies/comcast/,forbes,Comcast,United States,Broadcasting & Cable,158800000000,64700000000
-http://www.forbes.com/companies/sberbank/,forbes,Sberbank,Russian Federation,Regional Banks,554200000000,56500000000
+http://www.forbes.com/companies/sberbank/,forbes,Sberbank,Russia,Regional Banks,554200000000,56500000000
 http://www.forbes.com/companies/goldman-sachs-group/,forbes,Goldman Sachs Group,United States,Investment Services,911500000000,39500000000
 http://www.forbes.com/companies/westpac-banking/,forbes,Westpac Banking Group,Australia,Major Banks,651400000000,38400000000
 http://www.forbes.com/companies/nippon-tel-tel/,forbes,Nippon Telegraph & Tel,Japan,Telecommunications services,189300000000,110700000000
@@ -81,11 +81,11 @@ http://www.forbes.com/companies/ubs/,forbes,UBS,Switzerland,Investment Services,
 http://www.forbes.com/companies/hewlett-packard/,forbes,Hewlett-Packard,United States,Computer Hardware,105000000000,112100000000
 http://www.forbes.com/companies/coca-cola/,forbes,Coca-Cola,United States,Beverages,91300000000,46300000000
 http://www.forbes.com/companies/cisco-systems/,forbes,Cisco Systems,United States,Communications Equipment,98400000000,47900000000
-http://www.forbes.com/companies/lukoil/,forbes,LukOil,Russian Federation,Oil & Gas Operations,109400000000,119200000000
+http://www.forbes.com/companies/lukoil/,forbes,LukOil,Russia,Oil & Gas Operations,109400000000,119200000000
 http://www.forbes.com/companies/boeing/,forbes,Boeing,United States,Aerospace & Defense,92700000000,86600000000
 http://www.forbes.com/companies/zurich-insurance-group/,forbes,Zurich Insurance Group,Switzerland,Diversified Insurance,397100000000,71900000000
 http://www.forbes.com/companies/unitedhealth-group/,forbes,UnitedHealth Group,United States,Managed Health Care,81900000000,122500000000
-http://www.forbes.com/companies/hyundai-motor/,forbes,Hyundai Motor,Korea (Republic of),Auto & Truck Manufacturers,126400000000,79800000000
+http://www.forbes.com/companies/hyundai-motor/,forbes,Hyundai Motor,South Korea,Auto & Truck Manufacturers,126400000000,79800000000
 http://www.forbes.com/companies/sanofi/,forbes,Sanofi,France,Pharmaceuticals,132400000000,43700000000
 http://www.forbes.com/companies/credit-agricole/,forbes,Credit Agricole,France,Major Banks,2117700000000,65300000000
 http://www.forbes.com/companies/united-technologies/,forbes,United Technologies,United States,Conglomerates,90600000000,62700000000
@@ -137,7 +137,7 @@ http://www.forbes.com/companies/reliance-industries/,forbes,Reliance Industries,
 http://www.forbes.com/companies/hutchison-whampoa/,forbes,Hutchison Whampoa,Hong Kong,Conglomerates,105200000000,33000000000
 http://www.forbes.com/companies/home-depot/,forbes,Home Depot,United States,Home Improvement Retail,40500000000,78800000000
 http://www.forbes.com/companies/hitachi/,forbes,Hitachi,Japan,Electronics,104700000000,95700000000
-http://www.forbes.com/companies/hon-hai-precision/,forbes,Hon Hai Precision,"Taiwan, Province of China[a]",Electronics,68200000000,127200000000
+http://www.forbes.com/companies/hon-hai-precision/,forbes,Hon Hai Precision,Taiwan,Electronics,68200000000,127200000000
 http://www.forbes.com/companies/phillips-66/,forbes,Phillips 66,United States,Oil & Gas Operations,51000000000,157900000000
 http://www.forbes.com/companies/capital-one-financial/,forbes,Capital One Financial,United States,Consumer Financial Services,298500000000,24200000000
 http://www.forbes.com/companies/moller-maersk/,forbes,Møller-Maersk,Denmark,Other Transportation,74500000000,47400000000
@@ -188,7 +188,7 @@ http://www.forbes.com/companies/mcdonalds/,forbes,McDonald's,United States,Resta
 http://www.forbes.com/companies/wellpoint/,forbes,WellPoint,United States,Managed Health Care,59600000000,71500000000
 http://www.forbes.com/companies/aflac/,forbes,Aflac,United States,Life & Health Insurance,124300000000,24100000000
 http://www.forbes.com/companies/tokio-marine-holdings/,forbes,Tokio Marine Holdings,Japan,Property & Casualty Insurance,181200000000,42700000000
-http://www.forbes.com/companies/taiwan-semiconductor/,forbes,Taiwan Semiconductor,"Taiwan, Province of China[a]",Semiconductors,42400000000,20100000000
+http://www.forbes.com/companies/taiwan-semiconductor/,forbes,Taiwan Semiconductor,Taiwan,Semiconductors,42400000000,20100000000
 http://www.forbes.com/companies/legal-general-group/,forbes,Legal & General Group,United Kingdom,Life & Health Insurance,596700000000,61200000000
 http://www.forbes.com/companies/christian-dior/,forbes,Christian Dior,France,Apparel/Accessories,82900000000,38400000000
 http://www.forbes.com/companies/china-unicom/,forbes,China Unicom,Hong Kong,Telecommunications services,87500000000,48000000000
@@ -197,7 +197,7 @@ http://www.forbes.com/companies/allstate/,forbes,Allstate,United States,Diversif
 http://www.forbes.com/companies/schneider-electric/,forbes,Schneider Electric,France,Electrical Equipment,51000000000,31300000000
 http://www.forbes.com/companies/dnb/,forbes,DNB,Norway,Regional Banks,393900000000,16800000000
 http://www.forbes.com/companies/lockheed-martin/,forbes,Lockheed Martin,United States,Aerospace & Defense,36200000000,45400000000
-http://www.forbes.com/companies/surgutneftegas/,forbes,Surgutneftegas,Russian Federation,Oil & Gas Operations,68800000000,26900000000
+http://www.forbes.com/companies/surgutneftegas/,forbes,Surgutneftegas,Russia,Oil & Gas Operations,68800000000,26900000000
 http://www.forbes.com/companies/target/,forbes,Target,United States,Discount Stores,44600000000,72600000000
 http://www.forbes.com/companies/ace/,forbes,ACE,Switzerland,Diversified Insurance,96300000000,18900000000
 http://www.forbes.com/companies/denso/,forbes,Denso,Japan,Auto & Truck Parts,41300000000,41300000000
@@ -234,7 +234,7 @@ http://www.forbes.com/companies/aetna/,forbes,Aetna,United States,Managed Health
 http://www.forbes.com/companies/sony/,forbes,Sony,Japan,Consumer Electronics,148900000000,78200000000
 http://www.forbes.com/companies/aegon/,forbes,Aegon,Netherlands,Diversified Insurance,473000000000,40200000000
 http://www.forbes.com/companies/ericsson/,forbes,Ericsson,Sweden,Communications Equipment,41900000000,34900000000
-http://www.forbes.com/companies/posco/,forbes,Posco,Korea (Republic of),Iron & Steel,80000000000,56500000000
+http://www.forbes.com/companies/posco/,forbes,Posco,South Korea,Iron & Steel,80000000000,56500000000
 http://www.forbes.com/companies/east-japan-railway/,forbes,East Japan Railway,Japan,Railroads,68800000000,27700000000
 http://www.forbes.com/companies/brookfield-asset-management/,forbes,Brookfield Asset Management,Canada,Real Estate,112700000000,20800000000
 http://www.forbes.com/companies/altria-group/,forbes,Altria Group,United States,Tobacco,34900000000,17700000000
@@ -247,7 +247,7 @@ http://www.forbes.com/companies/heineken-holding/,forbes,Heineken Holding,Nether
 http://www.forbes.com/companies/panasonic/,forbes,Panasonic,Japan,Consumer Electronics,52100000000,77300000000
 http://www.forbes.com/companies/hess/,forbes,Hess,United States,Oil & Gas Operations,42800000000,22200000000
 http://www.forbes.com/companies/peoples-insurance-company/,forbes,People's Insurance Company,China,Property & Casualty Insurance,114900000000,42300000000
-http://www.forbes.com/companies/shinhan-financial-group/,forbes,Shinhan Financial Group,Korea (Republic of),Investment Services,295000000000,19600000000
+http://www.forbes.com/companies/shinhan-financial-group/,forbes,Shinhan Financial Group,South Korea,Investment Services,295000000000,19600000000
 http://www.forbes.com/companies/ebay/,forbes,eBay,United States,Internet & Catalog Retail,41500000000,16000000000
 http://www.forbes.com/companies/natixis/,forbes,Natixis,France,Major Banks,702900000000,21600000000
 http://www.forbes.com/companies/time-warner-cable/,forbes,Time Warner Cable,United States,Broadcasting & Cable,48300000000,22100000000
@@ -256,16 +256,16 @@ http://www.forbes.com/companies/abbvie/,forbes,AbbVie,United States,Pharmaceutic
 http://www.forbes.com/companies/medtronic/,forbes,Medtronic,United States,Medical Equipment & Supplies,37200000000,16900000000
 http://www.forbes.com/companies/exor/,forbes,EXOR,Italy,Investment Services,170700000000,143700000000
 http://www.forbes.com/companies/bristol-myers-squibb/,forbes,Bristol-Myers Squibb,United States,Pharmaceuticals,38600000000,16400000000
-http://www.forbes.com/companies/kia-motors/,forbes,KIA Motors,Korea (Republic of),Auto & Truck Manufacturers,34300000000,43500000000
+http://www.forbes.com/companies/kia-motors/,forbes,KIA Motors,South Korea,Auto & Truck Manufacturers,34300000000,43500000000
 http://www.forbes.com/companies/seb/,forbes,SEB,Sweden,Major Banks,386900000000,11900000000
 http://www.forbes.com/companies/kbc-group/,forbes,KBC Group,Belgium,Major Banks,338800000000,17200000000
 http://www.forbes.com/companies/fedex/,forbes,FedEx,United States,Air Courier,32700000000,45200000000
 http://www.forbes.com/companies/renault/,forbes,Renault,France,Auto & Truck Manufacturers,103300000000,54300000000
-http://www.forbes.com/companies/vtb-bank/,forbes,VTB Bank,Russian Federation,Regional Banks,262000000000,22800000000
+http://www.forbes.com/companies/vtb-bank/,forbes,VTB Bank,Russia,Regional Banks,262000000000,22800000000
 http://www.forbes.com/companies/sumitomo-corp/,forbes,Sumitomo Corp,Japan,Trading Companies,81100000000,33200000000
 http://www.forbes.com/companies/cnp-assurances/,forbes,CNP Assurances,France,Diversified Insurance,455100000000,36200000000
 http://www.forbes.com/companies/msad-insurance/,forbes,MS&AD Insurance,Japan,Property & Casualty Insurance,160800000000,45800000000
-http://www.forbes.com/companies/hyundai-mobis/,forbes,Hyundai Mobis,Korea (Republic of),Auto & Truck Parts,32600000000,31200000000
+http://www.forbes.com/companies/hyundai-mobis/,forbes,Hyundai Mobis,South Korea,Auto & Truck Parts,32600000000,31200000000
 http://www.forbes.com/companies/halliburton/,forbes,Halliburton,United States,Oil Services & Equipment,29200000000,29400000000
 http://www.forbes.com/companies/danaher/,forbes,Danaher,United States,Conglomerates,34700000000,19100000000
 http://www.forbes.com/companies/apache/,forbes,Apache,United States,Oil & Gas Operations,61600000000,16500000000
@@ -277,7 +277,7 @@ http://www.forbes.com/companies/linde/,forbes,Linde,,Diversified Chemicals,45100
 http://www.forbes.com/companies/nextera-energy/,forbes,NextEra Energy,United States,Electric Utilities,69300000000,14600000000
 http://www.forbes.com/companies/saint-gobain/,forbes,Saint-Gobain,France,Construction Materials,63000000000,55500000000
 http://www.forbes.com/companies/canadian-natural-resources/,forbes,Canadian Natural Resources,Canada,Oil & Gas Operations,50400000000,15700000000
-http://www.forbes.com/companies/transneft/,forbes,Transneft,Russian Federation,Oil Services & Equipment,65900000000,23700000000
+http://www.forbes.com/companies/transneft/,forbes,Transneft,Russia,Oil Services & Equipment,65900000000,23700000000
 http://www.forbes.com/companies/visa/,forbes,Visa,United States,Consumer Financial Services,36200000000,12100000000
 http://www.forbes.com/companies/rolls-royce-holdings/,forbes,Rolls-Royce Holdings,United Kingdom,Aerospace & Defense,38200000000,24200000000
 http://www.forbes.com/companies/jx-holdings/,forbes,JX Holdings,Japan,Oil & Gas Operations,76300000000,124600000000
@@ -354,7 +354,7 @@ http://www.forbes.com/companies/volvo-group/,forbes,Volvo Group,Sweden,Heavy Equ
 http://www.forbes.com/companies/investor/,forbes,Investor,Sweden,Investment Services,41600000000,9500000000
 http://www.forbes.com/companies/sumitomo-mitsui-trust/,forbes,Sumitomo Mitsui Trust,Japan,Major Banks,400600000000,11200000000
 http://www.forbes.com/companies/fannie-mae/,forbes,Fannie Mae,United States,Investment Services,3270100000000,122900000000
-http://www.forbes.com/companies/samsung-life-insurance/,forbes,Samsung Life Insurance,Korea (Republic of),Life & Health Insurance,182800000000,21800000000
+http://www.forbes.com/companies/samsung-life-insurance/,forbes,Samsung Life Insurance,South Korea,Life & Health Insurance,182800000000,21800000000
 http://www.forbes.com/companies/las-vegas-sands/,forbes,Las Vegas Sands,United States,Casinos & Gaming,22700000000,13800000000
 http://www.forbes.com/companies/baxter-international/,forbes,Baxter International,United States,Medical Equipment & Supplies,25900000000,15300000000
 http://www.forbes.com/companies/michelin-group/,forbes,Michelin Group,France,Auto & Truck Parts,28500000000,26900000000
@@ -368,7 +368,7 @@ http://www.forbes.com/companies/kimberly-clark/,forbes,Kimberly-Clark,United Sta
 http://www.forbes.com/companies/united-overseas-bank/,forbes,United Overseas Bank,Singapore,Regional Banks,225100000000,7000000000
 http://www.forbes.com/companies/cbs/,forbes,CBS,United States,Broadcasting & Cable,26400000000,15300000000
 http://www.forbes.com/companies/toshiba/,forbes,Toshiba,Japan,Electronics,61600000000,65000000000
-http://www.forbes.com/companies/kb-financial-group/,forbes,KB Financial Group,Korea (Republic of),Investment Services,276500000000,15800000000
+http://www.forbes.com/companies/kb-financial-group/,forbes,KB Financial Group,South Korea,Investment Services,276500000000,15800000000
 http://www.forbes.com/companies/richemont/,forbes,Richemont,Switzerland,Specialty Stores,21100000000,13600000000
 http://www.forbes.com/companies/merck/,forbes,Merck,,Pharmaceuticals,28700000000,14700000000
 http://www.forbes.com/companies/femsa/,forbes,Femsa,Mexico,Beverages,27400000000,20000000000
@@ -382,7 +382,7 @@ http://www.forbes.com/companies/viacom/,forbes,Viacom,United States,Broadcasting
 http://www.forbes.com/companies/lafarge/,forbes,Lafarge,France,Construction Materials,51100000000,20200000000
 http://www.forbes.com/companies/grupo-acs/,forbes,Grupo ACS,Spain,Construction Services,54800000000,50900000000
 http://www.forbes.com/companies/thermo-fisher-scientific/,forbes,Thermo Fisher Scientific,United States,Precision Healthcare Equipment,31900000000,13100000000
-http://www.forbes.com/companies/sistema/,forbes,Sistema,Russian Federation,Telecommunications services,44400000000,35500000000
+http://www.forbes.com/companies/sistema/,forbes,Sistema,Russia,Telecommunications services,44400000000,35500000000
 http://www.forbes.com/companies/baker-hughes/,forbes,Baker Hughes,United States,Oil Services & Equipment,27900000000,22400000000
 http://www.forbes.com/companies/automatic-data/,forbes,Automatic Data,United States,Business & Personal Services,38300000000,11700000000
 http://www.forbes.com/companies/canadian-national-railway/,forbes,Canadian National Railway,Canada,Railroads,28700000000,10300000000
@@ -398,7 +398,7 @@ http://www.forbes.com/companies/lincoln-national/,forbes,Lincoln National,United
 http://www.forbes.com/companies/macys/,forbes,Macy's,United States,Department Stores,21600000000,27900000000
 http://www.forbes.com/companies/pernod-ricard/,forbes,Pernod Ricard,France,Beverages,38300000000,10900000000
 http://www.forbes.com/companies/novo-nordisk/,forbes,Novo Nordisk,Denmark,Pharmaceuticals,13000000000,14900000000
-http://www.forbes.com/companies/cathay-financial/,forbes,Cathay Financial,"Taiwan, Province of China[a]",Life & Health Insurance,199300000000,11000000000
+http://www.forbes.com/companies/cathay-financial/,forbes,Cathay Financial,Taiwan,Life & Health Insurance,199300000000,11000000000
 http://www.forbes.com/companies/huaneng-power-international/,forbes,Huaneng Power International,China,Electric Utilities,43100000000,21800000000
 http://www.forbes.com/companies/royal-ahold/,forbes,Royal Ahold,Netherlands,Food Retail,20900000000,43400000000
 http://www.forbes.com/companies/suntrust-banks/,forbes,SunTrust Banks,United States,Regional Banks,175300000000,8300000000
@@ -409,7 +409,7 @@ http://www.forbes.com/companies/qatar-national-bank/,forbes,Qatar National Bank,
 http://www.forbes.com/companies/sampo/,forbes,Sampo,Finland,Diversified Insurance,44300000000,8700000000
 http://www.forbes.com/companies/magna-international/,forbes,Magna International,Canada,Auto & Truck Parts,18000000000,34800000000
 http://www.forbes.com/companies/komatsu/,forbes,Komatsu,Japan,Heavy Equipment,25900000000,19700000000
-http://www.forbes.com/companies/fubon-financial/,forbes,Fubon Financial,"Taiwan, Province of China[a]",Investment Services,149100000000,12500000000
+http://www.forbes.com/companies/fubon-financial/,forbes,Fubon Financial,Taiwan,Investment Services,149100000000,12500000000
 http://www.forbes.com/companies/inpex/,forbes,Inpex,Japan,Oil & Gas Operations,37700000000,13600000000
 http://www.forbes.com/companies/pge/,forbes,PG&E,United States,Electric Utilities,57300000000,15600000000
 http://www.forbes.com/companies/garanti-bank/,forbes,Garanti Bank,Turkey,Regional Banks,101300000000,9500000000
@@ -437,7 +437,7 @@ http://www.forbes.com/companies/unicredit-group/,forbes,UniCredit Group,Italy,Ma
 http://www.forbes.com/companies/suzuki-motor/,forbes,Suzuki Motor,Japan,Auto & Truck Manufacturers,26400000000,29000000000
 http://www.forbes.com/companies/praxair/,forbes,Praxair,United States,Specialized Chemicals,20300000000,11900000000
 http://www.forbes.com/companies/edison-international/,forbes,Edison International,United States,Electric Utilities,46600000000,12600000000
-http://www.forbes.com/companies/sk-hynix/,forbes,SK Hynix,Korea (Republic of),Semiconductors,19800000000,12900000000
+http://www.forbes.com/companies/sk-hynix/,forbes,SK Hynix,South Korea,Semiconductors,19800000000,12900000000
 http://www.forbes.com/companies/ppg-industries/,forbes,PPG Industries,United States,Diversified Chemicals,15900000000,15100000000
 http://www.forbes.com/companies/jfe-holdings/,forbes,JFE Holdings,Japan,Iron & Steel,40100000000,36100000000
 http://www.forbes.com/companies/vale/,forbes,Vale,Brazil,Iron & Steel,123700000000,47600000000
@@ -455,12 +455,12 @@ http://www.forbes.com/companies/intesa-sanpaolo/,forbes,Intesa Sanpaolo,Italy,Ma
 http://www.forbes.com/companies/paccar/,forbes,Paccar,United States,Heavy Equipment,20700000000,17100000000
 http://www.forbes.com/companies/aon/,forbes,Aon,United Kingdom,Insurance Brokers,30300000000,11800000000
 http://www.forbes.com/companies/xerox/,forbes,Xerox,United States,Business Products & Supplies,29000000000,21600000000
-http://www.forbes.com/companies/hana-financial/,forbes,Hana Financial Group,Korea (Republic of),Regional Banks,279700000000,13000000000
+http://www.forbes.com/companies/hana-financial/,forbes,Hana Financial Group,South Korea,Regional Banks,279700000000,13000000000
 http://www.forbes.com/companies/etisalat/,forbes,Etisalat,United Arab Emirates,Telecommunications services,23300000000,10600000000
 http://www.forbes.com/companies/loews/,forbes,Loews,United States,Diversified Insurance,79900000000,14700000000
 http://www.forbes.com/companies/tokyo-electric-power/,forbes,Tokyo Electric Power,Japan,Electric Utilities,145600000000,66000000000
 http://www.forbes.com/companies/cimb-group-holdings/,forbes,CIMB Group Holdings,Malaysia,Regional Banks,113200000000,6800000000
-http://www.forbes.com/companies/sk-telecom/,forbes,SK Telecom,Korea (Republic of),Telecommunications services,25200000000,15300000000
+http://www.forbes.com/companies/sk-telecom/,forbes,SK Telecom,South Korea,Telecommunications services,25200000000,15300000000
 http://www.forbes.com/companies/tjx-cos/,forbes,TJX Cos,United States,Department Stores,10200000000,27400000000
 http://www.forbes.com/companies/charles-schwab/,forbes,Charles Schwab,United States,Investment Services,143900000000,5500000000
 http://www.forbes.com/companies/associated-british-foods/,forbes,Associated British Foods,United Kingdom,Food Processing,16800000000,20800000000
@@ -479,7 +479,7 @@ http://www.forbes.com/companies/akzo-nobel/,forbes,Akzo Nobel,Netherlands,Divers
 http://www.forbes.com/companies/bank-mandiri/,forbes,Bank Mandiri,India,Regional Banks,60200000000,6600000000
 http://www.forbes.com/companies/rogers-communications/,forbes,Rogers Communications,Canada,Telecommunications services,22200000000,12300000000
 http://www.forbes.com/companies/swiss-life-holding/,forbes,Swiss Life Holding,Switzerland,Life & Health Insurance,191300000000,20200000000
-http://www.forbes.com/companies/novatek/,forbes,Novatek,Russian Federation,Oil & Gas Operations,18200000000,9400000000
+http://www.forbes.com/companies/novatek/,forbes,Novatek,Russia,Oil & Gas Operations,18200000000,9400000000
 http://www.forbes.com/companies/corning/,forbes,Corning,United States,Communications Equipment,28500000000,7800000000
 http://www.forbes.com/companies/fujifilm-holdings/,forbes,Fujifilm Holdings,Japan,Consumer Electronics,30800000000,24400000000
 http://www.forbes.com/companies/bank-rakyat-indonesia/,forbes,Bank Rakyat Indonesia,India,Regional Banks,51500000000,6300000000
@@ -493,9 +493,9 @@ http://www.forbes.com/companies/saudi-electricity/,forbes,Saudi Electricity,Saud
 http://www.forbes.com/companies/arcelormittal/,forbes,ArcelorMittal,Luxembourg,Iron & Steel,112300000000,79400000000
 http://www.forbes.com/companies/alstom/,forbes,Alstom,France,Conglomerates,41200000000,26600000000
 http://www.forbes.com/companies/national-bank-of-canada/,forbes,National Bank of Canada,Canada,Major Banks,175200000000,7000000000
-http://www.forbes.com/companies/formosa-petrochemical/,forbes,Formosa Petrochemical,"Taiwan, Province of China[a]",Oil & Gas Operations,17300000000,31400000000
+http://www.forbes.com/companies/formosa-petrochemical/,forbes,Formosa Petrochemical,Taiwan,Oil & Gas Operations,17300000000,31400000000
 http://www.forbes.com/companies/cummins/,forbes,Cummins,United States,Heavy Equipment,14700000000,17300000000
-http://www.forbes.com/companies/sk-innovation/,forbes,SK Innovation,Korea (Republic of),Oil & Gas Operations,33400000000,60900000000
+http://www.forbes.com/companies/sk-innovation/,forbes,SK Innovation,South Korea,Oil & Gas Operations,33400000000,60900000000
 http://www.forbes.com/companies/te-connectivity/,forbes,TE Connectivity,Switzerland,Electronics,18400000000,13500000000
 http://www.forbes.com/companies/ecolab/,forbes,Ecolab,United States,Specialized Chemicals,19600000000,13300000000
 http://www.forbes.com/companies/larsen-toubro/,forbes,Larsen & Toubro,India,Construction Services,26700000000,13500000000
@@ -513,16 +513,16 @@ http://www.forbes.com/companies/poly-real-estate/,forbes,Poly Real Estate,China,
 http://www.forbes.com/companies/baoshan-iron-steel/,forbes,Baoshan Iron & Steel,China,Iron & Steel,37400000000,30800000000
 http://www.forbes.com/companies/fortum/,forbes,Fortum,Finland,Electric Utilities,33600000000,8000000000
 http://www.forbes.com/companies/atlas-copco/,forbes,Atlas Copco,Sweden,Other Industrial Equipment,13700000000,12900000000
-http://www.forbes.com/companies/norilsk-nickel/,forbes,Norilsk Nickel,Russian Federation,Diversified Metals & Mining,20200000000,11700000000
+http://www.forbes.com/companies/norilsk-nickel/,forbes,Norilsk Nickel,Russia,Diversified Metals & Mining,20200000000,11700000000
 http://www.forbes.com/companies/cheung-kong-holdings/,forbes,Cheung Kong Holdings,Hong Kong,Real Estate,55300000000,2600000000
 http://www.forbes.com/companies/toyota-tsusho/,forbes,Toyota Tsusho,Japan,Trading Companies,37700000000,74800000000
 http://www.forbes.com/companies/sysco/,forbes,Sysco,United States,Food Retail,13000000000,45500000000
-http://www.forbes.com/companies/tatneft/,forbes,Tatneft,Russian Federation,Oil & Gas Operations,20400000000,14300000000
+http://www.forbes.com/companies/tatneft/,forbes,Tatneft,Russia,Oil & Gas Operations,20400000000,14300000000
 http://www.forbes.com/companies/dish-network/,forbes,DISH Network,United States,Broadcasting & Cable,20400000000,13900000000
 http://www.forbes.com/companies/safeway/,forbes,Safeway,United States,Food Retail,17200000000,37600000000
 http://www.forbes.com/companies/adidas/,forbes,Adidas,,Apparel/Accessories,16000000000,19200000000
 http://www.forbes.com/companies/cenovus-energy/,forbes,Cenovus Energy,Canada,Oil & Gas Operations,24100000000,18100000000
-http://www.forbes.com/companies/korea-electric-power/,forbes,Korea Electric Power,Korea (Republic of),Electric Utilities,147400000000,49400000000
+http://www.forbes.com/companies/korea-electric-power/,forbes,Korea Electric Power,South Korea,Electric Utilities,147400000000,49400000000
 http://www.forbes.com/companies/omnicom-group/,forbes,Omnicom Group,United States,Advertising,22100000000,14600000000
 http://www.forbes.com/companies/cardinal-health/,forbes,Cardinal Health,United States,Pharmaceuticals,25000000000,96700000000
 http://www.forbes.com/companies/thales/,forbes,Thales,France,Aerospace & Defense,29600000000,18200000000
@@ -545,7 +545,7 @@ http://www.forbes.com/companies/siam-commercial-bank/,forbes,Siam Commercial Ban
 http://www.forbes.com/companies/telus/,forbes,TELUS,Canada,Telecommunications services,20300000000,11000000000
 http://www.forbes.com/companies/aisin-seiki/,forbes,Aisin Seiki,Japan,Auto & Truck Parts,24000000000,28100000000
 http://www.forbes.com/companies/daikin-industries/,forbes,Daikin Industries,Japan,Construction Materials,19300000000,17300000000
-http://www.forbes.com/companies/lg-chem/,forbes,LG Chem,Korea (Republic of),Specialized Chemicals,16500000000,21100000000
+http://www.forbes.com/companies/lg-chem/,forbes,LG Chem,South Korea,Specialized Chemicals,16500000000,21100000000
 http://www.forbes.com/companies/vivendi/,forbes,Vivendi,France,Telecommunications services,67800000000,31600000000
 http://www.forbes.com/companies/transocean/,forbes,Transocean,Switzerland,Oil Services & Equipment,32500000000,9500000000
 http://www.forbes.com/companies/mazda-motor/,forbes,Mazda Motor,Japan,Auto & Truck Manufacturers,19700000000,26700000000
@@ -558,7 +558,7 @@ http://www.forbes.com/companies/commerzbank/,forbes,Commerzbank,,Major Banks,803
 http://www.forbes.com/companies/ferrovial/,forbes,Ferrovial,Spain,Other Transportation,31400000000,10800000000
 http://www.forbes.com/companies/xcel-energy/,forbes,Xcel Energy,United States,Electric Utilities,33900000000,10900000000
 http://www.forbes.com/companies/j-sainsbury/,forbes,J Sainsbury,United Kingdom,Food Retail,20900000000,37200000000
-http://www.forbes.com/companies/lotte-shopping/,forbes,Lotte Shopping,Korea (Republic of),Department Stores,36900000000,25800000000
+http://www.forbes.com/companies/lotte-shopping/,forbes,Lotte Shopping,South Korea,Department Stores,36900000000,25800000000
 http://www.forbes.com/companies/franklin-resources/,forbes,Franklin Resources,United States,Investment Services,15900000000,8200000000
 http://www.forbes.com/companies/daiwa-house-industry/,forbes,Daiwa House Industry,Japan,Construction Services,24700000000,25400000000
 http://www.forbes.com/companies/sabanci-holding/,forbes,Sabanci Holding,Turkey,Conglomerates,96100000000,13000000000
@@ -594,7 +594,7 @@ http://www.forbes.com/companies/slm/,forbes,SLM,United States,Consumer Financial
 http://www.forbes.com/companies/conagra-foods/,forbes,ConAgra Foods,United States,Food Processing,20400000000,17900000000
 http://www.forbes.com/companies/reynolds-american/,forbes,Reynolds American,United States,Tobacco,15400000000,8200000000
 http://www.forbes.com/companies/china-resources-power/,forbes,China Resources Power,Hong Kong,Electric Utilities,27600000000,9000000000
-http://www.forbes.com/companies/samsung-fire-marine/,forbes,Samsung Fire & Marine,Korea (Republic of),Property & Casualty Insurance,45700000000,16700000000
+http://www.forbes.com/companies/samsung-fire-marine/,forbes,Samsung Fire & Marine,South Korea,Property & Casualty Insurance,45700000000,16700000000
 http://www.forbes.com/companies/unum-group/,forbes,Unum Group,United States,Life & Health Insurance,60700000000,10400000000
 http://www.forbes.com/companies/sime-darby/,forbes,Sime Darby,Malaysia,Conglomerates,15200000000,14400000000
 http://www.forbes.com/companies/george-weston/,forbes,George Weston,Canada,Food Retail,23200000000,32600000000
@@ -617,8 +617,8 @@ http://www.forbes.com/companies/abertis/,forbes,Abertis,Spain,Other Transportati
 http://www.forbes.com/companies/astellas-pharma/,forbes,Astellas Pharma,Japan,Pharmaceuticals,14900000000,11700000000
 http://www.forbes.com/companies/mt-bank/,forbes,M&T Bank,United States,Regional Banks,85600000000,4800000000
 http://www.forbes.com/companies/murphy-oil/,forbes,Murphy Oil,United States,Oil & Gas Operations,17500000000,16800000000
-http://www.forbes.com/companies/formosa-chemicals/,forbes,Formosa Chemicals,"Taiwan, Province of China[a]",Specialized Chemicals,17400000000,14500000000
-http://www.forbes.com/companies/hyundai-heavy-industries/,forbes,Hyundai Heavy Industries,Korea (Republic of),Heavy Equipment,50400000000,49500000000
+http://www.forbes.com/companies/formosa-chemicals/,forbes,Formosa Chemicals,Taiwan,Specialized Chemicals,17400000000,14500000000
+http://www.forbes.com/companies/hyundai-heavy-industries/,forbes,Hyundai Heavy Industries,South Korea,Heavy Equipment,50400000000,49500000000
 http://www.forbes.com/companies/liberty-global/,forbes,Liberty Global,United Kingdom,Broadcasting & Cable,67700000000,14500000000
 http://www.forbes.com/companies/unibail-rodamco/,forbes,Unibail-Rodamco,France,Real Estate,44600000000,2300000000
 http://www.forbes.com/companies/pko-bank-polski/,forbes,PKO Bank Polski,Poland,Regional Banks,66000000000,4900000000
@@ -632,7 +632,7 @@ http://www.forbes.com/companies/axis-bank/,forbes,Axis Bank,India,Regional Banks
 http://www.forbes.com/companies/nokia/,forbes,Nokia,Finland,Communications Equipment,34700000000,27500000000
 http://www.forbes.com/companies/mtr/,forbes,MTR,Hong Kong,Railroads,27800000000,5000000000
 http://www.forbes.com/companies/country-garden-holdings/,forbes,Country Garden Holdings,Hong Kong,Real Estate,34100000000,10200000000
-http://www.forbes.com/companies/quanta-computer/,forbes,Quanta Computer,"Taiwan, Province of China[a]",Computer Hardware,18600000000,29700000000
+http://www.forbes.com/companies/quanta-computer/,forbes,Quanta Computer,Taiwan,Computer Hardware,18600000000,29700000000
 http://www.forbes.com/companies/british-sky-broadcasting/,forbes,British Sky Broadcasting,United Kingdom,Broadcasting & Cable,11000000000,11700000000
 http://www.forbes.com/companies/mitsubishi-motors/,forbes,Mitsubishi Motors,Japan,Auto & Truck Manufacturers,14300000000,21000000000
 http://www.forbes.com/companies/jbs/,forbes,JBS,Brazil,Food Processing,29100000000,43000000000
@@ -655,27 +655,27 @@ http://www.forbes.com/companies/genworth-financial/,forbes,Genworth Financial,Un
 http://www.forbes.com/companies/bae-systems/,forbes,BAE Systems,United Kingdom,Aerospace & Defense,33000000000,26400000000
 http://www.forbes.com/companies/priceline/,forbes,Priceline.com,United States,Business & Personal Services,10400000000,6800000000
 http://www.forbes.com/companies/annaly-capital-management/,forbes,Annaly Capital Management,United States,Real Estate,81900000000,3600000000
-http://www.forbes.com/companies/chunghwa-telecom/,forbes,Chunghwa Telecom,"Taiwan, Province of China[a]",Telecommunications services,14300000000,7700000000
+http://www.forbes.com/companies/chunghwa-telecom/,forbes,Chunghwa Telecom,Taiwan,Telecommunications services,14300000000,7700000000
 http://www.forbes.com/companies/vf/,forbes,VF,United States,Apparel/Accessories,10300000000,11400000000
 http://www.forbes.com/companies/halkbank/,forbes,Halkbank,Turkey,Regional Banks,61100000000,6400000000
 http://www.forbes.com/companies/bouygues/,forbes,Bouygues,France,Construction Services,47300000000,44300000000
 http://www.forbes.com/companies/bank-central-asia/,forbes,Bank Central Asia,India,Regional Banks,40800000000,4000000000
 http://www.forbes.com/companies/cme-group/,forbes,CME Group,United States,Investment Services,54500000000,2900000000
 http://www.forbes.com/companies/asahi-group-holdings/,forbes,Asahi Group Holdings,Japan,Beverages,17000000000,17600000000
-http://www.forbes.com/companies/megafon/,forbes,MegaFon,Russian Federation,Telecommunications services,13100000000,9300000000
+http://www.forbes.com/companies/megafon/,forbes,MegaFon,Russia,Telecommunications services,13100000000,9300000000
 http://www.forbes.com/companies/centurylink/,forbes,CenturyLink,United States,Telecommunications services,51800000000,18100000000
-http://www.forbes.com/companies/sk-holdings/,forbes,SK Holdings,Korea (Republic of),Oil & Gas Operations,87700000000,102200000000
+http://www.forbes.com/companies/sk-holdings/,forbes,SK Holdings,South Korea,Oil & Gas Operations,87700000000,102200000000
 http://www.forbes.com/companies/insurance-australia-group/,forbes,Insurance Australia Group,Australia,Property & Casualty Insurance,23700000000,9000000000
 http://www.forbes.com/companies/yara-international/,forbes,Yara International,Norway,Specialized Chemicals,14700000000,14400000000
 http://www.forbes.com/companies/xl-group/,forbes,XL Group,Ireland,Diversified Insurance,45700000000,7500000000
 http://www.forbes.com/companies/isuzu-motors/,forbes,Isuzu Motors,Japan,Auto & Truck Manufacturers,13500000000,18000000000
-http://www.forbes.com/companies/magnit/,forbes,Magnit,Russian Federation,Food Retail,7000000000,18200000000
+http://www.forbes.com/companies/magnit/,forbes,Magnit,Russia,Food Retail,7000000000,18200000000
 http://www.forbes.com/companies/steinhoff-international/,forbes,Steinhoff International,South Africa,Furniture & Fixtures,18500000000,13000000000
 http://www.forbes.com/companies/yum-brands/,forbes,Yum Brands,United States,Restaurants,8700000000,13100000000
 http://www.forbes.com/companies/ricoh/,forbes,Ricoh,Japan,Business Products & Supplies,24400000000,22000000000
 http://www.forbes.com/companies/amerisourcebergen/,forbes,AmerisourceBergen,United States,Pharmaceuticals,19800000000,96100000000
 http://www.forbes.com/companies/atlantia/,forbes,Atlantia,Italy,Other Transportation,40700000000,4800000000
-http://www.forbes.com/companies/industrial-bank-of-korea/,forbes,Industrial Bank of Korea,Korea (Republic of),Regional Banks,201400000000,8900000000
+http://www.forbes.com/companies/industrial-bank-of-korea/,forbes,Industrial Bank of Korea,South Korea,Regional Banks,201400000000,8900000000
 http://www.forbes.com/companies/dte-energy/,forbes,DTE Energy,United States,Electric Utilities,25900000000,9600000000
 http://www.forbes.com/companies/toray-industries/,forbes,Toray Industries,Japan,Diversified Chemicals,18400000000,18100000000
 http://www.forbes.com/companies/northeast-utilities/,forbes,Northeast Utilities,United States,Electric Utilities,27800000000,7300000000
@@ -694,13 +694,13 @@ http://www.forbes.com/companies/henderson-land/,forbes,Henderson Land,Hong Kong,
 http://www.forbes.com/companies/csr/,forbes,CSR,China,Heavy Equipment,19000000000,14100000000
 http://www.forbes.com/companies/erste-group-bank/,forbes,Erste Group Bank,Austria,Major Banks,275400000000,12600000000
 http://www.forbes.com/companies/scor/,forbes,Scor,France,Diversified Insurance,45500000000,12800000000
-http://www.forbes.com/companies/china-steel/,forbes,China Steel,"Taiwan, Province of China[a]",Iron & Steel,22900000000,11700000000
+http://www.forbes.com/companies/china-steel/,forbes,China Steel,Taiwan,Iron & Steel,22900000000,11700000000
 http://www.forbes.com/companies/technip/,forbes,Technip,France,Oil Services & Equipment,18300000000,12400000000
 http://www.forbes.com/companies/gd-power-development/,forbes,GD Power Development,China,Electric Utilities,40400000000,10800000000
 http://www.forbes.com/companies/nucor/,forbes,Nucor,United States,Iron & Steel,15200000000,19100000000
 http://www.forbes.com/companies/hilton-worldwide/,forbes,Hilton Worldwide Holdings,United States,Hotels & Motels,26700000000,9700000000
 http://www.forbes.com/companies/china-coal-energy/,forbes,China Coal Energy,China,Diversified Metals & Mining,35500000000,13200000000
-http://www.forbes.com/companies/nan-ya-plastics/,forbes,Nan Ya Plastics,"Taiwan, Province of China[a]",Diversified Chemicals,17400000000,10200000000
+http://www.forbes.com/companies/nan-ya-plastics/,forbes,Nan Ya Plastics,Taiwan,Diversified Chemicals,17400000000,10200000000
 http://www.forbes.com/companies/gd-midea-holding/,forbes,Midea Group Co. Ltd.,China,Household Appliances,16000000000,19600000000
 http://www.forbes.com/companies/new-world-development/,forbes,New World Development,Hong Kong,Real Estate,45700000000,6400000000
 http://www.forbes.com/companies/gap/,forbes,Gap,United States,Apparel/Footwear Retail,7800000000,16100000000
@@ -754,17 +754,17 @@ http://www.forbes.com/companies/fosun-international/,forbes,Fosun International,
 http://www.forbes.com/companies/allergan/,forbes,Allergan,United States,Pharmaceuticals,10600000000,6300000000
 http://www.forbes.com/companies/citic-pacific/,forbes,Citic Pacific,Hong Kong,Iron & Steel,34500000000,11400000000
 http://www.forbes.com/companies/itausa/,forbes,Itaúsa,Brazil,Conglomerates,17800000000,2600000000
-http://www.forbes.com/companies/chinatrust-financial/,forbes,Chinatrust Financial,"Taiwan, Province of China[a]",Consumer Financial Services,81400000000,5300000000
+http://www.forbes.com/companies/chinatrust-financial/,forbes,Chinatrust Financial,Taiwan,Consumer Financial Services,81400000000,5300000000
 http://www.forbes.com/companies/allied-irish-banks/,forbes,Allied Irish Banks,Ireland,Regional Banks,162500000000,5200000000
 http://www.forbes.com/companies/trw-automotive-holdings/,forbes,TRW Automotive Holdings,United States,Auto & Truck Parts,12300000000,17400000000
 http://www.forbes.com/companies/metallurgical-corp-of-china/,forbes,Metallurgical Corp of China,China,Construction Services,53300000000,32100000000
 http://www.forbes.com/companies/bunge/,forbes,Bunge,United States,Food Processing,26800000000,61400000000
 http://www.forbes.com/companies/kao-corp/,forbes,Kao Corp,Japan,Household/Personal Care,10800000000,13500000000
-http://www.forbes.com/companies/idgc-holding/,forbes,IDGC Holding,Russian Federation,Electric Utilities,61100000000,21300000000
+http://www.forbes.com/companies/idgc-holding/,forbes,IDGC Holding,Russia,Electric Utilities,61100000000,21300000000
 http://www.forbes.com/companies/kering/,forbes,Kering,France,Apparel/Accessories,31400000000,12900000000
-http://www.forbes.com/companies/hyundai-steel/,forbes,Hyundai Steel,Korea (Republic of),Iron & Steel,28000000000,12400000000
+http://www.forbes.com/companies/hyundai-steel/,forbes,Hyundai Steel,South Korea,Iron & Steel,28000000000,12400000000
 http://www.forbes.com/companies/emirates-nbd/,forbes,Emirates NBD,United Arab Emirates,Regional Banks,93100000000,4000000000
-http://www.forbes.com/companies/lg-electronics/,forbes,LG Electronics,Korea (Republic of),Consumer Electronics,33700000000,53100000000
+http://www.forbes.com/companies/lg-electronics/,forbes,LG Electronics,South Korea,Consumer Electronics,33700000000,53100000000
 http://www.forbes.com/companies/motorola-solutions/,forbes,Motorola Solutions,United States,Communications Equipment,11900000000,8700000000
 http://www.forbes.com/companies/telekom-indonesia/,forbes,Telekom Indonesia,India,Telecommunications services,10500000000,7900000000
 http://www.forbes.com/companies/noble-energy/,forbes,Noble Energy,United States,Oil & Gas Operations,19600000000,4800000000
@@ -772,7 +772,7 @@ http://www.forbes.com/companies/enbw-energie-baden/,forbes,EnBW-Energie Baden,,E
 http://www.forbes.com/companies/barrick-gold/,forbes,Barrick Gold,Canada,Diversified Metals & Mining,37400000000,12600000000
 http://www.forbes.com/companies/cognizant-technology/,forbes,Cognizant Technology,United States,Computer Services,8200000000,8800000000
 http://www.forbes.com/companies/international-airlines/,forbes,International Airlines,United Kingdom,Airline,28600000000,24700000000
-http://www.forbes.com/companies/mercantil-servicios/,forbes,Mercantil Servicios,Venezuela (Bolivarian Republic of),Regional Banks,38000000000,4100000000
+http://www.forbes.com/companies/mercantil-servicios/,forbes,Mercantil Servicios,Venezuela,Regional Banks,38000000000,4100000000
 http://www.forbes.com/companies/peugeot/,forbes,Peugeot,France,Auto & Truck Manufacturers,82200000000,71800000000
 http://www.forbes.com/companies/murata-manufacturing/,forbes,Murata Manufacturing,Japan,Electronics,11600000000,8400000000
 http://www.forbes.com/companies/cencosud/,forbes,Cencosud,Chile,Food Retail,19200000000,20700000000
@@ -785,7 +785,7 @@ http://www.forbes.com/companies/leucadia-national/,forbes,Leucadia National,Unit
 http://www.forbes.com/companies/vmware/,forbes,VMware,United States,Software & Programming,12300000000,5200000000
 http://www.forbes.com/companies/kuehne-plus-nagel/,forbes,Kuehne + Nagel,Switzerland,Other Transportation,6900000000,22600000000
 http://www.forbes.com/companies/eastman-chemical/,forbes,Eastman Chemical,United States,Specialized Chemicals,11800000000,9400000000
-http://www.forbes.com/companies/lg-display/,forbes,LG Display,Korea (Republic of),Electronics,20600000000,24700000000
+http://www.forbes.com/companies/lg-display/,forbes,LG Display,South Korea,Electronics,20600000000,24700000000
 http://www.forbes.com/companies/cemex/,forbes,Cemex,Mexico,Construction Materials,37900000000,15300000000
 http://www.forbes.com/companies/shimao-property-holdings/,forbes,Shimao Property Holdings,Hong Kong,Real Estate,29000000000,6800000000
 http://www.forbes.com/companies/saudi-british-bank/,forbes,Saudi British Bank,Saudi Arabia,Regional Banks,47300000000,1700000000
@@ -819,7 +819,7 @@ http://www.forbes.com/companies/bank-of-east-asia/,forbes,Bank of East Asia,Hong
 http://www.forbes.com/companies/ensco/,forbes,Ensco,United Kingdom,Oil Services & Equipment,19500000000,4900000000
 http://www.forbes.com/companies/antarchile/,forbes,AntarChile,Chile,Investment Services,22100000000,24400000000
 http://www.forbes.com/companies/hollyfrontier/,forbes,HollyFrontier,United States,Oil & Gas Operations,10100000000,20200000000
-http://www.forbes.com/companies/woori-finance-holdings/,forbes,Woori Finance Holdings,Korea (Republic of),Investment Services,309700000000,10800000000
+http://www.forbes.com/companies/woori-finance-holdings/,forbes,Woori Finance Holdings,South Korea,Investment Services,309700000000,10800000000
 http://www.forbes.com/companies/china-shipbuilding-industry/,forbes,China Shipbuilding Industry,China,Heavy Equipment,28600000000,7900000000
 http://www.forbes.com/companies/bank-hapoalim/,forbes,Bank Hapoalim,Israel,Major Banks,109500000000,5000000000
 http://www.forbes.com/companies/stanley-black-decker/,forbes,Stanley Black & Decker,United States,Household/Personal Care,16500000000,11000000000
@@ -830,8 +830,8 @@ http://www.forbes.com/companies/bed-bath-beyond/,forbes,Bed Bath & Beyond,United
 http://www.forbes.com/companies/upm-kymmene/,forbes,UPM-Kymmene,Finland,Paper & Paper Products,20100000000,13300000000
 http://www.forbes.com/companies/itc/,forbes,ITC,India,Tobacco,6600000000,5800000000
 http://www.forbes.com/companies/waste-management/,forbes,Waste Management,United States,Environmental & Waste,22600000000,14000000000
-http://www.forbes.com/companies/mega-financial-holding/,forbes,Mega Financial Holding,"Taiwan, Province of China[a]",Investment Services,95400000000,2400000000
-http://www.forbes.com/companies/lg-corp/,forbes,LG Corp,Korea (Republic of),Household Appliances,15700000000,9000000000
+http://www.forbes.com/companies/mega-financial-holding/,forbes,Mega Financial Holding,Taiwan,Investment Services,95400000000,2400000000
+http://www.forbes.com/companies/lg-corp/,forbes,LG Corp,South Korea,Household Appliances,15700000000,9000000000
 http://www.forbes.com/companies/invesco/,forbes,Invesco,United States,Investment Services,19300000000,4700000000
 http://www.forbes.com/companies/american-capital-agency/,forbes,American Capital Agency,United States,Real Estate,76300000000,2000000000
 http://www.forbes.com/companies/kone/,forbes,Kone,Finland,Construction Services,7400000000,9200000000
@@ -840,10 +840,10 @@ http://www.forbes.com/companies/alcatel-lucent/,forbes,Alcatel-Lucent,France,Com
 http://www.forbes.com/companies/great-wall-motor/,forbes,Great Wall Motor,China,Auto & Truck Manufacturers,8700000000,8900000000
 http://www.forbes.com/companies/lixil-group/,forbes,Lixil Group,Japan,Construction Materials,16200000000,15800000000
 http://www.forbes.com/companies/voestalpine/,forbes,Voestalpine,Austria,Iron & Steel,17000000000,14900000000
-http://www.forbes.com/companies/hanwha-life-insurance/,forbes,Hanwha Life Insurance,Korea (Republic of),Life & Health Insurance,78000000000,12500000000
+http://www.forbes.com/companies/hanwha-life-insurance/,forbes,Hanwha Life Insurance,South Korea,Life & Health Insurance,78000000000,12500000000
 http://www.forbes.com/companies/hertz-global-holdings/,forbes,Hertz Global Holdings,United States,Rental & Leasing,24600000000,10800000000
 http://www.forbes.com/companies/galp-energia/,forbes,Galp Energia,Portugal,Oil & Gas Operations,18900000000,26000000000
-http://www.forbes.com/companies/formosa-plastics/,forbes,Formosa Plastics,"Taiwan, Province of China[a]",Specialized Chemicals,13400000000,7300000000
+http://www.forbes.com/companies/formosa-plastics/,forbes,Formosa Plastics,Taiwan,Specialized Chemicals,13400000000,7300000000
 http://www.forbes.com/companies/autozone/,forbes,AutoZone,United States,Specialty Stores,7300000000,9400000000
 http://www.forbes.com/companies/eiffage/,forbes,Eiffage,France,Construction Services,37700000000,18900000000
 http://www.forbes.com/companies/symantec/,forbes,Symantec,United States,Software & Programming,13300000000,6800000000
@@ -880,7 +880,7 @@ http://www.forbes.com/companies/marriott-international/,forbes,Marriott Internat
 http://www.forbes.com/companies/secom/,forbes,Secom,Japan,Security Systems,12100000000,8300000000
 http://www.forbes.com/companies/genuine-parts/,forbes,Genuine Parts,United States,Specialty Stores,7700000000,14100000000
 http://www.forbes.com/companies/ross-stores/,forbes,Ross Stores,United States,Apparel/Footwear Retail,4100000000,10200000000
-http://www.forbes.com/companies/rushydro/,forbes,RusHydro,Russian Federation,Electric Utilities,27900000000,9800000000
+http://www.forbes.com/companies/rushydro/,forbes,RusHydro,Russia,Electric Utilities,27900000000,9800000000
 http://www.forbes.com/companies/agilent-technologies/,forbes,Agilent Technologies,United States,Electronics,10600000000,6800000000
 http://www.forbes.com/companies/textron/,forbes,Textron,United States,Conglomerates,12900000000,12100000000
 http://www.forbes.com/companies/staples/,forbes,Staples,United States,Specialty Stores,11200000000,23100000000
@@ -892,11 +892,11 @@ http://www.forbes.com/companies/american-tower/,forbes,American Tower,United Sta
 http://www.forbes.com/companies/jiangxi-copper/,forbes,Jiangxi Copper,China,Diversified Metals & Mining,14700000000,28500000000
 http://www.forbes.com/companies/bank-of-ireland/,forbes,Bank of Ireland,Ireland,Major Banks,182100000000,5800000000
 http://www.forbes.com/companies/chow-tai-fook-jewellery/,forbes,Chow Tai Fook Jewellery,Hong Kong,Apparel/Accessories,6900000000,9000000000
-http://www.forbes.com/companies/samsung-ct/,forbes,Samsung C&T,Korea (Republic of),Trading Companies,24100000000,26000000000
+http://www.forbes.com/companies/samsung-ct/,forbes,Samsung C&T,South Korea,Trading Companies,24100000000,26000000000
 http://www.forbes.com/companies/beiersdorf/,forbes,Beiersdorf,,Household/Personal Care,8000000000,8200000000
 http://www.forbes.com/companies/computer-sciences/,forbes,Computer Sciences,United States,Computer Services,11200000000,13200000000
 http://www.forbes.com/companies/pgnig-group/,forbes,Pgnig Group,Poland,Oil & Gas Operations,15600000000,10200000000
-http://www.forbes.com/companies/samsung-heavy-inds/,forbes,Samsung Heavy Industries,Korea (Republic of),Heavy Equipment,16500000000,13600000000
+http://www.forbes.com/companies/samsung-heavy-inds/,forbes,Samsung Heavy Industries,South Korea,Heavy Equipment,16500000000,13600000000
 http://www.forbes.com/companies/cf-industries-holdings/,forbes,CF Industries Holdings,United States,Specialized Chemicals,10900000000,5500000000
 http://www.forbes.com/companies/credicorp/,forbes,Credicorp,,Regional Banks,41000000000,4500000000
 http://www.forbes.com/companies/industries-qatar/,forbes,Industries Qatar,Qatar,Specialized Chemicals,9600000000,1600000000
@@ -905,12 +905,12 @@ http://www.forbes.com/companies/sinopharm-group/,forbes,Sinopharm Group,China,Ph
 http://www.forbes.com/companies/power-assets-holdings/,forbes,Power Assets Holdings,Hong Kong,Electric Utilities,13600000000,1300000000
 http://www.forbes.com/companies/belgacom/,forbes,Belgacom,Belgium,Telecommunications services,11600000000,8300000000
 http://www.forbes.com/companies/areva/,forbes,Areva,France,Diversified Utilities,41300000000,12000000000
-http://www.forbes.com/companies/rostelecom/,forbes,Rostelecom,Russian Federation,Telecommunications services,16800000000,10000000000
+http://www.forbes.com/companies/rostelecom/,forbes,Rostelecom,Russia,Telecommunications services,16800000000,10000000000
 http://www.forbes.com/companies/dsm/,forbes,DSM,Netherlands,Diversified Chemicals,16600000000,12000000000
 http://www.forbes.com/companies/cit-group/,forbes,CIT Group,United States,Consumer Financial Services,47100000000,3500000000
 http://www.forbes.com/companies/nordstrom/,forbes,Nordstrom,United States,Department Stores,8600000000,12500000000
 http://www.forbes.com/companies/vakifbank/,forbes,VakifBank,Turkey,Regional Banks,62900000000,6300000000
-http://www.forbes.com/companies/hanwha-corp/,forbes,Hanwha Corp,Korea (Republic of),Trading Companies,107400000000,35400000000
+http://www.forbes.com/companies/hanwha-corp/,forbes,Hanwha Corp,South Korea,Trading Companies,107400000000,35400000000
 http://www.forbes.com/companies/kobe-steel/,forbes,Kobe Steel,Japan,Iron & Steel,21200000000,18100000000
 http://www.forbes.com/companies/cemig/,forbes,Cemig,Brazil,Electric Utilities,12600000000,6800000000
 http://www.forbes.com/companies/genting/,forbes,Genting,Malaysia,Casinos & Gaming,21800000000,5600000000
@@ -931,7 +931,7 @@ http://www.forbes.com/companies/shanghai-international-port/,forbes,Shanghai Int
 http://www.forbes.com/companies/nrg-energy/,forbes,NRG Energy,United States,Electric Utilities,33900000000,11800000000
 http://www.forbes.com/companies/banque-saudi-fransi/,forbes,Banque Saudi Fransi,Saudi Arabia,Regional Banks,45300000000,1600000000
 http://www.forbes.com/companies/dexia/,forbes,Dexia,Belgium,Major Banks,307800000000,20200000000
-http://www.forbes.com/companies/kt-corp/,forbes,KT Corp,Korea (Republic of),Telecommunications services,33000000000,21800000000
+http://www.forbes.com/companies/kt-corp/,forbes,KT Corp,South Korea,Telecommunications services,33000000000,21800000000
 http://www.forbes.com/companies/banque-nationale-de-belgique/,forbes,Banque nationale de Belgique,Belgium,Major Banks,144700000000,2900000000
 http://www.forbes.com/companies/huadian-power-international/,forbes,Huadian Power International,China,Electric Utilities,28500000000,10800000000
 http://www.forbes.com/companies/ryanair-holdings/,forbes,Ryanair Holdings,Ireland,Airline,11400000000,6700000000
@@ -954,12 +954,12 @@ http://www.forbes.com/companies/oneok/,forbes,Oneok,United States,Oil Services &
 http://www.forbes.com/companies/emaar-properties/,forbes,Emaar Properties,United Arab Emirates,Real Estate,17700000000,2900000000
 http://www.forbes.com/companies/link-reit/,forbes,Link REIT,Hong Kong,Real Estate,13400000000,900000000
 http://www.forbes.com/companies/gail-india/,forbes,GAIL India,India,Natural Gas Utilities,12200000000,9300000000
-http://www.forbes.com/companies/uni-president/,forbes,Uni-President,"Taiwan, Province of China[a]",Food Processing,12400000000,14500000000
+http://www.forbes.com/companies/uni-president/,forbes,Uni-President,Taiwan,Food Processing,12400000000,14500000000
 http://www.forbes.com/companies/hindalco-industries/,forbes,Hindalco Industries,India,Aluminum,22700000000,14600000000
 http://www.forbes.com/companies/turkcell/,forbes,Turkcell,Turkey,Telecommunications services,10000000000,6000000000
 http://www.forbes.com/companies/reinsurance-group/,forbes,Reinsurance Group of America,United States,Diversified Insurance,39700000000,10300000000
 http://www.forbes.com/companies/johnson-matthey/,forbes,Johnson Matthey,United Kingdom,Diversified Chemicals,6000000000,19100000000
-http://www.forbes.com/companies/korea-gas/,forbes,Korea Gas,Korea (Republic of),Natural Gas Utilities,41400000000,34800000000
+http://www.forbes.com/companies/korea-gas/,forbes,Korea Gas,South Korea,Natural Gas Utilities,41400000000,34800000000
 http://www.forbes.com/companies/mgm-resorts/,forbes,MGM Resorts,United States,Casinos & Gaming,26100000000,9800000000
 http://www.forbes.com/companies/sm-investments/,forbes,SM Investments,Philippines,Department Stores,14300000000,5800000000
 http://www.forbes.com/companies/broadcom/,forbes,Broadcom,United States,Semiconductors,11500000000,8200000000
@@ -967,7 +967,7 @@ http://www.forbes.com/companies/bank-negara-indonesia/,forbes,Bank Negara Indone
 http://www.forbes.com/companies/canara-bank/,forbes,Canara Bank,India,Major Banks,77200000000,6900000000
 http://www.forbes.com/companies/kuwait-finance-house/,forbes,Kuwait Finance House,Kuwait,Regional Banks,54800000000,2800000000
 http://www.forbes.com/companies/singapore-airlines/,forbes,Singapore Airlines,Singapore,Airline,17900000000,12200000000
-http://www.forbes.com/companies/asustek-computer/,forbes,Asustek Computer,"Taiwan, Province of China[a]",Computer Hardware,9100000000,15500000000
+http://www.forbes.com/companies/asustek-computer/,forbes,Asustek Computer,Taiwan,Computer Hardware,9100000000,15500000000
 http://www.forbes.com/companies/antofagasta/,forbes,Antofagasta,United Kingdom,Diversified Metals & Mining,12400000000,6000000000
 http://www.forbes.com/companies/fidelity-national-information/,forbes,Fidelity National Information,United States,Business & Personal Services,14000000000,6100000000
 http://www.forbes.com/companies/cathay-pacific/,forbes,Cathay Pacific Airways,Hong Kong,Airline,22100000000,13000000000
@@ -997,7 +997,7 @@ http://www.forbes.com/companies/grupo-carso/,forbes,Grupo Carso,Mexico,Conglomer
 http://www.forbes.com/companies/banco-popolare/,forbes,Banco Popolare,Italy,Regional Banks,173700000000,7200000000
 http://www.forbes.com/companies/continental-resources/,forbes,Continental Resources,United States,Oil & Gas Operations,12000000000,3500000000
 http://www.forbes.com/companies/ca/,forbes,CA,United States,Software & Programming,11800000000,4600000000
-http://www.forbes.com/companies/naver/,forbes,NHN,Korea (Republic of),Computer Services,2600000000,2300000000
+http://www.forbes.com/companies/naver/,forbes,NHN,South Korea,Computer Services,2600000000,2300000000
 http://www.forbes.com/companies/wynn-resorts/,forbes,Wynn Resorts,United States,Casinos & Gaming,8400000000,5600000000
 http://www.forbes.com/companies/arab-national-bank/,forbes,Arab National Bank,Saudi Arabia,Regional Banks,36800000000,1600000000
 http://www.forbes.com/companies/next/,forbes,Next,United Kingdom,Apparel/Footwear Retail,3500000000,5900000000
@@ -1021,13 +1021,13 @@ http://www.forbes.com/companies/harley-davidson/,forbes,Harley-Davidson,United S
 http://www.forbes.com/companies/dp-world/,forbes,DP World,United Arab Emirates,Other Transportation,16800000000,3100000000
 http://www.forbes.com/companies/chongqing-rural-bank/,forbes,Chongqing Rural Bank,China,Regional Banks,81100000000,4300000000
 http://www.forbes.com/companies/legrand/,forbes,Legrand,France,Electrical Equipment,9100000000,5900000000
-http://www.forbes.com/companies/uralkali/,forbes,Uralkali,Russian Federation,Specialized Chemicals,12900000000,3300000000
+http://www.forbes.com/companies/uralkali/,forbes,Uralkali,Russia,Specialized Chemicals,12900000000,3300000000
 http://www.forbes.com/companies/kyushu-electric-power/,forbes,Kyushu Electric Power,Japan,Electric Utilities,42400000000,17600000000
 http://www.forbes.com/companies/sgs/,forbes,SGS,Switzerland,Business & Personal Services,5700000000,6300000000
 http://www.forbes.com/companies/terna/,forbes,Terna,Italy,Electric Utilities,20200000000,2500000000
 http://www.forbes.com/companies/grupo-bimbo/,forbes,Grupo Bimbo,Mexico,Food Processing,10300000000,13800000000
 http://www.forbes.com/companies/guangzhou-rf/,forbes,Guangzhou R&F,China,Real Estate,23200000000,5900000000
-http://www.forbes.com/companies/mediatek/,forbes,Mediatek,"Taiwan, Province of China[a]",Semiconductors,8700000000,4600000000
+http://www.forbes.com/companies/mediatek/,forbes,Mediatek,Taiwan,Semiconductors,8700000000,4600000000
 http://www.forbes.com/companies/kghm-polska-miedz/,forbes,KGHM Polska Miedz,Poland,Diversified Metals & Mining,11400000000,7600000000
 http://www.forbes.com/companies/ventas/,forbes,Ventas,United States,Real Estate,19700000000,2800000000
 http://www.forbes.com/companies/oreilly-automotive/,forbes,O'Reilly Automotive,United States,Specialty Stores,6100000000,6600000000
@@ -1035,7 +1035,7 @@ http://www.forbes.com/companies/newmont-mining/,forbes,Newmont Mining,United Sta
 http://www.forbes.com/companies/neste-oil/,forbes,Neste Oil,Finland,Oil & Gas Operations,9700000000,23200000000
 http://www.forbes.com/companies/sumitomo-chemical/,forbes,Sumitomo Chemical,Japan,Diversified Chemicals,26900000000,21900000000
 http://www.forbes.com/companies/air-france-klm/,forbes,Air France-KLM,France,Airline,35000000000,34000000000
-http://www.forbes.com/companies/shin-kong-financial/,forbes,Shin Kong Financial,"Taiwan, Province of China[a]",Life & Health Insurance,83200000000,8500000000
+http://www.forbes.com/companies/shin-kong-financial/,forbes,Shin Kong Financial,Taiwan,Life & Health Insurance,83200000000,8500000000
 http://www.forbes.com/companies/lagardere/,forbes,Lagardère,France,Printing & Publishing,11100000000,9500000000
 http://www.forbes.com/companies/tingyi-holding/,forbes,Tingyi Holding,China,Food Processing,8400000000,10900000000
 http://www.forbes.com/companies/mcgraw-hill-cos/,forbes,McGraw-Hill Cos,United States,Printing & Publishing,6100000000,4900000000
@@ -1080,7 +1080,7 @@ http://www.forbes.com/companies/arrow-electronics/,forbes,Arrow Electronics,Unit
 http://www.forbes.com/companies/boston-scientific/,forbes,Boston Scientific,United States,Medical Equipment & Supplies,16600000000,7100000000
 http://www.forbes.com/companies/shizuoka-bank/,forbes,Shizuoka Bank,Japan,Regional Banks,103300000000,2200000000
 http://www.forbes.com/companies/stora-enso/,forbes,Stora Enso,Finland,Paper & Paper Products,17600000000,14000000000
-http://www.forbes.com/companies/hyundai-engineering/,forbes,Hyundai Engineering,Korea (Republic of),Construction Services,14000000000,12700000000
+http://www.forbes.com/companies/hyundai-engineering/,forbes,Hyundai Engineering,South Korea,Construction Services,14000000000,12700000000
 http://www.forbes.com/companies/suntory-beverage-food/,forbes,Suntory Beverage & Food,Japan,,12000000000,11500000000
 http://www.forbes.com/companies/chicago-bridge-iron/,forbes,Chicago Bridge & Iron,Netherlands,Construction Services,9400000000,11100000000
 http://www.forbes.com/companies/daito-trust-construction/,forbes,Daito Trust Construction,Japan,Construction Services,5500000000,12800000000
@@ -1112,7 +1112,7 @@ http://www.forbes.com/companies/campbell-soup/,forbes,Campbell Soup,United State
 http://www.forbes.com/companies/keyence/,forbes,Keyence,Japan,Electronics,7800000000,2600000000
 http://www.forbes.com/companies/santos/,forbes,Santos,Australia,Oil & Gas Operations,18400000000,3500000000
 http://www.forbes.com/companies/dollar-tree/,forbes,Dollar Tree,United States,Discount Stores,2800000000,7800000000
-http://www.forbes.com/companies/taishin-financial-holdings/,forbes,Taishin Financial Holdings,"Taiwan, Province of China[a]",Investment Services,95900000000,2500000000
+http://www.forbes.com/companies/taishin-financial-holdings/,forbes,Taishin Financial Holdings,Taiwan,Investment Services,95900000000,2500000000
 http://www.forbes.com/companies/sharp/,forbes,Sharp,Japan,Consumer Electronics,22900000000,29200000000
 http://www.forbes.com/companies/bank-of-nanjing/,forbes,Bank of Nanjing,China,Regional Banks,69600000000,3300000000
 http://www.forbes.com/companies/delta-lloyd/,forbes,Delta Lloyd,Netherlands,Diversified Insurance,104700000000,8200000000
@@ -1125,7 +1125,7 @@ http://www.forbes.com/companies/suning-appliance/,forbes,Suning Appliance,China,
 http://www.forbes.com/companies/turk-telekom/,forbes,Turk Telekom,Turkey,Telecommunications services,8500000000,6900000000
 http://www.forbes.com/companies/first-republic-bank/,forbes,First Republic Bank,United States,Regional Banks,42200000000,1600000000
 http://www.forbes.com/companies/fiserv/,forbes,Fiserv,United States,Software & Programming,9700000000,4800000000
-http://www.forbes.com/companies/doosan/,forbes,Doosan,Korea (Republic of),Construction Services,29500000000,20000000000
+http://www.forbes.com/companies/doosan/,forbes,Doosan,South Korea,Construction Services,29500000000,20000000000
 http://www.forbes.com/companies/mediobanca/,forbes,Mediobanca,Italy,Regional Banks,103700000000,4400000000
 http://www.forbes.com/companies/vedanta-resources/,forbes,Vedanta Resources,United Kingdom,Diversified Metals & Mining,43800000000,13700000000
 http://www.forbes.com/companies/osaka-gas/,forbes,Osaka Gas,Japan,Natural Gas Utilities,16000000000,14900000000
@@ -1136,7 +1136,7 @@ http://www.forbes.com/companies/partnerre/,forbes,PartnerRe,Bermuda,Diversified 
 http://www.forbes.com/companies/wisconsin-energy/,forbes,Wisconsin Energy,United States,Electric Utilities,14800000000,4500000000
 http://www.forbes.com/companies/fairfax-financial/,forbes,Fairfax Financial,Canada,Property & Casualty Insurance,36000000000,5800000000
 http://www.forbes.com/companies/kinnevik/,forbes,Kinnevik,Sweden,Investment Services,10500000000,200000000
-http://www.forbes.com/companies/dongbu-insurance/,forbes,Dongbu Insurance,Korea (Republic of),Property & Casualty Insurance,28300000000,11100000000
+http://www.forbes.com/companies/dongbu-insurance/,forbes,Dongbu Insurance,South Korea,Property & Casualty Insurance,28300000000,11100000000
 http://www.forbes.com/companies/colruyt/,forbes,Colruyt,Belgium,Food Retail,4900000000,11100000000
 http://www.forbes.com/companies/noble/,forbes,Noble,Switzerland,Oil Services & Equipment,16200000000,4200000000
 http://www.forbes.com/companies/bci-banco-credito/,forbes,BCI-Banco Credito,Chile,Regional Banks,38500000000,3200000000
@@ -1153,7 +1153,7 @@ http://www.forbes.com/companies/verbund/,forbes,Verbund,Austria,Electric Utiliti
 http://www.forbes.com/companies/kintetsu/,forbes,Kintetsu,Japan,Railroads,18700000000,11900000000
 http://www.forbes.com/companies/hcl-technologies/,forbes,HCL Technologies,India,Software & Programming,4200000000,4700000000
 http://www.forbes.com/companies/experian/,forbes,Experian,Ireland,Business & Personal Services,8200000000,4800000000
-http://www.forbes.com/companies/e-mart/,forbes,E-mart,Korea (Republic of),Discount Stores,12400000000,11900000000
+http://www.forbes.com/companies/e-mart/,forbes,E-mart,South Korea,Discount Stores,12400000000,11900000000
 http://www.forbes.com/companies/ww-wustenrot/,forbes,W&W-Wüstenrot,,Investment Services,100100000000,9000000000
 http://www.forbes.com/companies/sabesp/,forbes,Sabesp,Brazil,Diversified Utilities,12800000000,5300000000
 http://www.forbes.com/companies/red-electrica/,forbes,Red Eléctrica,Spain,Electric Utilities,13000000000,2300000000
@@ -1163,24 +1163,24 @@ http://www.forbes.com/companies/dai-nippon-printing/,forbes,Dai Nippon Printing,
 http://www.forbes.com/companies/quinenco/,forbes,Quinenco,Chile,Conglomerates,56700000000,8600000000
 http://www.forbes.com/companies/mitsubishi-ufj-lease/,forbes,Mitsubishi UFJ Lease,Japan,Rental & Leasing,41300000000,7200000000
 http://www.forbes.com/companies/saputo/,forbes,Saputo,Canada,Food Processing,5200000000,8500000000
-http://www.forbes.com/companies/delta-electronics/,forbes,Delta Electronics,"Taiwan, Province of China[a]",Electronics,6300000000,5800000000
+http://www.forbes.com/companies/delta-electronics/,forbes,Delta Electronics,Taiwan,Electronics,6300000000,5800000000
 http://www.forbes.com/companies/cpfl-energia/,forbes,CPFL Energia,Brazil,Electric Utilities,13200000000,7200000000
 http://www.forbes.com/companies/chiba-bank/,forbes,Chiba Bank,Japan,Major Banks,112300000000,2200000000
 http://www.forbes.com/companies/global-logistic-properties/,forbes,Global Logistic Properties,Singapore,Real Estate,13500000000,600000000
-http://www.forbes.com/companies/advanced-semiconductor/,forbes,Advanced Semiconductor,"Taiwan, Province of China[a]",Semiconductors,9600000000,7400000000
+http://www.forbes.com/companies/advanced-semiconductor/,forbes,Advanced Semiconductor,Taiwan,Semiconductors,9600000000,7400000000
 http://www.forbes.com/companies/enka/,forbes,Enka,Turkey,Construction Services,8500000000,6500000000
 http://www.forbes.com/companies/henry-schein/,forbes,Henry Schein,United States,Medical Equipment & Supplies,5600000000,9600000000
 http://www.forbes.com/companies/lear/,forbes,Lear,United States,Auto & Truck Parts,8300000000,16200000000
-http://www.forbes.com/companies/hyundai-glovis/,forbes,Hyundai Glovis,Korea (Republic of),Other Transportation,4800000000,11700000000
+http://www.forbes.com/companies/hyundai-glovis/,forbes,Hyundai Glovis,South Korea,Other Transportation,4800000000,11700000000
 http://www.forbes.com/companies/amadeus-it-holdings/,forbes,Amadeus IT Holdings,Spain,Software & Programming,7500000000,4100000000
 http://www.forbes.com/companies/hang-lung-group/,forbes,Hang Lung Group,Hong Kong,Real Estate,25700000000,1300000000
 http://www.forbes.com/companies/autoliv/,forbes,Autoliv,Sweden,Auto & Truck Parts,7000000000,8800000000
 http://www.forbes.com/companies/inner-mongolia-yili/,forbes,Inner Mongolia Yili,China,Food Processing,5200000000,7300000000
 http://www.forbes.com/companies/zoomlion-heavy-industry/,forbes,Zoomlion Heavy Industry,China,Heavy Equipment,14800000000,6200000000
 http://www.forbes.com/companies/braskem/,forbes,Braskem,Brazil,Specialized Chemicals,20500000000,19000000000
-http://www.forbes.com/companies/doosan-heavy-industries/,forbes,Doosan Heavy Industries,Korea (Republic of),Heavy Equipment,26300000000,17500000000
+http://www.forbes.com/companies/doosan-heavy-industries/,forbes,Doosan Heavy Industries,South Korea,Heavy Equipment,26300000000,17500000000
 http://www.forbes.com/companies/metalurgica-gerdau/,forbes,Metalurgica Gerdau,Brazil,Iron & Steel,24800000000,18500000000
-http://www.forbes.com/companies/alrosa/,forbes,Alrosa,Russian Federation,Diversified Metals & Mining,10400000000,5000000000
+http://www.forbes.com/companies/alrosa/,forbes,Alrosa,Russia,Diversified Metals & Mining,10400000000,5000000000
 http://www.forbes.com/companies/ameren/,forbes,Ameren,United States,Electric Utilities,21000000000,5800000000
 http://www.forbes.com/companies/sojitz/,forbes,Sojitz,Japan,Trading Companies,21200000000,24300000000
 http://www.forbes.com/companies/caltex-australia/,forbes,Caltex Australia,Australia,Oil & Gas Operations,5400000000,23500000000
@@ -1201,10 +1201,10 @@ http://www.forbes.com/companies/flextronics-international/,forbes,Flextronics In
 http://www.forbes.com/companies/want-want-china/,forbes,Want Want China,China,Food Processing,4300000000,3800000000
 http://www.forbes.com/companies/yamaha-motor/,forbes,Yamaha Motor,Japan,Recreational Products,10900000000,14400000000
 http://www.forbes.com/companies/julius-baer-group/,forbes,Julius Baer Group,Switzerland,Investment Services,81500000000,2700000000
-http://www.forbes.com/companies/s-oil/,forbes,S-Oil,Korea (Republic of),Oil & Gas Operations,11400000000,28500000000
+http://www.forbes.com/companies/s-oil/,forbes,S-Oil,South Korea,Oil & Gas Operations,11400000000,28500000000
 http://www.forbes.com/companies/direct-line-insurance/,forbes,Direct Line Insurance,United Kingdom,Diversified Insurance,17800000000,6100000000
 http://www.forbes.com/companies/dr-pepper-snapple/,forbes,Dr Pepper Snapple Group,United States,Beverages,8200000000,6000000000
-http://www.forbes.com/companies/pegatron/,forbes,Pegatron,"Taiwan, Province of China[a]",Electronics,13900000000,32200000000
+http://www.forbes.com/companies/pegatron/,forbes,Pegatron,Taiwan,Electronics,13900000000,32200000000
 http://www.forbes.com/companies/nintendo/,forbes,Nintendo,Japan,Consumer Electronics,15100000000,6100000000
 http://www.forbes.com/companies/banca-mps/,forbes,Banca MPS,Italy,Major Banks,274400000000,6700000000
 http://www.forbes.com/companies/bpi/,forbes,BPI,Philippines,Regional Banks,27000000000,1500000000
@@ -1246,7 +1246,7 @@ http://www.forbes.com/companies/clorox/,forbes,Clorox,United States,Household/Pe
 http://www.forbes.com/companies/century-tokyo-leasing/,forbes,Century Tokyo Leasing,Japan,Rental & Leasing,26600000000,8000000000
 http://www.forbes.com/companies/amphenol/,forbes,Amphenol,United States,Electronics,6200000000,4600000000
 http://www.forbes.com/companies/hong-leong-financial/,forbes,Hong Leong Financial,Malaysia,Investment Services,56000000000,2500000000
-http://www.forbes.com/companies/novolipetsk-steel/,forbes,Novolipetsk Steel,Russian Federation,Iron & Steel,16300000000,10900000000
+http://www.forbes.com/companies/novolipetsk-steel/,forbes,Novolipetsk Steel,Russia,Iron & Steel,16300000000,10900000000
 http://www.forbes.com/companies/harbin-bank/,forbes,Harbin Bank,China,Regional Banks,53200000000,2600000000
 http://www.forbes.com/companies/banco-comercial-portugues/,forbes,Banco Comercial Portugues,Portugal,Regional Banks,113000000000,5000000000
 http://www.forbes.com/companies/mitsui-osk-lines/,forbes,Mitsui OSK Lines,Japan,Other Transportation,21700000000,17100000000
@@ -1256,7 +1256,7 @@ http://www.forbes.com/companies/southwestern-energy/,forbes,Southwestern Energy,
 http://www.forbes.com/companies/kotak-mahindra-bank/,forbes,Kotak Mahindra Bank,India,Regional Banks,18300000000,2900000000
 http://www.forbes.com/companies/agile-property-holdings/,forbes,Agile Property Holdings,Hong Kong,Real Estate,16700000000,5400000000
 http://www.forbes.com/companies/dubai-islamic-bank/,forbes,Dubai Islamic Bank,United Arab Emirates,Regional Banks,30800000000,1300000000
-http://www.forbes.com/companies/cj-corp/,forbes,CJ Corp,Korea (Republic of),Food Processing,21000000000,17200000000
+http://www.forbes.com/companies/cj-corp/,forbes,CJ Corp,South Korea,Food Processing,21000000000,17200000000
 http://www.forbes.com/companies/bank-of-ayudhya/,forbes,Bank of Ayudhya,Thailand,Regional Banks,35900000000,3100000000
 http://www.forbes.com/companies/raymond-james-financial/,forbes,Raymond James Financial,United States,Investment Services,21900000000,4600000000
 http://www.forbes.com/companies/thai-beverage/,forbes,Thai Beverage,Thailand,Beverages,5600000000,5100000000
@@ -1269,7 +1269,7 @@ http://www.forbes.com/companies/gemdale/,forbes,Gemdale,China,Real Estate,192000
 http://www.forbes.com/companies/shinsei-bank/,forbes,Shinsei Bank,Japan,Regional Banks,87100000000,3500000000
 http://www.forbes.com/companies/autonation/,forbes,AutoNation,United States,Specialty Stores,7900000000,17500000000
 http://www.forbes.com/companies/otp-bank/,forbes,OTP Bank,Hungary,Regional Banks,48200000000,6200000000
-http://www.forbes.com/companies/dsme/,forbes,DSME,Korea (Republic of),Heavy Equipment,17500000000,14000000000
+http://www.forbes.com/companies/dsme/,forbes,DSME,South Korea,Heavy Equipment,17500000000,14000000000
 http://www.forbes.com/companies/greentown-china-holdings/,forbes,Greentown China Holdings,China,Real Estate,20200000000,4700000000
 http://www.forbes.com/companies/delek-group/,forbes,Delek Group,Israel,Investment Services,35600000000,10700000000
 http://www.forbes.com/companies/empire/,forbes,Empire,Canada,Food Retail,11100000000,18600000000
@@ -1293,7 +1293,7 @@ http://www.forbes.com/companies/bbmg/,forbes,BBMG,China,Construction Materials,1
 http://www.forbes.com/companies/savola-group/,forbes,Savola Group,Saudi Arabia,Food Processing,6600000000,7000000000
 http://www.forbes.com/companies/sun-pharma-industries/,forbes,Sun Pharma Industries,India,Pharmaceuticals,4100000000,2100000000
 http://www.forbes.com/companies/vornado-realty/,forbes,Vornado Realty,United States,Real Estate,20100000000,2700000000
-http://www.forbes.com/companies/first-financial-holding/,forbes,First Financial Holding,"Taiwan, Province of China[a]",Investment Services,76100000000,1600000000
+http://www.forbes.com/companies/first-financial-holding/,forbes,First Financial Holding,Taiwan,Investment Services,76100000000,1600000000
 http://www.forbes.com/companies/canadian-oil-sands/,forbes,Canadian Oil Sands,Canada,Oil & Gas Operations,9600000000,3900000000
 http://www.forbes.com/companies/china-merchants-property/,forbes,China Merchants Property,China,Real Estate,22100000000,4600000000
 http://www.forbes.com/companies/pirelli-c/,forbes,Pirelli & C,Italy,Auto & Truck Parts,10000000000,8200000000
@@ -1307,12 +1307,12 @@ http://www.forbes.com/companies/metro-inc/,forbes,Metro Inc,Canada,Food Retail,4
 http://www.forbes.com/companies/universal-health/,forbes,Universal Health,United States,Healthcare Services,8300000000,7300000000
 http://www.forbes.com/companies/givaudan/,forbes,Givaudan,Switzerland,Specialized Chemicals,7000000000,4700000000
 http://www.forbes.com/companies/petronas-gas/,forbes,Petronas Gas,Malaysia,Natural Gas Utilities,4000000000,1200000000
-http://www.forbes.com/companies/severstal/,forbes,Severstal,Russian Federation,Iron & Steel,14500000000,13300000000
+http://www.forbes.com/companies/severstal/,forbes,Severstal,Russia,Iron & Steel,14500000000,13300000000
 http://www.forbes.com/companies/regeneron-pharmaceuticals/,forbes,Regeneron Pharmaceuticals,United States,Biotechs,3000000000,2100000000
 http://www.forbes.com/companies/pgn/,forbes,PGN,India,Natural Gas Utilities,4400000000,3000000000
 http://www.forbes.com/companies/nitto-denko/,forbes,Nitto Denko,Japan,Diversified Chemicals,7600000000,7500000000
 http://www.forbes.com/companies/china-national-chemical/,forbes,China National Chemical,China,Construction Services,11000000000,9700000000
-http://www.forbes.com/companies/hankook-tire/,forbes,Hankook Tire,Korea (Republic of),,7400000000,6500000000
+http://www.forbes.com/companies/hankook-tire/,forbes,Hankook Tire,South Korea,,7400000000,6500000000
 http://www.forbes.com/companies/keurig-green-mountain/,forbes,Keurig Green Mountain,United States,,3700000000,4400000000
 http://www.forbes.com/companies/torchmark/,forbes,Torchmark,United States,Life & Health Insurance,18200000000,3800000000
 http://www.forbes.com/companies/infineon-technologies/,forbes,Infineon Technologies,,Semiconductors,8100000000,5300000000
@@ -1323,7 +1323,7 @@ http://www.forbes.com/companies/kazmunaigas-exploration/,forbes,KazMunaiGas Expl
 http://www.forbes.com/companies/ahli-united-bank/,forbes,Ahli United Bank,,Regional Banks,32700000000,1300000000
 http://www.forbes.com/companies/catamaran/,forbes,Catamaran,United States,Healthcare Services,8000000000,14800000000
 http://www.forbes.com/companies/severn-trent/,forbes,Severn Trent,United Kingdom,Diversified Utilities,13000000000,2900000000
-http://www.forbes.com/companies/inter-rao/,forbes,Inter Rao,Russian Federation,Electric Utilities,15600000000,20800000000
+http://www.forbes.com/companies/inter-rao/,forbes,Inter Rao,Russia,Electric Utilities,15600000000,20800000000
 http://www.forbes.com/companies/cno-financial-group/,forbes,CNO Financial Group,United States,Life & Health Insurance,34800000000,4500000000
 http://www.forbes.com/companies/obayashi/,forbes,Obayashi,Japan,Construction Services,17800000000,16000000000
 http://www.forbes.com/companies/jgc/,forbes,JGC,Japan,Construction Services,6900000000,6900000000
@@ -1370,10 +1370,10 @@ http://www.forbes.com/companies/unicharm/,forbes,Unicharm,Japan,Household/Person
 http://www.forbes.com/companies/agco/,forbes,AGCO,United States,Heavy Equipment,8400000000,10800000000
 http://www.forbes.com/companies/rite-aid/,forbes,Rite Aid,United States,Drug Retail,7100000000,25400000000
 http://www.forbes.com/companies/mohawk-industries/,forbes,Mohawk Industries,United States,Furniture & Fixtures,8500000000,7300000000
-http://www.forbes.com/companies/uc-rusal/,forbes,UC Rusal,Russian Federation,Aluminum,20600000000,9800000000
+http://www.forbes.com/companies/uc-rusal/,forbes,UC Rusal,Russia,Aluminum,20600000000,9800000000
 http://www.forbes.com/companies/cr-bard/,forbes,CR Bard,United States,Medical Equipment & Supplies,5000000000,3000000000
 http://www.forbes.com/companies/scana/,forbes,SCANA,United States,Electric Utilities,15200000000,4500000000
-http://www.forbes.com/companies/cheng-shin-rubber-industry/,forbes,Cheng Shin Rubber Industry Co.,"Taiwan, Province of China[a]",Auto & Truck Parts,5400000000,4500000000
+http://www.forbes.com/companies/cheng-shin-rubber-industry/,forbes,Cheng Shin Rubber Industry Co.,Taiwan,Auto & Truck Parts,5400000000,4500000000
 http://www.forbes.com/companies/manpower/,forbes,Manpower,United States,Business & Personal Services,7300000000,20200000000
 http://www.forbes.com/companies/bunzl/,forbes,Bunzl,United Kingdom,Business & Personal Services,5300000000,9500000000
 http://www.forbes.com/companies/toppan-printing/,forbes,Toppan Printing,Japan,Printing & Publishing,16100000000,15600000000
@@ -1383,14 +1383,14 @@ http://www.forbes.com/companies/metropolitan-bank-trust/,forbes,Metropolitan Ban
 http://www.forbes.com/companies/jiangsu-yanghe-brewery/,forbes,Jiangsu Yanghe Brewery,China,Beverages,4400000000,2600000000
 http://www.forbes.com/companies/petro-rabigh/,forbes,Petro Rabigh,Saudi Arabia,Diversified Chemicals,12200000000,13500000000
 http://www.forbes.com/companies/ucb/,forbes,UCB,Belgium,Pharmaceuticals,13700000000,4500000000
-http://www.forbes.com/companies/innolux/,forbes,Innolux,"Taiwan, Province of China[a]",Computer Hardware,17100000000,14200000000
+http://www.forbes.com/companies/innolux/,forbes,Innolux,Taiwan,Computer Hardware,17100000000,14200000000
 http://www.forbes.com/companies/stockland-australia/,forbes,Stockland Australia,Australia,Real Estate,13100000000,1800000000
 http://www.forbes.com/companies/travis-perkins/,forbes,Travis Perkins,United Kingdom,Home Improvement Retail,7400000000,8000000000
-http://www.forbes.com/companies/korean-air/,forbes,Korean Air,Korea (Republic of),Airline,21700000000,10900000000
+http://www.forbes.com/companies/korean-air/,forbes,Korean Air,South Korea,Airline,21700000000,10900000000
 http://www.forbes.com/companies/zijin-mining-group/,forbes,Zijin Mining Group,China,Diversified Metals & Mining,11100000000,8100000000
 http://www.forbes.com/companies/flowserve/,forbes,Flowserve,United States,Other Industrial Equipment,5000000000,5000000000
 http://www.forbes.com/companies/axis-capital-holdings/,forbes,Axis Capital Holdings,Bermuda,Diversified Insurance,17800000000,4200000000
-http://www.forbes.com/companies/mailru-group-ltd-sponsored-gdr-regs/,forbes,Mail.ru Group Ltd. Sponsored GDR RegS,Russian Federation,Computer Services,3200000000,700000000
+http://www.forbes.com/companies/mailru-group-ltd-sponsored-gdr-regs/,forbes,Mail.ru Group Ltd. Sponsored GDR RegS,Russia,Computer Services,3200000000,700000000
 http://www.forbes.com/companies/yamaguchi-financial/,forbes,Yamaguchi Financial,Japan,Regional Banks,88200000000,1600000000
 http://www.forbes.com/companies/markel/,forbes,Markel,United States,Diversified Insurance,24600000000,4300000000
 http://www.forbes.com/companies/gea-group/,forbes,GEA Group,,Conglomerates,8900000000,5700000000
@@ -1399,10 +1399,10 @@ http://www.forbes.com/companies/mashreq-bank/,forbes,Mashreq Bank,United Arab Em
 http://www.forbes.com/companies/iliad/,forbes,Iliad,France,Computer Services,6600000000,5000000000
 http://www.forbes.com/companies/fonciere-des-regions/,forbes,Foncière des Régions,France,Real Estate,23700000000,1200000000
 http://www.forbes.com/companies/commercial-bank-of-qatar/,forbes,Commercial Bank of Qatar,Qatar,Regional Banks,31100000000,1400000000
-http://www.forbes.com/companies/au-optronics/,forbes,AU Optronics,"Taiwan, Province of China[a]",Electronics,16500000000,14000000000
+http://www.forbes.com/companies/au-optronics/,forbes,AU Optronics,Taiwan,Electronics,16500000000,14000000000
 http://www.forbes.com/companies/wuhan-iron-steel/,forbes,Wuhan Iron & Steel,China,Iron & Steel,15900000000,14700000000
 http://www.forbes.com/companies/nippon-express/,forbes,Nippon Express,Japan,Trucking,12800000000,17300000000
-http://www.forbes.com/companies/hyundai-marine-fire/,forbes,Hyundai Marine & Fire,Korea (Republic of),Property & Casualty Insurance,21900000000,10000000000
+http://www.forbes.com/companies/hyundai-marine-fire/,forbes,Hyundai Marine & Fire,South Korea,Property & Casualty Insurance,21900000000,10000000000
 http://www.forbes.com/companies/talisman-energy/,forbes,Talisman Energy,Canada,Oil & Gas Operations,19200000000,4700000000
 http://www.forbes.com/companies/hellenic-telecom/,forbes,Hellenic Telecom,Greece,Telecommunications services,10800000000,5400000000
 http://www.forbes.com/companies/garmin/,forbes,Garmin,Switzerland,Consumer Electronics,4900000000,2600000000
@@ -1420,7 +1420,7 @@ http://www.forbes.com/companies/accor/,forbes,Accor,France,Hotels & Motels,97000
 http://www.forbes.com/companies/zodiac-aerospace/,forbes,Zodiac Aerospace,France,Aerospace & Defense,5700000000,5100000000
 http://www.forbes.com/companies/pioneer-natural-resources/,forbes,Pioneer Natural Resources,United States,Oil & Gas Operations,12300000000,3500000000
 http://www.forbes.com/companies/bta-bank/,forbes,Bta Bank,,Regional Banks,10600000000,1200000000
-http://www.forbes.com/companies/banco-occidental/,forbes,Banco Occidental,Venezuela (Bolivarian Republic of),Regional Banks,17500000000,1600000000
+http://www.forbes.com/companies/banco-occidental/,forbes,Banco Occidental,Venezuela,Regional Banks,17500000000,1600000000
 http://www.forbes.com/companies/starwood-property-trust/,forbes,Starwood Property Trust,United States,,104100000000,600000000
 http://www.forbes.com/companies/gecina/,forbes,Gecina,France,Real Estate,15200000000,1000000000
 http://www.forbes.com/companies/strabag/,forbes,STRABAG,Austria,Construction Services,13900000000,16500000000
@@ -1428,7 +1428,7 @@ http://www.forbes.com/companies/cerner/,forbes,Cerner,United States,Healthcare S
 http://www.forbes.com/companies/united-rentals/,forbes,United Rentals,United States,Rental & Leasing,11200000000,5000000000
 http://www.forbes.com/companies/st-engineering/,forbes,ST Engineering,Singapore,Aerospace & Defense,6900000000,5300000000
 http://www.forbes.com/companies/caesars-entertainment/,forbes,Caesars Entertainment,United States,Casinos & Gaming,24700000000,8600000000
-http://www.forbes.com/companies/lotte-chemical/,forbes,Lotte Chemical,Korea (Republic of),Specialized Chemicals,10100000000,15000000000
+http://www.forbes.com/companies/lotte-chemical/,forbes,Lotte Chemical,South Korea,Specialized Chemicals,10100000000,15000000000
 http://www.forbes.com/companies/dassault-systemes/,forbes,Dassault Systemes,France,Software & Programming,5800000000,2700000000
 http://www.forbes.com/companies/taqa/,forbes,TAQA,United Arab Emirates,Electric Utilities,33200000000,7000000000
 http://www.forbes.com/companies/eqt/,forbes,EQT,United States,Oil & Gas Operations,9700000000,2100000000
@@ -1442,7 +1442,7 @@ http://www.forbes.com/companies/remgro/,forbes,Remgro,South Africa,Conglomerates
 http://www.forbes.com/companies/aramark/,forbes,Aramark,United States,,10200000000,13500000000
 http://www.forbes.com/companies/us-steel/,forbes,US Steel,United States,Iron & Steel,13100000000,17400000000
 http://www.forbes.com/companies/acciona/,forbes,Acciona,Spain,Construction Services,23100000000,8800000000
-http://www.forbes.com/companies/nomos-bank/,forbes,Nomos Bank,Russian Federation,Regional Banks,31900000000,3400000000
+http://www.forbes.com/companies/nomos-bank/,forbes,Nomos Bank,Russia,Regional Banks,31900000000,3400000000
 http://www.forbes.com/companies/guangdong-electric/,forbes,Guangdong Electric Power,China,,11100000000,6600000000
 http://www.forbes.com/companies/shanghai-pharmaceuticals/,forbes,Shanghai Pharmaceuticals,China,Drug Retail,9000000000,12100000000
 http://www.forbes.com/companies/itv/,forbes,ITV,United Kingdom,Broadcasting & Cable,4300000000,3700000000
@@ -1461,9 +1461,9 @@ http://www.forbes.com/companies/shenzhen-overseas/,forbes,Shenzhen Overseas,Chin
 http://www.forbes.com/companies/kerry-group/,forbes,Kerry Group,Ireland,Food Processing,7200000000,7700000000
 http://www.forbes.com/companies/kingdom-holding/,forbes,Kingdom Holding,Saudi Arabia,Investment Services,12300000000,700000000
 http://www.forbes.com/companies/soho-china/,forbes,SOHO China,China,Real Estate,12900000000,2400000000
-http://www.forbes.com/companies/hua-nan-financial/,forbes,Hua Nan Financial,"Taiwan, Province of China[a]",Consumer Financial Services,71100000000,1500000000
+http://www.forbes.com/companies/hua-nan-financial/,forbes,Hua Nan Financial,Taiwan,Consumer Financial Services,71100000000,1500000000
 http://www.forbes.com/companies/fastenal/,forbes,Fastenal,United States,Home Improvement Retail,2100000000,3300000000
-http://www.forbes.com/companies/sinopac-financial/,forbes,SinoPac Financial,"Taiwan, Province of China[a]",Consumer Financial Services,48300000000,1400000000
+http://www.forbes.com/companies/sinopac-financial/,forbes,SinoPac Financial,Taiwan,Consumer Financial Services,48300000000,1400000000
 http://www.forbes.com/companies/china-longyuan-power/,forbes,China Longyuan Power,China,Diversified Utilities,18300000000,3100000000
 http://www.forbes.com/companies/bmf-bovespa/,forbes,BM&F Bovespa,Brazil,Investment Services,11000000000,1000000000
 http://www.forbes.com/companies/china-merchants-holdings/,forbes,China Merchants Holdings,Hong Kong,Other Transportation,11100000000,1300000000
@@ -1471,7 +1471,7 @@ http://www.forbes.com/companies/chongqing-changan-aut/,forbes,Chongqing Changan 
 http://www.forbes.com/companies/fcc/,forbes,FCC,Spain,Construction Services,21500000000,8900000000
 http://www.forbes.com/companies/olympus/,forbes,Olympus,Japan,Consumer Electronics,9800000000,7100000000
 http://www.forbes.com/companies/yanzhou-coal-mining/,forbes,Yanzhou Coal Mining,China,Diversified Metals & Mining,19600000000,9400000000
-http://www.forbes.com/companies/china-life-insurance-taiwan/,forbes,China Life Insurance (Taiwan),"Taiwan, Province of China[a]",Life & Health Insurance,30800000000,6800000000
+http://www.forbes.com/companies/china-life-insurance-taiwan/,forbes,China Life Insurance (Taiwan),Taiwan,Life & Health Insurance,30800000000,6800000000
 http://www.forbes.com/companies/nxp-semiconductors/,forbes,NXP Semiconductors,Netherlands,Semiconductors,6400000000,4800000000
 http://www.forbes.com/companies/sunac-china-holdings/,forbes,Sunac China Holdings,China,,16100000000,5000000000
 http://www.forbes.com/companies/interpublic-group/,forbes,Interpublic Group,United States,Advertising,12900000000,7100000000
@@ -1489,8 +1489,8 @@ http://www.forbes.com/companies/yamada-denki/,forbes,Yamada Denki,Japan,Computer
 http://www.forbes.com/companies/old-republic-international/,forbes,Old Republic International,United States,Property & Casualty Insurance,16500000000,5400000000
 http://www.forbes.com/companies/visteon/,forbes,Visteon,United States,Auto & Truck Parts,6000000000,7400000000
 http://www.forbes.com/companies/grifols/,forbes,Grifols,Spain,Biotechs,8000000000,3600000000
-http://www.forbes.com/companies/x5-retail-group/,forbes,X5 Retail Group,Russian Federation,Food Retail,8600000000,16800000000
-http://www.forbes.com/companies/compal-electronics/,forbes,Compal Electronics,"Taiwan, Province of China[a]",Computer Hardware,10700000000,23100000000
+http://www.forbes.com/companies/x5-retail-group/,forbes,X5 Retail Group,Russia,Food Retail,8600000000,16800000000
+http://www.forbes.com/companies/compal-electronics/,forbes,Compal Electronics,Taiwan,Computer Hardware,10700000000,23100000000
 http://www.forbes.com/companies/angang-steel/,forbes,Angang Steel,China,Iron & Steel,15300000000,12200000000
 http://www.forbes.com/companies/cbre-group/,forbes,CBRE Group,United States,Real Estate,7000000000,7200000000
 http://www.forbes.com/companies/sika/,forbes,Sika,Switzerland,Construction Materials,5300000000,5500000000
@@ -1502,7 +1502,7 @@ http://www.forbes.com/companies/cimarex-energy/,forbes,Cimarex Energy,United Sta
 http://www.forbes.com/companies/union-national-bank/,forbes,Union National Bank,United Arab Emirates,Regional Banks,23800000000,1200000000
 http://www.forbes.com/companies/terumo/,forbes,Terumo,Japan,Medical Equipment & Supplies,8200000000,4600000000
 http://www.forbes.com/companies/geberit/,forbes,Geberit,Switzerland,Construction Materials,2500000000,2200000000
-http://www.forbes.com/companies/taiwan-mobile/,forbes,Taiwan Mobile,"Taiwan, Province of China[a]",Telecommunications services,4600000000,3700000000
+http://www.forbes.com/companies/taiwan-mobile/,forbes,Taiwan Mobile,Taiwan,Telecommunications services,4600000000,3700000000
 http://www.forbes.com/companies/american-water-works/,forbes,American Water Works,United States,Diversified Utilities,15100000000,2900000000
 http://www.forbes.com/companies/isetan-mitsukoshi-holdings/,forbes,Isetan Mitsukoshi Holdings,Japan,Department Stores,12200000000,13100000000
 http://www.forbes.com/companies/wolters-kluwer/,forbes,Wolters Kluwer,Netherlands,Printing & Publishing,9500000000,4700000000
@@ -1519,10 +1519,10 @@ http://www.forbes.com/companies/hachijuni-bank/,forbes,Hachijuni Bank,Japan,Regi
 http://www.forbes.com/companies/jyske-bank/,forbes,Jyske Bank,Denmark,Regional Banks,48400000000,1800000000
 http://www.forbes.com/companies/fbn-holdings/,forbes,FBN Holdings,Nigeria,Regional Banks,22600000000,2300000000
 http://www.forbes.com/companies/nippon-paper-industries/,forbes,Nippon Paper Industries,Japan,,14300000000,12400000000
-http://www.forbes.com/companies/taiwan-cooperative-financial/,forbes,Taiwan Cooperative Financial,"Taiwan, Province of China[a]",Consumer Financial Services,101900000000,2000000000
+http://www.forbes.com/companies/taiwan-cooperative-financial/,forbes,Taiwan Cooperative Financial,Taiwan,Consumer Financial Services,101900000000,2000000000
 http://www.forbes.com/companies/salesforce/,forbes,Salesforce.com,United States,Software & Programming,9200000000,4100000000
 http://www.forbes.com/companies/public-power/,forbes,Public Power,Greece,Electric Utilities,21800000000,7900000000
-http://www.forbes.com/companies/ktg/,forbes,KT&G,Korea (Republic of),Tobacco,6700000000,3500000000
+http://www.forbes.com/companies/ktg/,forbes,KT&G,South Korea,Tobacco,6700000000,3500000000
 http://www.forbes.com/companies/willis-group-holdings/,forbes,Willis Group Holdings,United Kingdom,Insurance Brokers,14800000000,3700000000
 http://www.forbes.com/companies/israel-corp/,forbes,Israel Corp,Israel,Investment Services,15700000000,11000000000
 http://www.forbes.com/companies/actelion/,forbes,Actelion,Switzerland,Pharmaceuticals,3400000000,1900000000
@@ -1537,7 +1537,7 @@ http://www.forbes.com/companies/suzuken/,forbes,Suzuken,Japan,Pharmaceuticals,10
 http://www.forbes.com/companies/joyo-bank/,forbes,Joyo Bank,Japan,Regional Banks,81900000000,1600000000
 http://www.forbes.com/companies/rockwood-holdings/,forbes,Rockwood Holdings,United States,Specialized Chemicals,5500000000,2400000000
 http://www.forbes.com/companies/songbird-estates/,forbes,Songbird Estates plc,United Kingdom,Real Estate,12200000000,600000000
-http://www.forbes.com/companies/mechel/,forbes,Mechel,Russian Federation,Iron & Steel,14600000000,11300000000
+http://www.forbes.com/companies/mechel/,forbes,Mechel,Russia,Iron & Steel,14600000000,11300000000
 http://www.forbes.com/companies/permanent-tsb-group/,forbes,Permanent TSB Group,Ireland,Investment Services,51800000000,1400000000
 http://www.forbes.com/companies/industrias-penoles/,forbes,Industrias Peñoles,Mexico,Diversified Metals & Mining,7000000000,5200000000
 http://www.forbes.com/companies/darden-restaurants/,forbes,Darden Restaurants,United States,Restaurants,7200000000,8700000000
@@ -1551,22 +1551,22 @@ http://www.forbes.com/companies/banca-popolare-dellemilia/,forbes,Banca Popolare
 http://www.forbes.com/companies/dongfang-electric/,forbes,Dongfang Electric,China,Electrical Equipment,12900000000,6900000000
 http://www.forbes.com/companies/sino-land/,forbes,Sino Land,Hong Kong,Real Estate,17400000000,700000000
 http://www.forbes.com/companies/iss/,forbes,ISS,Denmark,,9000000000,14000000000
-http://www.forbes.com/companies/wistron/,forbes,Wistron,"Taiwan, Province of China[a]",Computer Hardware,9700000000,22000000000
+http://www.forbes.com/companies/wistron/,forbes,Wistron,Taiwan,Computer Hardware,9700000000,22000000000
 http://www.forbes.com/companies/novozymes/,forbes,Novozymes,Denmark,Biotechs,3000000000,2100000000
 http://www.forbes.com/companies/capita/,forbes,Capita,United Kingdom,Business & Personal Services,7600000000,6000000000
 http://www.forbes.com/companies/hokuhoku-financial-group/,forbes,Hokuhoku Financial Group,Japan,Regional Banks,107100000000,1900000000
-http://www.forbes.com/companies/chang-hwa-bank/,forbes,Chang Hwa Bank,"Taiwan, Province of China[a]",Regional Banks,56200000000,1100000000
+http://www.forbes.com/companies/chang-hwa-bank/,forbes,Chang Hwa Bank,Taiwan,Regional Banks,56200000000,1100000000
 http://www.forbes.com/companies/sinopec-engineering-group/,forbes,SINOPEC Engineering (Group),China,,7800000000,7100000000
 http://www.forbes.com/companies/altera/,forbes,Altera,United States,Semiconductors,6000000000,1700000000
 http://www.forbes.com/companies/iyo-bank/,forbes,Iyo Bank,Japan,Regional Banks,58400000000,1200000000
 http://www.forbes.com/companies/chipotle-mexican-grill/,forbes,Chipotle Mexican Grill,United States,Restaurants,2100000000,3200000000
-http://www.forbes.com/companies/lig-insurance/,forbes,LIG Insurance,Korea (Republic of),Property & Casualty Insurance,18800000000,8000000000
+http://www.forbes.com/companies/lig-insurance/,forbes,LIG Insurance,South Korea,Property & Casualty Insurance,18800000000,8000000000
 http://www.forbes.com/companies/linear-technology/,forbes,Linear Technology,United States,Semiconductors,2300000000,1300000000
 http://www.forbes.com/companies/china-mengniu-dairy/,forbes,China Mengniu Dairy,Hong Kong,Food Processing,4400000000,7100000000
 http://www.forbes.com/companies/china-merchants-securities/,forbes,China Merchants Securities,China,Investment Services,13700000000,1400000000
 http://www.forbes.com/companies/lundbergs/,forbes,Lundbergs,Sweden,Real Estate,15000000000,3100000000
 http://www.forbes.com/companies/ioi-group/,forbes,IOI Group,Malaysia,Food Processing,7800000000,3900000000
-http://www.forbes.com/companies/gs-holdings/,forbes,GS Holdings,Korea (Republic of),Oil & Gas Operations,12000000000,8800000000
+http://www.forbes.com/companies/gs-holdings/,forbes,GS Holdings,South Korea,Oil & Gas Operations,12000000000,8800000000
 http://www.forbes.com/companies/smurfit-kappa-group/,forbes,Smurfit Kappa Group,Ireland,Paper & Paper Products,11300000000,10600000000
 http://www.forbes.com/companies/beam/,forbes,Beam,United States,Beverages,8600000000,2500000000
 http://www.forbes.com/companies/avis-budget-group/,forbes,Avis Budget Group,United States,Rental & Leasing,16300000000,7900000000
@@ -1594,7 +1594,7 @@ http://www.forbes.com/companies/k-plus-s/,forbes,K+S,,Diversified Chemicals,8800
 http://www.forbes.com/companies/harris/,forbes,Harris,United States,Communications Equipment,4900000000,5000000000
 http://www.forbes.com/companies/oci/,forbes,OCI,Netherlands,,11100000000,5500000000
 http://www.forbes.com/companies/forest-laboratories/,forbes,Forest Laboratories,United States,Pharmaceuticals,9100000000,3400000000
-http://www.forbes.com/companies/hyosung/,forbes,Hyosung,Korea (Republic of),Diversified Metals & Mining,12900000000,11500000000
+http://www.forbes.com/companies/hyosung/,forbes,Hyosung,South Korea,Diversified Metals & Mining,12900000000,11500000000
 http://www.forbes.com/companies/dia/,forbes,DIA,Spain,Food Retail,4600000000,13100000000
 http://www.forbes.com/companies/nishi-nippon-city-bank/,forbes,Nishi-Nippon City Bank,Japan,Regional Banks,77300000000,1800000000
 http://www.forbes.com/companies/minmetals-development/,forbes,Minmetals Development,China,Trading Companies,8300000000,28600000000
@@ -1631,13 +1631,13 @@ http://www.forbes.com/companies/bank-muscat/,forbes,Bank Muscat,,Regional Banks,
 http://www.forbes.com/companies/jb-hunt-transport/,forbes,JB Hunt Transport,United States,Trucking,2800000000,5600000000
 http://www.forbes.com/companies/nabors-industries/,forbes,Nabors Industries,Bermuda,Oil Services & Equipment,12200000000,6200000000
 http://www.forbes.com/companies/snc-lavalin-group/,forbes,SNC-Lavalin Group,Canada,Construction Services,11100000000,7700000000
-http://www.forbes.com/companies/federal-grid-of-ues/,forbes,Federal Grid of UES,Russian Federation,Electric Utilities,38300000000,4800000000
-http://www.forbes.com/companies/sk-networks/,forbes,SK Networks,Korea (Republic of),Trading Companies,8400000000,23700000000
+http://www.forbes.com/companies/federal-grid-of-ues/,forbes,Federal Grid of UES,Russia,Electric Utilities,38300000000,4800000000
+http://www.forbes.com/companies/sk-networks/,forbes,SK Networks,South Korea,Trading Companies,8400000000,23700000000
 http://www.forbes.com/companies/ncr/,forbes,NCR,United States,Computer Hardware,8100000000,6100000000
 http://www.forbes.com/companies/bank-audi/,forbes,Bank Audi,,Regional Banks,36200000000,2300000000
 http://www.forbes.com/companies/central-bank-of-india/,forbes,Central Bank of India,India,Regional Banks,49500000000,4300000000
 http://www.forbes.com/companies/masco/,forbes,Masco,United States,Construction Materials,6900000000,8200000000
-http://www.forbes.com/companies/bs-financial-group/,forbes,BS Financial Group,Korea (Republic of),Investment Services,44500000000,2200000000
+http://www.forbes.com/companies/bs-financial-group/,forbes,BS Financial Group,South Korea,Investment Services,44500000000,2200000000
 http://www.forbes.com/companies/corpbanca/,forbes,CorpBanca,Chile,Regional Banks,33300000000,2300000000
 http://www.forbes.com/companies/china-national-materials/,forbes,China National Materials,China,Other Industrial Equipment,15600000000,8500000000
 http://www.forbes.com/companies/maanshan-iron-steel/,forbes,Maanshan Iron & Steel,China,Iron & Steel,11800000000,12000000000
@@ -1664,14 +1664,14 @@ http://www.forbes.com/companies/blom-bank/,forbes,Blom Bank,,Regional Banks,2620
 http://www.forbes.com/companies/huntsman/,forbes,Huntsman,United States,Diversified Chemicals,9200000000,11100000000
 http://www.forbes.com/companies/jtekt/,forbes,JTEKT,Japan,Auto & Truck Parts,10600000000,12500000000
 http://www.forbes.com/companies/waters/,forbes,Waters,United States,Precision Healthcare Equipment,3600000000,1900000000
-http://www.forbes.com/companies/esun-financial/,forbes,E.Sun Financial,"Taiwan, Province of China[a]",Consumer Financial Services,45100000000,1200000000
+http://www.forbes.com/companies/esun-financial/,forbes,E.Sun Financial,Taiwan,Consumer Financial Services,45100000000,1200000000
 http://www.forbes.com/companies/almarai/,forbes,Almarai,Saudi Arabia,Food Processing,6200000000,3000000000
 http://www.forbes.com/companies/boe-technology-group/,forbes,BOE Technology Group,China,Electronics,14800000000,5400000000
 http://www.forbes.com/companies/sl-green-realty/,forbes,SL Green Realty,United States,Real Estate,15000000000,1500000000
 http://www.forbes.com/companies/banrisul/,forbes,Banrisul,Brazil,Regional Banks,22600000000,3600000000
 http://www.forbes.com/companies/equity-assurance/,forbes,Equity Assurance,Nigeria,,54300000000,0
 http://www.forbes.com/companies/juroku-bank/,forbes,Juroku Bank,Japan,Regional Banks,54200000000,1100000000
-http://www.forbes.com/companies/ruentex-industries/,forbes,Ruentex Industries,"Taiwan, Province of China[a]",,3900000000,2600000000
+http://www.forbes.com/companies/ruentex-industries/,forbes,Ruentex Industries,Taiwan,,3900000000,2600000000
 http://www.forbes.com/companies/atco/,forbes,Atco,Canada,Electric Utilities,15100000000,4200000000
 http://www.forbes.com/companies/salzgitter/,forbes,Salzgitter,,Iron & Steel,11100000000,12300000000
 http://www.forbes.com/companies/ashikaga-holdings/,forbes,Ashikaga Holdings,Japan,Regional Banks,53900000000,1100000000
@@ -1682,14 +1682,14 @@ http://www.forbes.com/companies/brilliance-china-automotive-holdings/,forbes,Bri
 http://www.forbes.com/companies/halyk-bank/,forbes,Halyk Bank,,Regional Banks,16300000000,1700000000
 http://www.forbes.com/companies/arm-holdings/,forbes,ARM Holdings,United Kingdom,Semiconductors,2700000000,1100000000
 http://www.forbes.com/companies/prosieben-sat1-media/,forbes,ProSiebenSat1 Media,,Broadcasting & Cable,4900000000,3500000000
-http://www.forbes.com/companies/hyundai-hysco/,forbes,Hyundai Hysco,Korea (Republic of),Iron & Steel,5200000000,3700000000
+http://www.forbes.com/companies/hyundai-hysco/,forbes,Hyundai Hysco,South Korea,Iron & Steel,5200000000,3700000000
 http://www.forbes.com/companies/shionogi-co/,forbes,Shionogi & Co.,Japan,Pharmaceuticals,5900000000,3000000000
 http://www.forbes.com/companies/sega-sammy-holdings/,forbes,Sega Sammy Holdings,Japan,Recreational Products,5500000000,4300000000
 http://www.forbes.com/companies/wabco-holdings/,forbes,WABCO Holdings,United States,Auto & Truck Parts,2400000000,2700000000
 http://www.forbes.com/companies/imperial-holdings/,forbes,Imperial Holdings,South Africa,Conglomerates,5400000000,10200000000
 http://www.forbes.com/companies/senshu-ikeda-holdings/,forbes,Senshu Ikeda Holdings,Japan,Regional Banks,50700000000,1000000000
 http://www.forbes.com/companies/hugo-boss/,forbes,Hugo Boss,,Apparel/Accessories,2100000000,3200000000
-http://www.forbes.com/companies/magnitogorsk-iron/,forbes,Magnitogorsk Iron & Steel,Russian Federation,Iron & Steel,14400000000,8400000000
+http://www.forbes.com/companies/magnitogorsk-iron/,forbes,Magnitogorsk Iron & Steel,Russia,Iron & Steel,14400000000,8400000000
 http://www.forbes.com/companies/nanto-bank/,forbes,Nanto Bank,Japan,Regional Banks,49700000000,800000000
 http://www.forbes.com/companies/asm-international-nv/,forbes,ASM International N.V.,Netherlands,Semiconductors,2100000000,800000000
 http://www.forbes.com/companies/emirates-integrated-telecom/,forbes,Emirates Integrated Telecom,United Arab Emirates,Telecommunications services,4400000000,2900000000
@@ -1703,10 +1703,10 @@ http://www.forbes.com/companies/lindt-sprungli/,forbes,Lindt & Sprungli,Switzerl
 http://www.forbes.com/companies/pbf-energy/,forbes,PBF Energy,United States,Oil & Gas Operations,4400000000,19200000000
 http://www.forbes.com/companies/hyakugo-bank/,forbes,Hyakugo Bank,Japan,Regional Banks,48100000000,800000000
 http://www.forbes.com/companies/pacific-rubiales-energy/,forbes,Pacific Rubiales Energy,Canada,Oil & Gas Operations,11200000000,4600000000
-http://www.forbes.com/companies/far-eastern-new-century/,forbes,Far Eastern New Century,"Taiwan, Province of China[a]",Diversified Chemicals,12300000000,8000000000
+http://www.forbes.com/companies/far-eastern-new-century/,forbes,Far Eastern New Century,Taiwan,Diversified Chemicals,12300000000,8000000000
 http://www.forbes.com/companies/reliance-steel/,forbes,Reliance Steel,United States,Iron & Steel,7300000000,9200000000
 http://www.forbes.com/companies/ayala/,forbes,Ayala,Philippines,Conglomerates,13500000000,3200000000
-http://www.forbes.com/companies/cj-cheiljedang/,forbes,CJ Cheiljedang,Korea (Republic of),Food Processing,12300000000,9900000000
+http://www.forbes.com/companies/cj-cheiljedang/,forbes,CJ Cheiljedang,South Korea,Food Processing,12300000000,9900000000
 http://www.forbes.com/companies/polyus-gold-international/,forbes,Polyus Gold International,United Kingdom,Diversified Metals & Mining,5400000000,2600000000
 http://www.forbes.com/companies/pinnacle-west/,forbes,Pinnacle West,United States,Electric Utilities,13500000000,3500000000
 http://www.forbes.com/companies/bok-financial/,forbes,BOK Financial,United States,Regional Banks,27000000000,1300000000
@@ -1745,7 +1745,7 @@ http://www.forbes.com/companies/balfour-beatty/,forbes,Balfour Beatty,United Kin
 http://www.forbes.com/companies/bilfinger/,forbes,Bilfinger,,Construction Services,9000000000,11200000000
 http://www.forbes.com/companies/monster-beverage/,forbes,Monster Beverage,United States,Beverages,1400000000,2200000000
 http://www.forbes.com/companies/sparebank-1-sr-bank/,forbes,SpareBank 1 SR-Bank,Norway,Regional Banks,25900000000,1300000000
-http://www.forbes.com/companies/taiwan-business-bank/,forbes,Taiwan Business Bank,"Taiwan, Province of China[a]",Regional Banks,44600000000,900000000
+http://www.forbes.com/companies/taiwan-business-bank/,forbes,Taiwan Business Bank,Taiwan,Regional Banks,44600000000,900000000
 http://www.forbes.com/companies/indian-overseas-bank/,forbes,Indian Overseas Bank,India,Regional Banks,41900000000,4100000000
 http://www.forbes.com/companies/nine-entertainment/,forbes,Nine Entertainment Co. Holdings Pty,Australia,,3100000000,1300000000
 http://www.forbes.com/companies/chinese-estates/,forbes,Chinese Estates,Hong Kong,Real Estate,9800000000,900000000
@@ -1758,9 +1758,9 @@ http://www.forbes.com/companies/illumina/,forbes,Illumina,United States,Biotechs
 http://www.forbes.com/companies/nelnet/,forbes,Nelnet,United States,Consumer Financial Services,27800000000,1100000000
 http://www.forbes.com/companies/svb-financial-group/,forbes,SVB Financial Group,United States,Regional Banks,26500000000,1400000000
 http://www.forbes.com/companies/church-dwight/,forbes,Church & Dwight,United States,Household/Personal Care,4300000000,3200000000
-http://www.forbes.com/companies/lg-uplus/,forbes,LG Uplus,Korea (Republic of),Telecommunications services,11200000000,10500000000
+http://www.forbes.com/companies/lg-uplus/,forbes,LG Uplus,South Korea,Telecommunications services,11200000000,10500000000
 http://www.forbes.com/companies/credit-saison/,forbes,Credit Saison,Japan,Consumer Financial Services,21200000000,3200000000
-http://www.forbes.com/companies/mercuries-associates/,forbes,Mercuries & Associates,"Taiwan, Province of China[a]",Department Stores,23100000000,5200000000
+http://www.forbes.com/companies/mercuries-associates/,forbes,Mercuries & Associates,Taiwan,Department Stores,23100000000,5200000000
 http://www.forbes.com/companies/guangzhou-automobile/,forbes,Guangzhou Automobile Group Co. Ltd.,China,Auto & Truck Manufacturers,9500000000,3000000000
 http://www.forbes.com/companies/hysan-development/,forbes,Hysan Development,Hong Kong,Real Estate,9800000000,400000000
 http://www.forbes.com/companies/maxim-integrated-products/,forbes,Maxim Integrated Products,United States,Semiconductors,4300000000,2400000000
@@ -1798,7 +1798,7 @@ http://www.forbes.com/companies/aurubis/,forbes,Aurubis,,Diversified Metals & Mi
 http://www.forbes.com/companies/tasnee/,forbes,Tasnee,Saudi Arabia,Conglomerates,12600000000,4900000000
 http://www.forbes.com/companies/china-aviation-oil/,forbes,China Aviation Oil,Singapore,Trading Companies,1600000000,15600000000
 http://www.forbes.com/companies/musashino-bank/,forbes,Musashino Bank,Japan,Regional Banks,38800000000,700000000
-http://www.forbes.com/companies/ruentex-development/,forbes,Ruentex Development,"Taiwan, Province of China[a]",,2700000000,500000000
+http://www.forbes.com/companies/ruentex-development/,forbes,Ruentex Development,Taiwan,,2700000000,500000000
 http://www.forbes.com/companies/rmb-holdings/,forbes,RMB Holdings,South Africa,Investment Services,3000000000,0
 http://www.forbes.com/companies/hokkaido-electric-power/,forbes,Hokkaido Electric Power,Japan,Electric Utilities,16800000000,6200000000
 http://www.forbes.com/companies/signature-bank/,forbes,Signature Bank,United States,Regional Banks,22400000000,800000000
@@ -1821,7 +1821,7 @@ http://www.forbes.com/companies/workday/,forbes,"Workday, Inc.",United States,,2
 http://www.forbes.com/companies/erie-indemnity/,forbes,Erie Indemnity,United States,Diversified Insurance,17000000000,6100000000
 http://www.forbes.com/companies/wing-hang-bank/,forbes,Wing Hang Bank,Hong Kong,Regional Banks,27600000000,900000000
 http://www.forbes.com/companies/verisk-analytics/,forbes,Verisk Analytics,United States,Business & Personal Services,2500000000,1700000000
-http://www.forbes.com/companies/inventec/,forbes,Inventec,"Taiwan, Province of China[a]",Computer Hardware,6900000000,14900000000
+http://www.forbes.com/companies/inventec/,forbes,Inventec,Taiwan,Computer Hardware,6900000000,14900000000
 http://www.forbes.com/companies/saras/,forbes,Saras,Italy,Oil & Gas Operations,5300000000,14800000000
 http://www.forbes.com/companies/sealed-air/,forbes,Sealed Air,United States,Containers & Packaging,9100000000,7800000000
 http://www.forbes.com/companies/japan-exchange-group/,forbes,Japan Exchange Group,Japan,Investment Services,15600000000,1200000000
@@ -1833,19 +1833,19 @@ http://www.forbes.com/companies/empresa-de-energia-de-bogota/,forbes,Empresa de 
 http://www.forbes.com/companies/weg/,forbes,WEG,Brazil,Electrical Equipment,4300000000,3200000000
 http://www.forbes.com/companies/hyprop-investments/,forbes,Hyprop Investments,South Africa,,2500000000,200000000
 http://www.forbes.com/companies/antero-resources/,forbes,Antero Resources,United States,,6600000000,800000000
-http://www.forbes.com/companies/dgb-financial-group/,forbes,DGB Financial Group,Korea (Republic of),Consumer Financial Services,35600000000,1700000000
+http://www.forbes.com/companies/dgb-financial-group/,forbes,DGB Financial Group,South Korea,Consumer Financial Services,35600000000,1700000000
 http://www.forbes.com/companies/guangdong-investment/,forbes,Guangdong Investment,Hong Kong,Diversified Utilities,5300000000,1000000000
 http://www.forbes.com/companies/vertex-pharmaceuticals/,forbes,Vertex Pharmaceuticals,United States,Biotechs,2300000000,1200000000
 http://www.forbes.com/companies/parmalat/,forbes,Parmalat,Italy,Food Processing,6100000000,7100000000
 http://www.forbes.com/companies/inner-mongolia-baotou-steel/,forbes,Inner Mongolia Baotou Steel,China,Iron & Steel,14900000000,6100000000
-http://www.forbes.com/companies/pou-chen/,forbes,Pou Chen,"Taiwan, Province of China[a]",Apparel/Accessories,8300000000,9300000000
+http://www.forbes.com/companies/pou-chen/,forbes,Pou Chen,Taiwan,Apparel/Accessories,8300000000,9300000000
 http://www.forbes.com/companies/pandora/,forbes,Pandora,Denmark,Household/Personal Care,1700000000,1600000000
 http://www.forbes.com/companies/banque-centrale-populaire/,forbes,Banque Centrale Populaire,Morocco,Regional Banks,35600000000,2200000000
-http://www.forbes.com/companies/meritz-financial-group/,forbes,Meritz Financial Group,Korea (Republic of),,20000000000,5300000000
+http://www.forbes.com/companies/meritz-financial-group/,forbes,Meritz Financial Group,South Korea,,20000000000,5300000000
 http://www.forbes.com/companies/peabody-energy/,forbes,Peabody Energy,United States,Diversified Metals & Mining,14100000000,6900000000
-http://www.forbes.com/companies/president-chain-store/,forbes,President Chain Store,"Taiwan, Province of China[a]",Food Retail,2800000000,6900000000
+http://www.forbes.com/companies/president-chain-store/,forbes,President Chain Store,Taiwan,Food Retail,2800000000,6900000000
 http://www.forbes.com/companies/lkq/,forbes,LKQ,United States,Auto & Truck Parts,4500000000,5100000000
-http://www.forbes.com/companies/gs-engineering/,forbes,GS Engineering,Korea (Republic of),Construction Services,11800000000,8700000000
+http://www.forbes.com/companies/gs-engineering/,forbes,GS Engineering,South Korea,Construction Services,11800000000,8700000000
 http://www.forbes.com/companies/lawson/,forbes,Lawson,Japan,Food Retail,6000000000,5100000000
 http://www.forbes.com/companies/shimano/,forbes,Shimano,Japan,Recreational Products,3000000000,2800000000
 http://www.forbes.com/companies/japan-securities/,forbes,Japan Securities,Japan,Investment Services,35100000000,200000000
@@ -1861,10 +1861,10 @@ http://www.forbes.com/companies/king-digital-entertainment/,forbes,King Digital 
 http://www.forbes.com/companies/uco-bank/,forbes,UCO Bank,India,Regional Banks,33900000000,3200000000
 http://www.forbes.com/companies/gungho-online-entertainment/,forbes,Gungho Online Entertainment,Japan,,1200000000,1700000000
 http://www.forbes.com/companies/oge-energy/,forbes,OGE Energy,United States,Electric Utilities,9500000000,2900000000
-http://www.forbes.com/companies/tpk-holding/,forbes,TPK Holding,"Taiwan, Province of China[a]",Electronics,4900000000,5900000000
+http://www.forbes.com/companies/tpk-holding/,forbes,TPK Holding,Taiwan,Electronics,4900000000,5900000000
 http://www.forbes.com/companies/peoples-united-financial/,forbes,People's United Financial,United States,Thrifts & Mortgage Finance,33500000000,1300000000
 http://www.forbes.com/companies/tsingtao-brewery/,forbes,Tsingtao Brewery,China,Beverages,4500000000,4200000000
-http://www.forbes.com/companies/wpg-holdings/,forbes,WPG Holdings,"Taiwan, Province of China[a]",Electronics,4500000000,13700000000
+http://www.forbes.com/companies/wpg-holdings/,forbes,WPG Holdings,Taiwan,Electronics,4500000000,13700000000
 http://www.forbes.com/companies/yuexiu-property/,forbes,Yuexiu Property Co.,Hong Kong,Real Estate,12900000000,2300000000
 http://www.forbes.com/companies/shiseido/,forbes,Shiseido,Japan,Household/Personal Care,7000000000,7500000000
 http://www.forbes.com/companies/first-pacific/,forbes,First Pacific,Hong Kong,Investment Services,15600000000,6200000000
@@ -1887,7 +1887,7 @@ http://www.forbes.com/companies/dvb-bank/,forbes,DVB Bank,,Regional Banks,319000
 http://www.forbes.com/companies/volksbank/,forbes,Volksbank,Austria,Regional Banks,31600000000,1300000000
 http://www.forbes.com/companies/yang-quan-coal-industry/,forbes,Yang Quan Coal Industry,China,Diversified Metals & Mining,5000000000,13100000000
 http://www.forbes.com/companies/st-galler-kantonalbank/,forbes,St Galler Kantonalbank,Switzerland,Regional Banks,31300000000,700000000
-http://www.forbes.com/companies/yuanta-financial-holding/,forbes,Yuanta Financial Holding,"Taiwan, Province of China[a]",Investment Services,29100000000,1200000000
+http://www.forbes.com/companies/yuanta-financial-holding/,forbes,Yuanta Financial Holding,Taiwan,Investment Services,29100000000,1200000000
 http://www.forbes.com/companies/metcash/,forbes,Metcash,Australia,Food Retail,4200000000,13100000000
 http://www.forbes.com/companies/bank-of-iwate/,forbes,Bank of Iwate,Japan,Regional Banks,31200000000,500000000
 http://www.forbes.com/companies/orkla/,forbes,Orkla,Norway,Conglomerates,8600000000,5600000000
@@ -1905,7 +1905,7 @@ http://www.forbes.com/companies/symetra-financial/,forbes,Symetra Financial,Unit
 http://www.forbes.com/companies/fibi-holdings/,forbes,FIBI Holdings,Israel,Regional Banks,30400000000,1400000000
 http://www.forbes.com/companies/sbi-holdings/,forbes,SBI Holdings,Japan,Investment Services,30400000000,2300000000
 http://www.forbes.com/companies/laurentian-bank/,forbes,Laurentian Bank,Canada,Regional Banks,30200000000,1400000000
-http://www.forbes.com/companies/ls-corp/,forbes,LS Corp,Korea (Republic of),Electrical Equipment,9500000000,10500000000
+http://www.forbes.com/companies/ls-corp/,forbes,LS Corp,South Korea,Electrical Equipment,9500000000,10500000000
 http://www.forbes.com/companies/bekb-bcbe/,forbes,BEKB-BCBE,Switzerland,Regional Banks,30000000000,700000000
 http://www.forbes.com/companies/city-national/,forbes,City National,United States,Regional Banks,29800000000,1200000000
 http://www.forbes.com/companies/hero-motocorp/,forbes,Hero Motocorp,India,Recreational Products,1600000000,4200000000
@@ -1919,7 +1919,7 @@ http://www.forbes.com/companies/dsv/,forbes,DSV,Denmark,Trucking,4300000000,8100
 http://www.forbes.com/companies/amdocs/,forbes,Amdocs,United States,Software & Programming,4900000000,3400000000
 http://www.forbes.com/companies/ems-chemie-holding/,forbes,EMS-Chemie Holding,Switzerland,Specialized Chemicals,1800000000,2000000000
 http://www.forbes.com/companies/securitas/,forbes,Securitas,Sweden,Business & Personal Services,5800000000,10100000000
-http://www.forbes.com/companies/hanjin-shipping/,forbes,Hanjin Shipping,Korea (Republic of),Other Transportation,10000000000,9400000000
+http://www.forbes.com/companies/hanjin-shipping/,forbes,Hanjin Shipping,South Korea,Other Transportation,10000000000,9400000000
 http://www.forbes.com/companies/newcrest-mining/,forbes,Newcrest Mining,Australia,Diversified Metals & Mining,15700000000,3800000000
 http://www.forbes.com/companies/yamanashi-chuo-bank/,forbes,Yamanashi Chuo Bank,Japan,Regional Banks,28800000000,500000000
 http://www.forbes.com/companies/kesko/,forbes,Kesko,Finland,Food Retail,6000000000,12400000000
@@ -1931,7 +1931,7 @@ http://www.forbes.com/companies/kimberly-clark-de-mexico/,forbes,Kimberly-Clark 
 http://www.forbes.com/companies/kuwait-projects/,forbes,Kuwait Projects,Kuwait,Investment Services,28600000000,1600000000
 http://www.forbes.com/companies/packaging-corp-amer/,forbes,Packaging Corp of America,United States,,5200000000,3700000000
 http://www.forbes.com/companies/valiant-holding/,forbes,Valiant Holding,Switzerland,Regional Banks,28600000000,600000000
-http://www.forbes.com/companies/daelim-industrial/,forbes,Daelim Industrial,Korea (Republic of),Construction Services,10200000000,9000000000
+http://www.forbes.com/companies/daelim-industrial/,forbes,Daelim Industrial,South Korea,Construction Services,10200000000,9000000000
 http://www.forbes.com/companies/brunswick/,forbes,Brunswick,United States,Recreational Products,2900000000,3900000000
 http://www.forbes.com/companies/motor-oil/,forbes,Motor Oil,Greece,Oil & Gas Operations,3300000000,12300000000
 http://www.forbes.com/companies/alliance-global-group/,forbes,Alliance Global Group,Philippines,Conglomerates,7300000000,2500000000
@@ -1944,8 +1944,8 @@ http://www.forbes.com/companies/icade/,forbes,Icade,France,Real Estate,142000000
 http://www.forbes.com/companies/sinomach-automobile/,forbes,Sinomach Automobile,China,,3800000000,12200000000
 http://www.forbes.com/companies/sichuan-changhong-electric/,forbes,Sichuan Changhong Electric,China,,10000000000,9200000000
 http://www.forbes.com/companies/towers-watson/,forbes,Towers Watson & Co.,United States,Business & Personal Services,5500000000,3500000000
-http://www.forbes.com/companies/hanwha-chemical/,forbes,Hanwha Chemical,Korea (Republic of),Diversified Chemicals,12100000000,7200000000
-http://www.forbes.com/companies/acer/,forbes,Acer,"Taiwan, Province of China[a]",Computer Hardware,6600000000,12100000000
+http://www.forbes.com/companies/hanwha-chemical/,forbes,Hanwha Chemical,South Korea,Diversified Chemicals,12100000000,7200000000
+http://www.forbes.com/companies/acer/,forbes,Acer,Taiwan,Computer Hardware,6600000000,12100000000
 http://www.forbes.com/companies/gpt-group/,forbes,GPT Group,Australia,Real Estate,8400000000,600000000
 http://www.forbes.com/companies/aichi-bank/,forbes,Aichi Bank,Japan,Regional Banks,27800000000,500000000
 http://www.forbes.com/companies/total-access-communication/,forbes,Total Access Communication,Thailand,Telecommunications services,3200000000,3100000000
@@ -1953,7 +1953,7 @@ http://www.forbes.com/companies/makita/,forbes,Makita,Japan,Household/Personal C
 http://www.forbes.com/companies/osram-licht/,forbes,OSRAM Licht,,,6100000000,6900000000
 http://www.forbes.com/companies/nippon-steel-trading/,forbes,Nippon Steel Trading,Japan,Diversified Metals & Mining,6300000000,12100000000
 http://www.forbes.com/companies/jindal-steel-power/,forbes,Jindal Steel & Power,India,Iron & Steel,10400000000,3500000000
-http://www.forbes.com/companies/hyundai-wia/,forbes,Hyundai Wia,Korea (Republic of),Auto & Truck Parts,4600000000,6500000000
+http://www.forbes.com/companies/hyundai-wia/,forbes,Hyundai Wia,South Korea,Auto & Truck Parts,4600000000,6500000000
 http://www.forbes.com/companies/toho-holdings/,forbes,Toho Holdings,Japan,Pharmaceuticals,5900000000,12100000000
 http://www.forbes.com/companies/vopak/,forbes,Vopak,Netherlands,Other Transportation,6600000000,1700000000
 http://www.forbes.com/companies/china-fortune-land-development/,forbes,China Fortune Land Development,China,,10200000000,2900000000
@@ -1969,7 +1969,7 @@ http://www.forbes.com/companies/shui-on-land/,forbes,Shui On Land,China,Real Est
 http://www.forbes.com/companies/tpv-technology/,forbes,TPV Technology,Hong Kong,Computer Storage Devices,6300000000,12000000000
 http://www.forbes.com/companies/shandong-iron-and-steel/,forbes,Shandong Iron and Steel,China,Iron & Steel,8800000000,11000000000
 http://www.forbes.com/companies/caixa-economica-montepio-geral/,forbes,Caixa Economica Montepio Geral,Portugal,Regional Banks,27300000000,1700000000
-http://www.forbes.com/companies/inotera-memories/,forbes,Inotera Memories,"Taiwan, Province of China[a]",Semiconductors,3400000000,2000000000
+http://www.forbes.com/companies/inotera-memories/,forbes,Inotera Memories,Taiwan,Semiconductors,3400000000,2000000000
 http://www.forbes.com/companies/konica-minolta/,forbes,Konica Minolta,Japan,Consumer Electronics,9500000000,9400000000
 http://www.forbes.com/companies/jaccs/,forbes,Jaccs,Japan,Consumer Financial Services,27200000000,1100000000
 http://www.forbes.com/companies/oceaneering-international/,forbes,Oceaneering International,United States,Oil Services & Equipment,3100000000,3300000000
