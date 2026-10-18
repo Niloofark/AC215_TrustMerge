@@ -1,9 +1,16 @@
 # data/raw/madi
 
-The `use cases/companies` folder of [MaDI-Bench](https://github.com/wbsg-uni-mannheim/MaDI-Bench), copied unchanged
-(same folder names as upstream, so a full MaDI-Bench clone can replace it here later).
+The `use cases/companies/{base,easy,medium,hard}/input` folders of
+[MaDI-Bench](https://github.com/wbsg-uni-mannheim/MaDI-Bench), copied unchanged
+from the team-pinned commit
+[`062058d09c8abd97026e6d4e9908b433753f58d3`](https://github.com/wbsg-uni-mannheim/MaDI-Bench/tree/062058d09c8abd97026e6d4e9908b433753f58d3/use%20cases/companies).
+Upstream folder names are preserved, so a full MaDI-Bench clone can replace this
+subset later. Workflow notebooks, difficulty configuration, and generated upstream
+outputs are not included.
 
-- Copied from upstream commit `f6b2b7b0`. The team guide pins `062058d09c8abd97026e6d4e9908b433753f58d3`
-  (9 Oct 2026); re-copy from that commit before relying on scores.
+- All input files were verified byte-for-byte against the pinned commit's Git blob
+  hashes. Fusion and normalization gold files are copied only as benchmark inputs;
+  test gold must remain held out from development and tuning.
 - Read only: containers mount `data/raw` read-only at `/data/raw`.
-- Committed to git for MS2 (small files); to move it to DVC later: `git rm -r --cached data/raw && dvc add data/raw`.
+- These CSVs and their supporting schemas, metadata, and gold files are intentionally
+  tracked in Git so a checkout contains the inputs needed by the team and CI.
