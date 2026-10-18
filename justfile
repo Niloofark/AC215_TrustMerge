@@ -1,4 +1,4 @@
-# TrustMerge recipes. Run `just` or `just --list` for the list.
+# Shared commands for local development, Git hooks, and GitHub Actions.
 set shell := ["bash", "-eu", "-o", "pipefail", "-c"]
 
 MADI_DIR := env("MADI_DIR", "data/raw/madi")
@@ -22,7 +22,7 @@ app-logs:
 
 # Run the API test suite with coverage
 api-test:
-    cd containers/api && uv run pytest --cov=trustmerge_api --cov-report=term-missing
+    cd containers/api && uv run --locked pytest --cov=trustmerge_api --cov-report=term-missing
 
 # Dev shell in the API container (run `uvicorn_server` inside for hot reload)
 api-shell:
@@ -30,7 +30,7 @@ api-shell:
 
 # Refresh the frontend's copy of the API contract and its TypeScript types
 openapi:
-    cd containers/api && uv run python -c "import json; from trustmerge_api.config import load_settings; from trustmerge_api.main import create_app; print(json.dumps(create_app(load_settings()).openapi(), indent=4))" > ../frontend/openapi.json
+    cd containers/api && uv run --locked python -c "import json; from trustmerge_api.config import load_settings; from trustmerge_api.main import create_app; print(json.dumps(create_app(load_settings()).openapi(), indent=4))" > ../frontend/openapi.json
     cd containers/frontend && npm run gen:api
 
 # Vite dev server on :5173, proxying /api to the API on :9000
@@ -53,3 +53,98 @@ import-p1 madi_dir=MADI_DIR:
 # Run the ingestion normalization tests
 ingestion-test:
     cd containers/ingestion && uv run --locked --python 3.12 pytest -q
+
+# Install the locked development dependencies for all three components.
+setup: ingestion-install api-install frontend-install
+
+# Run the same checks as CI (run `just setup` first on a fresh clone).
+check: ingestion-test api-check frontend-check
+
+# Install ingestion dependencies with the supported Python version.
+ingestion-install:
+    cd containers/ingestion && uv sync --locked --python 3.12
+
+# Install API dependencies; Python comes from containers/api/.python-version.
+api-install:
+    cd containers/api && uv sync --locked
+
+# Check API lint rules.
+api-lint:
+    cd containers/api && uv run --locked ruff check .
+
+# Check API formatting without changing files.
+api-format-check:
+    cd containers/api && uv run --locked ruff format --check .
+
+# Run all API checks.
+api-check: api-lint api-format-check api-test
+
+# Install frontend dependencies from package-lock.json.
+frontend-install:
+    cd containers/frontend && npm ci
+
+# Run frontend unit tests.
+frontend-test:
+    cd containers/frontend && npm test
+
+# Type-check the frontend and build the production bundle.
+frontend-build:
+    cd containers/frontend && npm run build
+
+# Verify generated API types without overwriting the working copy.
+frontend-contract-check:
+    #!/usr/bin/env sh
+    set -eu
+    cd containers/frontend
+    generated=$(mktemp)
+    trap 'rm -f "$generated"' EXIT HUP INT TERM
+    npm exec --no -- openapi-typescript openapi.json --output "$generated"
+    if ! diff -u src/api/schema.d.ts "$generated"; then
+        echo "API types are stale. Run 'just openapi' and commit openapi.json and src/api/schema.d.ts." >&2
+        exit 1
+    fi
+
+# Run all frontend checks, including API type consistency.
+frontend-check: frontend-test frontend-build frontend-contract-check
+
+# Check staged whitespace/conflict markers and API working-tree style when relevant.
+pre-commit:
+    #!/usr/bin/env sh
+    set -eu
+    git diff --cached --check
+    if git diff --cached --quiet -- containers/api; then
+        exit 0
+    else
+        status=$?
+        if [ "$status" -ne 1 ]; then
+            exit "$status"
+        fi
+    fi
+    {{ quote(just_executable()) }} api-lint api-format-check
+
+# Check the current working tree before pushing; dependencies must be installed.
+pre-push: check
+
+# Enable the tracked Git hooks in this clone without replacing existing hooks.
+hooks-install:
+    #!/usr/bin/env sh
+    set -eu
+    configured=$(git config --get core.hooksPath || true)
+    case "$configured" in
+        .githooks) ;;
+        "")
+            for hook in "$(git rev-parse --git-path hooks)"/*; do
+                case "$hook" in *.sample) continue ;; esac
+                if [ -f "$hook" ] && [ -x "$hook" ]; then
+                    echo "Existing Git hook found: $hook. Integrate it before enabling .githooks." >&2
+                    exit 1
+                fi
+            done
+            ;;
+        *)
+            echo "core.hooksPath is already set to '$configured'. Integrate those hooks before enabling .githooks." >&2
+            exit 1
+            ;;
+    esac
+    git config --local core.hooksPath .githooks
+    echo "Enabled pre-commit and pre-push hooks for this clone."

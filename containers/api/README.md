@@ -44,6 +44,9 @@ just api-test
 
 This runs the API test suite with coverage and prints missing lines. The recipe
 changes into `containers/api` and uses uv to manage the test dependencies.
+Use `just api-install` to install locked dependencies and `just api-check` to run
+the same lint, formatting, and test checks as CI. The [root README](../../README.md#development-and-checks)
+describes the shared checks and optional Git hooks.
 
 ## Configuration
 

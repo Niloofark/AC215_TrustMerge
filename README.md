@@ -137,12 +137,12 @@ To refresh the screenshots, follow the [local API instructions](containers/api/R
 
 ## Run the application
 
-Requires Docker with Compose, Bash, and [just](https://just.systems/man/en/packages.html).
+Requires Docker with Compose, Bash, and [just](https://just.systems/man/en/packages.html) 1.59.0, matching CI.
 Project commands are defined in the root [justfile](justfile). If you already have uv,
 install just and list the available recipes with:
 
 ```bash
-uv tool install rust-just
+uv tool install rust-just==1.59.0
 just --list
 ```
 
@@ -193,17 +193,32 @@ for example `just import-p1 "/path/to/MaDI Bench"`.
 
 Local Python development uses Python 3.12 and uv. Frontend development uses Node 22 and npm. Run these commands from the repo root:
 
+```bash
+just setup          # install the ingestion, API, and frontend dependencies
+just check          # run the same checks as CI
+just hooks-install  # optionally enable the repository's Git hooks in this checkout
+```
+
+The root `justfile` defines the checks shared by GitHub Actions and the hooks:
+
 | Command | Purpose |
 |---|---|
 | `just ingestion-test` | Offline ingestion tests, including `& Co.` name handling and cached mapping validation |
 | `just api-test` | API tests with coverage |
+| `just api-lint` / `just api-format-check` | API Ruff lint and formatting checks |
 | `just api-shell` | Open the API container's development shell; run `uvicorn_server` inside for hot reload |
 | `just frontend-dev` | Install frontend dependencies and start Vite on :5173; requires the API on :9000 |
-| `cd containers/frontend && npm ci && npm test && npm run build` | Frontend tests, TypeScript checks, and production build |
+| `just frontend-test` / `just frontend-build` | Frontend tests, TypeScript checks, and production build |
+| `just frontend-contract-check` | Check that generated frontend API types match the OpenAPI snapshot |
 | `just openapi` | Refresh the OpenAPI snapshot and frontend types after API contract changes; requires frontend dependencies |
 | `just` or `just --list` | List available recipes |
 
-For local API startup, follow the [API README](containers/api/README.md). CI runs ingestion tests, API tests and Ruff checks, frontend tests and builds, and API contract checks.
+For local API startup, follow the [API README](containers/api/README.md).
+
+The optional hooks give local feedback using these recipes. Pre-commit checks staged changes for whitespace errors and conflict markers, then runs API Ruff checks when API files are staged. Ruff checks the working tree; it does not stage or fix files. Pre-push runs the full `just check` suite against the current working tree, including uncommitted edits, rather than isolating the commits being pushed. Install all dependencies with `just setup` first. CI validates the committed code, including the API contract; Claude PR review stays in GitHub Actions.
+
+`just hooks-install` sets the repository's local `core.hooksPath` to `.githooks` and refuses to replace a different hooks path or existing custom hooks. To disable these hooks, run `git config --local --unset core.hooksPath`.
+Hooks require `just` on the PATH used by Git, including when Git runs through an IDE or GUI client.
 
 For new or changed Python functions, prefer type hints on parameters and return values, especially shared data structures. Keep DataFrame column and missing-value validation explicit. Python static type checking is not yet part of CI.
 
