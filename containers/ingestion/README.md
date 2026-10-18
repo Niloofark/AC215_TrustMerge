@@ -112,6 +112,6 @@ match the gold from 140 to 155 of 225.
 
 - Don't delete `data/normalized/` while the container shell is open; exit and rerun `sh docker-shell.sh` if you do.
 - After changing `pyproject.toml`, run `uv lock` before rebuilding.
-- Tests: `make ingestion-test` from the repo root, or `uv run --frozen pytest -q` inside the container.
+- Tests: `just ingestion-test` from the repo root, or `uv run --frozen pytest -q` inside the container.
   CI runs the same offline tests on every PR, including `Thomas Swan & Co. Ltd.` → `Thomas Swan & Co.`,
   cached mapping validation, and the translated CSV output contract. No Gemini credentials are needed.

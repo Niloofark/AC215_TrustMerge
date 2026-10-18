@@ -8,10 +8,10 @@ and unresolved, records reviewer decisions, and exports the consolidated data wi
 
 | How | Command | URL |
 |---|---|---|
-| With the frontend (repo root) | `make app` | API http://localhost:9000/docs, app http://localhost:3000 |
+| With the frontend (repo root) | `just app` | API http://localhost:9000/docs, app http://localhost:3000 |
 | Local, no Docker | `uv sync && TM_RUNS_DIR=../../data/runs TM_STATE_DIR=../../data/app_state uv run uvicorn trustmerge_api.main:app --reload --port 9000` | http://localhost:9000/docs |
 | Dev shell in the container | `./docker-shell.sh`, then `uvicorn_server` | http://localhost:9000/docs |
-| Tests | `uv run pytest --cov=trustmerge_api` (or `make api-test` from the root) | |
+| Tests | `uv run pytest --cov=trustmerge_api` (or `just api-test` from the root) | |
 
 A 39-entity sample of the MaDI-Bench P1 output ships in `sample_data/runs/p1_sample`, so the
 API and the app work from a clean clone before any pipeline has run.
@@ -48,7 +48,7 @@ A run folder with a malformed file is reported as invalid and left out of `/api/
 
 `tm-import-pydi` converts PyDI's `fused.csv` plus `debug_fusion.jsonl` into this layout.
 The fusion container can call it or write the files directly. From the repo root:
-`make import-p1 MADI_DIR=<path to MaDI-Bench>` imports the P1 stored output as `p1_stored`.
+`just import-p1 "<path to MaDI-Bench>"` imports the P1 stored output as `p1_stored`.
 
 ## How confidence works in MS2
 
@@ -78,7 +78,7 @@ merged with DBpedia's Chase Aircraft. That is why the API does not reuse it.
 
 Full schema at `/docs` (Swagger) and `/openapi.json`. The frontend builds its types from a copy in
 `containers/frontend/openapi.json`; a test fails when that copy is out of date. After changing a model, run
-`make openapi` from the repo root. Every endpoint that classifies cells takes
+`just openapi` from the repo root. Every endpoint that classifies cells takes
 `threshold` in [0, 1].
 
 | Method | Path | Purpose |

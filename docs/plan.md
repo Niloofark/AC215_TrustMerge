@@ -14,7 +14,7 @@ Sources: MS1 proposal, the AC215 Milestone 2 page, the MaDI-Bench README, and th
 ## 1. What MS2 is graded on (course page)
 
 1. Environment setup, with a screenshot of running instances (cloud or local).
-2. End-to-end containerized pipeline: a Dockerfile **and a uv `pyproject.toml` per container**, `docker-compose.yml`, one-command run (`make run` or `docker compose up`), data versioning (DVC), logs plus a sample input → output artifact as evidence.
+2. End-to-end containerized pipeline: a Dockerfile **and a uv `pyproject.toml` per container**, `docker-compose.yml`, one-command run (current app: `just app` or `docker compose up`; pipeline orchestration is planned), data versioning (DVC), logs plus a sample input → output artifact as evidence.
 3. "Other modalities" track: robust ingestion/preprocessing pipeline, a baseline model (our baseline matcher + rule fuser), documented early experiments and rationale for next decisions.
 4. App mock-up: a minimal working skeleton with basic UI **and back-end interaction**.
 5. A 15-minute slide deck for the TF meeting, and every member able to explain every part.
@@ -43,7 +43,7 @@ Goal for MS2: screens 1–3 of the wireframe work against real files produced by
 | 1 | Copy the course container pattern (`python:3.12-slim-bookworm`, uv, `pyproject.toml`, `docker-shell.sh`) into `containers/api` and `containers/frontend` | 2 | Dockerfiles, `pyproject.toml` per container |
 | 2 | FastAPI skeleton: `GET /health`, `GET /runs` (lists `data/eval/*.json`), `GET /runs/{id}` (scores), `GET /runs/{id}/records` (fused rows joined with membership → provenance per value), `GET /runs/{id}/queue` (for MS2: rows where sources disagree, using agreement count as a stand-in for confidence), `POST /decisions` (append to `data/decisions/<run>.jsonl`), `GET /runs/{id}/export.csv` | 5 | `containers/api/src/` with a pydantic model for `Decision` and `Candidate` |
 | 3 | Frontend with the three screens from the mock: upload/sources + detected mapping (static for MS2), review queue with candidate values + evidence + Accept/Edit/Unresolved, export page. Pick Streamlit unless the team wants React | 5 | `containers/frontend/src/` |
-| 4 | Wire `api` and `frontend` into `docker-compose.yml` with `data/` mounted; add `make app` | 1 | compose entries |
+| 4 | Wire `api` and `frontend` into `docker-compose.yml` with `data/` mounted; add `just app` | 1 | compose entries |
 | 5 | A fixture: a tiny `fused.csv` + `membership.csv` + eval JSON checked into `containers/api/tests/fixtures/` so the app runs before the pipeline is done, plus 3 pytest tests on the API | 2 | tests |
 | 6 | README section "Application skeleton" with screenshots, and 2 slides for the deck | 1 | docs |
 
@@ -55,7 +55,7 @@ Decision to raise Monday: Streamlit (fast, Python only, fine for MS2–MS3) vers
 - Tue 14: ingestion + DVC remote working; evaluation container scores P1 stored output and matches `results/scores_v2.json`; API skeleton running on fixtures.
 - Wed 15: P1 rerun (or `v0` fallback) produces `membership.csv`; rule fuser produces `fused.csv`; frontend screens 1–3 on fixtures.
 - Thu 16: scores for P1–P4 stored + our rules on validation and test; error analysis first figures; app reading real files.
-- Fri 17–Sat 18: README (overview, architecture diagram, data versioning, exact run commands, baseline table, error analysis, known issues), `make run` from a clean clone with `dvc pull`, screenshots.
+- Fri 17–Sat 18: README (overview, architecture diagram, data versioning, exact run commands, baseline table, error analysis, known issues), verify `just app` from a clean clone and add the planned pipeline run after `dvc pull`, screenshots.
 - Sun 19: slides; dry-run the 15-minute presentation; each member reads the other three parts.
 - Mon 20: open `milestone2` branch from main, submit commit hash before 10 PM ET.
 

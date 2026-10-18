@@ -37,8 +37,13 @@ npm test               # unit tests (vitest)
 npm run build          # type check, then production build into dist/
 npm run preview        # serve dist/ locally
 npm run gen:api        # regenerate src/api/schema.d.ts after openapi.json changes
-                       # (from the repo root, `make openapi` refreshes openapi.json from the API and runs this)
+                       # (from the repo root, `just openapi` refreshes openapi.json from the API and runs this)
 ```
+
+From the repo root, `just frontend-install`, `just frontend-test`,
+`just frontend-build`, and `just frontend-contract-check` run the shared setup
+and check commands used by CI. See the [root README](../../README.md#development-and-checks)
+for `just` setup and the optional Git hooks.
 
 ## Docker
 
