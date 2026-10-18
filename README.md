@@ -6,6 +6,28 @@ Organizations hold the same company under different names across systems, and th
 
 Ingestion, the API, and the review app are implemented. Matching, fusion, evaluation, and a separate preprocessing container are scaffolds. The app currently reads stored fusion runs and uses source agreement for confidence; see the [API README](containers/api/README.md) for the scoring rules.
 
+## Application screenshots
+
+These screens use the bundled 39-company P1 sample with an auto-accept threshold of 0.75.
+
+### Upload sources
+
+Inspect loaded sources and reference column mappings, preview additional CSV files, and open the selected run for review.
+
+![Sources screen showing loaded CSV sources, reference column mappings, and target schema coverage](docs/screenshots/sources.png)
+
+### Review uncertain cases
+
+Compare candidate values, source evidence, and confidence before accepting a value, editing it, or marking it unresolved.
+
+![Review screen showing status counts, the review queue, and candidate values for an uncertain company match](docs/screenshots/review.png)
+
+### Export consolidated data
+
+Inspect consolidated records and per-value provenance, then download the CSV and reviewer decision log.
+
+![Export screen showing consolidated records, status highlights, selected-value provenance, and download actions](docs/screenshots/export.png)
+
 ## Repository layout
 
 | Path | Content |
