@@ -10,6 +10,7 @@ dbpedia,total_assets_val,target_schema,assets,0.95,llm_based_matching
 dbpedia,annual_income,target_schema,revenue,0.95,llm_based_matching
 forbes,forbes_url,target_schema,id,0.95,llm_based_matching
 forbes,company,target_schema,name,0.95,llm_based_matching
+forbes,url,target_schema,id,0.95,llm_based_matching
 forbes,region,target_schema,country,0.95,llm_based_matching
 forbes,business_segment,target_schema,industry,0.95,llm_based_matching
 forbes,asset_value,target_schema,assets,0.95,llm_based_matching

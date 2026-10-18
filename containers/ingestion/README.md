@@ -31,7 +31,7 @@ file and export the path to a GCP service-account key before `sh docker-shell.sh
 | 3. Schema matching | PyDI `LLMBasedSchemaMatcher` on Gemini 2.5 Pro (Vertex AI, temperature 0, 40 sample rows per source), or the saved mapping. |
 | 4. Evaluate | Scores the mapping against `sm_mapping_gold.json` when the input has one. |
 | 5. Rename | Renames source columns to target columns and drops the rest. |
-| 6. Normalize | PyDI's spec rules from the schema (types; GICS industry names kept only on an exact match), plus:<br>• `name`: legal forms removed ("Deutsche Börse AG" → "Deutsche Börse"); Group, Holdings and Corp are kept, as in the gold<br>• `founded`: `YYYY-MM-DD`<br>• `country`: the schema's CLDR names, as in the gold (e.g. "Korea, Republic of" → "South Korea")<br>• `assets`, `revenue`: commas removed, not rounded, so values that look like billions ("2.8") stay visible<br>• `keypeople`: a JSON list in every row (`["A", "B"]`, one person as `["A"]`, empty if none) |
+| 6. Normalize | PyDI's type rules from the schema, then per column (missing values stay missing):<br>**`name`**: legal form removed, e.g. `Deutsche Börse AG` → `Deutsche Börse`, `Gannett Co., Inc.` → `Gannett` (Group, Holdings, Company kept)<br>**`founded`**: `YYYY-MM-DD`<br>**`country`**: the schema's CLDR name, e.g. `Korea, Republic of` → `South Korea`<br>**`industry`**: GICS name on an exact match, otherwise kept as is (full mapping left for fusion)<br>**`assets`, `revenue`**: commas removed, not rounded, so a value like `2.8` stays visible<br>**`keypeople`**: JSON list, e.g. `["A", "B"]` or `["A"]` |
 | 7. Write | One CSV per source: `record_id`, `source`, then the target columns that source has. |
 
 ## How it differs from MaDI-Bench
@@ -41,6 +41,9 @@ file and export the path to a GCP service-account key before `sh docker-shell.sh
   target column names after matching. So the same code works for any set of files described by a `target_schema.json`.
 - **Gemini instead of GPT-5**, matching the class stack (Vertex AI). The mapping is run once and saved, so later
   runs and teammates don't need a key.
+- **Normalization.** Same dates and exact-match GICS step as MaDI. Different: legal forms are removed from names
+  (MaDI keeps them); countries use the schema's CLDR names, not pycountry's ISO names ("South Korea", not "Korea,
+  Republic of"); money is not rounded (MaDI rounds DBpedia amounts to integers); `keypeople` is always a JSON list.
 - **Containerized.** Class-style `Dockerfile` (uv, non-root user) plus `docker-shell.sh`. The repo's `data/` is
   mounted at `/data` (`data/raw` read-only); data is never copied into the image.
 
@@ -68,14 +71,17 @@ and nothing is lost when the container exits. The data is never baked into the i
 
 ## Normalization left for later
 
-Milestone 1 also listed these. They were tested against the MaDI-Bench gold and left out of ingestion:
+Milestone 1 also listed the steps below. The rules in `cli.py` are generic and were not tuned on any gold file;
+the numbers here use only the **validation** split (fusion `validation_set`, `normalization/validation.csv`, and the
+train and val entity-matching pairs), never the test split. On that split, suffix removal raised names that exactly
+match the gold from 140 to 155 of 225.
 
 - **GICS industry mapping → fusion.** Most values need meaning, not spelling ("Asset management" → Capital Markets),
-  so it needs an LLM: exact matching gets 8/55 gold cases and fuzzy matching 21/55. MaDI-Bench's own run doesn't use
-  an LLM here either. It has to run before fusion compares industries, or "Regional Banks" and "Bank" look like a conflict.
-- **Money scale detection → fusion.** Some DBpedia amounts are millions or billions written as small numbers, but a
-  bare "837" could be either: a rule fixed 4 of 6 testable rows and made 2 badly wrong. Fusion can catch these by
-  comparing against Forbes for the same company.
+  so it needs an LLM: exact matching gets 6 of 36 validation cases and fuzzy matching 16. MaDI-Bench's own run doesn't
+  use an LLM here either. It has to run before fusion compares industries, or "Regional Banks" and "Bank" look like a conflict.
+- **Money scale detection → fusion.** Some DBpedia amounts are millions or billions written as small numbers. A simple
+  rule (under 1,000 → billions, under 1M → millions) fixed 33 of 45 such values checked against Forbes but turned 12
+  into wrong amounts, because a bare "849" can be either. Fusion can settle these with the other sources.
 - **Encoding repair: left as is.** 48 rows (46 DBpedia, 2 FullContact) have broken characters, e.g. "�?guas de
   Portugal". The raw file already lost the character, so it can't be repaired from the text (DBpedia's URI still has
   the right spelling if this matters later).
@@ -95,3 +101,4 @@ Milestone 1 also listed these. They were tested against the MaDI-Bench gold and 
 
 - Don't delete `data/normalized/` while the container shell is open; exit and rerun `sh docker-shell.sh` if you do.
 - After changing `pyproject.toml`, run `uv lock` before rebuilding.
+- Tests: `python test_cli.py` inside the container.

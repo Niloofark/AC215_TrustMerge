@@ -228,23 +228,30 @@ def to_json_list(value):
     return json.dumps(items, ensure_ascii=False) if items else np.nan
 
 
-# Legal forms removed from the end of company names. Group, Holdings, Company and Corp are kept,
-# because the gold keeps them ("Volkswagen Group", "TCL Corp").
-LEGAL_SUFFIXES = r"(inc|incorporated|corporation|ltd|limited|llc|plc|ag|se|sa|s\.a|nv|n\.v|bv|spa|s\.p\.a|ab|asa|as|a/s|oyj|gmbh|kgaa|bhd|berhad|tbk|pjsc|ojsc|jsc|oao)"
+# Legal forms removed from the end of company names: the ones the target schema names (Ltd, Inc, Corp, LLC,
+# SE, GmbH, AG, SARL, SAS), their long forms, and other common company legal forms. Business words such as
+# Group, Holdings or Company are not legal forms, so they stay.
+LEGAL_FORMS = (
+    r"inc|incorporated|corp|corporation|ltd|limited|llc|plc|lp|llp|"
+    r"ag|se|gmbh|kgaa|sarl|sas|sa|s\.a|nv|n\.v|bv|b\.v|spa|s\.p\.a|srl|"
+    r"ab|asa|as|a/s|oy|oyj|pty|pte|bhd|berhad|tbk|pjsc|ojsc|jsc|oao|pao"
+)
 
 
 def strip_legal_suffix(name):
-    """Remove legal forms from the end of a name, e.g. "Deutsche Börse AG" -> "Deutsche Börse"."""
+    """Remove a legal form from the end of a name, e.g. "Deutsche Börse AG" -> "Deutsche Börse"."""
     if pd.isna(name):
         return name
-    # "Atlantia (company)", "CIT Group Inc (DEL)"
-    name = re.sub(r"\s*\((the|company|group|[A-Z]{2,4})\)\s*$", "", str(name), flags=re.I)
-    # Twice, for double suffixes such as "Co. Ltd."
-    for _ in range(2):
-        shorter = re.sub(rf"[\s,]+{LEGAL_SUFFIXES}\.?$", "", name, flags=re.I)
-        if shorter == name or not shorter.strip():
-            break
-        name = shorter
+    name = str(name).strip()
+    # A trailing note in brackets: a lowercase description, as in Wikipedia titles ("Atlantia (company)",
+    # "Queen (band)"), or a short all-caps code ("CIT Group Inc (DEL)"). Case-sensitive on purpose, so
+    # "Fannie Mae (Fannie Mae)" stays.
+    name = re.sub(r"\s*\(([a-z][a-z ]*|[A-Z]{2,4})\)$", "", name)
+    shorter = re.sub(rf"[\s,]+({LEGAL_FORMS})\.?$", "", name, flags=re.I)
+    # Never leave an empty name: a name that is only a legal form ("AG") stays as it is
+    if shorter != name and shorter.strip():
+        # "Co." right before a legal form is part of it ("Best Buy Co., Inc."); a lone "Company" stays
+        name = re.sub(r"[\s,]+co\.?$", "", shorter, flags=re.I) or shorter
     return name.strip()
 
 
