@@ -10,8 +10,6 @@ Ingestion, the API, and the review app are implemented. Matching, fusion, evalua
 
 | Path | Content |
 |---|---|
-| `AGENTS.md` | Repository instructions for coding agents, including the required PR review loop |
-| `CLAUDE.md`, `GEMINI.md` | Import the shared instructions from `AGENTS.md` for Claude Code and Gemini CLI |
 | `containers/ingestion` | Schema matching, PyDI normalization, and one cleaned CSV per source ([README](containers/ingestion/README.md)) |
 | `containers/preprocessing`, `containers/matching`, `containers/fusion`, `containers/evaluation` | Scaffolds for the remaining pipeline stages |
 | `containers/api` | FastAPI service: runs, review queue, decisions, provenance export ([README](containers/api/README.md)) |
@@ -20,6 +18,8 @@ Ingestion, the API, and the review app are implemented. Matching, fusion, evalua
 | `data/normalized/` | Committed source CSVs and the cached schema mapping |
 | `data/runs/<run_id>/` | Local fusion runs read by the API; ignored by Git |
 | `docs/` | [Project plan](docs/plan.md), [team guide (PDF)](docs/TrustMerge_Team_Guide_1.pdf), and [Claude PR reviewer](docs/pr-reviewer.md) |
+| `AGENTS.md` | Repository instructions for coding agents, including the required PR review loop |
+| `CLAUDE.md`, `GEMINI.md` | Import the shared instructions from `AGENTS.md` for Claude Code and Gemini CLI |
 
 ## Data flow
 
