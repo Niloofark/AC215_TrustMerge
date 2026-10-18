@@ -53,7 +53,7 @@ flowchart TB
     ingestion -->|"Schema matching when cache is absent"| gemini
 ```
 
-The [Compose configuration](docker-compose.yml) mounts the repository's `data/` at `/data` in the API container. The API treats run files as read-only and saves decisions separately; this is application behavior, not a read-only Docker mount. It also includes a bundled sample in `sample_data/runs/p1_sample/`. nginx serves the app at `http://localhost:3000` and forwards `/api/` requests to FastAPI. The API is also exposed locally at `http://localhost:9000`.
+The [Compose configuration](docker-compose.yml) mounts the repository's `data/` at `/data` in the API container. The API treats run files as read-only and saves decisions separately; this is application behavior, not a read-only Docker mount. It also includes a bundled sample in [containers/api/sample_data/runs/p1_sample/](containers/api/sample_data/runs/p1_sample/). nginx serves the app at `http://localhost:3000` and forwards `/api/` requests to FastAPI. The API is also exposed locally at `http://localhost:9000`.
 
 Ingestion already handles normalization. Separate preprocessing, matching, fusion, and evaluation containers remain scaffolds and are not started by Compose. The data-flow diagram below shows where the planned stages fit.
 
@@ -105,7 +105,7 @@ flowchart TB
     class matching,fusion,evaluation planned
 ```
 
-Ingestion reads the cached `data/normalized/schema_mapping.csv`, or generates and saves it through Gemini when absent. The normalized tables are ready for the planned matching and fusion stages. Today, the app reads the bundled sample or a run created by the P1 importer.
+Ingestion reads the cached `data/normalized/schema_mapping.csv`, or generates and saves it through Gemini when absent. The normalized tables are ready for the planned matching and fusion stages. In that planned pipeline, matching produces cluster membership; fusion carries that membership into the run folder alongside fused values and candidates. Today, the app reads the bundled sample or a run created by the P1 importer.
 
 Each run needs `fused.csv`, plus `candidates.csv` for review; `membership.csv`, `scores.json`, and `run.json` are optional. `scores.json` contains benchmark accuracy, not per-value confidence. The API computes confidence from source agreement, or uses matching candidates' model scores when supplied. The full contract and scoring rules are in the [API README](containers/api/README.md).
 
@@ -133,7 +133,7 @@ Inspect consolidated records and the selected value's provenance, then download 
 
 ![Export screen showing consolidated records, status highlights, selected-value provenance, and CSV and JSONL downloads](docs/screenshots/export.png)
 
-To refresh the screenshots, run the app with an empty temporary `TM_STATE_DIR` using the [local API instructions](containers/api/README.md#local-api-without-docker), select `p1_sample`, and set the threshold to `0.75`. Capture each screen at a 1440 px viewport width after it loads, without saving review decisions. Keep the images in `docs/screenshots/` in sync with the UI.
+To refresh the screenshots, follow the [local API instructions](containers/api/README.md#local-api-without-docker), replacing `TM_STATE_DIR=../../data/app_state` in the startup command with `TM_STATE_DIR="$(mktemp -d)"` to use an empty temporary directory. In another terminal, run `just frontend-dev` and open http://localhost:5173. Select `p1_sample` and set the threshold to `0.75`. Capture each screen at a 1440 px viewport width after it loads, without saving review decisions. Keep the images in `docs/screenshots/` in sync with the UI.
 
 ## Run the application
 
