@@ -172,8 +172,9 @@ jobs:
             course requirement; the pipeline containers are still just a
             Dockerfile); the frontend uses `package.json` +
             `package-lock.json`. Read the checked-out README and task-runner
-            file for the supported startup and test commands. Validate that
-            those commands work from a clean clone. Do not infer a course
+            file for the supported startup and test commands. Statically check
+            that those commands resolve from a clean clone (recipes exist and
+            referenced paths and files are committed). Do not infer a course
             requirement for a particular task runner from this workflow.
 
             # Step 0 — Load context
