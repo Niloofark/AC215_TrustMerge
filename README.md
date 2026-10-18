@@ -10,9 +10,9 @@ Ingestion, the API, and the review app are implemented. Matching, fusion, evalua
 
 These screens use the bundled 39-company P1 sample with an auto-accept threshold of 0.75.
 
-### Upload sources
+### Inspect sources
 
-Inspect loaded sources and reference column mappings, preview additional CSV files, and open the selected run for review.
+Inspect loaded sources and reference column mappings, preview additional CSV files, and open the selected run for review. CSV uploads provide a preview; they do not change the loaded run.
 
 ![Sources screen showing loaded CSV sources, reference column mappings, and target schema coverage](docs/screenshots/sources.png)
 
@@ -24,9 +24,11 @@ Compare candidate values, source evidence, and confidence before accepting a val
 
 ### Export consolidated data
 
-Inspect consolidated records and per-value provenance, then download the CSV and reviewer decision log.
+Inspect consolidated records and per-value provenance, then download the CSV and reviewer decision log. The records table scrolls within the page, so the screenshot shows only part of the 39-row result.
 
 ![Export screen showing consolidated records, status highlights, selected-value provenance, and download actions](docs/screenshots/export.png)
+
+To refresh these screenshots, run `just app`, choose the bundled P1 sample with no saved review decisions, set the threshold to 0.75, and capture each step at a 1440 px viewport width. Keep the images in `docs/screenshots/` in sync with the UI.
 
 ## Repository layout
 
