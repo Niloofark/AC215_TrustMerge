@@ -1,38 +1,45 @@
 # Shared commands for local development, Git hooks, and GitHub Actions.
-set shell := ["sh", "-eu", "-c"]
+set shell := ["bash", "-eu", "-o", "pipefail", "-c"]
 
-# List available recipes.
-default:
-    @just --list
+MADI_DIR := env("MADI_DIR", "data/raw/madi")
 
-# Build and start the API (:9000) and review app (:3000).
+# List available recipes (the default command)
+help:
+    @{{ quote(just_executable()) }} --list
+
+# Build and start the API (:9000) and the review app (:3000)
 app:
     docker compose up --build -d api frontend
     @echo "Review app: http://localhost:3000   API docs: http://localhost:9000/docs"
 
-# Stop the application containers.
+# Stop the app
 app-down:
     docker compose down
 
-# Follow application logs.
+# Follow API and frontend logs
 app-logs:
     docker compose logs -f api frontend
 
-# Open the API development container (run `uvicorn_server` inside).
+# Run the API test suite with coverage
+api-test:
+    cd containers/api && uv run --locked pytest --cov=trustmerge_api --cov-report=term-missing
+
+# Dev shell in the API container (run `uvicorn_server` inside for hot reload)
 api-shell:
     cd containers/api && ./docker-shell.sh
 
-# Install frontend dependencies and start Vite on :5173; requires the API on :9000.
+# Refresh the frontend's copy of the API contract and its TypeScript types
+openapi:
+    cd containers/api && uv run --locked python -c "import json; from trustmerge_api.config import load_settings; from trustmerge_api.main import create_app; print(json.dumps(create_app(load_settings()).openapi(), indent=4))" > ../frontend/openapi.json
+    cd containers/frontend && npm run gen:api
+
+# Vite dev server on :5173, proxying /api to the API on :9000
 frontend-dev: frontend-install
     cd containers/frontend && npm run dev
 
-# Import stored P1 output: `just import-p1 data/upstream/madi`.
-[positional-arguments]
-import-p1 madi_dir="data/raw/madi":
-    #!/usr/bin/env sh
-    set -eu
-    madi_path=$(CDPATH= cd -- "$1" && pwd)
-    docker compose run --rm --no-deps -v "$madi_path:/madi:ro" api \
+# Import stored P1 output into data/runs/p1_stored; optionally pass the MaDI-Bench path
+import-p1 madi_dir=MADI_DIR:
+    docker compose run --rm --no-deps -v {{ quote(absolute_path(madi_dir) + ":/madi:ro") }} api \
         tm-import-pydi \
         --fused "/madi/use cases/companies/base/output/data_fusion/fused.csv" \
         --debug "/madi/use cases/companies/base/output/data_fusion/debug_fusion.jsonl" \
@@ -40,6 +47,12 @@ import-p1 madi_dir="data/raw/madi":
         --out /data/runs/p1_stored \
         --method "P1 (MaDI-Bench stored output)" \
         --description "Human-designed PyDI pipeline from the MaDI-Bench paper, Companies base task."
+
+# Pipeline owners: add ingest / preprocess / match / fuse / evaluate recipes here.
+
+# Run the ingestion normalization tests
+ingestion-test:
+    cd containers/ingestion && uv run --locked --python 3.12 pytest -q
 
 # Install the locked development dependencies for all three components.
 setup: ingestion-install api-install frontend-install
@@ -50,10 +63,6 @@ check: ingestion-test api-check frontend-check
 # Install ingestion dependencies with the supported Python version.
 ingestion-install:
     cd containers/ingestion && uv sync --locked --python 3.12
-
-# Run the offline ingestion tests.
-ingestion-test:
-    cd containers/ingestion && uv run --locked --python 3.12 pytest -q
 
 # Install API dependencies; Python comes from containers/api/.python-version.
 api-install:
@@ -66,10 +75,6 @@ api-lint:
 # Check API formatting without changing files.
 api-format-check:
     cd containers/api && uv run --locked ruff format --check .
-
-# Run API tests with coverage, including the OpenAPI snapshot check.
-api-test:
-    cd containers/api && uv run --locked pytest --cov=trustmerge_api --cov-report=term-missing
 
 # Run all API checks.
 api-check: api-lint api-format-check api-test
@@ -101,11 +106,6 @@ frontend-contract-check:
 
 # Run all frontend checks, including API type consistency.
 frontend-check: frontend-test frontend-build frontend-contract-check
-
-# Refresh the OpenAPI snapshot and frontend types after an API contract change.
-openapi:
-    cd containers/api && uv run --locked python -c "import json; from trustmerge_api.config import load_settings; from trustmerge_api.main import create_app; print(json.dumps(create_app(load_settings()).openapi(), indent=4))" > ../frontend/openapi.json
-    cd containers/frontend && npm run gen:api
 
 # Check staged whitespace/conflict markers and API working-tree style when relevant.
 pre-commit:

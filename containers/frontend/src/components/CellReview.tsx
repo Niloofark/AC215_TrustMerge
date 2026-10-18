@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import type { Cell, DecisionIn } from "../api/client";
-import { formatConfidence, formatPercent, formatValue, rawIfDifferent, shortRecordId } from "../utils/format";
+import type { Cell } from "../api/client";
+import { formatConfidence, formatValue, rawIfDifferent, shortRecordId } from "../utils/format";
 import { useShortcuts } from "../utils/hooks";
-import { SourceLanes, sourcesWithValue } from "./SourceLanes";
+import { acceptanceDecision, nameConflict, type Decision } from "../utils/review";
 
-export type Decision = { action: DecisionIn["action"]; value: string | null; note: string };
+export type { Decision } from "../utils/review";
 
 type Props = {
   cell: Cell;
@@ -15,40 +15,37 @@ type Props = {
   onDecide: (decision: Decision) => void;
 };
 
-/**
- * The detail pane for one value in the queue: the candidate values with their
- * sources, the evidence, and the three decisions. The parent renders it with
- * key={cell.cell_id}, so the choice, edit and note reset for every new cell.
- */
+/** Candidate selection stays connected to the API's accept, edit and unresolved decisions. */
 export function CellReview({ cell, attributeTitle, sourceOrder, threshold, saving, onDecide }: Props) {
   const fusedOption = cell.options.find((option) => option.is_selected);
-  const [chosen, setChosen] = useState(fusedOption?.value ?? cell.fused_value);
+  // null is the explicit "None supported" choice; it cannot collide with a source value.
+  const [chosen, setChosen] = useState<string | null>(fusedOption?.value ?? cell.fused_value);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [note, setNote] = useState("");
-  const present = sourcesWithValue(cell.options);
-
-  // Accept needs a value; with nothing fused and no option chosen the reviewer must pick or edit.
-  const canAccept = chosen.trim() !== "";
-  const accept = () => canAccept && onDecide({ action: "accept", value: chosen, note });
+  const [warningDismissed, setWarningDismissed] = useState(false);
+  const { possibleWrongMatch, nameCount } = nameConflict(cell);
+  const acceptedDecision = acceptanceDecision(chosen, note);
+  const canAccept = acceptedDecision !== null;
   const markUnresolved = () => onDecide({ action: "unresolved", value: null, note });
+  const accept = () => {
+    if (acceptedDecision) onDecide(acceptedDecision);
+  };
   const startEdit = () => {
-    setDraft(chosen);
+    setDraft(chosen ?? "");
     setEditing(true);
   };
   const saveEdit = (event: FormEvent) => {
     event.preventDefault();
-    if (draft.trim()) onDecide({ action: "edit", value: draft.trim(), note });
+    if (draft.trim() && !saving) onDecide({ action: "edit", value: draft.trim(), note });
   };
 
-  const shortcuts: Record<string, () => void> = { a: accept, e: startEdit, u: markUnresolved };
+  const shortcuts: Record<string, () => void> = { a: accept, e: startEdit, u: markUnresolved, "0": () => setChosen(null) };
   cell.options.slice(0, 9).forEach((option, index) => {
     shortcuts[String(index + 1)] = () => setChosen(option.value);
   });
   useShortcuts(shortcuts, !saving && !editing);
 
-  // A new cell replaces the buttons the reviewer just clicked; put focus on its heading
-  // instead of letting it fall back to the page, so keyboard users stay in the pane.
   const titleRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (document.activeElement === document.body) titleRef.current?.focus({ preventScroll: true });
@@ -56,107 +53,91 @@ export function CellReview({ cell, attributeTitle, sourceOrder, threshold, savin
 
   return (
     <article className="sheet" aria-labelledby="cell-title">
-      <header className="sheet-head">
-        <h2 id="cell-title" ref={titleRef} tabIndex={-1}>
-          {cell.entity_name} — {attributeTitle}
-        </h2>
-        <dl className="facts">
-          <div>
-            <dt>Confidence</dt>
-            <dd>
-              {formatConfidence(cell.confidence)} <span className="muted">below {threshold.toFixed(2)}</span>
-            </dd>
+      <h2 id="cell-title" ref={titleRef} tabIndex={-1}>
+        {cell.entity_name} — {attributeTitle}
+      </h2>
+      {possibleWrongMatch && !warningDismissed && (
+        <div className="match-notice" role="note">
+          <p><strong>Possible wrong match.</strong> The sources give {nameCount} different names, so these records may not be the same company.</p>
+          <p id="match-dismiss-help">Dismissing this warning is temporary and does not confirm or change the matched records.</p>
+          <div className="actions">
+            <button type="button" className="button small" aria-describedby="match-dismiss-help" onClick={() => setWarningDismissed(true)} disabled={saving}>Dismiss warning for now</button>
           </div>
-          <div>
-            <dt>Sources with a value</dt>
-            <dd>
-              {cell.n_sources} of {sourceOrder.length}
-            </dd>
-          </div>
-          <div>
-            <dt>Matched cluster</dt>
-            <dd title={cell.cluster_id}>{shortRecordId(cell.cluster_id)}</dd>
-          </div>
-        </dl>
-      </header>
-
+        </div>
+      )}
       <fieldset className="options" disabled={saving}>
-        <legend>Candidate values</legend>
+        <legend className="visually-hidden">Candidate values</legend>
+        <div className="candidate-head" aria-hidden="true"><span>Candidate values</span><span>share of sources</span></div>
         {cell.options.length === 0 && <p className="muted">No source gives a value for this attribute.</p>}
         {cell.options.map((option, index) => {
           const raw = rawIfDifferent(cell.attribute, option.value);
-          const isChosen = option.value === chosen;
+          const sourceShare = cell.n_sources > 0 ? option.sources.length / cell.n_sources : 0;
           return (
-            <label key={option.value} className={`option${isChosen ? " is-chosen" : ""}`}>
+            <label key={option.value} className={`option${option.value === chosen ? " is-chosen" : ""}`}>
               <input
+                className="visually-hidden"
                 type="radio"
                 name={`option-${cell.cell_id}`}
-                checked={isChosen}
+                aria-keyshortcuts={index < 9 ? String(index + 1) : undefined}
+                checked={option.value === chosen}
                 onChange={() => setChosen(option.value)}
               />
-              <kbd className="option-key" aria-hidden="true">
-                {index + 1}
-              </kbd>
               <span className="option-body">
                 <span className="option-value">
-                  {formatValue(cell.attribute, option.value) || <span className="muted">empty</span>}
-                  {raw && <span className="option-raw">{raw}</span>}
+                  {index < 9 && <><kbd className="option-key" aria-hidden="true">{index + 1}</kbd>{" "}</>}
+                  {formatValue(cell.attribute, option.value) || "empty"}
                 </span>
-                <span className="option-meta">
-                  <SourceLanes order={sourceOrder} backing={option.sources} present={present} />
-                  <span>{option.sources.join(", ")}</span>
-                  <span>
-                    {option.support} of {cell.n_sources} {cell.n_sources === 1 ? "source" : "sources"}
-                  </span>
-                  <span>
-                    {option.score !== null ? `score ${option.score.toFixed(2)}` : `${formatPercent(option.share, 1)} share`}
-                  </span>
-                  {option.is_selected && <span className="fused-tag">Fused value</span>}
+                {raw && <span className="option-raw">{raw}</span>}
+                <span className="option-meta">{option.sources.join(", ") || "no source"}{option.is_selected && " · fused"}</span>
+                <span className="option-ids" title={option.record_ids.join("\n")}>
+                  {option.record_ids.slice(0, 2).map(shortRecordId).join(", ")}
+                  {option.record_ids.length > 2 && ` +${option.record_ids.length - 2}`}
                 </span>
               </span>
+              <span className="option-score" title={`${option.sources.length} of ${cell.n_sources} sources`}>{sourceShare.toFixed(2)}</span>
             </label>
           );
         })}
+        <label className={`option${chosen === null ? " is-chosen" : ""}`}>
+          <input className="visually-hidden" type="radio" name={`option-${cell.cell_id}`} aria-keyshortcuts="0" checked={chosen === null} onChange={() => setChosen(null)} />
+          <span className="option-value"><kbd className="option-key" aria-hidden="true">0</kbd> None supported</span>
+          <span className="option-score">–</span>
+        </label>
       </fieldset>
 
-      <p className="evidence">{cell.evidence}</p>
+      <div className="evidence">
+        <span className="muted">Evidence</span>
+        <p>{cell.evidence}</p>
+        <p>Confidence {formatConfidence(cell.confidence)} is below the auto-accept threshold {threshold.toFixed(2)}.</p>
+      </div>
 
-      <label className="field">
-        <span>Note (optional)</span>
-        <input value={note} maxLength={2000} onChange={(event) => setNote(event.target.value)} disabled={saving} />
-      </label>
+      <details className="review-notes">
+        <summary>Note and record details</summary>
+        <div className="review-notes-body">
+          <p className="hint">{cell.n_sources} of {sourceOrder.length} sources provide a value. Confidence is based on {cell.confidence_source === "agreement" ? "source agreement" : "model scores"}. Matched cluster: {shortRecordId(cell.cluster_id)}.</p>
+          <label className="field">
+            <span>Note (optional)</span>
+            <input value={note} maxLength={2000} onChange={(event) => setNote(event.target.value)} disabled={saving} />
+          </label>
+        </div>
+      </details>
 
       {editing ? (
         <form className="edit-form" onSubmit={saveEdit}>
           <label className="field">
-            <span>Corrected value</span>
-            <input
-              autoFocus
-              value={draft}
+            <span className="visually-hidden">Corrected value</span>
+            <input autoFocus placeholder="Corrected value" value={draft} disabled={saving}
               onChange={(event) => setDraft(event.target.value)}
-              onKeyDown={(event) => event.key === "Escape" && setEditing(false)}
-            />
+              onKeyDown={(event) => event.key === "Escape" && !saving && setEditing(false)} />
           </label>
-          <div className="actions">
-            <button type="submit" className="button pen" disabled={saving || !draft.trim()}>
-              Save edit
-            </button>
-            <button type="button" className="button" onClick={() => setEditing(false)}>
-              Cancel
-            </button>
-          </div>
+          <button type="submit" className="button primary" disabled={saving || !draft.trim()}>Save edit</button>
+          <button type="button" className="button" onClick={() => setEditing(false)} disabled={saving}>Cancel</button>
         </form>
       ) : (
-        <div className="actions">
-          <button type="button" className="button pen" onClick={accept} disabled={saving || !canAccept}>
-            Accept <kbd>a</kbd>
-          </button>
-          <button type="button" className="button" onClick={startEdit} disabled={saving}>
-            Edit <kbd>e</kbd>
-          </button>
-          <button type="button" className="button" onClick={markUnresolved} disabled={saving}>
-            Mark unresolved <kbd>u</kbd>
-          </button>
+        <div className="decision-actions">
+          <button type="button" className="button primary" onClick={accept} disabled={saving || !canAccept} title="Accept (a)">Accept</button>
+          <button type="button" className="button" onClick={startEdit} disabled={saving} title="Edit (e)">Edit</button>
+          <button type="button" className="button" onClick={markUnresolved} disabled={saving} title="Mark unresolved (u)">Unresolved</button>
         </div>
       )}
     </article>

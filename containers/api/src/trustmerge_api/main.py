@@ -305,7 +305,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         history = [d for d in svc.decisions.all(run_id) if d["cell_id"] == cell_id]
         current = history[-1] if history and is_current(cell, history[-1]) else None
         base = cell_out(run, cell, t, current, entity_name(run, cell))
-        return CellDetail(**base.model_dump(), history=[DecisionOut(**d) for d in history])
+        # Match individual candidates, as the CSV export does. An option group's
+        # representative need not share every member's relation to a reviewer edit.
+        final_sources = sorted(
+            {
+                c.source or c.record_id
+                for c in cell.candidates
+                if values_agree(cell.attribute, c.value, base.final_value)
+            }
+        )
+        return CellDetail(
+            **base.model_dump(),
+            final_sources=final_sources,
+            history=[DecisionOut(**d) for d in history],
+        )
 
     @app.post("/api/runs/{run_id}/decisions", response_model=DecisionOut, status_code=201, tags=["review"])
     def record_decision(run_id: str, body: DecisionIn, svc: Services = Depends(get_services)) -> DecisionOut:

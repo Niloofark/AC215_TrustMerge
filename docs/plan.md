@@ -14,7 +14,7 @@ Sources: MS1 proposal, the AC215 Milestone 2 page, the MaDI-Bench README, and th
 ## 1. What MS2 is graded on (course page)
 
 1. Environment setup, with a screenshot of running instances (cloud or local).
-2. End-to-end containerized pipeline: a Dockerfile **and a uv `pyproject.toml` per container**, `docker-compose.yml`, one-command run (current app: `just app` or `docker compose up`; pipeline orchestration is planned), data versioning (DVC), logs plus a sample input → output artifact as evidence.
+2. End-to-end containerized pipeline: a Dockerfile **and a uv `pyproject.toml` per container**, `docker-compose.yml`, one-command run (planned `just run` or `docker compose up`), data versioning (DVC), logs plus a sample input → output artifact as evidence.
 3. "Other modalities" track: robust ingestion/preprocessing pipeline, a baseline model (our baseline matcher + rule fuser), documented early experiments and rationale for next decisions.
 4. App mock-up: a minimal working skeleton with basic UI **and back-end interaction**.
 5. A 15-minute slide deck for the TF meeting, and every member able to explain every part.
@@ -55,7 +55,7 @@ Decision to raise Monday: Streamlit (fast, Python only, fine for MS2–MS3) vers
 - Tue 14: ingestion + DVC remote working; evaluation container scores P1 stored output and matches `results/scores_v2.json`; API skeleton running on fixtures.
 - Wed 15: P1 rerun (or `v0` fallback) produces `membership.csv`; rule fuser produces `fused.csv`; frontend screens 1–3 on fixtures.
 - Thu 16: scores for P1–P4 stored + our rules on validation and test; error analysis first figures; app reading real files.
-- Fri 17–Sat 18: README (overview, architecture diagram, data versioning, exact run commands, baseline table, error analysis, known issues), verify `just app` from a clean clone and add the planned pipeline run after `dvc pull`, screenshots.
+- Fri 17–Sat 18: README (overview, architecture diagram, data versioning, exact run commands, baseline table, error analysis, known issues), planned `just run` from a clean clone with `dvc pull`, screenshots.
 - Sun 19: slides; dry-run the 15-minute presentation; each member reads the other three parts.
 - Mon 20: open `milestone2` branch from main, submit commit hash before 10 PM ET.
 

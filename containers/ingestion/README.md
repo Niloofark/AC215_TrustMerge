@@ -6,15 +6,18 @@ Docker, and never names a source file in code.
 
 ## Run it
 
-Requires Docker Desktop (running) and git.
+Requires Docker Desktop (running) and git. For a new checkout:
 
 ```bash
 git clone https://github.com/Niloofark/ac215-trust-the-merge.git
 cd ac215-trust-the-merge/containers/ingestion
 sh docker-shell.sh         # build the image, open a shell in the container
-python cli.py              # run all 7 steps
-exit
+python cli.py              # inside the container: run all 7 steps
+exit                      # return to the host shell
 ```
+
+For an existing checkout, start with `cd containers/ingestion` from the repository
+root, then run the shell and CLI commands above.
 
 Results land in `data/normalized/` at the repo root.
 The source tables, normalized CSVs and cached schema mapping are intentionally committed so teammates can
@@ -28,6 +31,28 @@ Before using a cached mapping, ingestion checks that its datasets and columns ma
 that each source has an ID mapping, and that mappings are unambiguous. Switching to an incompatible input
 (for example, `hard/` with the saved `base/` mapping) fails with an explanation instead of writing incomplete
 tables. Supply a mapping for that input, or remove the old cache to rerun Gemini.
+
+## Tests
+
+For host-side tests, install just using the
+[root README setup instructions](../../README.md#run-the-application), plus uv and
+Python 3.12. Run from the repository root:
+
+```bash
+just ingestion-test
+```
+
+The recipe changes into `containers/ingestion`, uses the committed lockfile, and
+selects Python 3.12. Alternatively, in the ingestion container shell opened above
+(working directory `/app`), run:
+
+```bash
+uv run --frozen pytest -q
+```
+
+CI runs the same offline tests on every PR, including `Thomas Swan & Co. Ltd.` →
+`Thomas Swan & Co.`, cached mapping validation, and the translated CSV output
+contract. No Gemini credentials are needed.
 
 ## Steps
 
@@ -112,6 +137,3 @@ match the gold from 140 to 155 of 225.
 
 - Don't delete `data/normalized/` while the container shell is open; exit and rerun `sh docker-shell.sh` if you do.
 - After changing `pyproject.toml`, run `uv lock` before rebuilding.
-- Tests: `just ingestion-test` from the repo root, or `uv run --frozen pytest -q` inside the container.
-  CI runs the same offline tests on every PR, including `Thomas Swan & Co. Ltd.` → `Thomas Swan & Co.`,
-  cached mapping validation, and the translated CSV output contract. No Gemini credentials are needed.

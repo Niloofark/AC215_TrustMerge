@@ -4,7 +4,7 @@ import type { DecisionOut, Status } from "../api/client";
 
 /**
  * tone picks the visual treatment, the same everywhere in the app:
- * auto = plain ink, review = highlighter, unresolved = hatched, reviewer = blue pen.
+ * auto = plain ink, review = amber dashed, unresolved = italic, reviewer = indigo.
  */
 export type Tone = "auto" | "review" | "unresolved" | "reviewer";
 
