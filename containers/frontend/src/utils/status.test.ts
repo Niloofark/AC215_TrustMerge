@@ -1,0 +1,32 @@
+import { describe, expect, it } from "vitest";
+import { STATUS_INFO, STATUS_ORDER, actionLabel } from "./status";
+
+describe("status mapping", () => {
+  it("labels every API status", () => {
+    expect(STATUS_ORDER.map((status) => STATUS_INFO[status].label)).toEqual([
+      "Auto-accepted",
+      "Needs review",
+      "Unresolved",
+      "Accepted by reviewer",
+      "Edited by reviewer",
+      "Marked unresolved by reviewer",
+    ]);
+  });
+
+  it("groups statuses into the four visual treatments", () => {
+    expect(STATUS_ORDER.map((status) => STATUS_INFO[status].tone)).toEqual([
+      "auto",
+      "review",
+      "unresolved",
+      "reviewer",
+      "reviewer",
+      "reviewer",
+    ]);
+  });
+
+  it("names decision actions in the past tense used by the log", () => {
+    expect(actionLabel("accept")).toBe("Accepted");
+    expect(actionLabel("edit")).toBe("Edited");
+    expect(actionLabel("unresolved")).toBe("Marked unresolved");
+  });
+});

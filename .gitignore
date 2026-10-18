@@ -240,3 +240,7 @@ data/raw/madi/**/output/
 .venv/
 
 .DS_Store
+
+# Node (frontend)
+node_modules/
+.vite/
