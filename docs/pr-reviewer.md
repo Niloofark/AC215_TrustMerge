@@ -29,7 +29,7 @@ One comment with these sections:
 - **Data-contract drift**: a change to `fused.csv`, `membership.csv`, the candidate table, `scores.json`, `run.json`, or `data/eval/*.json` that another container reads, without updating that container in the same PR.
 - **API ↔ frontend drift**: API routes or models changed without regenerating `containers/frontend/openapi.json` and `src/api/schema.d.ts`.
 - **Build parity**: `pyproject.toml` changed without `uv.lock`, `package.json` without `package-lock.json`, or changes that break `make app` from a clean clone.
-- **Data and secrets**: data or model files committed instead of DVC-tracked; API keys, GCP service-account JSON, or `.env` files committed anywhere.
+- **Data and secrets**: data or model files committed instead of DVC-tracked, except the intentionally shared MaDI inputs in `data/raw/madi/`, `data/normalized/*.csv`, and small test fixtures; API keys, GCP service-account JSON, or `.env` files committed anywhere. Shared CSVs should be updated with ingestion changes.
 - **API input handling**: `run_id`, `cell_id`, or upload file names that could read or write outside the data folders.
 - Ordinary correctness bugs, pandas pitfalls (ID dtypes, NaN vs empty string, merges that drop rows), and React/TypeScript issues.
 

@@ -89,7 +89,9 @@ def match_schemas(sources, target_schema, df_target):
     print("Step 3: schema matching")
     if MAPPING_PATH.exists():
         print(f"  using saved mapping {MAPPING_PATH} (delete it to run Gemini again)")
-        return pd.read_csv(MAPPING_PATH)
+        mapping = pd.read_csv(MAPPING_PATH)
+        validate_mapping(mapping, sources, df_target)
+        return mapping
 
     # Imported here so runs with a saved mapping don't need Gemini set up
     from langchain_google_genai import ChatGoogleGenerativeAI
@@ -113,10 +115,43 @@ def match_schemas(sources, target_schema, df_target):
         mappings.append(mapping)
 
     mapping = pd.concat(mappings, ignore_index=True)
+    validate_mapping(mapping, sources, df_target)
     MAPPING_PATH.parent.mkdir(parents=True, exist_ok=True)
     mapping.to_csv(MAPPING_PATH, index=False)
     print(f"  wrote {MAPPING_PATH}")
     return mapping
+
+
+def validate_mapping(mapping, sources, df_target):
+    """Reject stale or ambiguous mappings before they can silently drop source data."""
+    required = {"source_dataset", "source_column", "target_dataset", "target_column"}
+    missing = required - set(mapping.columns)
+    problems = []
+    if missing:
+        problems.append(f"missing mapping columns: {', '.join(sorted(missing))}")
+    else:
+        for row in mapping.itertuples(index=False):
+            if row.source_dataset not in sources:
+                problems.append(f"unknown source dataset {row.source_dataset!r}")
+            elif row.source_column not in sources[row.source_dataset].columns:
+                problems.append(f"{row.source_dataset}: missing source column {row.source_column!r}")
+            if row.target_dataset != df_target.attrs["dataset_name"]:
+                problems.append(f"unknown target dataset {row.target_dataset!r}")
+            if row.target_column not in df_target.columns:
+                problems.append(f"unknown target column {row.target_column!r}")
+        for name in sources:
+            rows = mapping[mapping["source_dataset"] == name]
+            if "id" not in set(rows["target_column"]):
+                problems.append(f"{name}: no mapping to the required id column")
+            for column in ("source_column", "target_column"):
+                if rows[column].duplicated().any():
+                    problems.append(f"{name}: duplicate {column} mappings")
+    if problems:
+        details = "; ".join(dict.fromkeys(problems))
+        raise ValueError(
+            f"Schema mapping does not match the current input: {details}. "
+            f"Use a mapping for {INPUT_DIR}, or remove {MAPPING_PATH} to rerun Gemini."
+        )
 
 
 # ---------------------------------------------------------------- Step 4
@@ -250,8 +285,10 @@ def strip_legal_suffix(name):
     shorter = re.sub(rf"[\s,]+({LEGAL_FORMS})\.?$", "", name, flags=re.I)
     # Never leave an empty name: a name that is only a legal form ("AG") stays as it is
     if shorter != name and shorter.strip():
-        # "Co." right before a legal form is part of it ("Best Buy Co., Inc."); a lone "Company" stays
-        name = re.sub(r"[\s,]+co\.?$", "", shorter, flags=re.I) or shorter
+        # Strip "Co." in "Best Buy Co., Inc.", but preserve "& Co." as part of the name.
+        name = shorter
+        if not re.search(r"&\s*co\.?$", shorter, flags=re.I):
+            name = re.sub(r"[\s,]+co\.?$", "", shorter, flags=re.I) or shorter
     return name.strip()
 
 

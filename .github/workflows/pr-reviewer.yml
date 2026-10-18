@@ -227,8 +227,11 @@ jobs:
                clone.
             8. **Data hygiene**: raw or derived data, model weights, or other
                large files committed to git instead of DVC (`.dvc` pointer
-               files are fine). Small, deliberate test fixtures such as
-               `containers/api/sample_data/` are fine.
+               files are fine). The team intentionally tracks MaDI inputs in
+               `data/raw/madi/` and shared `data/normalized/*.csv` (including
+               the schema mapping); these are allowed by `.gitignore` and
+               must stay consistent with ingestion changes. Small, deliberate
+               test fixtures such as `containers/api/sample_data/` are fine.
 
             **In `containers/api` (Python):**
             9. **Path handling**: `run_id`, `cell_id`, and uploaded file names

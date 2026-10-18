@@ -1,5 +1,5 @@
 # TrustMerge make targets. Run `make help` for the list.
-.PHONY: help app app-down app-logs api-test api-shell frontend-dev openapi import-p1
+.PHONY: help app app-down app-logs api-test api-shell frontend-dev openapi import-p1 ingestion-test
 
 MADI_DIR ?= data/raw/madi
 
@@ -44,3 +44,6 @@ import-p1: ## Import MaDI-Bench P1 stored output as run data/runs/p1_stored (MAD
 		--description "Human-designed PyDI pipeline from the MaDI-Bench paper, Companies base task."
 
 # ---------- Pipeline (owners: add ingest / preprocess / match / fuse / evaluate here) ----------
+
+ingestion-test: ## Run the ingestion normalization tests
+	cd containers/ingestion && uv run --locked --python 3.12 pytest -q

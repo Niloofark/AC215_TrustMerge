@@ -17,10 +17,17 @@ exit
 ```
 
 Results land in `data/normalized/` at the repo root.
+The source tables, normalized CSVs and cached schema mapping are intentionally committed so teammates can
+use them from a clean clone. After changing normalization, regenerate and commit the affected CSVs together
+with the code. Other pipeline artifacts remain ignored unless explicitly tracked with DVC.
 
 Gemini is only called when `data/normalized/schema_mapping.csv` doesn't exist. To re-run matching, delete that
 file and export the path to a GCP service-account key before `sh docker-shell.sh`:
 `export GOOGLE_APPLICATION_CREDENTIALS=/path/to/key.json`. Keep the key outside the repo.
+Before using a cached mapping, ingestion checks that its datasets and columns match the loaded input,
+that each source has an ID mapping, and that mappings are unambiguous. Switching to an incompatible input
+(for example, `hard/` with the saved `base/` mapping) fails with an explanation instead of writing incomplete
+tables. Supply a mapping for that input, or remove the old cache to rerun Gemini.
 
 ## Steps
 
@@ -71,6 +78,10 @@ and nothing is lost when the container exits. The data is never baked into the i
 
 ## Normalization left for later
 
+The exploratory normalization counts below were recorded with the previous `f6b2b7b0` data snapshot;
+they have not been remeasured against the current pinned revision in `data/raw/madi/SOURCE.md`.
+The cached schema-mapping score above was rechecked against the current pin.
+
 Milestone 1 also listed the steps below. The rules in `cli.py` are generic and were not tuned on any gold file;
 the numbers here use only the **validation** split (fusion `validation_set`, `normalization/validation.csv`, and the
 train and val entity-matching pairs), never the test split. On that split, suffix removal raised names that exactly
@@ -101,4 +112,6 @@ match the gold from 140 to 155 of 225.
 
 - Don't delete `data/normalized/` while the container shell is open; exit and rerun `sh docker-shell.sh` if you do.
 - After changing `pyproject.toml`, run `uv lock` before rebuilding.
-- Tests: `python test_cli.py` inside the container.
+- Tests: `make ingestion-test` from the repo root, or `uv run --frozen pytest -q` inside the container.
+  CI runs the same offline tests on every PR, including `Thomas Swan & Co. Ltd.` → `Thomas Swan & Co.`,
+  cached mapping validation, and the translated CSV output contract. No Gemini credentials are needed.

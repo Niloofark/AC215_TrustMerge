@@ -1,7 +1,7 @@
 [project]
 name = "trustmerge-ingestion"
 version = "0.1.0"
-description = "TrustMerge ingestion: load the MaDI-Bench Companies target schema and the three source datasets"
+description = "TrustMerge ingestion: map source columns to a target schema and normalize company records"
 # PyDI pins numpy<2.2, which has no wheels for Python 3.14, so this container uses 3.12
 requires-python = ">=3.12,<3.13"
 dependencies = [
@@ -9,9 +9,12 @@ dependencies = [
     "uma-pydi @ git+https://github.com/wbsg-uni-mannheim/PyDI.git@8623244f872d4662211abb48dd92f2ad5a5e3acf",
     "pandas>=2.0,<3.0",
     "pyarrow>=17.0",
-    # Gemini (Vertex AI) for schema matching in test_cli.py
+    # Gemini (Vertex AI) for schema matching in cli.py
     "langchain-google-genai>=4.0",
 ]
+
+[dependency-groups]
+dev = ["pytest>=8.0"]
 
 [tool.uv]
 # PyDI depends on torch, transformers and profiling libraries that ingestion never imports.

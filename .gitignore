@@ -222,12 +222,14 @@ __marimo__/
 
 
 
-# Data (tracked by DVC, not Git)
-# Exception for MS2: the raw MaDI-Bench inputs are small, so data/raw/ is committed to git.
-# Everything the pipeline writes (normalized/, matching/, fusion/, ...) stays out of git.
+# Data: keep the shared MaDI-Bench inputs and normalized CSVs in Git for teammates.
+# Other pipeline artifacts (matching/, fusion/, runs/, ...) stay local or use DVC.
 data/*
 !data/.gitkeep
 !data/raw/
+!data/normalized/
+data/normalized/*
+!data/normalized/*.csv
 # MaDI's own run outputs (about 85 MB) stay local, as before
 data/raw/madi/**/output/
 
