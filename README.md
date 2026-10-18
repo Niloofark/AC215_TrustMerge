@@ -6,6 +6,32 @@ Organizations hold the same company under different names across systems, and th
 
 Ingestion, the API, and the review app are implemented. Matching, fusion, evaluation, and a separate preprocessing container are scaffolds. The app currently reads stored fusion runs and uses source agreement for confidence; see the [API README](containers/api/README.md) for the scoring rules.
 
+## Application screenshots
+
+These screens use the bundled 39-company P1 sample with an auto-accept threshold of 0.75.
+
+### Inspect sources (step 1: Upload sources)
+
+Inspect loaded sources and reference column mappings, preview additional CSV files, and open the selected run for review. CSV uploads provide a preview; they do not change the loaded run.
+
+![Sources screen showing loaded CSV sources, reference column mappings, and target schema coverage](docs/screenshots/sources.png)
+
+### Review uncertain cases
+
+Compare candidate values, source evidence, and confidence before accepting a value, editing it, or marking it unresolved.
+
+![Review screen showing status counts, the review queue, and candidate values for an uncertain company match](docs/screenshots/review.png)
+
+### Export consolidated data
+
+Inspect consolidated records and per-value provenance, then download the CSV and reviewer decision log. The records table scrolls within the page, so the screenshot shows only part of the 39-row result.
+
+City strings such as `New JerseyTrenton, New Jersey` appear verbatim in the [bundled P1 fusion output](containers/api/sample_data/runs/p1_sample/fused.csv). The screenshots preserve these sample-data artifacts so readers can see the values that need inspection.
+
+![Export screen showing consolidated records, status highlights, selected-value provenance, and download actions](docs/screenshots/export.png)
+
+To refresh these screenshots, run `just app`, choose the bundled P1 sample with no saved review decisions, set the threshold to 0.75, and capture each step at a 1440 px viewport width. Keep the images in `docs/screenshots/` in sync with the UI.
+
 ## Repository layout
 
 | Path | Content |
