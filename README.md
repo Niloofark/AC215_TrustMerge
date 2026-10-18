@@ -106,4 +106,4 @@ For new or changed Python functions, prefer type hints on parameters and return 
 
 Claude reviews non-draft PRs for correctness, security, performance, Python type hints, and test integrity. Missing or imprecise type hints are advisory; demonstrated correctness or contract bugs can be blocking. Its performance pass is a static review, with findings tied to workload and evidence. The [reviewer guide](docs/pr-reviewer.md) explains the checks and how to request another review; a human review is still required before merging.
 
-Authoring agents must follow [AGENTS.md](AGENTS.md) and [repeat the PR review loop](docs/pr-reviewer.md#review-until-convergence): read comments, fix relevant issues, validate, push, wait for re-review, and read again. PR work is complete only when the latest review has no remaining findings, earlier relevant feedback is addressed, and all applicable CI checks pass on the current commit; a green review job alone is not enough.
+Authoring agents must follow the [PR review loop in AGENTS.md](AGENTS.md#pull-request-review-loop). The [reviewer guide](docs/pr-reviewer.md#review-until-convergence) explains completion criteria and pending cases.

@@ -63,17 +63,10 @@ replace runtime column, dtype, or missing-value validation. Missing annotations 
 
 ## Review until convergence
 
-Authoring agents working on PRs must follow the loop in [AGENTS.md](../AGENTS.md):
-**read comments → fix relevant issues → validate → commit and push → wait for re-review → read again**.
-Repeat for each affected PR until the review converges to no remaining findings.
-Agents assigned only to review, including the Claude CI reviewer, report findings
-within their assigned role and do not edit, commit, or push fixes.
-
-1. Read automated and human reviews, ordinary PR comments, inline review threads, and CI results. Track each finding and its resolution across review rounds. Include findings in every section, including advisory issues, nits, and questions; do not stop after fixing only blocking issues.
-2. Check findings against the implementation and fix relevant issues. Run the appropriate tests, lint, formatting, build, and API contract checks, and refresh documentation or screenshots affected by the fixes.
-3. Push fixes to the PR's feature branch. For a non-draft PR, a push automatically requests another review; wait for that run instead of immediately posting another review request.
-4. Wait for CI and the review of the latest commit, then read the newly posted comments. Fix new relevant findings and repeat the loop.
-5. Declare the PR work complete only when the latest review has no remaining findings, all earlier relevant automated and human feedback is addressed, and all applicable CI checks pass on the current head commit. Recheck the head if another commit arrives while waiting.
+The required steps for authoring agents are maintained in one place:
+[AGENTS.md — Pull request review loop](../AGENTS.md#pull-request-review-loop).
+Apply them to each affected PR. The notes below explain how to assess completion
+and handle cases that remain pending.
 
 A green review job means a review was posted; it can still contain findings. A clean
 review of an earlier commit, a skipped review, or an absent comment is not evidence
@@ -96,10 +89,20 @@ required human review before merging.
 
 ## Changing what it checks
 
-The instructions are the `prompt:` block in the workflow file. Edit them in a PR: the PR's own run uses the edited version, so you see the effect right away.
+The instructions are the `prompt:` block in the workflow file. Edit them in a PR:
+reviews triggered by PR events use the edited version. Reviews triggered by
+`@claude` comments use the default-branch workflow while checking out the PR head.
 
 Do not rename the `## Summary` heading in the prompt's output format. The last step of the job counts bot comments with that heading to prove a review was posted, so renaming it makes every run fail.
 
 ## Security note
 
 Any collaborator can edit the workflow in a PR, and a PR runs its own copy of the workflow with access to the secret, so a teammate could print the token. That is acceptable among the four of us. Before adding anyone else to the repo, generate a new token and replace the secret.
+
+Both review trigger paths check out PR-head content. Repository instruction files
+such as `AGENTS.md` may therefore be loaded even when an `@claude` run uses the
+default-branch workflow prompt. Treat these files as PR-controlled input; they do
+not authorize overriding the review-only role or tool permissions. This uses the
+same trusted-collaborator assumption as workflow edits. Accepting untrusted
+contributors requires a separate review of workflow and instruction-loading
+isolation; the role wording in these files is not a security sandbox.
