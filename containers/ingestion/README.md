@@ -31,7 +31,7 @@ file and export the path to a GCP service-account key before `sh docker-shell.sh
 | 3. Schema matching | PyDI `LLMBasedSchemaMatcher` on Gemini 2.5 Pro (Vertex AI, temperature 0, 40 sample rows per source), or the saved mapping. |
 | 4. Evaluate | Scores the mapping against `sm_mapping_gold.json` when the input has one. |
 | 5. Rename | Renames source columns to target columns and drops the rest. |
-| 6. Normalize | PyDI's spec rules from the schema (types, GICS industry lookup), plus:<br>• `founded`: `YYYY-MM-DD`<br>• `country`: the schema's CLDR names, as in the gold (e.g. "Korea, Republic of" → "South Korea")<br>• `assets`, `revenue`: commas removed, not rounded, so values that look like billions ("2.8") stay visible<br>• `keypeople`: a JSON list in every row (`["A", "B"]`, one person as `["A"]`, empty if none) |
+| 6. Normalize | PyDI's spec rules from the schema (types; GICS industry names kept only on an exact match), plus:<br>• `name`: legal forms removed ("Deutsche Börse AG" → "Deutsche Börse"); Group, Holdings and Corp are kept, as in the gold<br>• `founded`: `YYYY-MM-DD`<br>• `country`: the schema's CLDR names, as in the gold (e.g. "Korea, Republic of" → "South Korea")<br>• `assets`, `revenue`: commas removed, not rounded, so values that look like billions ("2.8") stay visible<br>• `keypeople`: a JSON list in every row (`["A", "B"]`, one person as `["A"]`, empty if none) |
 | 7. Write | One CSV per source: `record_id`, `source`, then the target columns that source has. |
 
 ## How it differs from MaDI-Bench
@@ -65,6 +65,20 @@ and nothing is lost when the container exits. The data is never baked into the i
 |---|---|
 | Rows | forbes 2,000, dbpedia 10,085, fullcontact 1,931 |
 | Schema matching | 21/21 correct (precision, recall, F1 = 1.0). MaDI's notebook run with GPT-5: 19/21. |
+
+## Normalization left for later
+
+Milestone 1 also listed these. They were tested against the MaDI-Bench gold and left out of ingestion:
+
+- **GICS industry mapping → fusion.** Most values need meaning, not spelling ("Asset management" → Capital Markets),
+  so it needs an LLM: exact matching gets 8/55 gold cases and fuzzy matching 21/55. MaDI-Bench's own run doesn't use
+  an LLM here either. It has to run before fusion compares industries, or "Regional Banks" and "Bank" look like a conflict.
+- **Money scale detection → fusion.** Some DBpedia amounts are millions or billions written as small numbers, but a
+  bare "837" could be either: a rule fixed 4 of 6 testable rows and made 2 badly wrong. Fusion can catch these by
+  comparing against Forbes for the same company.
+- **Encoding repair: left as is.** 48 rows (46 DBpedia, 2 FullContact) have broken characters, e.g. "�?guas de
+  Portugal". The raw file already lost the character, so it can't be repaired from the text (DBpedia's URI still has
+  the right spelling if this matters later).
 
 ## Known gaps / next steps
 

@@ -5,7 +5,7 @@
                           # Step 3: schema matching with Gemini (or the saved mapping)
                           # Step 4: score the mapping against the gold mapping, if there is one
                           # Step 5: rename columns to the target schema
-                          # Step 6: normalize the values (dates, numbers, countries, industries)
+                          # Step 6: normalize the values (dates, numbers, countries, industries, names)
                           # Step 7: write one CSV per source
 
 Nothing here knows the source files: each CSV in INPUT_DIR / "data" is a source, named after its file.
@@ -228,6 +228,26 @@ def to_json_list(value):
     return json.dumps(items, ensure_ascii=False) if items else np.nan
 
 
+# Legal forms removed from the end of company names. Group, Holdings, Company and Corp are kept,
+# because the gold keeps them ("Volkswagen Group", "TCL Corp").
+LEGAL_SUFFIXES = r"(inc|incorporated|corporation|ltd|limited|llc|plc|ag|se|sa|s\.a|nv|n\.v|bv|spa|s\.p\.a|ab|asa|as|a/s|oyj|gmbh|kgaa|bhd|berhad|tbk|pjsc|ojsc|jsc|oao)"
+
+
+def strip_legal_suffix(name):
+    """Remove legal forms from the end of a name, e.g. "Deutsche Börse AG" -> "Deutsche Börse"."""
+    if pd.isna(name):
+        return name
+    # "Atlantia (company)", "CIT Group Inc (DEL)"
+    name = re.sub(r"\s*\((the|company|group|[A-Z]{2,4})\)\s*$", "", str(name), flags=re.I)
+    # Twice, for double suffixes such as "Co. Ltd."
+    for _ in range(2):
+        shorter = re.sub(rf"[\s,]+{LEGAL_SUFFIXES}\.?$", "", name, flags=re.I)
+        if shorter == name or not shorter.strip():
+            break
+        name = shorter
+    return name.strip()
+
+
 def normalize_sources(sources, spec):
     """Normalize the values of every source. Runs on the target column names, so it works for any source."""
     print("Step 6: normalize values")
@@ -279,6 +299,10 @@ def normalize_sources(sources, spec):
         for col, col_spec in spec.columns.items():
             if col in df.columns and str(col_spec.output_type).startswith("list"):
                 df[col] = df[col].apply(to_json_list)
+
+        # Names without legal forms (Inc, Ltd, AG, ...), as the target schema asks
+        if "name" in df.columns:
+            df["name"] = df["name"].apply(strip_legal_suffix)
 
         if country_names and "country" in df.columns:
             df["country"] = df["country"].apply(to_country_list_name, args=country_names)
