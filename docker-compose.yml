@@ -1,6 +1,6 @@
 # TrustMerge services. `just app` starts the API and the review app.
 # Ports are bound to localhost: the API has no authentication yet.
-# Pipeline containers (ingestion, preprocessing, matching, fusion, evaluation) are added
+# Pipeline containers (ingestion, matching, fusion, evaluation) are added
 # by their owners and write their runs to ./data/runs, which the API reads.
 name: trustmerge
 

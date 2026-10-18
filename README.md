@@ -4,15 +4,15 @@ AC215 Fall 2026 project by Niloofar Karimi, Lily Nguyen, Farzin Golkhosh, and An
 
 Organizations hold the same company under different names across systems, and the copies disagree. TrustMerge fuses company records from Forbes, DBpedia, and FullContact (the Companies task of [MaDI-Bench](https://github.com/wbsg-uni-mannheim/MaDI-Bench)) and gives every fused value a confidence. Values above a threshold are accepted automatically. The rest go to a reviewer with the candidate values and their sources. The goal is to raise the share of values accepted automatically while keeping the error rate of accepted values below a chosen tolerance.
 
-Ingestion, the API, and the review app are implemented. Matching, fusion, evaluation, and a separate preprocessing container are scaffolds. The app currently reads stored fusion runs and uses source agreement for confidence; see the [API README](containers/api/README.md) for the scoring rules.
+Ingestion (which also normalizes the source tables), the API, and the review app are implemented. Matching, fusion, and evaluation are scaffolds. The app currently reads stored fusion runs and uses source agreement for confidence; see the [API README](containers/api/README.md) for the scoring rules.
 
 ## Repository layout
 
 | Path | Content |
 |---|---|
 | `justfile` | Project commands for running the app, tests, API generation, and P1 imports (`just --list`) |
-| `containers/ingestion` | Schema matching, PyDI normalization, and one cleaned CSV per source ([README](containers/ingestion/README.md)) |
-| `containers/preprocessing`, `containers/matching`, `containers/fusion`, `containers/evaluation` | Scaffolds for the remaining pipeline stages |
+| `containers/ingestion` | Schema matching, PyDI normalization, and one cleaned CSV per source; ingestion and normalization share this one container ([README](containers/ingestion/README.md)) |
+| `containers/matching`, `containers/fusion`, `containers/evaluation` | Scaffolds for the remaining pipeline stages |
 | `containers/api` | FastAPI service: runs, review queue, decisions, provenance export ([README](containers/api/README.md)) |
 | `containers/frontend` | React review app ([README](containers/frontend/README.md)) |
 | `data/raw/madi/` | Committed MaDI-Bench inputs at the team-pinned revision ([provenance](data/raw/madi/SOURCE.md)) |
@@ -55,7 +55,7 @@ flowchart TB
 
 The [Compose configuration](docker-compose.yml) mounts the repository's `data/` at `/data` in the API container. The API treats run files as read-only and saves decisions separately; this is application behavior, not a read-only Docker mount. It also includes a bundled sample in [containers/api/sample_data/runs/p1_sample/](containers/api/sample_data/runs/p1_sample/). nginx serves the app at `http://localhost:3000` and forwards `/api/` requests to FastAPI. The API is also exposed locally at `http://localhost:9000`.
 
-Ingestion already handles normalization. Separate preprocessing, matching, fusion, and evaluation containers remain scaffolds and are not started by Compose. The data-flow diagram below shows where the planned stages fit.
+Ingestion also handles normalization in the same container; there is no separate preprocessing stage. Matching, fusion, and evaluation remain scaffolds and are not started by Compose. The data-flow diagram below shows where the planned stages fit.
 
 ## Data flow
 

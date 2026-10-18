@@ -2,7 +2,8 @@
 
 Turns a folder of raw source CSVs into one cleaned table per source, all using the same target schema. Fusion
 needs this as input. It roughly follows the steps of MaDI-Bench's Companies workflow, runs in
-Docker, and never names a source file in code.
+Docker, and never names a source file in code. Ingestion and normalization are deliberately one container;
+there is no separate preprocessing step.
 
 ## Run it
 

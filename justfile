@@ -48,7 +48,7 @@ import-p1 madi_dir=MADI_DIR:
         --method "P1 (MaDI-Bench stored output)" \
         --description "Human-designed PyDI pipeline from the MaDI-Bench paper, Companies base task."
 
-# Pipeline owners: add ingest / preprocess / match / fuse / evaluate recipes here.
+# Pipeline owners: add ingest / match / fuse / evaluate recipes here.
 
 # Run the ingestion normalization tests
 ingestion-test:
