@@ -1,0 +1,111 @@
+# TrustMerge API
+
+FastAPI service behind the review application. It reads fused company records produced by
+the pipeline, scores every fused value, splits the values into auto-accepted, needs-review,
+and unresolved, records reviewer decisions, and exports the consolidated data with provenance.
+
+## Run it
+
+| How | Command | URL |
+|---|---|---|
+| With the frontend (repo root) | `make app` | API http://localhost:9000/docs, app http://localhost:3000 |
+| Local, no Docker | `uv sync && TM_RUNS_DIR=../../data/runs TM_STATE_DIR=../../data/app_state uv run uvicorn trustmerge_api.main:app --reload --port 9000` | http://localhost:9000/docs |
+| Dev shell in the container | `./docker-shell.sh`, then `uvicorn_server` | http://localhost:9000/docs |
+| Tests | `uv run pytest --cov=trustmerge_api` (or `make api-test` from the root) | |
+
+A 39-entity sample of the MaDI-Bench P1 output ships in `sample_data/runs/p1_sample`, so the
+API and the app work from a clean clone before any pipeline has run.
+
+## Configuration
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `TM_RUNS_DIR` | `/data/runs` | Folder with one sub-folder per fusion run |
+| `TM_STATE_DIR` | `/data/app_state` | Where reviewer decisions are written |
+| `TM_INCLUDE_SAMPLE_RUN` | `true` | Also list the bundled sample run |
+| `TM_DEFAULT_THRESHOLD` | `0.75` | Auto-accept threshold when a request does not pass one |
+| `TM_CORS_ORIGINS` | `http://localhost:5173,http://localhost:3000` | Allowed browser origins |
+| `TM_SCHEMA_PATH` | bundled MaDI-Bench companies schema | Target schema JSON |
+
+## Run folder contract
+
+This is the interface between the pipeline and the app. The fusion step writes one folder per
+run under `data/runs/<run_id>/`. The run id is the folder name (letters, digits, `_ . -`).
+
+| File | Required | Content |
+|---|---|---|
+| `fused.csv` | yes | One row per entity. `_id` is the cluster id. One column per target attribute: `name, founded, country, city, industry, assets, revenue, keypeople`. Optional `_fusion_sources` as PyDI writes it. |
+| `candidates.csv` | for review | One row per cluster, attribute, and source record: `cluster_id, attribute, record_id, source, value`. Optional `score`: the model's probability that this candidate is correct. |
+| `membership.csv` | no | `record_id, source, cluster_id`, the format `madi-score-fusion` takes. |
+| `scores.json` | no | The JSON written by `madi-score-fusion`, keyed by split (`validation`, `test`). |
+| `run.json` | no | `{"method": ..., "description": ..., "created_at": ...}` shown in the app. |
+
+Run folders are read-only to the API. Decisions go to `TM_STATE_DIR/<run_id>/decisions.jsonl`,
+so pipeline outputs stay reproducible under DVC and reviewer work is kept separately.
+A decision records the fused value it was made against. If a later pipeline run changes that value,
+the decision is stale: it stays in the history but no longer applies, and the cell returns to the queue.
+A run folder with a malformed file is reported as invalid and left out of `/api/runs`; the other runs still load.
+
+`tm-import-pydi` converts PyDI's `fused.csv` plus `debug_fusion.jsonl` into this layout.
+The fusion container can call it or write the files directly. From the repo root:
+`make import-p1 MADI_DIR=<path to MaDI-Bench>` imports the P1 stored output as `p1_stored`.
+
+## How confidence works in MS2
+
+Every cell is one fused value: one entity and one attribute. Without model scores, confidence is
+the share of sources that agree with the fused value, smoothed so that one source cannot look certain:
+
+```
+confidence = (agreeing sources + 1) / (sources with a value + 2)
+```
+
+Sources are counted, not records: two DBpedia records in one cluster count as one source.
+One source gives 0.67, two of two 0.75, three of three 0.80, one of two 0.50. With the default
+threshold of 0.75, a value is auto-accepted only when at least two sources agree and none
+disagree. "Agree" follows the MaDI-Bench strict rules for the Companies task: same words for
+name, country, and city; within 2 % for assets and revenue; same year for founded; same set of
+names for key people; identical industry.
+
+A cell with no value from any source is unresolved. Everything else below the threshold goes to
+review. When `candidates.csv` carries a `score` column (MS3 calibrated model), confidence becomes
+the highest score among the candidates that agree with the fused value, and the app shows
+`confidence_source: "model"`.
+
+P1's own resolver reports confidence 1.0 for most of its choices, including JPMorgan Chase
+merged with DBpedia's Chase Aircraft. That is why the API does not reuse it.
+
+## Endpoints
+
+Full schema at `/docs` (Swagger) and `/openapi.json`. The frontend builds its types from a copy in
+`containers/frontend/openapi.json`; a test fails when that copy is out of date. After changing a model, run
+`make openapi` from the repo root. Every endpoint that classifies cells takes
+`threshold` in [0, 1].
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/health` | Liveness and number of runs |
+| GET | `/api/schema` | Target attributes |
+| POST | `/api/sources/preview` | Upload a CSV, get column profile and suggested mapping to the target schema |
+| GET | `/api/runs` | Runs found on disk |
+| GET | `/api/runs/{run_id}` | Counts per status and attribute, sources, benchmark scores |
+| GET | `/api/runs/{run_id}/cells` | Review queue. Filters: `status`, `reviewed`, `attribute`, `q`; `sort`, `offset`, `limit` |
+| GET | `/api/runs/{run_id}/cells/{cell_id}` | One value with candidate options, evidence, and decision history |
+| POST | `/api/runs/{run_id}/decisions` | `{cell_id, action: accept/edit/unresolved, value, reviewer, note}`. Accept takes the fused value or a value some source gives; anything else must be an edit |
+| GET | `/api/runs/{run_id}/decisions` | Decision log |
+| GET | `/api/runs/{run_id}/records` | Consolidated records with the status of every value |
+| GET | `/api/runs/{run_id}/export.csv` | Consolidated CSV with status, confidence, and source records per value. Confidence is blank when a reviewer chose a value other than the fused one. Text that a spreadsheet would run as a formula gets a leading `'` |
+| GET | `/api/runs/{run_id}/decisions.jsonl` | Decision log download |
+
+## Code map
+
+| File | Role |
+|---|---|
+| `src/trustmerge_api/main.py` | Routes and response assembly |
+| `src/trustmerge_api/runs.py` | Reads run folders, builds cells, computes confidence, caches runs |
+| `src/trustmerge_api/agreement.py` | Per-attribute rules for "same fact" |
+| `src/trustmerge_api/review.py` | Three-way status, candidate options, evidence sentence |
+| `src/trustmerge_api/decisions.py` | Append-only decision log |
+| `src/trustmerge_api/export.py` | Consolidated CSV with provenance |
+| `src/trustmerge_api/schema.py` | Target schema and the upload column-mapping suggester |
+| `src/trustmerge_api/importers/pydi_debug.py` | PyDI output to run folder |
+| `src/trustmerge_api/models.py` | Request and response models (the OpenAPI contract) |
