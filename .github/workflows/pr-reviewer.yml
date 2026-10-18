@@ -262,6 +262,12 @@ jobs:
                 paid API usage. Run the dedicated performance pass below and
                 report its outcome in `## Performance` on every review.
 
+            **Python type hints:**
+            15. Review annotations on new or changed production Python
+                functions across all containers, especially shared helpers
+                and I/O boundaries. Follow the type-hint pass below and report
+                its outcome in `## Type hints`.
+
             # How to investigate
             - Read the full diff first before commenting.
             - For each concern, cite `path/to/file.py:LINE` (or `.tsx`) and
@@ -340,6 +346,35 @@ jobs:
             **[Advisory]** and Should-fix. Always report the outcome in
             `## Performance`, including when no concern is found.
 
+            # Type-hint review (runs on EVERY trigger)
+            For new or changed production Python functions, check:
+            - **Function contracts**: parameters and return values should have
+              useful annotations, consistent with callers and every return
+              path. Include `None` when accepted or returned; do not confuse
+              pandas missing values such as NaN or pd.NA with `None`.
+            - **Containers and data structures**: use meaningful element/key/
+              value types, such as `dict[str, pd.DataFrame]`, when supported by
+              the actual data. Avoid bare containers or `Any` that obscure a
+              known contract. Do not invent narrow types for dynamic inputs.
+            - **Misleading annotations and escapes**: flag annotations that
+              disagree with actual values, unjustified casts, or new type
+              ignores that conceal a concrete mismatch. Respect the project's
+              Python 3.12 syntax and existing typing conventions.
+            - **DataFrame boundaries**: `pd.DataFrame` annotations do not
+              validate columns, dtypes, or missing-value behavior. Keep runtime
+              schema checks and tests; do not propose replacing them with hints.
+
+            Inspect the changed code and relevant callers; do not demand an
+            annotation sweep of untouched code or trivial test functions.
+            This is static inspection: Python CI currently has no dedicated
+            type checker, so do not claim mypy/pyright passed or install one.
+            Cite `file:line`, explain the contract, and suggest an accurate
+            signature or targeted correction. Missing or imprecise hints are
+            **[Advisory]** and belong in Should-fix. Use **[Blocking]** and
+            Must-fix only for an independently demonstrated correctness bug or
+            broken contract; missing annotations alone never block a merge.
+            Always include `## Type hints`, even when no Python code changed.
+
             # Test integrity review (runs on EVERY trigger)
             A test that cannot fail is worse than no test — it buys a green
             check and hides the gap. On every run, audit every changed test
@@ -403,6 +438,15 @@ jobs:
             impact, and a suggested improvement. Repeat Blocking findings
             under Must-fix and Advisory findings under Should-fix.)
 
+            ## Type hints
+            (Result of the Python type-hint pass — ALWAYS present. Either
+            "No Python code changes in this PR.", "No type-hint concerns
+            found by static review.", or findings tagged **[Advisory]** /
+            **[Blocking]** with `file:line`, the affected contract, and an
+            accurate suggested annotation or correction. Repeat Advisory
+            findings under Should-fix. Only demonstrated correctness or
+            contract bugs belong under Must-fix; missing hints alone do not.)
+
             ## Tests
             (Result of the test integrity pass — ALWAYS present. Either
             "No test changes in this PR.", or "Test changes look genuine."
@@ -432,8 +476,8 @@ jobs:
             - Prefer quoting the exact line + a one-line suggested change.
             - If the PR is correct and well-scoped, say so in Summary and leave
               the finding sections empty rather than inventing problems.
-              Still include the required Security, Performance, and Tests
-              outcomes.
+              Still include the required Security, Performance, Type hints,
+              and Tests outcomes.
             - Do not repeat concerns already raised in prior comments unless
               the author marked them resolved but the issue persists.
 

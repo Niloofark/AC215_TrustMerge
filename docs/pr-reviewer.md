@@ -20,6 +20,7 @@ One comment with these sections:
 - **Summary**: what the PR does and whether it achieves its stated goal.
 - **Security**: always present; "No security concerns found." when clean. Findings are tagged Critical / High / Medium / Low.
 - **Performance**: always present. Reviews latency, memory, compute, and paid API usage at the expected workload. Findings are tagged Blocking / Advisory; a clean pass says "No material performance concerns found." This is a static review, not a benchmark.
+- **Type hints**: always present. Checks parameter and return annotations on new or changed production Python functions. Missing or imprecise hints are advisory; only demonstrated correctness or contract bugs are blocking.
 - **Tests**: always present. Checks that new or changed tests would actually fail if the change were reverted.
 - **Must-fix**: blocking issues.
 - **Should-fix**, **Nits**, **Questions**.
@@ -33,6 +34,7 @@ One comment with these sections:
 - **Data and secrets**: data or model files committed instead of DVC-tracked, except the intentionally shared MaDI inputs in `data/raw/madi/`, `data/normalized/*.csv`, and small test fixtures; API keys, GCP service-account JSON, or `.env` files committed anywhere. Shared CSVs should be updated with ingestion changes.
 - **API input handling**: `run_id`, `cell_id`, or upload file names that could read or write outside the data folders.
 - **Performance on every trigger**: candidate explosions and repeated table work in the pipeline; repeated CSV parsing, blocking work, and unbounded memory in the API; duplicate fetches and expensive renders in React; unnecessary LLM calls, token usage, retries, or concurrency; and unused dependencies or redundant build/CI work.
+- **Python type hints**: function signatures that match callers and return paths, explicit optional values, meaningful container types, and casts or type ignores that conceal mismatches. Checks cover changed production code across all containers, without requiring an annotation sweep of untouched code or trivial tests.
 - Ordinary correctness bugs, pandas pitfalls (ID dtypes, NaN vs empty string, merges that drop rows), and React/TypeScript issues.
 
 Performance findings must identify the code location, triggering workload and scale, evidence or a labeled
@@ -40,6 +42,10 @@ estimate, likely impact, and a concrete improvement. Severe regressions or resou
 evidence belong in Must-fix; other material improvements belong in Should-fix. The reviewer does not run
 benchmarks or paid calls, invent measurements, or flag loops merely for existing. When evidence is missing,
 it suggests a focused measurement. Optimizations must preserve outputs, cache validity, and review decisions.
+
+Type-hint review is static inspection; Python CI does not currently run a dedicated type checker. Each finding
+names the affected contract and suggests an accurate annotation or correction. DataFrame annotations do not
+replace runtime column, dtype, or missing-value validation. Missing annotations alone never block a merge.
 
 ## One-time setup
 
