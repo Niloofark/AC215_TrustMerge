@@ -172,7 +172,9 @@ cd ../..
 
 The default input is the Companies `base` dataset. Results appear in `data/normalized/`: 10,085 DBpedia, 2,000 Forbes, and 1,931 FullContact records. The saved `schema_mapping.csv` lets teammates rerun ingestion without Gemini credentials. An incompatible cached mapping fails validation; rerunning schema matching requires GCP credentials. See the [ingestion README](containers/ingestion/README.md) for setup and normalization details.
 
-Raw MaDI inputs, normalized CSVs, and the mapping are intentionally tracked in Git so a checkout is usable. Regenerate and commit affected CSVs with normalization changes. Other generated artifacts remain ignored; DVC setup is still planned. Input provenance and the pinned MaDI revision are recorded in [SOURCE.md](data/raw/madi/SOURCE.md).
+Raw MaDI inputs, normalized CSVs, and the mapping are intentionally tracked in Git so a checkout is usable. Regenerate and commit affected CSVs with normalization changes. Other generated artifacts remain ignored. Input provenance and the pinned MaDI revision are recorded in [SOURCE.md](data/raw/madi/SOURCE.md).
+
+To version other artifacts with DVC, run `just dvc-setup`. It installs DVC 3.67.1 with Google Cloud Storage support as a uv tool and runs `dvc init` if the checkout has no `.dvc/` directory. To also set the default remote, pass its URL: `just dvc-setup gs://<bucket>/<path>`. Commit the resulting `.dvc/` and `.dvcignore` changes. Git keeps DVC pointer files such as `data/fusion.dvc` visible; `dvc push` and `dvc pull` need GCP credentials.
 
 ## Import the stored P1 fusion run
 
@@ -211,6 +213,8 @@ The root `justfile` defines the checks shared by GitHub Actions and the hooks:
 | `just frontend-test` / `just frontend-build` | Frontend tests, TypeScript checks, and production build |
 | `just frontend-contract-check` | Check that generated frontend API types match the OpenAPI snapshot |
 | `just openapi` | Refresh the OpenAPI snapshot and frontend types after API contract changes; requires frontend dependencies |
+| `just dvc-install` | Install the pinned DVC release as a uv tool |
+| `just dvc-setup [remote]` | Install DVC, run `dvc init` if needed, and optionally set the default remote |
 | `just` or `just --list` | List available recipes |
 
 For local API startup, follow the [API README](containers/api/README.md).
