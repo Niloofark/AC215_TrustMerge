@@ -4,13 +4,13 @@ import { api, decisionLogUrl, exportCsvUrl, type RecordOut } from "../api/client
 import { LoadError } from "../components/LoadError";
 import { Pager } from "../components/Pager";
 import { ProvenancePanel } from "../components/ProvenancePanel";
-import { StatusBadge } from "../components/StatusBadge";
-import { formatConfidence, formatValue } from "../utils/format";
+import { formatConfidence, formatCount, formatValue } from "../utils/format";
 import { useApi, useAttributeTitles, useDebouncedValue } from "../utils/hooks";
 import { useThreshold } from "../utils/routes";
-import { STATUS_INFO, STATUS_ORDER } from "../utils/status";
+import { STATUS_INFO, type Tone } from "../utils/status";
 
 const PAGE_SIZE = 50;
+type Highlight = "all" | Tone;
 
 export function ExportPage() {
   const { runId = "" } = useParams();
@@ -19,6 +19,7 @@ export function ExportPage() {
   const summary = useApi(() => api.summary(runId, threshold), [runId, threshold]);
 
   const [search, setSearch] = useState("");
+  const [highlight, setHighlight] = useState<Highlight>("all");
   const q = useDebouncedValue(search.trim());
   const [offset, setOffset] = useState(0);
   useEffect(() => setOffset(0), [runId, threshold, q]);
@@ -27,91 +28,124 @@ export function ExportPage() {
     [runId, threshold, q, offset],
   );
 
-  const [openCellId, setOpenCellId] = useState<string>();
+  const [selection, setSelection] = useState<{ runId: string; cellId: string }>();
   const run = summary.data;
   const attributes = run?.attributes ?? [];
   const activeThreshold = threshold ?? run?.threshold;
+  const items = records.data?.items ?? [];
+  const firstRecord = items[0];
+  const defaultCell = firstRecord?.cells.founded ?? (firstRecord && Object.values(firstRecord.cells)[0]);
+  const selectedIsVisible = selection?.runId === runId && items.some((record) =>
+    Object.values(record.cells).some((cell) => cell.cell_id === selection.cellId),
+  );
+  const openCell = selectedIsVisible
+    ? items.flatMap((record) => Object.values(record.cells)).find((cell) => cell.cell_id === selection.cellId)
+    : defaultCell;
+  const openCellId = openCell?.cell_id;
 
   return (
-    <div className="export">
-      <header className="page-head with-actions">
-        <div>
-          <h1>Export</h1>
-          {run && (
-            <p className="page-sub">
-              {run.method}, auto-accept threshold {activeThreshold?.toFixed(2)}. Click a value to see its provenance.
-            </p>
+    <section className="panel export" aria-labelledby="export-title">
+      <header className="panel-head">
+        <h1 id="export-title" className="visually-hidden">Export consolidated data</h1>
+        <p className="head-summary">
+          {run
+            ? `${formatCount(run.n_entities)} records · ${formatCount(run.n_cells)} values · threshold ${activeThreshold?.toFixed(2)}`
+            : "Loading consolidated records…"}
+        </p>
+      </header>
+      <div className="panel-body">
+        {summary.error && <LoadError what="the run summary" message={summary.error} />}
+
+        <div className="table-tools">
+          <p className="label">Consolidated records</p>
+          <div className="export-toolbar-controls">
+            <label className="field inline-field">
+              <span>Company</span>
+              <input type="search" placeholder="Search by name" value={search} onChange={(e) => setSearch(e.target.value)} />
+            </label>
+            <label className="field inline-field">
+              <span>Highlight</span>
+              <select value={highlight} onChange={(e) => setHighlight(e.target.value as Highlight)} aria-describedby="highlight-help">
+                <option value="all">All values</option>
+                <option value="review">Needs review</option>
+                <option value="reviewer">Reviewer decisions</option>
+                <option value="unresolved">Unresolved</option>
+                <option value="auto">Auto-accepted</option>
+              </select>
+            </label>
+            <span id="highlight-help" className="visually-hidden">Emphasize a status without hiding records.</span>
+          </div>
+        </div>
+
+        {records.error && <LoadError what="the records" message={records.error} />}
+        <div className="table-wrap records-wrap">
+          <table className="records" aria-busy={records.loading}>
+            <caption className="visually-hidden">Consolidated records. Select a value to inspect its provenance below.</caption>
+            <thead>
+              <tr>
+                {attributes.map((attribute) => (
+                  <th key={attribute} scope="col">{titleOf(attribute)}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((record) => (
+                <RecordRow
+                  key={record.entity_key}
+                  record={record}
+                  attributes={attributes}
+                  highlight={highlight}
+                  selectedCellId={openCellId}
+                  onOpen={(cellId) => setSelection({ runId, cellId })}
+                />
+              ))}
+            </tbody>
+          </table>
+          {records.loading && !records.data && <p className="table-empty" role="status">Loading records…</p>}
+          {records.data?.total === 0 && (
+            <p className="table-empty">{q ? `No companies match “${q}”.` : "This run has no records."}</p>
           )}
         </div>
-        <div className="actions">
-          <a className="button primary" href={exportCsvUrl(runId, activeThreshold)} download>
-            Download CSV with provenance
-          </a>
-          <a className="button" href={decisionLogUrl(runId)} download>
-            Download decision log (JSONL)
-          </a>
-        </div>
-      </header>
-
-      {summary.error && <LoadError what="the run summary" message={summary.error} />}
-
-      <div className="table-tools">
-        <label className="field">
-          <span>Company</span>
-          <input type="search" placeholder="Search by name" value={search} onChange={(e) => setSearch(e.target.value)} />
-        </label>
-        <ul className="legend" aria-label="Status legend">
-          {STATUS_ORDER.map((status) => (
-            <li key={status}>
-              <StatusBadge status={status} />
-            </li>
-          ))}
-        </ul>
-      </div>
-
-      {records.error && <LoadError what="the records" message={records.error} />}
-      <div className="table-wrap">
-        <table className="records" aria-busy={records.loading}>
-          <thead>
-            <tr>
-              {attributes.map((attribute) => (
-                <th key={attribute} scope="col">
-                  {titleOf(attribute)}
-                </th>
-              ))}
-              <th scope="col">Sources</th>
-            </tr>
-          </thead>
-          <tbody>
-            {records.data?.items.map((record) => (
-              <RecordRow key={record.entity_key} record={record} attributes={attributes} onOpen={setOpenCellId} />
-            ))}
-          </tbody>
-        </table>
-        {records.data?.total === 0 && (
-          <p className="table-empty">{q ? `No companies match “${q}”.` : "This run has no records."}</p>
+        {records.data && (
+          <Pager offset={offset} limit={PAGE_SIZE} total={records.data.total} onChange={setOffset} />
         )}
-      </div>
-      {records.data && (
-        <Pager offset={offset} limit={PAGE_SIZE} total={records.data.total} onChange={setOffset} />
-      )}
+        <p className="export-legend muted">
+          Click a value to see its sources. Amber, dashed: needs review · indigo ✓ ✎ ✕: reviewer decision · italic: unresolved
+        </p>
 
-      {openCellId && (
-        <ProvenancePanel
-          runId={runId}
-          cellId={openCellId}
-          threshold={threshold}
-          titleOf={titleOf}
-          onClose={() => setOpenCellId(undefined)}
-        />
-      )}
-    </div>
+        <div className="export-bottom">
+          {openCellId ? (
+            <ProvenancePanel key={`${runId}:${openCellId}`} runId={runId} cellId={openCellId} confidence={openCell?.confidence ?? null} threshold={threshold} titleOf={titleOf} />
+          ) : (
+            <section className="provenance" aria-labelledby="provenance-title">
+              <h2 id="provenance-title">Value provenance</h2>
+              <p className="muted">Select a value to see its sources and decision history.</p>
+            </section>
+          )}
+          <div className="downloads">
+            {run && (
+              <p className="export-pending">
+                {run.counts.pending_review > 0
+                  ? `${formatCount(run.counts.pending_review)} values still need review. They export with status needs_review.`
+                  : "No values are waiting for review."}
+              </p>
+            )}
+            <a className="button primary block" href={exportCsvUrl(runId, activeThreshold)} download>
+              Download CSV with provenance
+            </a>
+            <a className="button block" href={decisionLogUrl(runId)} download>
+              Download decision log
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
   );
 }
 
-type RowProps = { record: RecordOut; attributes: string[]; onOpen: (cellId: string) => void };
+type RowProps = { record: RecordOut; attributes: string[]; highlight: Highlight; selectedCellId?: string; onOpen: (cellId: string) => void };
 
-function RecordRow({ record, attributes, onOpen }: RowProps) {
+function RecordRow({ record, attributes, highlight, selectedCellId, onOpen }: RowProps) {
   return (
     <tr>
       {attributes.map((attribute) => {
@@ -119,23 +153,25 @@ function RecordRow({ record, attributes, onOpen }: RowProps) {
         if (!cell) return <td key={attribute} />;
         const info = STATUS_INFO[cell.status];
         const display = formatValue(attribute, cell.value);
+        const dimmed = attribute !== "name" && highlight !== "all" && info.tone !== highlight;
         const Cell = attribute === "name" ? "th" : "td";
         return (
           <Cell key={attribute} scope={attribute === "name" ? "row" : undefined}>
             <button
               type="button"
-              className={`value tone-${info.tone}`}
+              className={`value tone-${info.tone}${dimmed ? " is-dimmed" : ""}${selectedCellId === cell.cell_id ? " is-selected" : ""}`}
+              aria-pressed={selectedCellId === cell.cell_id}
+              aria-controls="provenance-panel"
               title={`${cell.value || "No value"}\n${info.label}, confidence ${formatConfidence(cell.confidence)}`}
               onClick={() => onOpen(cell.cell_id)}
             >
               {info.mark && <span aria-hidden="true">{info.mark}</span>}
-              {display || <span className="value-empty">no value</span>}
+              {display || <span className="value-empty">unresolved</span>}
               <span className="visually-hidden">, {info.label}</span>
             </button>
           </Cell>
         );
       })}
-      <td className="record-sources">{record.sources.join(", ")}</td>
     </tr>
   );
 }

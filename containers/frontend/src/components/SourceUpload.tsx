@@ -1,36 +1,32 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { api, type SourcePreview } from "../api/client";
-import { formatCount } from "../utils/format";
 
-/**
- * Upload a CSV to see its columns and the suggested mapping to the target
- * schema. This is a preview only: the loaded run does not change.
- */
-export function SourceUpload({ titleOf }: { titleOf: (attribute: string) => string }) {
-  const [preview, setPreview] = useState<SourcePreview>();
+/** Preview an uploaded CSV without changing the loaded pipeline run. */
+export function SourceUpload({ onPreview }: { onPreview: (preview: SourcePreview) => void }) {
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const pending = useRef(false);
 
   async function previewFile(file: File | undefined) {
-    // One preview at a time, so a slow earlier file cannot overwrite a later one.
-    if (!file || busy) return;
+    // A ref also guards consecutive drop events before React updates the button.
+    if (!file || pending.current) return;
+    pending.current = true;
     setBusy(true);
     setError(undefined);
-    setPreview(undefined);
     try {
-      setPreview(await api.previewSource(file));
+      onPreview(await api.previewSource(file));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
+      pending.current = false;
       setBusy(false);
     }
   }
 
   return (
-    <section className="section" aria-labelledby="upload-title">
-      <h2 id="upload-title">Add a source</h2>
-      <label
+    <section className="source-upload" aria-labelledby="upload-title">
+      <div
         className={`dropzone${dragging ? " is-dragging" : ""}`}
         onDragOver={(event) => {
           event.preventDefault();
@@ -40,68 +36,35 @@ export function SourceUpload({ titleOf }: { titleOf: (attribute: string) => stri
         onDrop={(event) => {
           event.preventDefault();
           setDragging(false);
-          previewFile(event.dataTransfer.files[0]);
+          void previewFile(event.dataTransfer.files[0]);
         }}
+        aria-busy={busy}
       >
-        <input
-          type="file"
-          accept=".csv,text/csv"
-          className="visually-hidden"
-          disabled={busy}
-          onChange={(event) => {
-            previewFile(event.target.files?.[0]);
-            event.target.value = "";
-          }}
-        />
-        <span className="dropzone-title">{busy ? "Reading the file…" : "Choose a CSV file, or drop one here"}</span>
-        <span className="hint">Shows its columns and how they map to the target schema. The loaded run is not changed.</span>
-      </label>
-
+        <p id="upload-title">Upload another source</p>
+        <div className="upload-row">
+          <label className={`button tiny${busy ? " is-disabled" : ""}`}>
+            {busy ? "Reading the file…" : "Choose CSV file"}
+            <input
+              type="file"
+              accept=".csv,text/csv"
+              className="visually-hidden"
+              disabled={busy}
+              onChange={(event) => {
+                void previewFile(event.target.files?.[0]);
+                event.target.value = "";
+              }}
+            />
+          </label>
+          <span className="hint">or drop a CSV here</span>
+        </div>
+        <p className="hint" role="status">
+          {busy ? "Reading columns and suggesting mappings…" : "Upload previews do not change the loaded run."}
+        </p>
+      </div>
       {error && (
         <p className="notice notice-error" role="alert">
           Could not preview the file: {error}
         </p>
-      )}
-      {preview && (
-        <div className="preview">
-          <p>
-            <strong>{preview.filename}</strong>: {formatCount(preview.n_rows)} rows, {preview.n_columns} columns
-          </p>
-          {preview.unmapped_required.length > 0 && (
-            <p className="notice notice-warn">
-              No column maps to these required attributes: {preview.unmapped_required.map(titleOf).join(", ")}.
-            </p>
-          )}
-          <div className="table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th scope="col">Column</th>
-                  <th scope="col">Sample values</th>
-                  <th scope="col">Maps to</th>
-                  <th scope="col" className="num">
-                    Match score
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {preview.columns.map((column) => (
-                  <tr key={column.name}>
-                    <th scope="row">
-                      {column.name}
-                      <span className="cell-note">
-                        {formatCount(column.non_empty)} of {formatCount(preview.n_rows)} filled
-                      </span>
-                    </th>
-                    <td className="samples">{column.sample_values.slice(0, 3).join(", ")}</td>
-                    <td>{column.suggested_attribute ? titleOf(column.suggested_attribute) : <span className="muted">Not mapped</span>}</td>
-                    <td className="num">{column.suggested_attribute ? column.score.toFixed(2) : ""}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
       )}
     </section>
   );

@@ -31,28 +31,32 @@ function Layout() {
           <MergeGlyph />
           TrustMerge
         </Link>
-        <nav className="tabs" aria-label="Screens">
-          <NavLink to={sourcesPath(runId, threshold)} end>
-            Sources
-          </NavLink>
-          {runId ? (
-            <>
-              <NavLink to={runPagePath(runId, "review", threshold)}>Review</NavLink>
-              <NavLink to={runPagePath(runId, "export", threshold)}>Export</NavLink>
-            </>
-          ) : (
-            <>
-              <span className="tab-off">Review</span>
-              <span className="tab-off">Export</span>
-            </>
-          )}
-        </nav>
-        {runId && <span className="topbar-run">Run {runId}</span>}
       </header>
       <main className="page">
+        <nav aria-label="Steps">
+          <ol className="steps">
+            <li><NavLink className="step" to={sourcesPath(runId, threshold)} end>1. Upload sources</NavLink></li>
+            <StepArrow />
+            <li>{runId ? (
+              <NavLink className="step" to={runPagePath(runId, "review", threshold)}>2. Review uncertain cases</NavLink>
+            ) : <span className="step is-disabled" aria-disabled="true">2. Review uncertain cases</span>}</li>
+            <StepArrow />
+            <li>{runId ? (
+              <NavLink className="step" to={runPagePath(runId, "export", threshold)}>3. Export consolidated data</NavLink>
+            ) : <span className="step is-disabled" aria-disabled="true">3. Export consolidated data</span>}</li>
+          </ol>
+        </nav>
         <Outlet />
       </main>
     </div>
+  );
+}
+
+function StepArrow() {
+  return (
+    <li className="step-arrow" aria-hidden="true">
+      <svg viewBox="0 0 30 16"><path d="M1 8h26M21 2l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+    </li>
   );
 }
 
