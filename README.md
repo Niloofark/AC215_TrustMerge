@@ -10,6 +10,8 @@ Ingestion, the API, and the review app are implemented. Matching, fusion, evalua
 
 | Path | Content |
 |---|---|
+| `AGENTS.md` | Repository instructions for coding agents, including the required PR review loop |
+| `CLAUDE.md`, `GEMINI.md` | Import the shared instructions from `AGENTS.md` for Claude Code and Gemini CLI |
 | `containers/ingestion` | Schema matching, PyDI normalization, and one cleaned CSV per source ([README](containers/ingestion/README.md)) |
 | `containers/preprocessing`, `containers/matching`, `containers/fusion`, `containers/evaluation` | Scaffolds for the remaining pipeline stages |
 | `containers/api` | FastAPI service: runs, review queue, decisions, provenance export ([README](containers/api/README.md)) |
@@ -103,3 +105,5 @@ For local API startup, follow the [API README](containers/api/README.md). CI run
 For new or changed Python functions, prefer type hints on parameters and return values, especially shared data structures. Keep DataFrame column and missing-value validation explicit. Python static type checking is not yet part of CI.
 
 Claude reviews non-draft PRs for correctness, security, performance, Python type hints, and test integrity. Missing or imprecise type hints are advisory; demonstrated correctness or contract bugs can be blocking. Its performance pass is a static review, with findings tied to workload and evidence. The [reviewer guide](docs/pr-reviewer.md) explains the checks and how to request another review; a human review is still required before merging.
+
+Authoring agents must follow [AGENTS.md](AGENTS.md) and [repeat the PR review loop](docs/pr-reviewer.md#review-until-convergence): read comments, fix relevant issues, validate, push, wait for re-review, and read again. PR work is complete only when the latest review has no remaining findings, earlier relevant feedback is addressed, and all applicable CI checks pass on the current commit; a green review job alone is not enough.

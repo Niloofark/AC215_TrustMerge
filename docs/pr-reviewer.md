@@ -6,9 +6,9 @@
 
 | Event | Review? |
 |---|---|
-| PR opened, new commits pushed, reopened, or marked ready for review | Yes |
-| Draft PR | No. Mark it ready for review to trigger one. |
-| A PR comment containing `@claude` | Yes, a fresh review of the current head |
+| Non-draft PR opened, new commits pushed, reopened, or marked ready for review | Yes |
+| Draft PR opened or updated | No automatic review. Mark it ready for review to trigger one. |
+| A non-bot PR comment containing `@claude` | Yes, a fresh review of the current head, including draft PRs |
 | Any other comment | No |
 
 A push while a review is still running cancels that review and starts a new one on the new commits.
@@ -60,6 +60,39 @@ replace runtime column, dtype, or missing-value validation. Missing annotations 
 - After addressing feedback, pushing triggers a new review automatically. To re-review without pushing, comment `@claude please review`. Wait until your push has settled first, because a comment right after a push cancels the run already in progress.
 - **Red check with a "No review was posted" comment**: the job finished without posting. Retry once with `@claude please review`. If it comes back empty twice, ask a teammate for a manual review.
 - A red check does not block merging. Nothing enforces it on this repo.
+
+## Review until convergence
+
+Authoring agents working on PRs must follow the loop in [AGENTS.md](../AGENTS.md):
+**read comments → fix relevant issues → validate → commit and push → wait for re-review → read again**.
+Repeat for each affected PR until the review converges to no remaining findings.
+Agents assigned only to review, including the Claude CI reviewer, report findings
+within their assigned role and do not edit, commit, or push fixes.
+
+1. Read automated and human reviews, ordinary PR comments, inline review threads, and CI results. Track each finding and its resolution across review rounds. Include findings in every section, including advisory issues, nits, and questions; do not stop after fixing only blocking issues.
+2. Check findings against the implementation and fix relevant issues. Run the appropriate tests, lint, formatting, build, and API contract checks, and refresh documentation or screenshots affected by the fixes.
+3. Push fixes to the PR's feature branch. For a non-draft PR, a push automatically requests another review; wait for that run instead of immediately posting another review request.
+4. Wait for CI and the review of the latest commit, then read the newly posted comments. Fix new relevant findings and repeat the loop.
+5. Declare the PR work complete only when the latest review has no remaining findings, all earlier relevant automated and human feedback is addressed, and all applicable CI checks pass on the current head commit. Recheck the head if another commit arrives while waiting.
+
+A green review job means a review was posted; it can still contain findings. A clean
+review of an earlier commit, a skipped review, or an absent comment is not evidence
+that the current head is clean. The reviewer is instructed not to repeat earlier
+concerns, so an empty latest review does not clear unresolved findings from prior
+comments. Verify their fixes as well as the latest review's result.
+
+If a finding is incorrect or inapplicable, record the reasoning and supporting
+evidence rather than changing correct behavior to silence it. If it remains
+disputed, or a review or check cannot finish, report the unresolved item and what
+is needed next. Do not silently drop it or claim that the loop converged. Use the
+missing-review recovery steps above when no review is posted.
+
+Keep a dependent PR in draft when it must wait for another PR. Report the dependency
+as pending; after the prerequisite lands, update its base as needed, mark it ready
+when appropriate, and run the loop on the resulting head. Draft status does not
+count as a clean review. Follow the current task's authorization for comments,
+readiness changes, and merging. A clean automated review also does not replace the
+required human review before merging.
 
 ## Changing what it checks
 
