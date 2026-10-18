@@ -60,7 +60,8 @@ Use `just --list` to see all project recipes.
 
 From the repo root or this directory, `just frontend-install`, `just frontend-test`,
 `just frontend-build`, and `just frontend-contract-check` run the shared setup
-and check commands used by CI. `just frontend-check` runs all three checks.
+and check commands used by CI. `just frontend-check` runs tests, the production
+build, and the API contract check.
 See the [root README](../../README.md#development-and-checks) for setup and optional Git hooks.
 
 ## Docker

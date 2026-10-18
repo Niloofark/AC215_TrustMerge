@@ -137,12 +137,12 @@ To refresh the screenshots, follow the [local API instructions](containers/api/R
 
 ## Run the application
 
-Requires Docker with Compose, Bash, and [just](https://just.systems/man/en/packages.html).
+Requires Docker with Compose, Bash, and [just](https://just.systems/man/en/packages.html) 1.59.0, matching CI.
 Project commands are defined in the root [justfile](justfile). If you already have uv,
 install just and list the available recipes with:
 
 ```bash
-uv tool install rust-just
+uv tool install rust-just==1.59.0
 just --list
 ```
 
@@ -155,7 +155,6 @@ just app-down      # stop
 ```
 
 Running `just` or `just help` also lists the recipes.
-CI uses just 1.59.0.
 
 Open http://localhost:3000 for the app and http://localhost:9000/docs for the API. A 39-entity sample of the MaDI-Bench P1 output ships with the API, so the app works from a clean clone. `just app` starts the API and frontend; ingestion runs separately.
 
@@ -216,7 +215,7 @@ The root `justfile` defines the checks shared by GitHub Actions and the hooks:
 
 For local API startup, follow the [API README](containers/api/README.md).
 
-The optional hooks give local feedback using these recipes. Pre-commit checks staged changes for whitespace errors and conflict markers, then runs API Ruff checks when API files are staged. Ruff checks the working tree; it does not stage or fix files. Pre-push runs the full `just check` suite, so install all dependencies with `just setup` first. CI validates the committed code, including the API contract; Claude PR review stays in GitHub Actions.
+The optional hooks give local feedback using these recipes. Pre-commit checks staged changes for whitespace errors and conflict markers, then runs API Ruff checks when API files are staged. Ruff checks the working tree; it does not stage or fix files. Pre-push runs the full `just check` suite against the current working tree, including uncommitted edits, rather than isolating the commits being pushed. Install all dependencies with `just setup` first. CI validates the committed code, including the API contract; Claude PR review stays in GitHub Actions.
 
 `just hooks-install` sets the repository's local `core.hooksPath` to `.githooks` and refuses to replace a different hooks path or existing custom hooks. To disable these hooks, run `git config --local --unset core.hooksPath`.
 

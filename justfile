@@ -34,8 +34,8 @@ openapi:
     cd containers/frontend && npm run gen:api
 
 # Vite dev server on :5173, proxying /api to the API on :9000
-frontend-dev: frontend-install
-    cd containers/frontend && npm run dev
+frontend-dev:
+    cd containers/frontend && npm install && npm run dev
 
 # Import stored P1 output into data/runs/p1_stored; optionally pass the MaDI-Bench path
 import-p1 madi_dir=MADI_DIR:
@@ -120,9 +120,9 @@ pre-commit:
             exit "$status"
         fi
     fi
-    just api-lint api-format-check
+    {{ quote(just_executable()) }} api-lint api-format-check
 
-# Run the full check suite before pushing; dependencies must be installed.
+# Check the current working tree before pushing; dependencies must be installed.
 pre-push: check
 
 # Enable the tracked Git hooks in this clone without replacing existing hooks.
