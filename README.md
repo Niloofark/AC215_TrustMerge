@@ -10,7 +10,7 @@ Ingestion, the API, and the review app are implemented. Matching, fusion, evalua
 
 These screens use the bundled 39-company P1 sample with an auto-accept threshold of 0.75.
 
-### Inspect sources
+### Inspect sources (step 1: Upload sources)
 
 Inspect loaded sources and reference column mappings, preview additional CSV files, and open the selected run for review. CSV uploads provide a preview; they do not change the loaded run.
 
@@ -25,6 +25,8 @@ Compare candidate values, source evidence, and confidence before accepting a val
 ### Export consolidated data
 
 Inspect consolidated records and per-value provenance, then download the CSV and reviewer decision log. The records table scrolls within the page, so the screenshot shows only part of the 39-row result.
+
+City strings such as `New JerseyTrenton, New Jersey` appear verbatim in the [bundled P1 fusion output](containers/api/sample_data/runs/p1_sample/fused.csv). The screenshots preserve these sample-data artifacts so readers can see the values that need inspection.
 
 ![Export screen showing consolidated records, status highlights, selected-value provenance, and download actions](docs/screenshots/export.png)
 
