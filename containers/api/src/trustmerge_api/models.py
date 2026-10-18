@@ -158,6 +158,13 @@ class CellOut(BaseModel):
 
 
 class CellDetail(CellOut):
+    final_sources: list[str] = Field(
+        description=(
+            "Distinct source names whose candidate values agree with the final value "
+            "under the attribute rule, falling back to record IDs for unnamed sources. "
+            "Empty when no candidate supports the final value."
+        )
+    )
     history: list[DecisionOut]
 
 

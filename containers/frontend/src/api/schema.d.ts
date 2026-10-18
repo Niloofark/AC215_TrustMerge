@@ -288,6 +288,11 @@ export interface components {
             /** Candidates */
             candidates: components["schemas"]["CandidateOut"][];
             decision: components["schemas"]["DecisionOut"] | null;
+            /**
+             * Final Sources
+             * @description Distinct source names whose candidate values agree with the final value under the attribute rule, falling back to record IDs for unnamed sources. Empty when no candidate supports the final value.
+             */
+            final_sources: string[];
             /** History */
             history: components["schemas"]["DecisionOut"][];
         };

@@ -10,6 +10,7 @@ Ingestion, the API, and the review app are implemented. Matching, fusion, evalua
 
 | Path | Content |
 |---|---|
+| `justfile` | Project commands for running the app, tests, API generation, and P1 imports (`just --list`) |
 | `containers/ingestion` | Schema matching, PyDI normalization, and one cleaned CSV per source ([README](containers/ingestion/README.md)) |
 | `containers/preprocessing`, `containers/matching`, `containers/fusion`, `containers/evaluation` | Scaffolds for the remaining pipeline stages |
 | `containers/api` | FastAPI service: runs, review queue, decisions, provenance export ([README](containers/api/README.md)) |
@@ -48,13 +49,26 @@ Ingestion currently produces the normalized CSVs. The app can use its bundled sa
 
 ## Run the application
 
-Requires Docker with Compose.
+Requires Docker with Compose, Bash, and [just](https://just.systems/man/en/packages.html).
+Project commands are defined in the root [justfile](justfile). If you already have uv,
+install just and list the available recipes with:
 
-    make app            # builds and starts the API on :9000 and the review app on :3000
-    make app-logs       # follow logs
-    make app-down       # stop
+```bash
+uv tool install rust-just
+just --list
+```
 
-Open http://localhost:3000 for the app and http://localhost:9000/docs for the API. A 39-entity sample of the MaDI-Bench P1 output ships with the API, so the app works from a clean clone. `make app` starts the API and frontend; ingestion runs separately.
+Run these commands from the repository root or any subdirectory:
+
+```bash
+just app           # build and start the API on :9000 and the review app on :3000
+just app-logs      # follow logs
+just app-down      # stop
+```
+
+Running `just` or `just help` also lists the recipes.
+
+Open http://localhost:3000 for the app and http://localhost:9000/docs for the API. A 39-entity sample of the MaDI-Bench P1 output ships with the API, so the app works from a clean clone. `just app` starts the API and frontend; ingestion runs separately.
 
 ## Run ingestion
 
@@ -80,10 +94,12 @@ The committed MaDI subset contains inputs. To obtain upstream's stored outputs, 
 git clone --filter=blob:none --no-checkout https://github.com/wbsg-uni-mannheim/MaDI-Bench.git data/upstream/madi
 git -C data/upstream/madi sparse-checkout set "use cases/companies/base/output"
 git -C data/upstream/madi checkout --detach 062058d09c8abd97026e6d4e9908b433753f58d3
-make import-p1 MADI_DIR=data/upstream/madi
+just import-p1 data/upstream/madi
 ```
 
-This writes `data/runs/p1_stored/`, which the app can load. The import requires Docker Compose.
+This writes `data/runs/p1_stored/`, which the app can load. The import requires Docker Compose. You can also supply the path through the environment: `MADI_DIR=data/upstream/madi just import-p1`.
+Relative import paths are resolved from the repository root. Quote paths that contain spaces,
+for example `just import-p1 "/path/to/MaDI Bench"`.
 
 ## Development and checks
 
@@ -91,12 +107,13 @@ Local Python development uses Python 3.12 and uv. Frontend development uses Node
 
 | Command | Purpose |
 |---|---|
-| `make ingestion-test` | Offline ingestion tests, including `& Co.` name handling and cached mapping validation |
-| `make api-test` | API tests with coverage |
-| `make frontend-dev` | Install frontend dependencies and start Vite on :5173; requires the API on :9000 |
+| `just ingestion-test` | Offline ingestion tests, including `& Co.` name handling and cached mapping validation |
+| `just api-test` | API tests with coverage |
+| `just api-shell` | Open the API container's development shell; run `uvicorn_server` inside for hot reload |
+| `just frontend-dev` | Install frontend dependencies and start Vite on :5173; requires the API on :9000 |
 | `cd containers/frontend && npm ci && npm test && npm run build` | Frontend tests, TypeScript checks, and production build |
-| `make openapi` | Refresh the OpenAPI snapshot and frontend types after API contract changes; requires frontend dependencies |
-| `make help` | List available targets |
+| `just openapi` | Refresh the OpenAPI snapshot and frontend types after API contract changes; requires frontend dependencies |
+| `just` or `just --list` | List available recipes |
 
 For local API startup, follow the [API README](containers/api/README.md). CI runs ingestion tests, API tests and Ruff checks, frontend tests and builds, and API contract checks.
 

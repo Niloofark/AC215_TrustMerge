@@ -63,7 +63,7 @@ jobs:
         run: uv run ruff format --check .
 
       # Includes a test that fails when containers/frontend/openapi.json no
-      # longer matches the API (fix with `make openapi`).
+      # longer matches the API (fix with `just openapi`).
       - name: Test
         run: uv run pytest --cov=trustmerge_api --cov-report=term-missing
 
@@ -97,6 +97,6 @@ jobs:
         run: |
           npm run gen:api
           if ! git diff --exit-code src/api/schema.d.ts; then
-            echo "::error::src/api/schema.d.ts is out of date. Run 'npm run gen:api' (or 'make openapi' from the repo root) and commit the result."
+            echo "::error::src/api/schema.d.ts is out of date. Run 'npm run gen:api' (or 'just openapi' from the repo root) and commit the result."
             exit 1
           fi
