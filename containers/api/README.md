@@ -126,6 +126,12 @@ Full schema at `/docs` (Swagger) and `/openapi.json`. The frontend builds its ty
 | GET | `/api/runs/{run_id}/export.csv` | Consolidated CSV with status, confidence, and source records per value. Confidence is blank when a reviewer chose a value other than the fused one. Text that a spreadsheet would run as a formula gets a leading `'` |
 | GET | `/api/runs/{run_id}/decisions.jsonl` | Decision log download |
 
+Cell details include `final_sources`: distinct source names whose candidate values
+agree with the final value, using the attribute's normalization rule. An unnamed
+source is identified by its record ID; `[]` means no candidate supports the final
+value. CSV `<attr>_sources` columns instead contain the supporting record IDs,
+or `reviewer` for an edited value with no source support.
+
 ## Code map
 
 | File | Role |

@@ -308,7 +308,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # Match individual candidates, as the CSV export does. An option group's
         # representative need not share every member's relation to a reviewer edit.
         final_sources = sorted(
-            {c.source for c in cell.candidates if values_agree(cell.attribute, c.value, base.final_value)}
+            {
+                c.source or c.record_id
+                for c in cell.candidates
+                if values_agree(cell.attribute, c.value, base.final_value)
+            }
         )
         return CellDetail(
             **base.model_dump(),

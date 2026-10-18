@@ -3,6 +3,7 @@
 import csv
 import io
 import os
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -127,6 +128,17 @@ class TestQueue:
 
     def test_unknown_cell(self, client):
         assert client.get("/api/runs/tiny/cells/nope.name").status_code == 404
+
+    def test_final_sources_identify_unnamed_candidates(self, client: TestClient, runs_dir: Path) -> None:
+        candidates = runs_dir / "tiny" / "candidates.csv"
+        candidates.write_text(
+            candidates.read_text().replace("c1,city,r2,dbpedia,Boston", "c1,city,r2,,Boston")
+        )
+        cid = cell_id(client, "tiny", "Acme", "city")
+        detail = client.get(f"/api/runs/tiny/cells/{cid}").json()
+        assert detail["candidates"][0]["source"] == ""
+        assert detail["n_sources"] == 1
+        assert detail["final_sources"] == ["r2"]
 
 
 class TestDecisions:
