@@ -1,0 +1,78 @@
+{
+  "reused_from": "tests/fixtures/validation_run",
+  "run_id": "20261013-0000_tuned_none_pipeline",
+  "rules": {
+    "name": {
+      "rule": "voting",
+      "priority": [
+        "forbes",
+        "dbpedia",
+        "fullcontact"
+      ],
+      "label": "rule:voting"
+    },
+    "founded": {
+      "rule": "voting",
+      "priority": [
+        "forbes",
+        "dbpedia",
+        "fullcontact"
+      ],
+      "label": "rule:voting"
+    },
+    "country": {
+      "rule": "voting",
+      "priority": [
+        "forbes",
+        "dbpedia",
+        "fullcontact"
+      ],
+      "label": "rule:voting"
+    },
+    "city": {
+      "rule": "voting",
+      "priority": [
+        "forbes",
+        "dbpedia",
+        "fullcontact"
+      ],
+      "label": "rule:voting"
+    },
+    "industry": {
+      "rule": "favour_sources",
+      "priority": [
+        "forbes",
+        "dbpedia",
+        "fullcontact"
+      ],
+      "label": "rule:favour_sources[forbes>dbpedia>fullcontact]"
+    },
+    "assets": {
+      "rule": "favour_sources",
+      "priority": [
+        "forbes",
+        "dbpedia",
+        "fullcontact"
+      ],
+      "label": "rule:favour_sources[forbes>dbpedia>fullcontact]"
+    },
+    "revenue": {
+      "rule": "favour_sources",
+      "priority": [
+        "forbes",
+        "dbpedia",
+        "fullcontact"
+      ],
+      "label": "rule:favour_sources[forbes>dbpedia>fullcontact]"
+    },
+    "keypeople": {
+      "rule": "union",
+      "priority": [
+        "forbes",
+        "dbpedia",
+        "fullcontact"
+      ],
+      "label": "rule:union"
+    }
+  }
+}

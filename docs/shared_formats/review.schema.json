@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "trustmerge/review/v1",
+  "title": "Review",
+  "description": "One reviewer action in the app, appended by the API to data/reviews/<run_id>.jsonl. Used for the decision log export and (MS5) retraining.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "run_id", "cluster_id", "attribute", "action", "final_value",
+               "fusion_chosen_value", "fusion_decision", "reviewer", "timestamp"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "run_id": {"type": "string"},
+    "cluster_id": {"type": "string", "minLength": 1},
+    "attribute": {"enum": ["name", "founded", "country", "city", "industry", "assets", "revenue", "keypeople"]},
+    "action": {"enum": ["accept", "edit", "unresolved"]},
+    "final_value": {"type": ["string", "null"], "description": "Value kept after review; null when unresolved."},
+    "fusion_chosen_value": {"type": ["string", "null"], "description": "chosen_value of the fusion decision that was reviewed."},
+    "fusion_decision": {"enum": ["accept", "review", "unresolved"]},
+    "reviewer": {"type": "string", "description": "Reviewer id; 'simulated' for simulated reviewers (MS5)."},
+    "comment": {"type": ["string", "null"]},
+    "seconds_spent": {"type": ["number", "null"], "minimum": 0},
+    "timestamp": {"type": "string", "format": "date-time"}
+  }
+}

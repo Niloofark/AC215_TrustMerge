@@ -1,0 +1,69 @@
+"""Value scoring with the official MaDI-Bench comparator.
+
+Uses the vendored, unchanged MaDI-Bench code (fusion_engine._madi, pinned commit in config.MADI_COMMIT):
+STRICT_RULES["companies"] for the comparison and symmetric_prep for value preparation, exactly as
+madi_bench.evaluation.fusion_score does. Lily's tm-eval reports the official numbers with the same code;
+tests/test_scoring_equivalence.py checks that fusion's cell scoring reproduces score_fusion.
+"""
+
+from __future__ import annotations
+
+from typing import Protocol
+
+import pandas as pd
+
+from ._madi import fusion_rules as madi_rules
+from ._madi.fusion_gold import symmetric_prep
+from .config import DOMAIN
+
+
+class Scorer(Protocol):
+    def is_correct(self, attribute: str, predicted: str | None, gold) -> bool: ...
+
+
+class MadiScorer:
+    """Is a fused value correct against a (prepared) gold value? A missing fused value is wrong."""
+
+    def __init__(self, domain: str = DOMAIN):
+        self.domain = domain
+        self._cmp = {a: madi_rules.comparator_for(domain, a) for a, _, _ in madi_rules.rules_for(domain)}
+
+    def prep(self, attribute: str, value):
+        if value is None:
+            return None
+        return symmetric_prep(pd.DataFrame({attribute: [value]}, dtype=object), self.domain)[attribute].iloc[0]
+
+    def is_correct(self, attribute: str, predicted, gold) -> bool:
+        if predicted is None or madi_rules.is_missing(predicted):
+            return False
+        compare = self._cmp.get(attribute, madi_rules.exact_match)
+        try:
+            return bool(compare(self.prep(attribute, predicted), gold))
+        except Exception:  # noqa: BLE001 — as the benchmark: a comparator that cannot read the value says wrong
+            return False
+
+
+def lenient_match(attribute: str, value, gold) -> bool:
+    """Loose comparison used ONLY by error analysis to find the correct value in raw, un-normalized
+    source values (wrong scale, casing, punctuation, list format). Never used for reported accuracy."""
+    import re
+    if value is None or gold is None or str(value).strip() == "":
+        return False
+    if attribute in ("assets", "revenue"):
+        try:
+            v, g = float(str(value).replace(",", "")), float(str(gold).replace(",", ""))
+        except ValueError:
+            return False
+        return any(abs(v * s - g) <= 0.02 * max(abs(v * s), abs(g), 1.0) for s in (1, 1e3, 1e6, 1e9))
+    if attribute == "founded":
+        a, b = re.findall(r"\d{4}", str(value)), re.findall(r"\d{4}", str(gold))
+        return bool(a and b and a[0] == b[0])
+
+    def tokens(x):
+        return set(re.sub(r"[^\w\s]", " ", str(x).casefold()).split())
+    if attribute == "keypeople":
+        items = gold if isinstance(gold, (list, tuple, set)) else madi_rules.parse_list_literal(gold)
+        items = items if isinstance(items, (list, tuple, set)) else [items]
+        return any(tokens(p) and tokens(p) <= tokens(value) for p in items)
+    gt, vt = tokens(gold), tokens(value)
+    return bool(gt) and (gt <= vt or vt <= gt) and len(gt & vt) > 0

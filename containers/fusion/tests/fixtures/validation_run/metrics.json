@@ -1,0 +1,1 @@
+{"method": "tuned", "split": "validation", "thresholds": {"ucb": [{"tolerance": 0.01, "threshold": 1.0}, {"tolerance": 0.02, "threshold": 1.0}, {"tolerance": 0.05, "threshold": 0.6667}]}}

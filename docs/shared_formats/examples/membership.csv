@@ -1,0 +1,4 @@
+record_id,source,cluster_id
+http://www.forbes.com/companies/volkswagen-group/,forbes,c_000001
+http://dbpedia.org/resource/Volkswagen_Group,dbpedia,c_000001
+fullcontact_802,fullcontact,c_000001
