@@ -19,6 +19,8 @@ Ingestion, the API, and the review app are implemented. Matching, fusion, evalua
 | `data/normalized/` | Committed source CSVs and the cached schema mapping |
 | `data/runs/<run_id>/` | Local fusion runs read by the API; ignored by Git |
 | `docs/` | [Project plan](docs/plan.md), [team guide (PDF)](docs/TrustMerge_Team_Guide_1.pdf), and [Claude PR reviewer](docs/pr-reviewer.md) |
+| `AGENTS.md` | Repository instructions for coding agents, including the required PR review loop |
+| `CLAUDE.md`, `GEMINI.md` | Import the shared instructions from `AGENTS.md` for Claude Code and Gemini CLI |
 
 ## Data flow
 
@@ -120,3 +122,5 @@ For local API startup, follow the [API README](containers/api/README.md). CI run
 For new or changed Python functions, prefer type hints on parameters and return values, especially shared data structures. Keep DataFrame column and missing-value validation explicit. Python static type checking is not yet part of CI.
 
 Claude reviews non-draft PRs for correctness, security, performance, Python type hints, and test integrity. Missing or imprecise type hints are advisory; demonstrated correctness or contract bugs can be blocking. Its performance pass is a static review, with findings tied to workload and evidence. The [reviewer guide](docs/pr-reviewer.md) explains the checks and how to request another review; a human review is still required before merging.
+
+Authoring agents must follow the [PR review loop in AGENTS.md](AGENTS.md#pull-request-review-loop). The [reviewer guide](docs/pr-reviewer.md#review-until-convergence) explains completion criteria and pending cases.
