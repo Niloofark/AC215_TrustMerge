@@ -119,12 +119,15 @@ def recorded_mapping_model(manifest_path: Path, mapping_key: str, mapping_digest
         previous = json.loads(manifest_path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
+    # A hand-edited or half-merged manifest counts as no record, like an unreadable one
     if not isinstance(previous, dict):
         return None
-    recorded = {**previous.get("inputs", {}), **previous.get("outputs", {})}
-    if recorded.get(mapping_key) != mapping_digest:
+    recorded = [previous.get(key) for key in ("inputs", "outputs")]
+    if not any(isinstance(files, dict) and files.get(mapping_key) == mapping_digest for files in recorded):
         return None
-    return previous.get("schema_mapping", {}).get("model")
+    mapping = previous.get("schema_mapping")
+    model = mapping.get("model") if isinstance(mapping, dict) else None
+    return model if isinstance(model, str) else None
 
 
 def write_versioning(*, data_dir: Path, input_dir: Path, output_dir: Path, mapping_path: Path,

@@ -91,6 +91,25 @@ def test_cached_mapping_keeps_the_model_that_generated_it(data_dir):
     assert json.loads(manifest_path.read_text())["schema_mapping"] == {"status": "cached", "model": "gemini-test"}
 
 
+@pytest.mark.parametrize(
+    "previous",
+    ['"not an object"', '{"inputs": null, "schema_mapping": null}', '{"inputs": [], "outputs": "x"}', "{oops"],
+)
+def test_malformed_previous_manifest_counts_as_no_record(data_dir, previous):
+    (data_dir[0] / "normalized/manifest.json").write_text(previous)
+    _, manifest_path = run(data_dir, mapping_cached=True)
+    assert json.loads(manifest_path.read_text())["schema_mapping"] == {"status": "cached", "model": None}
+
+
+def test_non_string_recorded_model_is_dropped(data_dir):
+    _, manifest_path = run(data_dir, mapping_cached=False)
+    manifest = json.loads(manifest_path.read_text())
+    manifest["schema_mapping"]["model"] = {"name": "gemini"}
+    manifest_path.write_text(json.dumps(manifest))
+    run(data_dir, mapping_cached=True)
+    assert json.loads(manifest_path.read_text())["schema_mapping"] == {"status": "cached", "model": None}
+
+
 def test_changed_cached_mapping_has_no_recorded_model(data_dir):
     run(data_dir, mapping_cached=False)
     (data_dir[0] / "normalized/schema_mapping.csv").write_text("source_dataset,source_column\nexample,id\n")
