@@ -36,6 +36,11 @@ describe("reviewReason", () => {
     expect(reviewReason(0.5, 0.75)).toBe("Confidence 0.50 is below the auto-accept threshold 0.75.");
   });
 
+  it("adds digits until a confidence just below the threshold no longer looks equal to it", () => {
+    expect(reviewReason(0.99996, 1)).toBe("Confidence 0.99996 is below the auto-accept threshold 1.00000.");
+    expect(reviewReason(0.6666, 0.6667)).toBe("Confidence 0.6666 is below the auto-accept threshold 0.6667.");
+  });
+
   it("explains a review queue without a threshold", () => {
     expect(reviewReason(1, null)).toBe("No threshold meets the error tolerance, so every value is reviewed.");
   });

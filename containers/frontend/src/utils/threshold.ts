@@ -27,7 +27,12 @@ export function thresholdNote(run: RunThreshold, chosen: number | undefined): st
 
 /** Why a value is waiting for review. */
 export function reviewReason(confidence: number | null, threshold: number | null): string {
-  return threshold === null
-    ? "No threshold meets the error tolerance, so every value is reviewed."
-    : `Confidence ${formatConfidence(confidence)} is below the auto-accept threshold ${formatThreshold(threshold)}.`;
+  if (threshold === null) return "No threshold meets the error tolerance, so every value is reviewed.";
+  if (confidence === null) {
+    return `Confidence ${formatConfidence(confidence)} is below the auto-accept threshold ${formatThreshold(threshold)}.`;
+  }
+  // Two decimals can make a confidence just below the threshold (0.99996 < 1) look equal to it.
+  let digits = 2;
+  while (digits < 6 && confidence.toFixed(digits) === threshold.toFixed(digits)) digits += 1;
+  return `Confidence ${confidence.toFixed(digits)} is below the auto-accept threshold ${threshold.toFixed(digits)}.`;
 }
