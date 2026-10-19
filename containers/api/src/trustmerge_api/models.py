@@ -73,18 +73,8 @@ class RunInfo(BaseModel):
     n_entities: int
     n_cells: int
     confidence_source: ConfidenceSource
-    threshold: float | None = Field(
-        description=(
-            "In /runs: the run's default threshold, which is the fusion engine's for runs it wrote and "
-            "the server's otherwise. In /runs/{id}: the threshold applied. null: the engine found no "
-            "threshold that meets its error tolerance, so nothing is auto-accepted."
-        )
-    )
-    engine_tolerance: float | None = Field(
-        description=(
-            "Error tolerance the fusion engine chose the run's default threshold for (0.01 = 1%); "
-            "null for runs the fusion engine did not write."
-        )
+    threshold: float = Field(
+        description="In /runs: the server's default threshold. In /runs/{id}: the threshold applied."
     )
 
 
@@ -142,7 +132,7 @@ class DecisionOut(BaseModel):
     value: str | None
     previous_value: str
     fusion_decision: Literal["accept", "review", "unresolved"] = Field(
-        description="The run's own label for the cell when the reviewer acted, at its default threshold."
+        description="The run's own label for the cell when the reviewer acted, at the default threshold."
     )
     reviewer: str
     note: str | None

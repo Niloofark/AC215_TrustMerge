@@ -4,9 +4,8 @@ import { useSearchParams } from "react-router-dom";
 import { buildQuery } from "../api/client";
 
 export const THRESHOLD_MIN = 0.5;
-export const THRESHOLD_MAX = 1;
-// Fine enough that the thumb sits within 0.005 of an engine threshold such as 0.6667.
-export const THRESHOLD_STEP = 0.01;
+export const THRESHOLD_MAX = 0.95;
+export const THRESHOLD_STEP = 0.05;
 
 /** Reads ?threshold=0.8. Anything outside the slider's range means "use the run default". */
 export function parseThreshold(text: string | null): number | undefined {
@@ -23,16 +22,14 @@ export function runPagePath(runId: string, page: "review" | "export", threshold?
   return `/runs/${encodeURIComponent(runId)}/${page}${buildQuery({ threshold })}`;
 }
 
-/** The chosen threshold, a setter, and a reset back to the run default (undefined). */
-export function useThreshold(): [number | undefined, (value: number | undefined) => void] {
+export function useThreshold(): [number | undefined, (value: number) => void] {
   const [params, setParams] = useSearchParams();
   const threshold = parseThreshold(params.get("threshold"));
-  const setThreshold = (value: number | undefined) =>
+  const setThreshold = (value: number) =>
     setParams(
       (current) => {
         const next = new URLSearchParams(current);
-        if (value === undefined) next.delete("threshold");
-        else next.set("threshold", value.toFixed(2));
+        next.set("threshold", value.toFixed(2));
         return next;
       },
       { replace: true },

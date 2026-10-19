@@ -33,12 +33,6 @@ class TestStatus:
     def test_no_values_is_unresolved(self):
         assert auto_status(_cell("name", "", []), 0.0) == UNRESOLVED
 
-    def test_no_threshold_accepts_nothing(self):
-        # The fusion engine found no threshold that meets its error tolerance.
-        unanimous = _cell("name", "Acme", [("forbes", "Acme"), ("dbpedia", "Acme")])
-        assert auto_status(unanimous, None) == NEEDS_REVIEW
-        assert auto_status(_cell("name", "", []), None) == UNRESOLVED
-
     def test_final_state_without_decision(self):
         review = _cell("revenue", "5", [("forbes", "5"), ("dbpedia", "9")])  # 0.5
         assert final_state(review, 0.75, None) == (NEEDS_REVIEW, "5")

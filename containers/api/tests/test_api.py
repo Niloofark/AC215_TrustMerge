@@ -10,9 +10,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from conftest import FUSION_RUN, cell_id, edit_decisions
-
-STATUS_OF_ENGINE_DECISION = {"accept": "auto_accepted", "review": "needs_review", "unresolved": "unresolved"}
+from conftest import cell_id
 
 
 class TestMeta:
@@ -399,67 +397,6 @@ class TestRecordsAndExport:
             for r in csv.DictReader(io.StringIO(client.get("/api/runs/tiny/export.csv").text))
         }
         assert rows["c1"]["city"] == "'=HYPERLINK(1)"
-
-
-class TestFusionRuns:
-    """Runs written by the fusion container (fixture described in conftest)."""
-
-    def test_list_shows_each_runs_own_default_threshold(self, fusion_client):
-        runs = {r["run_id"]: r for r in fusion_client.get("/api/runs").json()}
-        assert (runs[FUSION_RUN]["threshold"], runs[FUSION_RUN]["engine_tolerance"]) == (1.0, 0.01)
-        assert runs[FUSION_RUN]["method"] == "Fusion engine: tuned rules"
-        assert (runs["tiny"]["threshold"], runs["tiny"]["engine_tolerance"]) == (0.75, None)
-
-    def test_default_labels_are_the_engine_decisions(self, fusion_client, fusion_run):
-        # An engine threshold of 0.6 also accepts c_vw name (0.6667), which the server default
-        # of 0.75 would send to review.
-        def at_0_6(d: dict) -> dict:
-            vw_name = (d["cluster_id"], d["attribute"]) == ("c_vw", "name")
-            return {**d, "threshold": 0.6, "decision": "accept" if vw_name else d["decision"]}
-
-        edit_decisions(fusion_run, at_0_6)
-        lines = (fusion_run / "fusion_decisions.jsonl").read_text().splitlines()
-        engine = {(d["cluster_id"], d["attribute"]): d["decision"] for d in map(json.loads, lines)}
-        page = fusion_client.get(f"/api/runs/{FUSION_RUN}/cells", params={"status": "all"}).json()
-        assert page["total"] == 16
-        labels = {(c["cluster_id"], c["attribute"]): c["auto_status"] for c in page["items"]}
-        assert labels == {key: STATUS_OF_ENGINE_DECISION[d] for key, d in engine.items()}
-        body = fusion_client.get(f"/api/runs/{FUSION_RUN}").json()
-        assert body["threshold"] == 0.6
-        counts = body["counts"]
-        assert (counts["auto_accepted"], counts["needs_review"], counts["unresolved"]) == (13, 3, 0)
-
-    def test_a_chosen_threshold_overrides_the_engine(self, fusion_client):
-        # at 0.5 only c_acme name (0.3333) stays below
-        body = fusion_client.get(f"/api/runs/{FUSION_RUN}", params={"threshold": 0.5}).json()
-        assert body["threshold"] == 0.5
-        assert (body["counts"]["auto_accepted"], body["counts"]["needs_review"]) == (15, 1)
-
-    def test_no_engine_threshold_accepts_nothing(self, fusion_client, fusion_run):
-        edit_decisions(fusion_run, lambda d: {**d, "threshold": None, "decision": "review"})
-        body = fusion_client.get(f"/api/runs/{FUSION_RUN}").json()
-        assert (body["threshold"], body["engine_tolerance"]) == (None, 0.01)
-        assert (body["counts"]["auto_accepted"], body["counts"]["needs_review"]) == (0, 16)
-        assert fusion_client.get(f"/api/runs/{FUSION_RUN}/cells").json()["total"] == 16
-        rows = csv.DictReader(io.StringIO(fusion_client.get(f"/api/runs/{FUSION_RUN}/export.csv").text))
-        assert {r["country_status"] for r in rows} == {"needs_review"}
-
-    def test_evidence_counts_the_engines_supporting_sources(self, fusion_client):
-        cid = cell_id(fusion_client, FUSION_RUN, "Acme", "name")
-        cell = fusion_client.get(f"/api/runs/{FUSION_RUN}/cells/{cid}").json()
-        assert (cell["confidence"], cell["support"], cell["n_sources"]) == (0.3333, 1, 3)
-        assert cell["evidence"].startswith("1 of 3 sources agree with the selected value.")
-
-    def test_review_records_the_engine_decision(self, fusion_client, settings):
-        for attribute in ("name", "country"):  # engine: review, accept
-            cid = cell_id(fusion_client, FUSION_RUN, "Acme", attribute)
-            fusion_client.post(f"/api/runs/{FUSION_RUN}/decisions", json={"cell_id": cid, "action": "accept"})
-        lines = (settings.reviews_dir / f"{FUSION_RUN}.jsonl").read_text().splitlines()
-        reviews = [json.loads(line) for line in lines]
-        assert [(r["cluster_id"], r["fusion_decision"], r["final_value"]) for r in reviews] == [
-            ("c_acme", "review", "Acme"),
-            ("c_acme", "accept", "United States"),
-        ]
 
 
 class TestSourcePreview:

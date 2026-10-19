@@ -1,17 +1,14 @@
 """Tests for run loading: confidence, provenance parsing, and the repository cache."""
 
-import json
 import os
 from pathlib import Path
 
-import pandas as pd
 import pytest
 
-from conftest import FUSED, FUSION_RUN, SCHEMA, edit_decisions, write_run
+from conftest import FUSED, SCHEMA, write_run
 from trustmerge_api.runs import (
     CONFIDENCE_AGREEMENT,
     CONFIDENCE_MODEL,
-    EngineThreshold,
     InvalidRun,
     RunNotFound,
     RunRepository,
@@ -119,162 +116,6 @@ class TestLoadRun:
             load_run(write_run(tmp_path, candidates="cluster_id,attribute,source,value\n"), ATTRS)
 
 
-class TestFusionRun:
-    """A run folder as the fusion container writes it (fixture described in conftest)."""
-
-    def test_confidence_and_support_come_from_the_engine(self, fusion_run):
-        run = load_run(fusion_run, ATTRS)
-        # (confidence, agreeing sources, sources with a value); the API's own formula would give
-        # (1 + 1) / (3 + 2) = 0.4 for c_acme name
-        expected = {
-            ("c_acme", "name"): (0.3333, 1, 3),
-            ("c_acme", "founded"): (0.5, 1, 2),
-            ("c_acme", "country"): (1.0, 3, 3),
-            ("c_acme", "keypeople"): (1.0, 1, 1),
-            ("c_vw", "name"): (0.6667, 2, 3),
-            ("c_vw", "assets"): (0.5, 1, 2),
-        }
-        for (cluster, attr), want in expected.items():
-            cell = _cell(run, cluster, attr)
-            assert (cell.confidence, cell.support, cell.n_sources) == want, (cluster, attr)
-            assert cell.confidence_source == CONFIDENCE_AGREEMENT
-        assert run.confidence_source == CONFIDENCE_AGREEMENT
-
-    def test_candidates_keep_the_source_of_each_record(self, fusion_run):
-        run = load_run(fusion_run, ATTRS)
-        cands = {(c.record_id, c.source, c.value) for c in _cell(run, "c_vw", "name").candidates}
-        assert cands == {
-            ("http://dbpedia.org/resource/Volkswagen_Group", "dbpedia", "Volkswagen Group"),
-            ("http://www.forbes.com/companies/volkswagen-group/", "forbes", "Volkswagen Group"),
-            ("fullcontact_802", "fullcontact", "Volkswagen"),
-        }
-        assert run.entities[1].sources == ["dbpedia", "forbes", "fullcontact"]
-        assert run.source_counts == {"dbpedia": 2, "forbes": 2, "fullcontact": 2}
-
-    def test_unicode_line_separators_stay_inside_one_decision(self, fusion_run):
-        # The fusion container writes UTF-8 JSON, which leaves U+2028 and U+0085 unescaped.
-        edit_decisions(fusion_run, lambda d: {**d, "reason": "two\u2028lines\x85"})
-        assert _cell(load_run(fusion_run, ATTRS), "c_acme", "name").confidence == 0.3333
-
-    def test_confidence_is_compared_as_the_engine_wrote_it(self, fusion_run):
-        # Rounding 0.99996 to 1.0 would auto-accept a value the engine sent to review.
-        def nearly_unanimous(d: dict) -> dict:
-            if (d["cluster_id"], d["attribute"]) != ("c_acme", "country"):
-                return d
-            return {**d, "confidence": 0.99996, "decision": "review"}
-
-        edit_decisions(fusion_run, nearly_unanimous)
-        assert _cell(load_run(fusion_run, ATTRS), "c_acme", "country").confidence == 0.99996
-
-    def test_engine_threshold_and_tolerance(self, fusion_run, runs_dir):
-        assert load_run(fusion_run, ATTRS).engine == EngineThreshold(threshold=1.0, tolerance=0.01)
-        assert load_run(runs_dir / "tiny", ATTRS).engine is None
-
-    def test_no_threshold_meets_the_tolerance(self, fusion_run):
-        edit_decisions(fusion_run, lambda d: {**d, "threshold": None, "decision": "review"})
-        assert load_run(fusion_run, ATTRS).engine == EngineThreshold(threshold=None, tolerance=0.01)
-
-    def test_mixed_thresholds_are_invalid(self, fusion_run):
-        edit_decisions(fusion_run, lambda d: {**d, "threshold": 0.5} if d["cluster_id"] == "c_vw" else d)
-        with pytest.raises(InvalidRun, match="threshold"):
-            load_run(fusion_run, ATTRS)
-
-    def test_calibrated_confidence_counts_as_model(self, fusion_run):
-        edit_decisions(fusion_run, lambda d: {**d, "confidence_type": "calibrated"})
-        run = load_run(fusion_run, ATTRS)
-        assert _cell(run, "c_acme", "name").confidence_source == CONFIDENCE_MODEL
-        assert run.confidence_source == CONFIDENCE_MODEL
-
-    def test_metadata_from_manifest(self, fusion_run):
-        run = load_run(fusion_run, ATTRS)
-        assert run.meta["method"] == "Fusion engine: tuned rules"
-        assert run.meta["description"] == "Pipeline clusters, no gold split."
-        assert run.meta["created_at"] == "2026-10-13T23:39:30+00:00"
-        assert run.scores is None  # no gold, so no benchmark scores
-
-    def test_benchmark_scores_from_metrics(self, fusion_run):
-        metrics = json.loads((fusion_run / "metrics.json").read_text())
-        metrics.update(split="validation", official={"overall_accuracy_all_gold": 0.61, "n_gold": 100})
-        (fusion_run / "metrics.json").write_text(json.dumps(metrics))
-        manifest = json.loads((fusion_run / "manifest.json").read_text())
-        (fusion_run / "manifest.json").write_text(json.dumps({**manifest, "split": "validation"}))
-        run = load_run(fusion_run, ATTRS)
-        assert run.scores == {"validation": {"overall_accuracy_all_gold": 0.61, "n_gold": 100}}
-        assert run.meta["description"] == "Pipeline clusters, validation split."
-
-    @pytest.mark.parametrize(
-        "name,content,message",
-        [
-            ("fusion_decisions.jsonl", '{"cluster_id": "c_acme"\n', "not valid JSON"),
-            ("manifest.json", "[]", "JSON object"),
-        ],
-    )
-    def test_bad_fusion_files(self, fusion_run, name, content, message):
-        (fusion_run / name).write_text(content)
-        with pytest.raises(InvalidRun, match=message):
-            load_run(fusion_run, ATTRS)
-
-    @pytest.mark.parametrize(
-        "change",
-        [
-            {"confidence": "n/a"},
-            {"confidence": True},
-            {"candidates": ["x"]},
-            {"candidates": [{"value": "Acme", "sources": "forbes"}]},
-            {"supporting_sources": "forbes"},
-            {"threshold": [1]},
-        ],
-    )
-    def test_malformed_engine_decisions_are_invalid(self, fusion_run, change):
-        edit_decisions(fusion_run, lambda d: {**d, **change})
-        with pytest.raises(InvalidRun, match=r"fusion_decisions\.jsonl"):
-            load_run(fusion_run, ATTRS)
-
-    def test_engine_decisions_need_threshold_and_tolerance(self, fusion_run):
-        edit_decisions(fusion_run, lambda d: {k: v for k, v in d.items() if k != "tolerance"})
-        with pytest.raises(InvalidRun, match="tolerance"):
-            load_run(fusion_run, ATTRS)
-
-    def test_empty_engine_decisions_are_invalid(self, fusion_run):
-        (fusion_run / "fusion_decisions.jsonl").write_text("")
-        with pytest.raises(InvalidRun, match="no decisions"):
-            load_run(fusion_run, ATTRS)
-
-    def test_fusion_run_needs_candidates(self, fusion_run):
-        (fusion_run / "candidates.parquet").unlink()
-        with pytest.raises(InvalidRun, match=r"candidates\.parquet"):
-            load_run(fusion_run, ATTRS)
-
-    def test_nulls_in_candidates_parquet_are_missing_values(self, fusion_run):
-        df = pd.read_parquet(fusion_run / "candidates.parquet")
-        df.loc[0, "record_id"] = None  # c_acme name, dbpedia
-        df.loc[1, "value"] = None  # c_acme name, forbes
-        df.loc[2, "source"] = None  # c_acme name, fullcontact
-        df.to_parquet(fusion_run / "candidates.parquet")
-        run = load_run(fusion_run, ATTRS)
-        cands = [(c.record_id, c.source, c.value) for c in _cell(run, "c_acme", "name").candidates]
-        assert cands == [
-            ("", "dbpedia", "Acme Corporation"),
-            ("http://www.forbes.com/companies/acme/", "forbes", ""),
-            ("fullcontact_9", "", "Acme Corp"),
-        ]
-        assert run.entities[0].record_ids[0] == ""
-
-    def test_blank_fused_value_is_not_auto_accepted(self, fusion_run):
-        # The engine is sure of Springfield (1.0), but fused.csv holds no city: the API treats the
-        # cell as it treats any blank fused value with candidates, which needs review.
-        fused = fusion_run / "fused.csv"
-        fused.write_text(fused.read_text().replace("Springfield", ""))
-        assert _cell(load_run(fusion_run, ATTRS), "c_acme", "city").confidence == 0.0
-
-    def test_candidates_parquet_missing_columns_is_invalid(self, fusion_run):
-        pd.DataFrame({"cluster_id": ["c_acme"], "value": ["Acme"]}).to_parquet(
-            fusion_run / "candidates.parquet"
-        )
-        with pytest.raises(InvalidRun, match="record_id"):
-            load_run(fusion_run, ATTRS)
-
-
 class TestRunRepository:
     def test_real_run_overrides_sample_with_same_id(self, tmp_path):
         write_run(tmp_path / "sample", "demo", fused="_id,name\ns1,Sample Co\n", candidates=None)
@@ -283,26 +124,6 @@ class TestRunRepository:
         run = repo.get("demo")
         assert run.entities[0].name == "Real Co"
         assert run.is_sample is False
-
-    def test_lists_runs_from_every_folder(self, runs_dir, fusion_run):
-        repo = RunRepository(runs_dir, None, ATTRS, fusion_dir=fusion_run.parent)
-        assert sorted(repo.list_ids()) == [FUSION_RUN, "tiny"]
-
-    def test_fusion_run_is_listed_once_its_manifest_is_written(self, fusion_run):
-        # The fusion container writes fused.csv first and manifest.json last.
-        repo = RunRepository(None, None, ATTRS, fusion_dir=fusion_run.parent)
-        manifest = (fusion_run / "manifest.json").read_text()
-        (fusion_run / "manifest.json").unlink()
-        assert repo.list_ids() == []
-        (fusion_run / "manifest.json").write_text(manifest)
-        assert repo.list_ids() == [FUSION_RUN]
-
-    def test_same_run_id_in_two_folders_is_logged(self, runs_dir, fusion_run, caplog):
-        write_run(runs_dir, FUSION_RUN, fused="_id,name\nr1,Real Co\n", candidates=None)
-        repo = RunRepository(runs_dir, None, ATTRS, fusion_dir=fusion_run.parent)
-        with caplog.at_level("WARNING"):
-            repo.list_ids()
-        assert FUSION_RUN in caplog.text
 
     @pytest.mark.parametrize("bad", ["../etc", "a/b", "", ".hidden", "missing"])
     def test_unknown_or_unsafe_ids(self, runs_dir, bad):
@@ -317,15 +138,6 @@ class TestRunRepository:
         stat = fused.stat()
         os.utime(fused, ns=(stat.st_atime_ns, stat.st_mtime_ns + 5_000_000_000))
         assert repo.get("tiny").entities[0].name == "Acme Renamed"
-
-    def test_reloads_when_fusion_decisions_change(self, fusion_run):
-        repo = RunRepository(None, None, ATTRS, fusion_dir=fusion_run.parent)
-        assert _cell(repo.get(FUSION_RUN), "c_acme", "name").confidence == 0.3333
-        edit_decisions(fusion_run, lambda d: {**d, "confidence": 0.9})
-        path = fusion_run / "fusion_decisions.jsonl"
-        stat = path.stat()
-        os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 5_000_000_000))
-        assert _cell(repo.get(FUSION_RUN), "c_acme", "name").confidence == 0.9
 
     def test_missing_dirs_list_nothing(self, tmp_path: Path):
         assert RunRepository(tmp_path / "nope", None, ATTRS).list_ids() == []

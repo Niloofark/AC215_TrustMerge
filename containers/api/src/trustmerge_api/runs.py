@@ -1,20 +1,8 @@
 """Load fusion runs from disk.
 
-A run is a folder `<run_id>/` with a `fused.csv`: one row per entity, `_id` (the cluster id)
-and the target attributes. Two layouts add to it.
+A run is a folder `<runs_dir>/<run_id>/` that the fusion step writes:
 
-Runs written by the fusion container (`data/fusion/<run_id>/`, docs/team_guide.md):
-
-    fusion_decisions.jsonl  one engine decision per (cluster, attribute): confidence,
-                            supporting sources, and the threshold chosen for an error tolerance.
-                            The API shows these instead of computing its own confidence.
-    candidates.parquet      one row per (cluster, attribute, source record):
-                            cluster_id, attribute, value, source, record_id, ...
-    manifest.json           method, clusters, split, created_utc, code and data versions
-    metrics.json            `official` holds the benchmark scores of a gold split
-
-Other runs, such as imported pipeline output (`data/runs/<run_id>/`):
-
+    fused.csv        required  one row per entity: `_id` (the cluster id) and target attributes
     candidates.csv   optional  one row per (cluster, attribute, source record):
                                cluster_id, attribute, record_id, source, value[, score]
                                `score` is a model probability that the candidate is correct
@@ -23,7 +11,8 @@ Other runs, such as imported pipeline output (`data/runs/<run_id>/`):
     scores.json      optional  output of madi-score-fusion (keys: validation, test)
     run.json         optional  {"method", "description", "created_at", ...}
 
-Run folders are treated as read-only. Reviews live in their own folder instead,
+Run folders are treated as read-only, and other files in them (such as the fusion container's
+fusion_decisions.jsonl and metrics.json) are ignored. Reviewer decisions live in the reviews folder,
 so pipeline outputs stay reproducible and versioned by DVC.
 """
 
@@ -32,11 +21,10 @@ from __future__ import annotations
 import ast
 import hashlib
 import json
-import logging
 import math
 import re
 import threading
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import pandas as pd
@@ -44,28 +32,8 @@ import pandas as pd
 from .agreement import is_missing, values_agree
 from .schema import TargetAttribute
 
-logger = logging.getLogger("trustmerge.api")
-
 RUN_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
-FUSION_DECISIONS = "fusion_decisions.jsonl"
-RUN_FILES = (
-    "fused.csv",
-    "candidates.csv",
-    "membership.csv",
-    "scores.json",
-    "run.json",
-    FUSION_DECISIONS,
-    "candidates.parquet",
-    "manifest.json",
-    "metrics.json",
-)
-# A folder is listed as a run once these files exist. The fusion container writes manifest.json
-# last, so a run it is still writing is not listed yet.
-RUN_MARKERS = ("fused.csv",)
-FUSION_RUN_MARKERS = ("fused.csv", FUSION_DECISIONS, "manifest.json")
-CANDIDATE_COLUMNS = ("cluster_id", "attribute", "record_id", "source", "value")
-DECISION_FIELDS = ("cluster_id", "attribute", "threshold", "tolerance")
-GOLD_SPLITS = ("validation", "test")
+RUN_FILES = ("fused.csv", "candidates.csv", "membership.csv", "scores.json", "run.json")
 CONFIDENCE_MODEL = "model"
 CONFIDENCE_AGREEMENT = "agreement"
 
@@ -110,17 +78,6 @@ class Entity:
     cells: dict[str, Cell] = field(default_factory=dict)
 
 
-@dataclass(frozen=True)
-class EngineThreshold:
-    """The auto-accept threshold the fusion engine chose for an error tolerance.
-
-    `threshold` is None when no threshold meets the tolerance, so nothing is auto-accepted.
-    """
-
-    threshold: float | None
-    tolerance: float | None
-
-
 @dataclass
 class Run:
     run_id: str
@@ -133,7 +90,6 @@ class Run:
     cells: dict[str, Cell]
     source_counts: dict[str, int]
     confidence_source: str
-    engine: EngineThreshold | None = None  # set for runs written by the fusion container
 
 
 def entity_key_for(cluster_id: str) -> str:
@@ -162,23 +118,6 @@ def _read_json(path: Path) -> object:
         return json.loads(path.read_text(encoding="utf-8"))
     except (json.JSONDecodeError, UnicodeDecodeError) as exc:
         raise InvalidRun(f"{path} is not valid JSON: {exc}") from None
-
-
-def _read_json_object(path: Path) -> dict:
-    """The JSON object in `path`, or {} when the file does not exist."""
-    if not path.is_file():
-        return {}
-    data = _read_json(path)
-    if not isinstance(data, dict):
-        raise InvalidRun(f"{path} must hold a JSON object")
-    return data
-
-
-def _read_parquet(path: Path) -> pd.DataFrame:
-    try:
-        return pd.read_parquet(path)
-    except (OSError, ValueError) as exc:  # pyarrow's ArrowInvalid is a ValueError
-        raise InvalidRun(f"{path} is not a readable parquet file: {exc}") from None
 
 
 def _score(raw: str) -> float | None:
@@ -238,100 +177,6 @@ def build_cell(
     )
 
 
-def engine_cell(cell: Cell, decision: dict) -> Cell:
-    """Replace the API's own confidence with the fusion engine's decision for this cell.
-
-    Support is the engine's supporting sources, so the evidence text matches its confidence.
-    A blank fused value keeps the API's own treatment: it is never auto-accepted.
-    """
-    if not cell.fused_value:
-        return cell
-    sources = {s for view in decision.get("candidates") or [] for s in view.get("sources") or []}
-    calibrated = decision.get("confidence_type") == "calibrated"
-    confidence = decision.get("confidence")
-    return replace(
-        cell,
-        # As written: the engine decided on this number, so rounding could flip its decision.
-        confidence=None if confidence is None else float(confidence),
-        support=len(decision.get("supporting_sources") or []),
-        n_sources=len(sources),
-        confidence_source=CONFIDENCE_MODEL if calibrated else CONFIDENCE_AGREEMENT,
-    )
-
-
-def _is_number(value: object) -> bool:
-    return isinstance(value, int | float) and not isinstance(value, bool)
-
-
-def _is_text_list(value: object) -> bool:
-    return isinstance(value, list) and all(isinstance(item, str) for item in value)
-
-
-def _check_engine_decision(path: Path, record: object) -> dict:
-    """The record, if the fields the API reads have the types the fusion container writes."""
-    if not isinstance(record, dict):
-        raise InvalidRun(f"{path}: every line must be a JSON object")
-    missing = [f for f in DECISION_FIELDS if f not in record]
-    if missing:
-        raise InvalidRun(f"{path}: a line lacks {missing}")
-    views = record.get("candidates") or []
-    valid = {
-        "confidence": record.get("confidence") is None or _is_number(record["confidence"]),
-        "threshold": record["threshold"] is None or _is_number(record["threshold"]),
-        "tolerance": record["tolerance"] is None or _is_number(record["tolerance"]),
-        "supporting_sources": _is_text_list(record.get("supporting_sources") or []),
-        "candidates": isinstance(views, list)
-        and all(isinstance(v, dict) and _is_text_list(v.get("sources") or []) for v in views),
-    }
-    malformed = [field for field, ok in valid.items() if not ok]
-    if malformed:
-        where = f"{record['cluster_id']}/{record['attribute']}"
-        raise InvalidRun(f"{path}: {where} has malformed {malformed}")
-    return record
-
-
-def _read_engine_decisions(path: Path) -> tuple[dict[tuple[str, str], dict], EngineThreshold]:
-    decisions: dict[tuple[str, str], dict] = {}
-    thresholds: set[tuple[float | None, float | None]] = set()
-    try:
-        # Split on "\n" only: UTF-8 JSON can hold U+2028 or U+0085, which splitlines() breaks on.
-        lines = path.read_text(encoding="utf-8").split("\n")
-        records = [json.loads(line) for line in lines if line.strip()]
-    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
-        raise InvalidRun(f"{path} is not valid JSON lines: {exc}") from None
-    if not records:
-        raise InvalidRun(f"{path} has no decisions")
-    for raw in records:
-        record = _check_engine_decision(path, raw)
-        decisions[(str(record["cluster_id"]), str(record["attribute"]))] = record
-        thresholds.add((record["threshold"], record["tolerance"]))
-    if len(thresholds) > 1:
-        raise InvalidRun(f"{path} mixes thresholds {sorted(thresholds, key=str)}")
-    threshold, tolerance = thresholds.pop()
-    return decisions, EngineThreshold(threshold=threshold, tolerance=tolerance)
-
-
-def _fusion_meta(path: Path) -> tuple[dict, dict | None]:
-    """Run metadata from manifest.json, and benchmark scores from metrics.json."""
-    manifest = _read_json_object(path / "manifest.json")
-    metrics = _read_json_object(path / "metrics.json")
-    method, clusters, split = (manifest.get(k) for k in ("method", "clusters", "split"))
-    description = ""
-    if clusters and split:
-        description = f"{str(clusters).capitalize()} clusters, " + (
-            "no gold split." if split == "none" else f"{split} split."
-        )
-    meta = {
-        "method": f"Fusion engine: {method} rules" if method else path.name,
-        "description": description,
-        "created_at": manifest.get("created_utc"),
-    }
-    official = metrics.get("official")
-    split = metrics.get("split")
-    scores = {split: official} if split in GOLD_SPLITS and isinstance(official, dict) else None
-    return meta, scores
-
-
 def load_run(path: Path, attributes: tuple[TargetAttribute, ...], is_sample: bool = False) -> Run:
     fused_path = path / "fused.csv"
     if not fused_path.is_file():
@@ -342,42 +187,31 @@ def load_run(path: Path, attributes: tuple[TargetAttribute, ...], is_sample: boo
 
     if fused["_id"].duplicated().any():
         raise InvalidRun(f"{fused_path} has duplicate _id values")
-    engine: EngineThreshold | None = None
-    decisions: dict[tuple[str, str], dict] = {}
-    if (path / FUSION_DECISIONS).is_file():
-        meta, scores = _fusion_meta(path)
-        decisions, engine = _read_engine_decisions(path / FUSION_DECISIONS)
-        cand_path = path / "candidates.parquet"
-        if not cand_path.is_file():
-            raise InvalidRun(f"{path} has {FUSION_DECISIONS} but no candidates.parquet")
-        cand = _read_parquet(cand_path)
-    else:
-        meta = _read_json_object(path / "run.json")
-        scores = _read_json(path / "scores.json") if (path / "scores.json").is_file() else None
-        if scores is not None and not (
-            isinstance(scores, dict) and all(isinstance(v, dict) for v in scores.values())
-        ):
-            raise InvalidRun(f"{path / 'scores.json'} must map each split to an object")
-        cand_path = path / "candidates.csv"
-        cand = _read_csv(cand_path) if cand_path.is_file() else None
+    meta = _read_json(path / "run.json") if (path / "run.json").is_file() else {}
+    scores = _read_json(path / "scores.json") if (path / "scores.json").is_file() else None
+    if not isinstance(meta, dict):
+        raise InvalidRun(f"{path / 'run.json'} must hold a JSON object")
+    if scores is not None and not (
+        isinstance(scores, dict) and all(isinstance(v, dict) for v in scores.values())
+    ):
+        raise InvalidRun(f"{path / 'scores.json'} must map each split to an object")
     attr_names = [a.name for a in attributes]
 
     candidates_by_cell: dict[tuple[str, str], list[Candidate]] = {}
     members: dict[str, dict[str, str]] = {}  # cluster_id -> record_id -> source
-    if cand is not None:
-        missing = set(CANDIDATE_COLUMNS) - set(cand.columns)
+    cand_path = path / "candidates.csv"
+    if cand_path.is_file():
+        cand = _read_csv(cand_path)
+        missing = {"cluster_id", "attribute", "record_id", "source", "value"} - set(cand.columns)
         if missing:
             raise InvalidRun(f"{cand_path} lacks columns {sorted(missing)}")
         has_score = "score" in cand.columns
-        # Parquet keeps nulls; an empty string is how CSV runs spell a missing value.
-        text = {c: str for c in CANDIDATE_COLUMNS}
-        cand = cand.fillna({c: "" for c in CANDIDATE_COLUMNS}).astype(text)
         for row in cand.itertuples(index=False):
             c = Candidate(
                 record_id=row.record_id,
                 source=row.source,
                 value=row.value,
-                score=_score(str(row.score)) if has_score else None,
+                score=_score(row.score) if has_score else None,
             )
             candidates_by_cell.setdefault((row.cluster_id, row.attribute), []).append(c)
             members.setdefault(row.cluster_id, {})[row.record_id] = row.source
@@ -421,8 +255,6 @@ def load_run(path: Path, attributes: tuple[TargetAttribute, ...], is_sample: boo
                 row.get(attr, ""),
                 candidates_by_cell.get((cluster_id, attr), []),
             )
-            if (cluster_id, attr) in decisions:
-                cell = engine_cell(cell, decisions[(cluster_id, attr)])
             any_model_score |= cell.confidence_source == CONFIDENCE_MODEL
             entity.cells[attr] = cell
             cells[cell.cell_id] = cell
@@ -439,49 +271,27 @@ def load_run(path: Path, attributes: tuple[TargetAttribute, ...], is_sample: boo
         cells=cells,
         source_counts={s: len(ids) for s, ids in sorted(source_records.items())},
         confidence_source=CONFIDENCE_MODEL if any_model_score else CONFIDENCE_AGREEMENT,
-        engine=engine,
     )
 
 
 class RunRepository:
     """Discovers run folders and caches parsed runs until their files change."""
 
-    def __init__(
-        self,
-        runs_dir: Path | None,
-        sample_dir: Path | None,
-        attributes: tuple[TargetAttribute, ...],
-        fusion_dir: Path | None = None,
-    ):
+    def __init__(self, runs_dir: Path, sample_dir: Path | None, attributes: tuple[TargetAttribute, ...]):
         self.runs_dir = runs_dir
         self.sample_dir = sample_dir
-        self.fusion_dir = fusion_dir
         self.attributes = attributes
         self._cache: dict[str, tuple[tuple, Run]] = {}
         self._lock = threading.Lock()
-        self._reported_clashes: set[str] = set()
 
     def _locations(self) -> dict[str, tuple[Path, bool]]:
-        """Run folders by id. Later folders win: real runs override samples, imported runs fusion runs."""
         found: dict[str, tuple[Path, bool]] = {}
-        bases = (
-            (self.sample_dir, True, RUN_MARKERS),
-            (self.fusion_dir, False, FUSION_RUN_MARKERS),
-            (self.runs_dir, False, RUN_MARKERS),
-        )
-        for base, is_sample, markers in bases:
+        for base, is_sample in ((self.sample_dir, True), (self.runs_dir, False)):
             if base is None or not base.is_dir():
                 continue
             for child in sorted(base.iterdir()):
-                if not (child.is_dir() and RUN_ID_PATTERN.match(child.name)):
-                    continue
-                if not all((child / name).is_file() for name in markers):
-                    continue
-                earlier = found.get(child.name)
-                if earlier and not earlier[1] and child.name not in self._reported_clashes:
-                    self._reported_clashes.add(child.name)
-                    logger.warning("run %s in %s hides the one in %s", child.name, base, earlier[0].parent)
-                found[child.name] = (child, is_sample)
+                if child.is_dir() and RUN_ID_PATTERN.match(child.name) and (child / "fused.csv").is_file():
+                    found[child.name] = (child, is_sample)  # real runs override samples
         return found
 
     def list_ids(self) -> list[str]:

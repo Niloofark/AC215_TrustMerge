@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-import json
-import shutil
-from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -56,25 +53,6 @@ c2,country,r5,dbpedia,Deutschland
 """
 
 
-# A run written by the fusion container (containers/fusion, `fusion-run --split none`), copied
-# unchanged. 2 clusters x 8 attributes; the engine threshold is 1.0 at a 1% tolerance.
-#   c_acme name      Acme; forbes alone among 3 sources       0.3333  review
-#   c_acme founded   1921-01-01; dbpedia of 2                  0.5     review
-#   c_vw   name      Volkswagen Group; dbpedia, forbes of 3    0.6667  review
-#   c_vw   assets    446900000000; forbes of 2                 0.5     review
-#   the other 12 cells                                         1.0     accept
-FUSION_FIXTURES = Path(__file__).parent / "fixtures" / "fusion_runs"
-FUSION_RUN = "20261013-0000_tuned_none_pipeline"
-
-
-def edit_decisions(run: Path, change: Callable[[dict], dict]) -> None:
-    """Rewrite every line of a run's fusion_decisions.jsonl, as the fusion container writes it."""
-    path = run / "fusion_decisions.jsonl"
-    lines = [json.loads(line) for line in path.read_text(encoding="utf-8").split("\n") if line]
-    text = "".join(json.dumps(change(d), ensure_ascii=False) + "\n" for d in lines)
-    path.write_text(text, encoding="utf-8")
-
-
 def write_run(
     base: Path,
     run_id: str = "tiny",
@@ -106,22 +84,9 @@ def runs_dir(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def fusion_dir(tmp_path: Path) -> Path:
-    """Where the fusion container writes runs; empty unless a test copies the fixture in."""
-    return tmp_path / "fusion"
-
-
-@pytest.fixture
-def fusion_run(fusion_dir: Path) -> Path:
-    shutil.copytree(FUSION_FIXTURES / FUSION_RUN, fusion_dir / FUSION_RUN)
-    return fusion_dir / FUSION_RUN
-
-
-@pytest.fixture
-def settings(tmp_path: Path, runs_dir: Path, fusion_dir: Path) -> Settings:
+def settings(tmp_path: Path, runs_dir: Path) -> Settings:
     return Settings(
         runs_dir=runs_dir,
-        fusion_dir=fusion_dir,
         reviews_dir=tmp_path / "reviews",
         sample_runs_dir=None,
         schema_path=SCHEMA,
@@ -132,11 +97,6 @@ def settings(tmp_path: Path, runs_dir: Path, fusion_dir: Path) -> Settings:
 
 @pytest.fixture
 def client(settings: Settings) -> TestClient:
-    return TestClient(create_app(settings))
-
-
-@pytest.fixture
-def fusion_client(settings: Settings, fusion_run: Path) -> TestClient:
     return TestClient(create_app(settings))
 
 

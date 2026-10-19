@@ -28,8 +28,7 @@ Requires Python 3.12 and uv. Starting from the repository root:
 ```bash
 cd containers/api
 uv sync
-TM_RUNS_DIR=../../data/runs TM_FUSION_DIR=../../data/fusion TM_REVIEWS_DIR=../../data/reviews \
-    uv run uvicorn trustmerge_api.main:app --reload --port 9000
+TM_RUNS_DIR=../../data/runs TM_REVIEWS_DIR=../../data/reviews uv run uvicorn trustmerge_api.main:app --reload --port 9000
 ```
 
 The API is available at http://localhost:9000/docs. The relative data paths above
@@ -53,49 +52,17 @@ describes the shared checks and optional Git hooks.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `TM_FUSION_DIR` | `/data/fusion` | Folder where the fusion container writes one sub-folder per run |
-| `TM_RUNS_DIR` | `/data/runs` | Folder with one sub-folder per imported run, such as stored P1 output |
-| `TM_REVIEWS_DIR` | `/data/reviews` | Where reviewer actions are written, one `<run_id>.jsonl` per run |
+| `TM_RUNS_DIR` | `/data/runs` | Folder with one sub-folder per fusion run |
+| `TM_REVIEWS_DIR` | `/data/reviews` | Where reviewer decisions are written, one `<run_id>.jsonl` per run |
 | `TM_INCLUDE_SAMPLE_RUN` | `true` | Also list the bundled sample run |
-| `TM_DEFAULT_THRESHOLD` | `0.75` | Auto-accept threshold when a request does not pass one; fusion runs use the engine's threshold instead |
+| `TM_DEFAULT_THRESHOLD` | `0.75` | Auto-accept threshold when a request does not pass one |
 | `TM_CORS_ORIGINS` | `http://localhost:5173,http://localhost:3000` | Allowed browser origins |
 | `TM_SCHEMA_PATH` | bundled MaDI-Bench companies schema | Target schema JSON |
 
 ## Run folder contract
 
-This is the interface between the pipeline and the app. Each run is one folder; the run id is the
-folder name (letters, digits, `_ . -`). The API lists the folders in `TM_FUSION_DIR`, `TM_RUNS_DIR`,
-and the bundled samples. When two folders share a run id, `TM_RUNS_DIR` wins over `TM_FUSION_DIR`,
-which wins over the samples, and the API logs a warning (both runs would share one review log).
-Every run needs `fused.csv`. The other files depend on who wrote the run.
-
-### Runs from the fusion container
-
-The fusion container writes `data/fusion/<run_id>/` (format in `docs/team_guide.md`). The API lists
-such a folder once `fused.csv`, `fusion_decisions.jsonl`, and `manifest.json` exist; the container
-writes `manifest.json` last, so a run that is still being written stays hidden. A folder with
-`fusion_decisions.jsonl` is read this way:
-
-| File | Required | Content |
-|---|---|---|
-| `fused.csv` | yes | `_id` (the cluster id) and the target attributes, one row per cluster. |
-| `fusion_decisions.jsonl` | yes | One engine decision per cluster and attribute: `confidence`, `confidence_type`, `supporting_sources`, `candidates`, `decision`, and the run's `threshold` and `tolerance`. |
-| `candidates.parquet` | yes | One row per cluster, attribute, and source record: `cluster_id, attribute, value, source, record_id`, plus columns the API ignores. Nulls count as missing values. |
-| `manifest.json` | yes | `method`, `clusters`, `split`, and `created_utc` give the run's name and description. |
-| `metrics.json` | no | `official` holds the benchmark scores of a gold split (`split` is `validation` or `test`). |
-
-The engine's `confidence` and `supporting_sources` replace the API's own confidence and support, so
-the evidence text agrees with the number. `confidence_type: "calibrated"` shows as
-`confidence_source: "model"`. The run's default threshold is the engine's `threshold`; when it is
-null, no threshold met the tolerance and nothing is auto-accepted until the reviewer picks one.
-The API applies the engine's rule (confidence at or above the threshold) itself, so with that default
-`auto_status` matches the engine's `decision`. One exception: a blank value in `fused.csv` is never
-auto-accepted. Every line must carry `threshold` and `tolerance` (one pair for the whole run), and the
-fields above must have the types the container writes; otherwise the run is reported as invalid.
-
-### Other runs
-
-Imported pipeline output, such as `just import-p1`, goes in `data/runs/<run_id>/`:
+This is the interface between the pipeline and the app. The fusion step writes one folder per
+run under `data/runs/<run_id>/`. The run id is the folder name (letters, digits, `_ . -`).
 
 | File | Required | Content |
 |---|---|---|
@@ -105,18 +72,19 @@ Imported pipeline output, such as `just import-p1`, goes in `data/runs/<run_id>/
 | `scores.json` | no | The JSON written by `madi-score-fusion`, keyed by split (`validation`, `test`). |
 | `run.json` | no | `{"method": ..., "description": ..., "created_at": ...}` shown in the app. |
 
-### Reviews
+Other files in a run folder are ignored, such as the fusion container's `fusion_decisions.jsonl`,
+`metrics.json`, and `manifest.json`.
 
-Run folders are read-only to the API. Reviewer actions go to `TM_REVIEWS_DIR/<run_id>.jsonl`,
-so pipeline outputs stay reproducible under DVC and reviewer work is kept separately. Each line follows
-the team's review format (`docs/shared_formats/review.schema.json`, schema version 1): `cluster_id`,
-`attribute`, `action`, `final_value`, `fusion_chosen_value`, `fusion_decision` (the run's own label at its
-default threshold), `reviewer`, `comment`, `seconds_spent` (not recorded yet), and `timestamp`. The format
-allows no other fields, so the API derives `cell_id` from cluster and attribute and `decision_id` from the
-line number when it reads the log. A line that cannot be read is skipped with a warning, and the
-next review starts on a new line.
-A review records the fused value it was made against. If a later pipeline run changes that value,
-the review is stale: it stays in the history but no longer applies, and the cell returns to the queue.
+Run folders are read-only to the API. Reviewer decisions go to `TM_REVIEWS_DIR/<run_id>.jsonl`,
+so pipeline outputs stay reproducible under DVC and reviewer work is kept separately. Each line
+follows the team's review format (`docs/shared_formats/review.schema.json`, schema version 1):
+`cluster_id`, `attribute`, `action`, `final_value`, `fusion_chosen_value`, `fusion_decision` (the
+run's own label at the default threshold), `reviewer`, `comment`, `seconds_spent` (not recorded
+yet), and `timestamp`. The format allows no other fields, so the API derives `cell_id` from cluster
+and attribute and `decision_id` from the line number when it reads the log. A line that cannot be
+read is skipped with a warning, and the next decision starts on a new line.
+A decision records the fused value it was made against. If a later pipeline run changes that value,
+the decision is stale: it stays in the history but no longer applies, and the cell returns to the queue.
 A run folder with a malformed file is reported as invalid and left out of `/api/runs`; the other runs still load.
 
 `tm-import-pydi` converts PyDI's `fused.csv` plus `debug_fusion.jsonl` into this layout.
@@ -126,8 +94,7 @@ The path is optional when supplied through the `MADI_DIR` environment variable.
 
 ## How confidence works in MS2
 
-Runs from the fusion container carry the engine's confidence, described above. For other runs, the API
-computes it. Every cell is one fused value: one entity and one attribute. Without model scores, confidence is
+Every cell is one fused value: one entity and one attribute. Without model scores, confidence is
 the share of sources that agree with the fused value, smoothed so that one source cannot look certain:
 
 ```
@@ -154,9 +121,7 @@ merged with DBpedia's Chase Aircraft. That is why the API does not reuse it.
 Full schema at `/docs` (Swagger) and `/openapi.json`. The frontend builds its types from a copy in
 `containers/frontend/openapi.json`; a test fails when that copy is out of date. After changing a model, run
 `just openapi` from the repo root. Every endpoint that classifies cells takes
-`threshold` in [0, 1]. Without it, a fusion run uses the engine's threshold and other runs use
-`TM_DEFAULT_THRESHOLD`. `/api/runs` reports each run's default as `threshold` (null: nothing is
-auto-accepted) and the engine's `engine_tolerance`.
+`threshold` in [0, 1].
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -171,7 +136,7 @@ auto-accepted) and the engine's `engine_tolerance`.
 | GET | `/api/runs/{run_id}/decisions` | Decision log |
 | GET | `/api/runs/{run_id}/records` | Consolidated records with the status of every value |
 | GET | `/api/runs/{run_id}/export.csv` | Consolidated CSV with status, confidence, and source records per value. Confidence is blank when a reviewer chose a value other than the fused one. Text that a spreadsheet would run as a formula gets a leading `'` |
-| GET | `/api/runs/{run_id}/decisions.jsonl` | Review log download (`<run_id>_reviews.jsonl`, in the review format above) |
+| GET | `/api/runs/{run_id}/decisions.jsonl` | Decision log download (`<run_id>_reviews.jsonl`, in the review format above) |
 
 Cell details include `final_sources`: distinct source names whose candidate values
 agree with the final value, using the attribute's normalization rule. An unnamed

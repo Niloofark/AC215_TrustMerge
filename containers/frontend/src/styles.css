@@ -252,8 +252,6 @@ input:disabled, select:disabled { opacity: .5; }
 .threshold label { white-space: nowrap; }
 .threshold input[type="range"] { flex: 1; min-height: 20px; padding: 0; border: 0; background: transparent; accent-color: var(--pen); }
 .threshold output { font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
-.threshold-control { display: grid; gap: 4px; }
-.threshold-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0; font-size: 12px; }
 .review-body { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 18px; align-items: start; }
 .queue, .queue-filters { display: grid; gap: 8px; min-width: 0; }
 .queue-list { display: grid; align-content: start; gap: 6px; max-height: 560px; margin: 0; padding: 1px; list-style: none; overflow-y: auto; }

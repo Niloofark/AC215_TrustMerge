@@ -1314,7 +1314,7 @@
                             "unresolved"
                         ],
                         "title": "Fusion Decision",
-                        "description": "The run's own label for the cell when the reviewer acted, at its default threshold."
+                        "description": "The run's own label for the cell when the reviewer acted, at the default threshold."
                     },
                     "reviewer": {
                         "type": "string",
@@ -1605,28 +1605,9 @@
                         "title": "Confidence Source"
                     },
                     "threshold": {
-                        "anyOf": [
-                            {
-                                "type": "number"
-                            },
-                            {
-                                "type": "null"
-                            }
-                        ],
+                        "type": "number",
                         "title": "Threshold",
-                        "description": "In /runs: the run's default threshold, which is the fusion engine's for runs it wrote and the server's otherwise. In /runs/{id}: the threshold applied. null: the engine found no threshold that meets its error tolerance, so nothing is auto-accepted."
-                    },
-                    "engine_tolerance": {
-                        "anyOf": [
-                            {
-                                "type": "number"
-                            },
-                            {
-                                "type": "null"
-                            }
-                        ],
-                        "title": "Engine Tolerance",
-                        "description": "Error tolerance the fusion engine chose the run's default threshold for (0.01 = 1%); null for runs the fusion engine did not write."
+                        "description": "In /runs: the server's default threshold. In /runs/{id}: the threshold applied."
                     }
                 },
                 "type": "object",
@@ -1639,8 +1620,7 @@
                     "n_entities",
                     "n_cells",
                     "confidence_source",
-                    "threshold",
-                    "engine_tolerance"
+                    "threshold"
                 ],
                 "title": "RunInfo"
             },
@@ -1690,28 +1670,9 @@
                         "title": "Confidence Source"
                     },
                     "threshold": {
-                        "anyOf": [
-                            {
-                                "type": "number"
-                            },
-                            {
-                                "type": "null"
-                            }
-                        ],
+                        "type": "number",
                         "title": "Threshold",
-                        "description": "In /runs: the run's default threshold, which is the fusion engine's for runs it wrote and the server's otherwise. In /runs/{id}: the threshold applied. null: the engine found no threshold that meets its error tolerance, so nothing is auto-accepted."
-                    },
-                    "engine_tolerance": {
-                        "anyOf": [
-                            {
-                                "type": "number"
-                            },
-                            {
-                                "type": "null"
-                            }
-                        ],
-                        "title": "Engine Tolerance",
-                        "description": "Error tolerance the fusion engine chose the run's default threshold for (0.01 = 1%); null for runs the fusion engine did not write."
+                        "description": "In /runs: the server's default threshold. In /runs/{id}: the threshold applied."
                     },
                     "attributes": {
                         "items": {
@@ -1764,7 +1725,6 @@
                     "n_cells",
                     "confidence_source",
                     "threshold",
-                    "engine_tolerance",
                     "attributes",
                     "sources",
                     "counts",

@@ -23,7 +23,7 @@ def spreadsheet_safe(text: str) -> str:
     return text
 
 
-def export_csv(run: Run, threshold: float | None, decisions: dict[str, dict]) -> str:
+def export_csv(run: Run, threshold: float, decisions: dict[str, dict]) -> str:
     """One row per entity. For each attribute: value, status, confidence, and source records.
 
     `<attr>_sources` lists the source records whose value agrees with the exported value,
