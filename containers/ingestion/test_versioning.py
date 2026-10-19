@@ -101,10 +101,12 @@ def test_malformed_previous_manifest_counts_as_no_record(data_dir, previous):
     assert json.loads(manifest_path.read_text())["schema_mapping"] == {"status": "cached", "model": None}
 
 
-def test_non_string_recorded_model_is_dropped(data_dir):
+@pytest.mark.parametrize("schema_mapping", [None, "gemini", {"model": {"name": "gemini"}}])
+def test_malformed_recorded_model_is_dropped(data_dir, schema_mapping):
+    """The mapping's digest matches, so only the schema_mapping checks keep the bad value out."""
     _, manifest_path = run(data_dir, mapping_cached=False)
     manifest = json.loads(manifest_path.read_text())
-    manifest["schema_mapping"]["model"] = {"name": "gemini"}
+    manifest["schema_mapping"] = schema_mapping
     manifest_path.write_text(json.dumps(manifest))
     run(data_dir, mapping_cached=True)
     assert json.loads(manifest_path.read_text())["schema_mapping"] == {"status": "cached", "model": None}
