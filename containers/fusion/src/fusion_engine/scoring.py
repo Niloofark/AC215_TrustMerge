@@ -8,6 +8,8 @@ tests/test_scoring_equivalence.py checks that fusion's cell scoring reproduces s
 
 from __future__ import annotations
 
+import re
+import unicodedata
 from typing import Protocol
 
 import pandas as pd
@@ -55,10 +57,23 @@ def _light_prep(attribute: str, value):
     return value
 
 
+def _fold(text: str) -> str:
+    text = unicodedata.normalize("NFKD", text)
+    return "".join(ch for ch in text if not unicodedata.combining(ch)).casefold()
+
+
+def _word_set(text: str) -> frozenset[str]:
+    return frozenset(re.sub(r"[^\w\s]", " ", _fold(text)).split())
+
+
 def _person_names(value) -> frozenset[str]:
-    items = madi_rules.parse_list_literal(value)
-    items = items if isinstance(items, (list, tuple, set)) else [items]
-    return frozenset(k for k in (madi_rules._fold_person_name(i) for i in items) if k)
+    """Key-people names as the app compares them (containers/api, agreement.py `name_set`, copied, not imported):
+    split on | ; , and new lines, drop punctuation, fold case and accents, and treat each name as its set of words
+    (so "J. Smith" = "J Smith" and "Smith John" = "John Smith"). Words are sorted, as in PR #14."""
+    if isinstance(value, (list, tuple, set)):
+        value = "|".join(str(v) for v in value)
+    parts = re.split(r"[|;,\n]", str(value))
+    return frozenset(" ".join(sorted(_word_set(p))) for p in parts if _word_set(p))
 
 
 def values_agree(attribute: str, candidate, fused) -> bool:
@@ -67,7 +82,7 @@ def values_agree(attribute: str, candidate, fused) -> bool:
     Same rules as the app's agreement check (containers/api, agreement.py), which follow the MaDI-Bench
     strict comparators: same words for name/country/city, within 2% for assets/revenue, same year for
     founded, identical industry. For keypeople a source agrees only when its list has the same names as the
-    fused list. A combined (union) list therefore counts only sources that already listed every name, so
+    fused list, with names cleaned exactly as the app does (see _person_names). A combined (union) list therefore counts only sources that already listed every name, so
     two sources with different people do not make a confident value (the app's rule, PR #14).
     """
     if candidate is None or fused is None or madi_rules._blank(candidate) or madi_rules._blank(fused):

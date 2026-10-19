@@ -1,3 +1,5 @@
+import pytest
+
 from fusion_engine.scoring import values_agree
 
 
@@ -26,3 +28,16 @@ def test_union_of_different_lists_is_not_supported():
     d = fuse_one("r", "c", "keypeople", cands, RuleChoice("union"))
     assert d.supporting_sources == []
     assert d.confidence == 0.25
+
+
+# Cases where the app (containers/api, agreement.py) says "same names"; fusion must say the same
+@pytest.mark.parametrize("a, b, same", [
+    ('["J. Smith"]', '["J Smith"]', True),                      # punctuation
+    ('["John Smith"]', '["Smith John"]', True),                 # word order
+    ('["Smith, John"]', '["John", "Smith"]', True),             # the app splits on commas
+    ('["José Ángel"]', '["jose angel"]', True),                  # accents and case
+    ('["Ann Lee", "Bo Chen"]', '["Bo Chen"]', False),           # part of a list
+    ('["Ann Lee"]', '["Ann Leer"]', False),
+])
+def test_keypeople_names_are_cleaned_like_the_app(a, b, same):
+    assert values_agree("keypeople", a, b) is same
