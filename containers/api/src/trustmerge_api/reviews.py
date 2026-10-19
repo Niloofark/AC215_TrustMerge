@@ -14,6 +14,9 @@ import threading
 from datetime import UTC, datetime
 from pathlib import Path
 
+from pydantic import ValidationError
+
+from .models import DecisionOut
 from .runs import cell_id_for
 
 logger = logging.getLogger("trustmerge.api")
@@ -103,8 +106,11 @@ class ReviewLog:
             if not text.strip():
                 continue
             try:
-                decisions.append(as_decision(json.loads(text), line))
-            except (json.JSONDecodeError, KeyError, TypeError) as exc:
+                # Validate as the API returns it, so a line outside the format (an unknown action,
+                # a number where text belongs) is skipped instead of failing the whole run.
+                decision = DecisionOut.model_validate(as_decision(json.loads(text), line))
+                decisions.append(decision.model_dump())
+            except (json.JSONDecodeError, KeyError, TypeError, AttributeError, ValidationError) as exc:
                 logger.warning("skipping unreadable review at %s:%d: %s", path, line, exc)
         return decisions
 

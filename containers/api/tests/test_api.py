@@ -232,6 +232,29 @@ class TestDecisions:
         assert [(h["decision_id"], h["action"]) for h in history] == [("1", "accept"), ("3", "unresolved")]
         assert posted["decision_id"] == "3"
 
+    @pytest.mark.parametrize(
+        "change",
+        [
+            {"action": "reject"},  # an action the API does not know
+            {"fusion_decision": "maybe"},
+            {"final_value": 1950},  # not a string
+            {"cluster_id": 5},
+        ],
+    )
+    def test_a_review_outside_the_format_is_skipped(self, client, settings, change):
+        # Another writer (MS5 simulated reviewers, a later schema version) can add lines the API
+        # cannot use; the run must still load, and the line stays in the raw log.
+        cid = cell_id(client, "tiny", "Acme", "city")
+        client.post("/api/runs/tiny/decisions", json={"cell_id": cid, "action": "accept"})
+        log = settings.reviews_dir / "tiny.jsonl"
+        [line] = log.read_text().splitlines()
+        log.write_text(log.read_text() + json.dumps({**json.loads(line), **change}) + "\n")
+        for path in ("/api/runs/tiny", "/api/runs/tiny/records", "/api/runs/tiny/export.csv"):
+            assert client.get(path).status_code == 200, path
+        assert [d["decision_id"] for d in client.get("/api/runs/tiny/decisions").json()] == ["1"]
+        assert len(client.get(f"/api/runs/tiny/cells/{cid}").json()["history"]) == 1
+        assert len(client.get("/api/runs/tiny/decisions.jsonl").text.splitlines()) == 2
+
     def test_unicode_line_separators_stay_inside_one_review(self, client):
         # JSON leaves U+2028, U+2029 and U+0085 unescaped; str.splitlines() would break on them.
         cid = cell_id(client, "tiny", "Acme", "city")
