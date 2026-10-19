@@ -224,12 +224,20 @@ __marimo__/
 
 # Data: keep the shared MaDI-Bench inputs and normalized CSVs in Git for teammates.
 # Other pipeline artifacts (matching/, fusion/, runs/, ...) stay local or use DVC.
-data/*
+# DVC refuses to write pointer files Git ignores, so keep data/<name>.dvc visible.
+# Only top-level pointers (data/fusion.dvc), not data/fusion/<run_id>.dvc.
+# `data/?*` ignores the same files as `data/*`, but DVC reads `data/*` as ignoring
+# data/ itself and then skips data/*.dvc in `dvc status`, `dvc push` and `dvc pull`.
+data/?*
 !data/.gitkeep
+!data/.gitignore
+!data/*.dvc
 !data/raw/
 !data/normalized/
 data/normalized/*
 !data/normalized/*.csv
+!data/normalized/manifest.json
+!data/normalized/sources.json
 # MaDI's own run outputs (about 85 MB) stay local, as before
 data/raw/madi/**/output/
 

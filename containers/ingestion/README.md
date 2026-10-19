@@ -2,29 +2,40 @@
 
 Turns a folder of raw source CSVs into one cleaned table per source, all using the same target schema. Fusion
 needs this as input. It roughly follows the steps of MaDI-Bench's Companies workflow, runs in
-Docker, and never names a source file in code.
+Docker, and never names a source file in code. Ingestion and normalization are deliberately one container;
+there is no separate preprocessing step.
 
 ## Run it
 
-Requires Docker Desktop (running) and git. For a new checkout:
+Requires Docker Desktop (running), git, and [just](../../README.md#run-the-application). For a new checkout:
 
 ```bash
 git clone https://github.com/Niloofark/ac215-trust-the-merge.git
-cd ac215-trust-the-merge/containers/ingestion
-sh docker-shell.sh         # build the image, open a shell in the container
-python cli.py              # inside the container: run all 7 steps
-exit                      # return to the host shell
+cd ac215-trust-the-merge
+just ingest                # build the image, run all 8 steps, exit nonzero if one fails
 ```
 
-For an existing checkout, start with `cd containers/ingestion` from the repository
-root, then run the shell and CLI commands above.
+`just ingest` runs the one-shot `ingestion` service in the root `docker-compose.yml` (profile `pipeline`), with
+the same `data/` mounts as `docker-shell.sh`, but with the code baked into the image and no GCP key. Both run
+as the image's `app` user (uid 1000). On a Linux host, `data/normalized/` must be writable by uid 1000, which it
+is when your own uid is 1000 (`id -u`); Docker Desktop on macOS and Windows handles ownership itself. For
+development, open a shell with the code mounted at `/app` instead:
+
+```bash
+cd containers/ingestion
+sh docker-shell.sh         # build the image, open a shell in the container
+python cli.py              # inside the container: run all 8 steps
+exit                      # return to the host shell
+```
 
 Results land in `data/normalized/` at the repo root.
 The source tables, normalized CSVs and cached schema mapping are intentionally committed so teammates can
 use them from a clean clone. After changing normalization, regenerate and commit the affected CSVs together
-with the code. Other pipeline artifacts remain ignored unless explicitly tracked with DVC.
+with the code, `manifest.json` and `sources.json`. Other pipeline artifacts remain ignored unless explicitly
+tracked with DVC.
 
-Gemini is only called when `data/normalized/schema_mapping.csv` doesn't exist. To re-run matching, delete that
+Gemini is only called when `data/normalized/schema_mapping.csv` doesn't exist. `just ingest` passes no
+credentials, so it fails at step 3 without that file. To re-run matching, delete that
 file and export the path to a GCP service-account key before `sh docker-shell.sh`:
 `export GOOGLE_APPLICATION_CREDENTIALS=/path/to/key.json`. Keep the key outside the repo.
 Before using a cached mapping, ingestion checks that its datasets and columns match the loaded input,
@@ -52,7 +63,9 @@ uv run --frozen pytest -q
 
 CI runs the same offline tests on every PR, including `Thomas Swan & Co. Ltd.` →
 `Thomas Swan & Co.`, cached mapping validation, and the translated CSV output
-contract. No Gemini credentials are needed.
+contract. No Gemini credentials are needed. `test_versioning.py` also checks the `sources.json` and
+`manifest.json` formats, and fails when the committed `data/normalized/manifest.json` no longer matches the
+committed files; run `just ingest` and commit `data/normalized` to fix that.
 
 ## Steps
 
@@ -65,6 +78,7 @@ contract. No Gemini credentials are needed.
 | 5. Rename | Renames source columns to target columns and drops the rest. |
 | 6. Normalize | PyDI's type rules from the schema, then per column (missing values stay missing):<br>**`name`**: legal form removed, e.g. `Deutsche Börse AG` → `Deutsche Börse`, `Gannett Co., Inc.` → `Gannett` (Group, Holdings, Company kept)<br>**`founded`**: `YYYY-MM-DD`<br>**`country`**: the schema's CLDR name, e.g. `Korea, Republic of` → `South Korea`<br>**`industry`**: GICS name on an exact match, otherwise kept as is (full mapping left for fusion)<br>**`assets`, `revenue`**: commas removed, not rounded, so a value like `2.8` stays visible<br>**`keypeople`**: JSON list, e.g. `["A", "B"]` or `["A"]` |
 | 7. Write | One CSV per source: `record_id`, `source`, then the target columns that source has. |
+| 8. Record versions | `versioning.py` writes `sources.json` (per-source dates from each `<source>_metadata.json`, in the format fusion reads) and `manifest.json` (code version, MaDI-Bench and PyDI commits, cached or generated mapping, and the sha256 of every file read and written). No timestamps and sorted keys, so a rerun on the same inputs is byte-identical; see [Data versioning](../../README.md#data-versioning). |
 
 ## How it differs from MaDI-Bench
 

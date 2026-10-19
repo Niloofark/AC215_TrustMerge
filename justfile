@@ -48,7 +48,58 @@ import-p1 madi_dir=MADI_DIR:
         --method "P1 (MaDI-Bench stored output)" \
         --description "Human-designed PyDI pipeline from the MaDI-Bench paper, Companies base task."
 
-# Pipeline owners: add ingest / preprocess / match / fuse / evaluate recipes here.
+# Install the pinned DVC release with Google Cloud Storage support as a uv tool
+dvc-install:
+    uv tool install --python 3.12 "dvc[gs]==3.67.1"
+
+# Install DVC, run `dvc init` if needed, and optionally set the default remote URL
+dvc-setup remote="": dvc-install
+    #!/usr/bin/env sh
+    set -eu
+    # Call the uv-installed binary so the pinned version runs even if dvc is not on PATH.
+    dvc="$(uv tool dir --bin)/dvc"
+    if [ -d .dvc ]; then
+        echo "DVC is already initialized in this checkout."
+    else
+        "$dvc" init
+    fi
+    remote={{ quote(remote) }}
+    if [ -n "$remote" ]; then
+        "$dvc" remote add --default --force storage "$remote"
+    elif [ -z "$("$dvc" remote list)" ]; then
+        echo "No DVC remote is configured. Set one with: just dvc-setup gs://<bucket>/<path>"
+    fi
+    echo "DVC $("$dvc" --version) is set up. Commit any changes to .dvc/ and .dvcignore."
+
+# Upload DVC-tracked data (the data/*.dvc pointers) to the default remote
+data-push: (_dvc-remote "push")
+
+# Download DVC-tracked data from the default remote
+data-pull: (_dvc-remote "pull")
+
+# Show DVC-tracked data changed locally, then what differs from the default remote
+data-status: (_dvc-remote "status") (_dvc-remote "status" "--cloud")
+
+# Run a DVC command that needs the default remote, or explain how to set one
+_dvc-remote +args:
+    #!/usr/bin/env sh
+    set -eu
+    dvc="$(uv tool dir --bin)/dvc"
+    if [ ! -x "$dvc" ]; then
+        echo "DVC is not installed. Run: just dvc-setup" >&2
+        exit 1
+    fi
+    if ! "$dvc" remote default >/dev/null 2>&1; then
+        echo "No default DVC remote is configured. Set one with: just dvc-setup gs://<bucket>/<path>" >&2
+        exit 1
+    fi
+    "$dvc" {{ args }}
+
+# Pipeline owners: add ingest / match / fuse / evaluate recipes here.
+
+# Rebuild the ingestion image and rewrite data/normalized from data/raw (no Gemini call)
+ingest:
+    docker compose run --rm --build -T ingestion
 
 # Run the ingestion normalization tests
 ingestion-test:

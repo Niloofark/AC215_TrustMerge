@@ -144,7 +144,7 @@ jobs:
             slice is its own Docker container under `containers/` (some are
             still empty skeletons):
 
-            - `ingestion`, `preprocessing` — pull the MaDI-Bench source tables
+            - `ingestion` — pull the MaDI-Bench source tables
               and normalize them with PyDI; data is versioned with DVC (being
               set up).
             - `matching` — record matching; writes correspondences with match
