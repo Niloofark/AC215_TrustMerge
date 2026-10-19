@@ -21,7 +21,7 @@ One folder per run, `/data/runs/<run_id>/`, with `run_id = <YYYYMMDD-HHMM>_<meth
 | File | Description |
 |---|---|
 | `fused.csv` | `_id` + 8 target attributes, one row per cluster (MaDI-Bench submission format) |
-| `candidates.csv` | One row per candidate value: `cluster_id, attribute, record_id, source, value, source_date, match_probability, raw_value, industry_mapping, weak` |
+| `candidates.csv` | One row per candidate value: `cluster_id, attribute, record_id, source, value, source_date, match_probability, raw_value, industry_mapping, weak, fusion_value`. For a weak (ambiguous) industry label, `value` is the label as the source wrote it and `fusion_value` the GICS industry fusion used |
 | `membership.csv` | `record_id, source, cluster_id` of the clusters used |
 | `scores.json` | Benchmark scores (`score_fusion`), keyed by split (gold splits only) |
 | `run.json` | Method, description, rules, versions (shown in the app) |

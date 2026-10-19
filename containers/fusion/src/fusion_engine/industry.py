@@ -88,8 +88,10 @@ def map_industry_candidates(cands: pd.DataFrame, taxonomy_path: str | Path | Non
 
 def for_app(cands: pd.DataFrame) -> pd.DataFrame:
     """The candidate table written to candidates.csv: a weak (ambiguously mapped) value is shown as the source
-    wrote it, so the app does not count it as agreement either."""
+    wrote it, so the app does not count it as agreement either. `fusion_value` keeps the value fusion used
+    (the GICS industry), which the error analysis reads; the app ignores extra columns."""
     out = cands.copy()
+    out["fusion_value"] = out["value"]
     if "weak" in out.columns:
         out.loc[out["weak"].astype(bool), "value"] = out.loc[out["weak"].astype(bool), "raw_value"]
     return out

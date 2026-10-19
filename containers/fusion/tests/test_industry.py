@@ -54,8 +54,10 @@ def test_modes(mode, values, weak):
 
 
 def test_flagged_value_is_shown_raw_to_the_app_and_never_counts_as_agreement():
-    out = for_app(map_industry_candidates(CANDS, mode="flagged"))
+    mapped = map_industry_candidates(CANDS, mode="flagged")
+    out = for_app(mapped)
     assert list(out["value"])[:2] == ["Banks", "Internet"]
+    assert list(out["fusion_value"]) == list(mapped["value"])  # what the error analysis reads
     ambiguous = [Candidate("Interactive Media & Services", "dbpedia", weak=True),
                  Candidate("Interactive Media & Services", "forbes")]
     d = fuse_one("r", "c", "industry", ambiguous, RuleChoice("voting"))

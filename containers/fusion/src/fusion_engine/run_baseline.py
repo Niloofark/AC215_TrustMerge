@@ -101,17 +101,30 @@ def parse_args(argv=None) -> argparse.Namespace:
     return args
 
 
+def new_run_dir(root: Path, base: str) -> Path:
+    """Create root/base, or root/base-2, base-3, ... when that folder exists (two runs in the same minute)."""
+    root.mkdir(parents=True, exist_ok=True)
+    name, n = base, 2
+    while True:
+        try:
+            (root / name).mkdir()
+            return root / name
+        except FileExistsError:
+            name, n = f"{base}-{n}", n + 1
+
+
 def main(argv=None) -> Path:
     args = parse_args(argv)
-    run_id = args.run_id or f"{datetime.now(timezone.utc):%Y%m%d-%H%M}_{args.method}_{args.split}_{args.clusters}"
-    if not args.run_id:  # two runs in the same minute: add -2, -3, ...
-        base, n = run_id, 2
-        while (Path(args.out_root) / run_id).exists():
-            run_id, n = f"{base}-{n}", n + 1
-    out = Path(args.out_root) / run_id
-    if out.exists():
-        raise SystemExit(f"run folder {out} already exists; choose another --run-id")
-    out.mkdir(parents=True)
+    if args.run_id:
+        out = Path(args.out_root) / args.run_id
+        try:
+            out.mkdir(parents=True)
+        except FileExistsError:
+            raise SystemExit(f"run folder {out} already exists; choose another --run-id") from None
+    else:
+        base = f"{datetime.now(timezone.utc):%Y%m%d-%H%M}_{args.method}_{args.split}_{args.clusters}"
+        out = new_run_dir(Path(args.out_root), base)
+    run_id = out.name
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s",
                         handlers=[logging.FileHandler(out / "run.log"), logging.StreamHandler()], force=True)
     log.info("fusion-engine %s | run_id=%s", __version__, run_id)

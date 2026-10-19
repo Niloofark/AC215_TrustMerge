@@ -66,14 +66,15 @@ def values_agree(attribute: str, candidate, fused) -> bool:
 
     Same rules as the app's agreement check (containers/api, agreement.py), which follow the MaDI-Bench
     strict comparators: same words for name/country/city, within 2% for assets/revenue, same year for
-    founded, identical industry. For keypeople a source agrees when all its names are in the fused list,
-    so a combined list is supported by every source that contributed to it (proposed to the API, 19 Oct).
+    founded, identical industry. For keypeople a source agrees only when its list has the same names as the
+    fused list. A combined (union) list therefore counts only sources that already listed every name, so
+    two sources with different people do not make a confident value (the app's rule, PR #14).
     """
     if candidate is None or fused is None or madi_rules._blank(candidate) or madi_rules._blank(fused):
         return False
     if attribute == "keypeople":
         names = _person_names(candidate)
-        return bool(names) and names <= _person_names(fused)
+        return bool(names) and names == _person_names(fused)
     compare = madi_rules.comparator_for(DOMAIN, attribute)
     try:
         return bool(compare(_light_prep(attribute, fused), _light_prep(attribute, candidate)))

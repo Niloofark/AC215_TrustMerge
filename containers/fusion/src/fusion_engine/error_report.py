@@ -108,6 +108,8 @@ def load_ours(run_dir: Path, label: str = "Ours (tuned)") -> dict:
     fused = load_table(run_dir / "fused.csv")
     membership = load_table(run_dir / "membership.csv")
     cands = pd.read_csv(run_dir / "candidates.csv", dtype=str)
+    if "fusion_value" in cands.columns:  # the value fusion used (GICS for weak industry labels), not the app's view
+        cands["value"] = cands["fusion_value"]
     return {"name": label, "fused": fused, "rows": _rows_from_membership(membership),
             "clean": cands[["record_id", "attribute", "value"]]}
 

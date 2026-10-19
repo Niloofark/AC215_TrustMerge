@@ -23,7 +23,8 @@ from .rules import is_blank
 log = logging.getLogger(__name__)
 
 # API run-folder order first (cluster_id, attribute, record_id, source, value), then fusion extras.
-# run_baseline adds `raw_value`, `industry_mapping` and `weak` (industry mapping, see industry.py) at the end.
+# run_baseline adds `raw_value`, `industry_mapping`, `weak` and `fusion_value` (industry mapping, see industry.py)
+# at the end.
 CANDIDATE_COLUMNS = ["cluster_id", "attribute", "record_id", "source", "value", "source_date", "match_probability"]
 
 

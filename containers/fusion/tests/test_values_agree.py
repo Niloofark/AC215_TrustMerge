@@ -11,8 +11,18 @@ def test_same_fact_rules():
     assert not values_agree("city", "", "Wolfsburg")
 
 
-def test_keypeople_source_supports_a_combined_list():
+def test_keypeople_agree_only_on_the_same_names():
     fused = '["Samuel Smith (watchmaker)", "Candace Bradshaw"]'
-    assert values_agree("keypeople", '["Samuel Smith (watchmaker)"]', fused)
-    assert values_agree("keypeople", '["Candace Bradshaw"]', fused)
+    assert values_agree("keypeople", '["Candace Bradshaw", "samuel smith (watchmaker)"]', fused)  # order, case
+    assert not values_agree("keypeople", '["Samuel Smith (watchmaker)"]', fused)  # part of a combined list
     assert not values_agree("keypeople", '["Someone Else"]', fused)
+
+
+def test_union_of_different_lists_is_not_supported():
+    # Manpower: DBpedia and FullContact name different people; the union must not look confident
+    from fusion_engine.baseline import RuleChoice, fuse_one
+    from fusion_engine.rules import Candidate
+    cands = [Candidate('["Elmer Winter"]', "dbpedia"), Candidate('["Vidya Gowda"]', "fullcontact")]
+    d = fuse_one("r", "c", "keypeople", cands, RuleChoice("union"))
+    assert d.supporting_sources == []
+    assert d.confidence == 0.25

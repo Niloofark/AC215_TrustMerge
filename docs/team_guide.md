@@ -117,7 +117,7 @@ Columns `record_id`, `source`, `cluster_id`. Every source record appears exactly
 
 | File | Content |
 |---|---|
-| `candidates.csv` | one row per candidate value: `cluster_id`, `attribute`, `record_id`, `source`, `value`, `source_date`, `match_probability`, plus `raw_value`, `industry_mapping` and `weak` (industry labels mapped to GICS; see the fusion README) |
+| `candidates.csv` | one row per candidate value: `cluster_id`, `attribute`, `record_id`, `source`, `value`, `source_date`, `match_probability`, plus `raw_value`, `industry_mapping`, `weak` and `fusion_value` (industry labels mapped to GICS; see the fusion README) |
 | `membership.csv`, `scores.json`, `run.json` | the clusters used, the benchmark scores by split, and the run description shown in the app (format in the API README) |
 | `fused.csv` | `_id` (the cluster ID) and the 8 attributes in the order of section 2; one row per cluster, in the benchmark's submission format |
 | `fusion_decisions.jsonl` | one fusion decision per cluster and attribute (format in `docs/shared_formats/fusion_decision.schema.json`) |
