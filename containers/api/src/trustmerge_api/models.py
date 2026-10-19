@@ -161,7 +161,8 @@ class CellDetail(CellOut):
     final_sources: list[str] = Field(
         description=(
             "Distinct source names whose candidate values agree with the final value "
-            "under the attribute rule, falling back to record IDs for unnamed sources. "
+            "under the attribute rule (for key people: the lists it combines, when together "
+            "they give every name), falling back to record IDs for unnamed sources. "
             "Empty when no candidate supports the final value."
         )
     )

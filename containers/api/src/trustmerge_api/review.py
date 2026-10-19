@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .agreement import is_missing, to_number, values_agree, year_of
+from .agreement import backing, is_missing, to_number, values_agree, year_of
 from .runs import Cell
 
 AUTO_ACCEPTED = "auto_accepted"
@@ -98,8 +98,12 @@ def options_for(cell: Cell) -> list[Option]:
             )
         )
     if cell.fused_value and not any(o.is_selected for o in options):
-        # The fused value matches no source value (for example an aggregate).
-        options.append(Option(cell.fused_value, [], [], 0, 0.0, None, True))
+        # No source gives the fused value itself (an aggregate, or key people combined from
+        # several lists). It lists the sources it can credit; support counts exact matches only.
+        credited = backing(cell.attribute, [c.value for c in present], cell.fused_value)
+        backers = [c for c, ok in zip(present, credited, strict=True) if ok]
+        sources = sorted({c.source for c in backers})
+        options.append(Option(cell.fused_value, sources, [c.record_id for c in backers], 0, 0.0, None, True))
     options.sort(key=lambda o: (not o.is_selected, -(o.score or 0.0), -o.support))
     return options
 
@@ -120,7 +124,11 @@ def evidence_for(cell: Cell, options: list[Option]) -> str:
         ]
     else:
         parts = [f"{cell.support} of {cell.n_sources} sources agree with the selected value."]
-    if cell.support == 0:
+    combined = next((o for o in options if o.is_selected and not o.support and o.sources), None)
+    if cell.support == 0 and cell.attribute == "keypeople" and combined:
+        n = len(combined.sources)
+        parts.append(f"No single source gives this list; it combines the names of {n} sources.")
+    elif cell.support == 0:
         parts.append("The selected value does not appear in any source.")
     distinct = [o for o in options if o.support > 0]
     if len(distinct) > 1:

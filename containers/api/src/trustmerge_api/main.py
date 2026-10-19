@@ -14,7 +14,7 @@ from fastapi.responses import PlainTextResponse, Response
 from pydantic import ValidationError
 
 from . import __version__
-from .agreement import values_agree
+from .agreement import backing, values_agree
 from .config import Settings, load_settings
 from .decisions import DecisionStore
 from .models import (
@@ -307,12 +307,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         base = cell_out(run, cell, t, current, entity_name(run, cell))
         # Match individual candidates, as the CSV export does. An option group's
         # representative need not share every member's relation to a reviewer edit.
+        credited = backing(cell.attribute, [c.value for c in cell.candidates], base.final_value)
         final_sources = sorted(
-            {
-                c.source or c.record_id
-                for c in cell.candidates
-                if values_agree(cell.attribute, c.value, base.final_value)
-            }
+            {c.source or c.record_id for c, ok in zip(cell.candidates, credited, strict=True) if ok}
         )
         return CellDetail(
             **base.model_dump(),

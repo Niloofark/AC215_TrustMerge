@@ -75,6 +75,44 @@ class TestOptions:
         assert len(opts) == 3
 
 
+class TestCombinedKeyPeople:
+    """Fusion combines the founders the sources list (Smiths Group in the validation gold)."""
+
+    SMITH = '["Samuel Smith (watchmaker)"]'
+    BRADSHAW = '["Candace Bradshaw"]'
+    COMBINED = '["Samuel Smith (watchmaker)", "Candace Bradshaw"]'
+
+    def _combined(self):
+        return _cell("keypeople", self.COMBINED, [("dbpedia", self.SMITH), ("fullcontact", self.BRADSHAW)])
+
+    def test_confidence_still_needs_the_same_list(self):
+        # A combined list is backed by every source by construction, so agreement would say
+        # nothing about a wrong match; confidence keeps exact matching: (0 + 1) / (2 + 2).
+        cell = self._combined()
+        assert (cell.support, cell.n_sources, cell.confidence) == (0, 2, 0.25)
+
+    def test_combined_option_lists_the_sources_it_combines(self):
+        opts = options_for(self._combined())
+        assert [(o.value, o.sources, o.record_ids, o.support, o.is_selected) for o in opts] == [
+            (self.COMBINED, ["dbpedia", "fullcontact"], ["r0", "r1"], 0, True),  # no source gives it whole
+            (self.SMITH, ["dbpedia"], ["r0"], 1, False),
+            (self.BRADSHAW, ["fullcontact"], ["r1"], 1, False),
+        ]
+
+    def test_evidence_says_the_list_combines_the_sources(self):
+        cell = self._combined()
+        assert evidence_for(cell, options_for(cell)) == (
+            "0 of 2 sources agree with the selected value. "
+            "No single source gives this list; it combines the names of 2 sources. "
+            "Sources give 2 different values."
+        )
+
+    def test_a_list_with_a_name_from_no_source_is_not_credited(self):
+        cell = _cell("keypeople", '["Samuel Smith (watchmaker)", "Bogus Person"]', [("dbpedia", self.SMITH)])
+        assert options_for(cell)[0].sources == []
+        assert "does not appear in any source" in evidence_for(cell, options_for(cell))
+
+
 class TestEvidence:
     def test_numeric_spread(self):
         cell = _cell("revenue", "100", [("forbes", "100"), ("dbpedia", "80")])

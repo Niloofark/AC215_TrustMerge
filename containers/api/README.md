@@ -99,6 +99,16 @@ disagree. "Agree" follows the MaDI-Bench strict rules for the Companies task: sa
 name, country, and city; within 2 % for assets and revenue; same year for founded; same set of
 names for key people; identical industry.
 
+Key people need care because fusion combines the names the sources list: for Smiths Group,
+DBpedia's Samuel Smith and FullContact's Candace Bradshaw, as in the gold. For provenance, a
+combined list credits the sources it combines: a source list counts when every name it lists is in
+the value and the counted lists together give every name. This decides the sources shown for the
+combined option, `final_sources`, and the export's `keypeople_sources`; an edit that adds a name
+no source lists stays `reviewer`. Confidence keeps exact matching: every source backs a combined
+list by construction, so that agreement could not tell a correct union from a wrong match, such
+as JPMorgan's founders merged with Chase Aircraft's. Runs from the fusion container carry the
+engine's own confidence instead.
+
 A cell with no value from any source is unresolved. Everything else below the threshold goes to
 review. When `candidates.csv` carries a `score` column (MS3 calibrated model), confidence becomes
 the highest score among the candidates that agree with the fused value, and the app shows
