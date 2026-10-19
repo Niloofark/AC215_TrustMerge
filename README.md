@@ -17,7 +17,7 @@ Ingestion (which also normalizes the source tables), the API, and the review app
 | `containers/frontend` | React review app ([README](containers/frontend/README.md)) |
 | `data/raw/madi/` | Committed MaDI-Bench inputs at the team-pinned revision ([provenance](data/raw/madi/SOURCE.md)) |
 | `data/normalized/` | Committed source CSVs and the cached schema mapping |
-| `data/runs/<run_id>/` | Local fusion runs read by the API; ignored by Git |
+| `data/runs/<run_id>/` | Imported fusion runs read by the API; versioned with DVC through `data/runs.dvc` ([Data versioning](#data-versioning)) |
 | `data/app_state/<run_id>/` | Append-only reviewer decision logs; ignored by Git |
 | `docs/` | [Project plan](docs/plan.md), [team guide (PDF)](docs/TrustMerge_Team_Guide_1.pdf), and [Claude PR reviewer](docs/pr-reviewer.md) |
 | `AGENTS.md` | Repository instructions for coding agents, including the required PR review loop |
@@ -357,7 +357,7 @@ Raw MaDI inputs, normalized CSVs, and the mapping are intentionally tracked in G
 
 ## Data versioning
 
-Git versions the inputs and the normalized tables, which are small and needed from a clean clone. DVC is set up for the larger generated pipeline outputs.
+Git versions the inputs and the normalized tables, which are small and needed from a clean clone. DVC versions generated outputs, starting with `data/runs/`.
 
 | What | Versioned with | Notes |
 |---|---|---|
@@ -365,7 +365,8 @@ Git versions the inputs and the normalized tables, which are small and needed fr
 | `data/normalized/*.csv` | Git | The normalized source tables and the cached `schema_mapping.csv`, rewritten by `just ingest` |
 | `data/normalized/manifest.json` | Git | Written by ingestion: the container, `code_version` from its `pyproject.toml`, the MaDI-Bench and PyDI commits, whether the schema mapping was `cached` or `generated` (with the Gemini model set in `cli.py`), and the path and sha256 of every file ingestion read and wrote |
 | `data/normalized/sources.json` | Git | Per-source `date_published`, `coverage_start`, and `coverage_end`, in the format fusion reads ([team guide](docs/TrustMerge_Team_Guide_1.pdf), section 5.2) |
-| Generated pipeline outputs, such as `data/fusion/` and `data/runs/` | DVC, once tracked | `dvc add data/fusion` writes the pointer `data/fusion.dvc`, which is committed to Git |
+| `data/runs/` | DVC (`data/runs.dvc`) | Imported runs, currently `p1_stored` from `just import-p1`. `just data-pull` restores it without a MaDI-Bench clone |
+| Other generated outputs: `data/fusion/`, `data/matching/`, `data/eval/`, and the reviewer decision logs | DVC, once written | Track each top-level folder with `dvc add data/<name>` when its container starts writing it. Snapshot the decision logs before a milestone or retraining, since the app appends to them continuously |
 
 `manifest.json` and `sources.json` have no timestamps and sorted keys, so rerunning `just ingest` on the same inputs writes byte-identical files and `git diff data/normalized` shows only real changes. `just ingestion-test` fails when the committed manifest no longer matches the committed files. Commit `data/normalized` after `just ingest`.
 
@@ -376,10 +377,15 @@ DVC pointers are top-level only: Git keeps `data/<name>.dvc` visible (for exampl
 ```bash
 just dvc-setup                          # install DVC 3.67.1; the remote is already configured
 dvc remote modify --local storage credentialpath /path/to/key.json
-dvc add data/fusion && git add data/fusion.dvc
-just data-push                          # upload DVC-tracked data to the remote
-just data-pull                          # download it in another checkout
+just data-pull                          # download DVC-tracked data, such as data/runs
 just data-status                        # local changes, then what differs from the remote
+```
+
+To track a new output folder, or record a changed one, add it, upload the data, then commit and push the pointer:
+
+```bash
+dvc add data/fusion && git add data/fusion.dvc
+just data-push                          # upload before pushing the commit, so the pointer never refers to missing data
 ```
 
 `--local` writes the key's path to `.dvc/config.local`, which Git ignores; keep the key itself outside the repo and never commit it. Exporting `GOOGLE_APPLICATION_CREDENTIALS` with the key's path also works. `just dvc-setup` installs `dvc` as a uv tool, like `just`; if it is not on your PATH, run `"$(uv tool dir --bin)/dvc"` instead. Without a default remote, `just data-push`, `data-pull`, and `data-status` stop with a message saying how to set one. DVC is not part of `just setup` or CI.
@@ -390,7 +396,7 @@ just data-status                        # local changes, then what differs from 
 | matching | `data/normalized/*.csv` (planned) | Planned |
 | fusion | `data/normalized/*.csv`, `sources.json`, and matching output | [PR #8](https://github.com/Niloofark/ac215-trust-the-merge/pull/8): a `manifest.json` in each run folder (team guide, section 5.6) |
 | evaluation | Fusion runs and MaDI-Bench gold labels (planned) | Planned |
-| api | Stored fusion runs and its own reviewer decisions under `data/`, plus a bundled P1 sample run committed with its code; the [API README](containers/api/README.md) has the layout | Not recorded by the API itself: it serves whichever run folders exist, which are generated and so go to DVC once tracked. Its code, the sample, and its dependencies are fixed by the Git commit and `containers/api/uv.lock` |
+| api | Stored fusion runs and its own reviewer decisions under `data/`, plus a bundled P1 sample run committed with its code; the [API README](containers/api/README.md) has the layout | Not recorded by the API itself: it serves whichever run folders exist. `data/runs/` is tracked by DVC, and fusion runs and decision logs will be once written. Its code, the sample, and its dependencies are fixed by the Git commit and `containers/api/uv.lock` |
 | frontend | Nothing from `data/`; it calls the API | The Git commit, `package-lock.json`, and the API contract snapshot `containers/frontend/openapi.json` |
 
 ## Import the stored P1 fusion run
@@ -405,6 +411,7 @@ just import-p1 data/upstream/madi
 ```
 
 This writes `data/runs/p1_stored/`, which the app can load. The import requires Docker Compose. You can also supply the path through the environment: `MADI_DIR=data/upstream/madi just import-p1`.
+The imported run is versioned with DVC, so teammates with the service-account key can run `just data-pull` instead. After a reimport changes it, run `dvc add data/runs` and `just data-push`, then commit `data/runs.dvc`.
 Relative import paths are resolved from the repository root. Quote paths that contain spaces,
 for example `just import-p1 "/path/to/MaDI Bench"`.
 
