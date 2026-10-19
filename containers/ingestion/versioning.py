@@ -16,6 +16,7 @@ import re
 import tomllib
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 PYPROJECT_PATH = Path(__file__).with_name("pyproject.toml")
 PYDI_PACKAGE = "uma-pydi"
@@ -27,7 +28,7 @@ def sha256(path: Path) -> str:
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
-def write_json(path: Path, data: dict) -> None:
+def write_json(path: Path, data: dict[str, Any]) -> None:
     """Write indented JSON with sorted keys and LF line endings, so the same data always gives the same bytes."""
     text = json.dumps(data, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
     path.write_text(text, encoding="utf-8", newline="\n")
@@ -90,7 +91,7 @@ def source_details(metadata_path: Path) -> dict[str, str | None]:
     }
 
 
-def files_read(input_dir: Path, target_schema: dict, source_names: list[str], mapping_path: Path,
+def files_read(input_dir: Path, target_schema: dict[str, Any], source_names: list[str], mapping_path: Path,
                mapping_cached: bool) -> list[Path]:
     """The files cli.py steps 1-6 read: schema, its taxonomies, gold mapping, cached mapping, source CSVs."""
     schemamatching = input_dir / "schemamatching"
@@ -113,7 +114,8 @@ def hashes(paths: list[Path], data_dir: Path) -> dict[str, str]:
 
 
 def write_versioning(*, data_dir: Path, input_dir: Path, output_dir: Path, mapping_path: Path,
-                     mapping_cached: bool, gemini_model: str, target_schema: dict, source_names: list[str]) -> None:
+                     mapping_cached: bool, gemini_model: str, target_schema: dict[str, Any],
+                     source_names: list[str]) -> None:
     """Write sources.json, then manifest.json with the hashes of every file read and written."""
     print("Step 8: write sources.json and manifest.json")
     metadata_paths = [input_dir / "data" / f"{name}_metadata.json" for name in source_names]
