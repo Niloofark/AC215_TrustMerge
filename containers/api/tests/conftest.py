@@ -68,10 +68,11 @@ FUSION_RUN = "20261013-0000_tuned_none_pipeline"
 
 
 def edit_decisions(run: Path, change: Callable[[dict], dict]) -> None:
-    """Rewrite every line of a run's fusion_decisions.jsonl."""
+    """Rewrite every line of a run's fusion_decisions.jsonl, as the fusion container writes it."""
     path = run / "fusion_decisions.jsonl"
-    lines = [json.loads(line) for line in path.read_text().splitlines()]
-    path.write_text("".join(json.dumps(change(d)) + "\n" for d in lines))
+    lines = [json.loads(line) for line in path.read_text(encoding="utf-8").split("\n") if line]
+    text = "".join(json.dumps(change(d), ensure_ascii=False) + "\n" for d in lines)
+    path.write_text(text, encoding="utf-8")
 
 
 def write_run(

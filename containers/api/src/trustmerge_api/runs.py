@@ -251,7 +251,8 @@ def engine_cell(cell: Cell, decision: dict) -> Cell:
     confidence = decision.get("confidence")
     return replace(
         cell,
-        confidence=None if confidence is None else round(float(confidence), 4),
+        # As written: the engine decided on this number, so rounding could flip its decision.
+        confidence=None if confidence is None else float(confidence),
         support=len(decision.get("supporting_sources") or []),
         n_sources=len(sources),
         confidence_source=CONFIDENCE_MODEL if calibrated else CONFIDENCE_AGREEMENT,
@@ -293,7 +294,8 @@ def _read_engine_decisions(path: Path) -> tuple[dict[tuple[str, str], dict], Eng
     decisions: dict[tuple[str, str], dict] = {}
     thresholds: set[tuple[float | None, float | None]] = set()
     try:
-        lines = path.read_text(encoding="utf-8").splitlines()
+        # Split on "\n" only: UTF-8 JSON can hold U+2028 or U+0085, which splitlines() breaks on.
+        lines = path.read_text(encoding="utf-8").split("\n")
         records = [json.loads(line) for line in lines if line.strip()]
     except (json.JSONDecodeError, UnicodeDecodeError) as exc:
         raise InvalidRun(f"{path} is not valid JSON lines: {exc}") from None

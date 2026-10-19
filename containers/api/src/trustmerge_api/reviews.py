@@ -84,16 +84,20 @@ class ReviewLog:
             text = self._text(path)
             # Start on a new line even if another writer left the last line unfinished.
             prefix = "\n" if text and not text.endswith("\n") else ""
-            line = len((text + prefix).splitlines()) + 1
+            line = (text + prefix).count("\n") + 1
             with path.open("a", encoding="utf-8") as fh:
                 fh.write(prefix + json.dumps(review, ensure_ascii=False) + "\n")
         return as_decision(review, line)
 
     def all(self, run_id: str) -> list[dict]:
-        """Every readable review, in order. Ids are physical line numbers, so they stay stable."""
+        """Every readable review, in order. Ids are physical line numbers, so they stay stable.
+
+        Lines end at "\n" only: the UTF-8 JSON leaves U+2028, U+2029 and U+0085 unescaped,
+        and str.splitlines() would break a review apart at them.
+        """
         path = self._path(run_id)
         with self._lock:
-            lines = self._text(path).splitlines()
+            lines = self._text(path).split("\n")
         decisions = []
         for line, text in enumerate(lines, start=1):
             if not text.strip():

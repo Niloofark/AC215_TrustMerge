@@ -151,6 +151,21 @@ class TestFusionRun:
         assert run.entities[1].sources == ["dbpedia", "forbes", "fullcontact"]
         assert run.source_counts == {"dbpedia": 2, "forbes": 2, "fullcontact": 2}
 
+    def test_unicode_line_separators_stay_inside_one_decision(self, fusion_run):
+        # The fusion container writes UTF-8 JSON, which leaves U+2028 and U+0085 unescaped.
+        edit_decisions(fusion_run, lambda d: {**d, "reason": "two\u2028lines\x85"})
+        assert _cell(load_run(fusion_run, ATTRS), "c_acme", "name").confidence == 0.3333
+
+    def test_confidence_is_compared_as_the_engine_wrote_it(self, fusion_run):
+        # Rounding 0.99996 to 1.0 would auto-accept a value the engine sent to review.
+        def nearly_unanimous(d: dict) -> dict:
+            if (d["cluster_id"], d["attribute"]) != ("c_acme", "country"):
+                return d
+            return {**d, "confidence": 0.99996, "decision": "review"}
+
+        edit_decisions(fusion_run, nearly_unanimous)
+        assert _cell(load_run(fusion_run, ATTRS), "c_acme", "country").confidence == 0.99996
+
     def test_engine_threshold_and_tolerance(self, fusion_run, runs_dir):
         assert load_run(fusion_run, ATTRS).engine == EngineThreshold(threshold=1.0, tolerance=0.01)
         assert load_run(runs_dir / "tiny", ATTRS).engine is None

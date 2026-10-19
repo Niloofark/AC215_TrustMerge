@@ -5,7 +5,8 @@ import { buildQuery } from "../api/client";
 
 export const THRESHOLD_MIN = 0.5;
 export const THRESHOLD_MAX = 1;
-export const THRESHOLD_STEP = 0.05;
+// Fine enough that the thumb sits within 0.005 of an engine threshold such as 0.6667.
+export const THRESHOLD_STEP = 0.01;
 
 /** Reads ?threshold=0.8. Anything outside the slider's range means "use the run default". */
 export function parseThreshold(text: string | null): number | undefined {
