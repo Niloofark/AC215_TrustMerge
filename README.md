@@ -166,7 +166,7 @@ From the repo root, with Docker running:
 just ingest    # build the ingestion image, then map, normalize, and write data/normalized
 ```
 
-`just ingest` runs the one-shot `ingestion` Compose service. It is in the `pipeline` profile, so `just app` does not start it. The service mounts `data/` at `/data` and `data/raw` read-only, runs `cli.py`, and exits nonzero when a step fails.
+`just ingest` runs the one-shot `ingestion` Compose service. It is in the `pipeline` profile, so `just app` does not start it. The service mounts `data/` at `/data` and `data/raw` read-only, runs `cli.py`, and exits nonzero when a step fails. The container runs as uid 1000, like the course containers. Docker Desktop on macOS and Windows handles file ownership itself; on a Linux host, `data/normalized/` must be writable by uid 1000, which it is when your own uid is 1000 (check with `id -u`).
 
 The default input is the Companies `base` dataset. Results appear in `data/normalized/`: 10,085 DBpedia, 2,000 Forbes, and 1,931 FullContact records, plus `sources.json` and `manifest.json` (see [Data versioning](#data-versioning)). The saved `schema_mapping.csv` lets teammates rerun ingestion without Gemini credentials, so the Compose service passes none. An incompatible cached mapping fails validation; rerunning schema matching requires GCP credentials and the ingestion development shell (`containers/ingestion/docker-shell.sh` with `GOOGLE_APPLICATION_CREDENTIALS` set). See the [ingestion README](containers/ingestion/README.md) for setup and normalization details.
 

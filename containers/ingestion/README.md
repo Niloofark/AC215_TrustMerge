@@ -16,7 +16,9 @@ just ingest                # build the image, run all 8 steps, exit nonzero if o
 ```
 
 `just ingest` runs the one-shot `ingestion` service in the root `docker-compose.yml` (profile `pipeline`), with
-the same `data/` mounts as `docker-shell.sh`, but with the code baked into the image and no GCP key. For
+the same `data/` mounts as `docker-shell.sh`, but with the code baked into the image and no GCP key. Both run
+as the image's `app` user (uid 1000). On a Linux host, `data/normalized/` must be writable by uid 1000, which it
+is when your own uid is 1000 (`id -u`); Docker Desktop on macOS and Windows handles ownership itself. For
 development, open a shell with the code mounted at `/app` instead:
 
 ```bash
