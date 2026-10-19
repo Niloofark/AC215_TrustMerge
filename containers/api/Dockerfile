@@ -34,7 +34,8 @@ COPY --chown=app:app . ./
 RUN uv sync --frozen --no-dev
 
 ENV TM_RUNS_DIR=/data/runs \
-    TM_STATE_DIR=/data/app_state \
+    TM_FUSION_DIR=/data/fusion \
+    TM_REVIEWS_DIR=/data/reviews \
     PORT=9000
 EXPOSE 9000
 

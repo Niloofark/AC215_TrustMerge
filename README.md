@@ -17,8 +17,9 @@ Ingestion, the API, and the review app are implemented. Matching, fusion, evalua
 | `containers/frontend` | React review app ([README](containers/frontend/README.md)) |
 | `data/raw/madi/` | Committed MaDI-Bench inputs at the team-pinned revision ([provenance](data/raw/madi/SOURCE.md)) |
 | `data/normalized/` | Committed source CSVs and the cached schema mapping |
-| `data/runs/<run_id>/` | Local fusion runs read by the API; ignored by Git |
-| `data/app_state/<run_id>/` | Append-only reviewer decision logs; ignored by Git |
+| `data/fusion/<run_id>/` | Runs written by the fusion container and read by the API; ignored by Git |
+| `data/runs/<run_id>/` | Imported runs, such as stored P1 output, read by the API; ignored by Git |
+| `data/reviews/<run_id>.jsonl` | Append-only reviewer action logs in the team's review format; ignored by Git |
 | `docs/` | [Project plan](docs/plan.md), [team guide (PDF)](docs/TrustMerge_Team_Guide_1.pdf), and [Claude PR reviewer](docs/pr-reviewer.md) |
 | `AGENTS.md` | Repository instructions for coding agents, including the required PR review loop |
 | `CLAUDE.md`, `GEMINI.md` | Import the shared instructions from `AGENTS.md` for Claude Code and Gemini CLI |
@@ -39,7 +40,7 @@ flowchart TB
         api["API container<br/>FastAPI · port 9000<br/>Confidence, review, export"]
     end
 
-    files[("Shared filesystem · data/<br/>raw/ · normalized/<br/>runs/ · app_state/")]
+    files[("Shared filesystem · data/<br/>raw/ · normalized/<br/>fusion/ · runs/ · reviews/")]
 
     subgraph batch["Standalone batch processing"]
         ingestion["Ingestion container<br/>Python + PyDI<br/>Schema mapping + normalization"]
@@ -48,12 +49,12 @@ flowchart TB
 
     reviewer -->|"HTTP · localhost:3000"| frontend
     frontend -->|"Proxy /api/* · HTTP to api:9000"| api
-    api -->|"Read runs / read and append decisions"| files
+    api -->|"Read runs / read and append reviews"| files
     ingestion -->|"Read raw inputs / write normalized CSVs"| files
     ingestion -->|"Schema matching when cache is absent"| gemini
 ```
 
-The [Compose configuration](docker-compose.yml) mounts the repository's `data/` at `/data` in the API container. The API treats run files as read-only and saves decisions separately; this is application behavior, not a read-only Docker mount. It also includes a bundled sample in [containers/api/sample_data/runs/p1_sample/](containers/api/sample_data/runs/p1_sample/). nginx serves the app at `http://localhost:3000` and forwards `/api/` requests to FastAPI. The API is also exposed locally at `http://localhost:9000`.
+The [Compose configuration](docker-compose.yml) mounts the repository's `data/` at `/data` in the API container. The API treats run files as read-only and saves reviewer actions separately; this is application behavior, not a read-only Docker mount. It also includes a bundled sample in [containers/api/sample_data/runs/p1_sample/](containers/api/sample_data/runs/p1_sample/). nginx serves the app at `http://localhost:3000` and forwards `/api/` requests to FastAPI. The API is also exposed locally at `http://localhost:9000`.
 
 Ingestion already handles normalization. Separate preprocessing, matching, fusion, and evaluation containers remain scaffolds and are not started by Compose. The data-flow diagram below shows where the planned stages fit.
 
@@ -64,14 +65,14 @@ Numbered rounded boxes are processes, cylinders are file stores, and rectangles 
 ```mermaid
 flowchart TB
     accTitle: TrustMerge data flow from source records to reviewed exports
-    accDescr: Ingestion writes normalized source CSVs. Planned matching and fusion will produce run files, while the implemented P1 importer and bundled sample already supply the API. The API scores values, presents evidence to a reviewer, saves decisions separately, and exports records with provenance. Planned evaluation adds benchmark scores to the run.
+    accDescr: Ingestion writes normalized source CSVs. Planned matching and fusion will produce run files with the fusion engine's decisions, while the implemented P1 importer and bundled sample already supply the API. The API applies the engine's confidence and threshold, or scores values itself for other runs, presents evidence to a reviewer, saves reviews separately, and exports records with provenance. Planned evaluation adds benchmark scores to the run.
 
     raw["MaDI-Bench inputs<br/>Forbes · DBpedia · FullContact"]
     ingestion("1. Map and normalize<br/>Ingestion")
     normalized[("D1 · Normalized source tables<br/>data/normalized/*.csv")]
     matching("2. Match entities<br/>Planned")
     fusion("3. Fuse values<br/>Planned")
-    runs[("D2 · Run artifacts<br/>data/runs/&lt;run_id&gt;/")]
+    runs[("D2 · Run artifacts<br/>data/fusion/&lt;run_id&gt;/ · data/runs/&lt;run_id&gt;/")]
 
     p1["Stored P1 output<br/>fused.csv + debug_fusion.jsonl"]
     importer("4. Import stored output<br/>tm-import-pydi")
@@ -81,14 +82,14 @@ flowchart TB
     sample[("D3 · Bundled sample<br/>p1_sample · 39 companies")]
     review("6. Score, review and export<br/>FastAPI")
     reviewer["Reviewer<br/>React app"]
-    decisions[("D4 · Review decisions<br/>data/app_state/&lt;run_id&gt;/decisions.jsonl")]
+    decisions[("D4 · Reviews<br/>data/reviews/&lt;run_id&gt;.jsonl")]
 
     raw -->|"Source CSVs + target schema"| ingestion
     ingestion -->|"Cleaned source records"| normalized
     normalized -.->|"Normalized records"| matching
     matching -.->|"Cluster membership"| fusion
     normalized -.->|"Candidate source values"| fusion
-    fusion -.->|"Fused values + candidates + membership"| runs
+    fusion -.->|"Fused values + candidates + engine decisions"| runs
     p1 -->|"Stored output + optional benchmark scores"| importer
     importer -->|"Run files"| runs
     runs -.->|"Fused values + membership"| evaluation
@@ -97,7 +98,7 @@ flowchart TB
 
     runs -->|"Run files"| review
     sample -->|"Sample run files"| review
-    review <-->|"Decisions + history"| decisions
+    review <-->|"Reviews + history"| decisions
     reviewer -->|"Threshold, decisions, export requests"| review
     review -->|"Queue, evidence, provenance, CSV / JSONL"| reviewer
 
@@ -107,9 +108,9 @@ flowchart TB
 
 Ingestion reads the cached `data/normalized/schema_mapping.csv`, or generates and saves it through Gemini when absent. The normalized tables are ready for the planned matching and fusion stages. In that planned pipeline, matching produces cluster membership; fusion carries that membership into the run folder alongside fused values and candidates. Today, the app reads the bundled sample or a run created by the P1 importer.
 
-Each run needs `fused.csv`, plus `candidates.csv` for review; `membership.csv`, `scores.json`, and `run.json` are optional. `scores.json` contains benchmark accuracy, not per-value confidence. The API computes confidence from source agreement, or uses matching candidates' model scores when supplied. The full contract and scoring rules are in the [API README](containers/api/README.md).
+Each run needs `fused.csv`. A run from the fusion container adds `fusion_decisions.jsonl`, `candidates.parquet`, `manifest.json`, and `metrics.json`; the API then shows the engine's confidence for every value and, by default, applies the threshold the engine chose for its error tolerance. Other runs add `candidates.csv` for review and optional `membership.csv`, `scores.json`, and `run.json`; for those, the API computes confidence from source agreement, or uses candidates' model scores when supplied. Benchmark scores (`scores.json`, or `official` in `metrics.json`) describe accuracy, not per-value confidence. The full contract and scoring rules are in the [API README](containers/api/README.md).
 
-Review decisions are appended to `decisions.jsonl` and applied when assembling the queue and exports. A decision whose original fused value has changed stays in history but no longer applies. Exports combine run data with applicable decisions without rewriting the run files. CSV upload on the Sources screen only previews columns and suggested mappings; it does not start ingestion or change a run.
+Reviewer actions are appended to `data/reviews/<run_id>.jsonl`, one line per action in the team's review format (`docs/shared_formats/review.schema.json`), and applied when assembling the queue and exports. A review whose original fused value has changed stays in history but no longer applies. Exports combine run data with applicable decisions without rewriting the run files. CSV upload on the Sources screen only previews columns and suggested mappings; it does not start ingestion or change a run.
 
 ## Application screenshots
 
@@ -133,7 +134,7 @@ Inspect consolidated records and the selected value's provenance, then download 
 
 ![Export screen showing consolidated records, status highlights, selected-value provenance, and CSV and JSONL downloads](docs/screenshots/export.png)
 
-To refresh the screenshots, follow the [local API instructions](containers/api/README.md#local-api-without-docker), replacing `TM_STATE_DIR=../../data/app_state` in the startup command with `TM_STATE_DIR="$(mktemp -d)"` to use an empty temporary directory. In another terminal, run `just frontend-dev` and open http://localhost:5173. Select `p1_sample` and set the threshold to `0.75`. Capture each screen at a 1440 px viewport width after it loads, without saving review decisions. Keep the images in `docs/screenshots/` in sync with the UI.
+To refresh the screenshots, follow the [local API instructions](containers/api/README.md#local-api-without-docker), replacing `TM_REVIEWS_DIR=../../data/reviews` in the startup command with `TM_REVIEWS_DIR="$(mktemp -d)"` to use an empty temporary directory. In another terminal, run `just frontend-dev` and open http://localhost:5173. Select `p1_sample` and set the threshold to `0.75`. Capture each screen at a 1440 px viewport width after it loads, without saving review decisions. Keep the images in `docs/screenshots/` in sync with the UI.
 
 ## Run the application
 

@@ -211,7 +211,7 @@ export function SourcesPage() {
         </section>
 
         {run && (
-          <Link className="button primary block" to={runPagePath(run.run_id, "review", threshold ?? run.threshold)}>
+          <Link className="button primary block" to={runPagePath(run.run_id, "review", threshold)}>
             Review this run
           </Link>
         )}

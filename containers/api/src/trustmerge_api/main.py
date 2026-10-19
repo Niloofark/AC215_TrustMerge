@@ -1,4 +1,7 @@
-"""FastAPI application: runs, review queue, reviewer decisions, provenance exports."""
+"""FastAPI application: runs, review queue, reviewer decisions, provenance exports.
+
+Reviewer decisions are stored in the team's review format (see reviews.py).
+"""
 
 from __future__ import annotations
 
@@ -16,7 +19,6 @@ from pydantic import ValidationError
 from . import __version__
 from .agreement import values_agree
 from .config import Settings, load_settings
-from .decisions import DecisionStore
 from .models import (
     AttributeCounts,
     CandidateOut,
@@ -41,6 +43,7 @@ from .models import (
 )
 from .review import (
     AUTO_ACCEPTED,
+    FUSION_DECISION,
     NEEDS_REVIEW,
     UNRESOLVED,
     auto_status,
@@ -50,6 +53,7 @@ from .review import (
     options_for,
     value_confidence,
 )
+from .reviews import ReviewLog
 from .runs import Cell, InvalidRun, Run, RunNotFound, RunRepository
 from .schema import load_target_schema, suggest_mapping
 
@@ -63,8 +67,10 @@ class Services:
     def __init__(self, settings: Settings):
         self.settings = settings
         self.attributes = load_target_schema(settings.schema_path)
-        self.runs = RunRepository(settings.runs_dir, settings.sample_runs_dir, self.attributes)
-        self.decisions = DecisionStore(settings.state_dir)
+        self.runs = RunRepository(
+            settings.runs_dir, settings.sample_runs_dir, self.attributes, fusion_dir=settings.fusion_dir
+        )
+        self.reviews = ReviewLog(settings.reviews_dir)
 
     def run(self, run_id: str) -> Run:
         try:
@@ -74,8 +80,16 @@ class Services:
         except InvalidRun as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from None
 
-    def threshold(self, value: float | None) -> float:
-        return self.settings.default_threshold if value is None else value
+    def threshold(self, run: Run, value: float | None = None) -> float | None:
+        """The threshold a request applies: its own, else the fusion engine's, else the server's.
+
+        None means the engine found no threshold that meets its tolerance: nothing is auto-accepted.
+        """
+        if value is not None:
+            return value
+        if run.engine is not None:
+            return run.engine.threshold
+        return self.settings.default_threshold
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -108,14 +122,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             n_entities=len(run.entities),
             n_cells=len(run.cells),
             confidence_source=run.confidence_source,
-            threshold=services.settings.default_threshold,
+            threshold=services.threshold(run),
+            engine_tolerance=run.engine.tolerance if run.engine else None,
         )
 
     def live_decisions(svc: Services, run: Run) -> dict[str, dict]:
         """Latest decision per cell, dropping decisions made against an older fused value."""
         return {
             cid: d
-            for cid, d in svc.decisions.latest(run.run_id).items()
+            for cid, d in svc.reviews.latest(run.run_id).items()
             if cid in run.cells and is_current(run.cells[cid], d)
         }
 
@@ -131,7 +146,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def entity_name(run: Run, cell: Cell) -> str:
         return next(e.name for e in run.entities if e.entity_key == cell.entity_key)
 
-    def cell_out(run: Run, cell: Cell, threshold: float, decision: dict | None, name: str) -> CellOut:
+    def cell_out(run: Run, cell: Cell, threshold: float | None, decision: dict | None, name: str) -> CellOut:
         options = options_for(cell)
         status, value = final_state(cell, threshold, decision)
         return CellOut(
@@ -154,7 +169,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             decision=DecisionOut(**decision) if decision else None,
         )
 
-    def counts(cells: list[Cell], threshold: float, decisions: dict[str, dict]) -> dict:
+    def counts(cells: list[Cell], threshold: float | None, decisions: dict[str, dict]) -> dict:
         auto = Counter(auto_status(c, threshold) for c in cells)
         reviewed = sum(1 for c in cells if c.cell_id in decisions)
         pending = sum(
@@ -232,7 +247,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         run_id: str, threshold: float | None = ThresholdQuery, svc: Services = Depends(get_services)
     ) -> RunSummary:
         run = svc.run(run_id)
-        t = svc.threshold(threshold)
+        t = svc.threshold(run, threshold)
         decisions = live_decisions(svc, run)
         cells = list(run.cells.values())
         per_attr = [
@@ -263,7 +278,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     ) -> CellPage:
         """The review queue. By default: cells below the threshold, least confident first."""
         run = svc.run(run_id)
-        t = svc.threshold(threshold)
+        t = svc.threshold(run, threshold)
         decisions = live_decisions(svc, run)
         needle = (q or "").casefold().strip()
         rows = []
@@ -301,8 +316,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         cell = run.cells.get(cell_id)
         if cell is None:
             raise HTTPException(status_code=404, detail=f"cell '{cell_id}' not found")
-        t = svc.threshold(threshold)
-        history = [d for d in svc.decisions.all(run_id) if d["cell_id"] == cell_id]
+        t = svc.threshold(run, threshold)
+        history = [d for d in svc.reviews.all(run_id) if d["cell_id"] == cell_id]
         current = history[-1] if history and is_current(cell, history[-1]) else None
         base = cell_out(run, cell, t, current, entity_name(run, cell))
         # Match individual candidates, as the CSV export does. An option group's
@@ -343,26 +358,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 )
         if body.action == "unresolved":
             value = None
-        record = svc.decisions.append(
+        record = svc.reviews.append(
             run_id,
-            {
-                "cell_id": cell.cell_id,
-                "cluster_id": cell.cluster_id,
-                "attribute": cell.attribute,
-                "action": body.action,
-                "value": value,
-                "previous_value": cell.fused_value,
-                "confidence": cell.confidence,
-                "reviewer": body.reviewer,
-                "note": body.note,
-            },
+            cluster_id=cell.cluster_id,
+            attribute=cell.attribute,
+            action=body.action,
+            final_value=value,
+            fusion_chosen_value=cell.fused_value or None,
+            fusion_decision=FUSION_DECISION[auto_status(cell, svc.threshold(run))],
+            reviewer=body.reviewer,
+            comment=body.note,
         )
         return DecisionOut(**record)
 
     @app.get("/api/runs/{run_id}/decisions", response_model=list[DecisionOut], tags=["review"])
     def list_decisions(run_id: str, svc: Services = Depends(get_services)) -> list[DecisionOut]:
         svc.run(run_id)
-        return [DecisionOut(**d) for d in svc.decisions.all(run_id)]
+        return [DecisionOut(**d) for d in svc.reviews.all(run_id)]
 
     @app.get("/api/runs/{run_id}/records", response_model=RecordPage, tags=["records"])
     def list_records(
@@ -375,7 +387,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     ) -> RecordPage:
         """Consolidated records, one per entity, with the status of every value."""
         run = svc.run(run_id)
-        t = svc.threshold(threshold)
+        t = svc.threshold(run, threshold)
         decisions = live_decisions(svc, run)
         needle = (q or "").casefold().strip()
         entities = [e for e in run.entities if not needle or needle in e.name.casefold()]
@@ -408,7 +420,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         from .export import export_csv
 
         run = svc.run(run_id)
-        body = export_csv(run, svc.threshold(threshold), live_decisions(svc, run))
+        body = export_csv(run, svc.threshold(run, threshold), live_decisions(svc, run))
         return Response(
             content=body,
             media_type="text/csv",
@@ -422,9 +434,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def export_decisions(run_id: str, svc: Services = Depends(get_services)) -> PlainTextResponse:
         svc.run(run_id)
         return PlainTextResponse(
-            svc.decisions.raw(run_id),
+            svc.reviews.raw(run_id),
             media_type="application/x-ndjson",
-            headers={"Content-Disposition": f'attachment; filename="{run_id}_decisions.jsonl"'},
+            headers={"Content-Disposition": f'attachment; filename="{run_id}_reviews.jsonl"'},
         )
 
     return app

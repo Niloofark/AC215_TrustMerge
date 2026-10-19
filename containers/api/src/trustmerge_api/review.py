@@ -20,11 +20,19 @@ ACTION_TO_STATUS = {
     "unresolved": REVIEWER_UNRESOLVED,
 }
 
+# Automatic status -> the fusion engine's word for it, as the review log records it.
+FUSION_DECISION = {AUTO_ACCEPTED: "accept", NEEDS_REVIEW: "review", UNRESOLVED: "unresolved"}
 
-def auto_status(cell: Cell, threshold: float) -> str:
-    """accept when confidence clears the threshold, unresolved when no source has a value."""
+
+def auto_status(cell: Cell, threshold: float | None) -> str:
+    """accept when confidence clears the threshold, unresolved when no source has a value.
+
+    No threshold (the fusion engine found none that meets its error tolerance) accepts nothing.
+    """
     if cell.confidence is None:
         return UNRESOLVED
+    if threshold is None:
+        return NEEDS_REVIEW
     return AUTO_ACCEPTED if cell.confidence >= threshold else NEEDS_REVIEW
 
 
@@ -47,7 +55,7 @@ def value_confidence(cell: Cell, status: str, value: str) -> float | None:
     return cell.confidence
 
 
-def final_state(cell: Cell, threshold: float, decision: dict | None) -> tuple[str, str]:
+def final_state(cell: Cell, threshold: float | None, decision: dict | None) -> tuple[str, str]:
     """Return (status, value) after applying the latest reviewer decision, if any."""
     if decision is not None:
         status = ACTION_TO_STATUS[decision["action"]]

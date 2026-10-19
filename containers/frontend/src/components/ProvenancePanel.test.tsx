@@ -30,7 +30,7 @@ const normalizedEdit: CellDetail = {
   decision: {
     decision_id: "d1", run_id: "tiny", cell_id: "acme.founded", cluster_id: "acme",
     attribute: "founded", action: "edit", value: "1925-12-31", previous_value: "1921-01-01",
-    confidence: 0.5, reviewer: "Lily", note: null, created_at: "2026-10-18T12:00:00Z",
+    fusion_decision: "review", reviewer: "Lily", note: null, created_at: "2026-10-18T12:00:00Z",
   },
   history: [],
 };
@@ -58,5 +58,12 @@ describe("ProvenancePanel sources", () => {
     const html = renderDetail({ ...normalizedEdit, final_status: "reviewer_unresolved", final_value: "", final_sources: [] });
     expect(html).toContain("Sources: none");
     expect(html).not.toContain("Sources: fullcontact");
+  });
+});
+
+describe("ProvenancePanel history", () => {
+  it("shows the run's label when the reviewer acted", () => {
+    const html = renderDetail({ ...normalizedEdit, history: [normalizedEdit.decision!] });
+    expect(html).toContain("needed review, was “1921-01-01”");
   });
 });

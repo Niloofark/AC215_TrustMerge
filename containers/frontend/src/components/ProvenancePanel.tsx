@@ -9,7 +9,7 @@ import {
   shortRecordId,
 } from "../utils/format";
 import { useApi } from "../utils/hooks";
-import { actionLabel, STATUS_INFO } from "../utils/status";
+import { actionLabel, fusionDecisionLabel, STATUS_INFO } from "../utils/status";
 import { LoadError } from "./LoadError";
 
 type Props = {
@@ -105,7 +105,7 @@ export function ProvenancePanel({ runId, cellId, confidence, threshold, titleOf 
                       {decision.reviewer}
                     </p>
                     <p className="muted">
-                      {formatDateTime(decision.created_at)}, confidence {formatConfidence(decision.confidence)}, was “
+                      {formatDateTime(decision.created_at)}, {fusionDecisionLabel(decision.fusion_decision)}, was “
                       {formatValue(cell.attribute, decision.previous_value)}”
                     </p>
                     {decision.note && <p className="history-note">{decision.note}</p>}

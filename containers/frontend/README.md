@@ -6,7 +6,10 @@ React app for reviewing fused company records. It has three screens:
   accuracy, preview a new CSV against the target schema.
 - **Review** (`/runs/:runId/review`): work through the values whose confidence
   is below the auto-accept threshold. Accept a candidate, edit it, or mark it
-  unresolved. Every decision is logged by the API.
+  unresolved. Every decision is logged by the API. For a run from the fusion
+  container, the threshold starts at the one the engine chose for its error
+  tolerance ("none" when no threshold met it, so every value is reviewed);
+  moving the slider tries another, and "Use the fusion engine's threshold" goes back.
 - **Export** (`/runs/:runId/export`): the consolidated records with a status per
   value, inline provenance for the selected value, and downloads for the CSV and the
   decision log.

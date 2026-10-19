@@ -12,6 +12,7 @@ import { nameConflict } from "../utils/review";
 import { loadReviewer, saveReviewer } from "../utils/reviewer";
 import { THRESHOLD_MAX, THRESHOLD_MIN, THRESHOLD_STEP, runPagePath, useThreshold } from "../utils/routes";
 import { actionLabel } from "../utils/status";
+import { formatThreshold, thresholdNote } from "../utils/threshold";
 
 const PAGE_SIZE = 50;
 
@@ -102,7 +103,11 @@ export function ReviewPage() {
   }
 
   const run = summary.data;
-  const activeThreshold = threshold ?? run?.threshold ?? 0.75;
+  // The chosen threshold, else the run default: null when the engine found none (nothing is
+  // auto-accepted), undefined until the summary loads.
+  const activeThreshold = threshold ?? run?.threshold;
+  const note = run && thresholdNote(run, threshold);
+  const canReset = run?.engine_tolerance != null && threshold !== undefined;
   const sourceOrder = run?.sources.map((source) => source.name) ?? [];
   const filtered = attribute !== "" || q !== "";
 
@@ -121,19 +126,31 @@ export function ReviewPage() {
         {run && (
           <section className="statsbar" aria-label="Review status">
             <TriageBar counts={run.counts} />
-            <div className="threshold">
-              <label htmlFor="threshold">Auto-accept threshold</label>
-              <input
-                id="threshold"
-                type="range"
-                min={THRESHOLD_MIN}
-                max={THRESHOLD_MAX}
-                step={THRESHOLD_STEP}
-                value={activeThreshold}
-                onChange={(event) => setThreshold(Number(event.target.value))}
-                title="Values at or above this confidence are accepted without review."
-              />
-              <output htmlFor="threshold">{activeThreshold.toFixed(2)}</output>
+            <div className="threshold-control">
+              <div className="threshold">
+                <label htmlFor="threshold">Auto-accept threshold</label>
+                <input
+                  id="threshold"
+                  type="range"
+                  min={THRESHOLD_MIN}
+                  max={THRESHOLD_MAX}
+                  step={THRESHOLD_STEP}
+                  value={activeThreshold ?? THRESHOLD_MAX}
+                  onChange={(event) => setThreshold(Number(event.target.value))}
+                  title="Values at or above this confidence are accepted without review."
+                />
+                <output htmlFor="threshold">{formatThreshold(activeThreshold ?? null)}</output>
+              </div>
+              {(note || canReset) && (
+                <p className="hint threshold-note">
+                  {note}
+                  {canReset && (
+                    <button type="button" className="button tiny" onClick={() => setThreshold(undefined)}>
+                      Use the fusion engine's threshold
+                    </button>
+                  )}
+                </p>
+              )}
             </div>
           </section>
         )}
@@ -230,7 +247,7 @@ export function ReviewPage() {
                     <p>No values match these filters. Clear the search or pick another attribute.</p>
                   ) : (
                     <p>
-                      Nothing is waiting for review at threshold {activeThreshold.toFixed(2)}.{" "}
+                      Nothing is waiting for review{activeThreshold !== undefined && ` at threshold ${formatThreshold(activeThreshold)}`}.{" "}
                       <Link to={runPagePath(runId, "export", threshold)}>Export the records</Link>, or raise the threshold
                       to review more values.
                     </p>
@@ -241,7 +258,7 @@ export function ReviewPage() {
           </section>
         </div>
         <footer className="review-foot">
-          <p>Every decision is logged with its confidence, sources, and reviewer.</p>
+          <p>Every decision is logged with the fused value it replaces, the run's own label, and the reviewer.</p>
           <label className="field reviewer">
             <span>Reviewer</span>
             <input

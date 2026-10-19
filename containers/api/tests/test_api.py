@@ -2,13 +2,17 @@
 
 import csv
 import io
+import json
 import os
+from datetime import datetime
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
-from conftest import cell_id
+from conftest import FUSION_RUN, cell_id, edit_decisions
+
+STATUS_OF_ENGINE_DECISION = {"accept": "auto_accepted", "review": "needs_review", "unresolved": "unresolved"}
 
 
 class TestMeta:
@@ -150,7 +154,7 @@ class TestDecisions:
         )
         assert r1.status_code == 201
         assert r1.json()["previous_value"] == "500000000"
-        assert r1.json()["confidence"] == 0.5
+        assert r1.json()["fusion_decision"] == "review"  # 0.5 is below the 0.75 default
         client.post(
             "/api/runs/tiny/decisions",
             json={"cell_id": cid, "action": "edit", "value": "550000000"},
@@ -177,6 +181,75 @@ class TestDecisions:
         assert len(client.get("/api/runs/tiny/decisions").json()) == 2
         lines = client.get("/api/runs/tiny/decisions.jsonl").text.strip().splitlines()
         assert len(lines) == 2
+
+    def test_review_log_follows_the_shared_review_format(self, client, settings):
+        # docs/shared_formats/review.schema.json: these fields and no others
+        cid = cell_id(client, "tiny", "Acme", "revenue")
+        body = {"cell_id": cid, "action": "edit", "value": "550000000", "reviewer": "lily", "note": "10-K"}
+        client.post("/api/runs/tiny/decisions", json=body)
+        [line] = (settings.reviews_dir / "tiny.jsonl").read_text().splitlines()
+        review = json.loads(line)
+        timestamp = review.pop("timestamp")
+        assert review == {
+            "schema_version": 1,
+            "run_id": "tiny",
+            "cluster_id": "c1",
+            "attribute": "revenue",
+            "action": "edit",
+            "final_value": "550000000",
+            "fusion_chosen_value": "500000000",
+            "fusion_decision": "review",
+            "reviewer": "lily",
+            "comment": "10-K",
+            "seconds_spent": None,
+        }
+        assert datetime.fromisoformat(timestamp).tzinfo is not None
+
+    def test_review_log_records_what_the_reviewer_saw(self, client, settings):
+        accepted = cell_id(client, "tiny", "Acme", "name")  # 0.75: auto-accepted at the default
+        empty = cell_id(client, "tiny", "Globex", "founded")  # nothing fused
+        none = cell_id(client, "tiny", "Acme", "keypeople")  # no source has a value
+        client.post("/api/runs/tiny/decisions", json={"cell_id": accepted, "action": "unresolved"})
+        client.post("/api/runs/tiny/decisions", json={"cell_id": empty, "action": "edit", "value": "1950"})
+        client.post("/api/runs/tiny/decisions", json={"cell_id": none, "action": "edit", "value": "Ada"})
+        lines = (settings.reviews_dir / "tiny.jsonl").read_text().splitlines()
+        reviews = [json.loads(line) for line in lines]
+        assert [(r["fusion_decision"], r["fusion_chosen_value"], r["final_value"]) for r in reviews] == [
+            ("accept", "Acme", None),
+            ("review", None, "1950"),
+            ("unresolved", None, "Ada"),
+        ]
+
+    def test_a_broken_review_line_is_skipped_and_not_extended(self, client, settings):
+        # Another writer (MS5 simulated reviewers) could leave a truncated last line.
+        cid = cell_id(client, "tiny", "Acme", "city")
+        client.post("/api/runs/tiny/decisions", json={"cell_id": cid, "action": "accept"})
+        log = settings.reviews_dir / "tiny.jsonl"
+        log.write_text(log.read_text() + '{"schema_version": 1, "run_id": "ti')
+        assert client.get("/api/runs/tiny").status_code == 200
+        posted = client.post("/api/runs/tiny/decisions", json={"cell_id": cid, "action": "unresolved"}).json()
+        lines = log.read_text().splitlines()
+        assert len(lines) == 3 and json.loads(lines[2])["action"] == "unresolved"
+        history = client.get(f"/api/runs/tiny/cells/{cid}").json()["history"]
+        assert [(h["decision_id"], h["action"]) for h in history] == [("1", "accept"), ("3", "unresolved")]
+        assert posted["decision_id"] == "3"
+
+    def test_reviews_read_back_with_cell_and_line_ids(self, client):
+        cid = cell_id(client, "tiny", "Acme", "city")
+        client.post("/api/runs/tiny/decisions", json={"cell_id": cid, "action": "accept"})
+        client.post("/api/runs/tiny/decisions", json={"cell_id": cid, "action": "edit", "value": "Cambridge"})
+        history = client.get(f"/api/runs/tiny/cells/{cid}").json()["history"]
+        assert [(h["cell_id"], h["action"], h["value"]) for h in history] == [
+            (cid, "accept", "Boston"),
+            (cid, "edit", "Cambridge"),
+        ]
+        assert len({h["decision_id"] for h in history}) == 2
+        download = client.get("/api/runs/tiny/decisions.jsonl")
+        assert 'filename="tiny_reviews.jsonl"' in download.headers["content-disposition"]
+        assert [json.loads(line)["final_value"] for line in download.text.splitlines()] == [
+            "Boston",
+            "Cambridge",
+        ]
 
     def test_accept_rejects_empty_and_invented_values(self, client):
         # Globex founded: fused value empty, one source says 1950
@@ -316,6 +389,67 @@ class TestRecordsAndExport:
             for r in csv.DictReader(io.StringIO(client.get("/api/runs/tiny/export.csv").text))
         }
         assert rows["c1"]["city"] == "'=HYPERLINK(1)"
+
+
+class TestFusionRuns:
+    """Runs written by the fusion container (fixture described in conftest)."""
+
+    def test_list_shows_each_runs_own_default_threshold(self, fusion_client):
+        runs = {r["run_id"]: r for r in fusion_client.get("/api/runs").json()}
+        assert (runs[FUSION_RUN]["threshold"], runs[FUSION_RUN]["engine_tolerance"]) == (1.0, 0.01)
+        assert runs[FUSION_RUN]["method"] == "Fusion engine: tuned rules"
+        assert (runs["tiny"]["threshold"], runs["tiny"]["engine_tolerance"]) == (0.75, None)
+
+    def test_default_labels_are_the_engine_decisions(self, fusion_client, fusion_run):
+        # An engine threshold of 0.6 also accepts c_vw name (0.6667), which the server default
+        # of 0.75 would send to review.
+        def at_0_6(d: dict) -> dict:
+            vw_name = (d["cluster_id"], d["attribute"]) == ("c_vw", "name")
+            return {**d, "threshold": 0.6, "decision": "accept" if vw_name else d["decision"]}
+
+        edit_decisions(fusion_run, at_0_6)
+        lines = (fusion_run / "fusion_decisions.jsonl").read_text().splitlines()
+        engine = {(d["cluster_id"], d["attribute"]): d["decision"] for d in map(json.loads, lines)}
+        page = fusion_client.get(f"/api/runs/{FUSION_RUN}/cells", params={"status": "all"}).json()
+        assert page["total"] == 16
+        labels = {(c["cluster_id"], c["attribute"]): c["auto_status"] for c in page["items"]}
+        assert labels == {key: STATUS_OF_ENGINE_DECISION[d] for key, d in engine.items()}
+        body = fusion_client.get(f"/api/runs/{FUSION_RUN}").json()
+        assert body["threshold"] == 0.6
+        counts = body["counts"]
+        assert (counts["auto_accepted"], counts["needs_review"], counts["unresolved"]) == (13, 3, 0)
+
+    def test_a_chosen_threshold_overrides_the_engine(self, fusion_client):
+        # at 0.5 only c_acme name (0.3333) stays below
+        body = fusion_client.get(f"/api/runs/{FUSION_RUN}", params={"threshold": 0.5}).json()
+        assert body["threshold"] == 0.5
+        assert (body["counts"]["auto_accepted"], body["counts"]["needs_review"]) == (15, 1)
+
+    def test_no_engine_threshold_accepts_nothing(self, fusion_client, fusion_run):
+        edit_decisions(fusion_run, lambda d: {**d, "threshold": None, "decision": "review"})
+        body = fusion_client.get(f"/api/runs/{FUSION_RUN}").json()
+        assert (body["threshold"], body["engine_tolerance"]) == (None, 0.01)
+        assert (body["counts"]["auto_accepted"], body["counts"]["needs_review"]) == (0, 16)
+        assert fusion_client.get(f"/api/runs/{FUSION_RUN}/cells").json()["total"] == 16
+        rows = csv.DictReader(io.StringIO(fusion_client.get(f"/api/runs/{FUSION_RUN}/export.csv").text))
+        assert {r["country_status"] for r in rows} == {"needs_review"}
+
+    def test_evidence_counts_the_engines_supporting_sources(self, fusion_client):
+        cid = cell_id(fusion_client, FUSION_RUN, "Acme", "name")
+        cell = fusion_client.get(f"/api/runs/{FUSION_RUN}/cells/{cid}").json()
+        assert (cell["confidence"], cell["support"], cell["n_sources"]) == (0.3333, 1, 3)
+        assert cell["evidence"].startswith("1 of 3 sources agree with the selected value.")
+
+    def test_review_records_the_engine_decision(self, fusion_client, settings):
+        for attribute in ("name", "country"):  # engine: review, accept
+            cid = cell_id(fusion_client, FUSION_RUN, "Acme", attribute)
+            fusion_client.post(f"/api/runs/{FUSION_RUN}/decisions", json={"cell_id": cid, "action": "accept"})
+        lines = (settings.reviews_dir / f"{FUSION_RUN}.jsonl").read_text().splitlines()
+        reviews = [json.loads(line) for line in lines]
+        assert [(r["cluster_id"], r["fusion_decision"], r["final_value"]) for r in reviews] == [
+            ("c_acme", "review", "Acme"),
+            ("c_acme", "accept", "United States"),
+        ]
 
 
 class TestSourcePreview:

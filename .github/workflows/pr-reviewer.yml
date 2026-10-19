@@ -153,12 +153,16 @@ jobs:
               target attributes) and a candidate table.
             - `evaluation` — wraps `madi-score-fusion`; writes
               `data/eval/<run_id>.json`.
-            - `api` — FastAPI service (`src/trustmerge_api/`). Reads fusion runs
-              from `TM_RUNS_DIR` (one folder per run: `fused.csv`,
+            - `api` — FastAPI service (`src/trustmerge_api/`). Reads runs from
+              `TM_FUSION_DIR` (fusion container: `fused.csv`,
+              `fusion_decisions.jsonl`, `candidates.parquet`, `manifest.json`,
+              `metrics.json`) and `TM_RUNS_DIR` (imported runs: `fused.csv`,
               `membership.csv`, and optional `candidates.csv`, `scores.json`,
-              `run.json`; see `RUN_FILES` in `runs.py` and the committed
-              fixture `containers/api/sample_data/runs/p1_sample`) and writes reviewer
-              decisions under `TM_STATE_DIR`. Python 3.12, uv, ruff, pytest
+              `run.json`); see `RUN_FILES` in `runs.py`, the fixture
+              `containers/api/tests/fixtures/fusion_runs`, and the sample
+              `containers/api/sample_data/runs/p1_sample`. Appends reviewer
+              actions to `TM_REVIEWS_DIR/<run_id>.jsonl` in the team's review
+              format (`reviews.py`). Python 3.12, uv, ruff, pytest
               (`just api-test`).
             - `frontend` — React 18 + Vite + TypeScript review app. API types
               are generated from `containers/frontend/openapi.json` into
@@ -238,7 +242,8 @@ jobs:
             **In `containers/api` (Python):**
             9. **Path handling**: `run_id`, `cell_id`, and uploaded file names
                come from the client and must never let a request read or write
-               outside `TM_RUNS_DIR`, `TM_STATE_DIR`, or the sample runs dir.
+               outside `TM_FUSION_DIR`, `TM_RUNS_DIR`, `TM_REVIEWS_DIR`, or the
+               sample runs dir.
                Uploads need size and type limits.
             10. **Decision log**: decisions are appended, never lost or
                 overwritten; the log stays valid JSONL; exports reflect them.

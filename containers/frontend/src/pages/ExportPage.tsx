@@ -9,6 +9,7 @@ import { useApi, useAttributeTitles, useDebouncedValue } from "../utils/hooks";
 import { defaultProvenanceCell } from "../utils/provenance";
 import { useThreshold } from "../utils/routes";
 import { STATUS_INFO, type Tone } from "../utils/status";
+import { formatThreshold } from "../utils/threshold";
 
 const PAGE_SIZE = 50;
 type Highlight = "all" | Tone;
@@ -32,7 +33,7 @@ export function ExportPage() {
   const [selection, setSelection] = useState<{ runId: string; cellId: string }>();
   const run = summary.data;
   const attributes = run?.attributes ?? [];
-  const activeThreshold = threshold ?? run?.threshold;
+  const activeThreshold = threshold ?? run?.threshold ?? null;
   const items = records.data?.items ?? [];
   const defaultCell = defaultProvenanceCell(items, attributes);
   const selectedIsVisible = selection?.runId === runId && items.some((record) =>
@@ -49,7 +50,7 @@ export function ExportPage() {
         <h1 id="export-title" className="visually-hidden">Export consolidated data</h1>
         <p className="head-summary">
           {run
-            ? `${formatCount(run.n_entities)} records · ${formatCount(run.n_cells)} values · threshold ${activeThreshold?.toFixed(2)}`
+            ? `${formatCount(run.n_entities)} records · ${formatCount(run.n_cells)} values · threshold ${formatThreshold(activeThreshold)}`
             : "Loading consolidated records…"}
         </p>
       </header>
@@ -130,7 +131,7 @@ export function ExportPage() {
                   : "No values are waiting for review."}
               </p>
             )}
-            <a className="button primary block" href={exportCsvUrl(runId, activeThreshold)} download>
+            <a className="button primary block" href={exportCsvUrl(runId, threshold)} download>
               Download CSV with provenance
             </a>
             <a className="button block" href={decisionLogUrl(runId)} download>

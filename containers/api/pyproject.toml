@@ -9,6 +9,7 @@ dependencies = [
     "uvicorn[standard]>=0.30",
     "pandas>=2.2",
     "python-multipart>=0.0.9",
+    "pyarrow>=17",
 ]
 
 [dependency-groups]

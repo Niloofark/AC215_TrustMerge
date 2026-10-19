@@ -429,8 +429,12 @@ export interface components {
             value: string | null;
             /** Previous Value */
             previous_value: string;
-            /** Confidence */
-            confidence: number | null;
+            /**
+             * Fusion Decision
+             * @description The run's own label for the cell when the reviewer acted, at its default threshold.
+             * @enum {string}
+             */
+            fusion_decision: "accept" | "review" | "unresolved";
             /** Reviewer */
             reviewer: string;
             /** Note */
@@ -536,9 +540,14 @@ export interface components {
             confidence_source: "model" | "agreement";
             /**
              * Threshold
-             * @description In /runs: the server's default threshold. In /runs/{id}: the threshold applied.
+             * @description In /runs: the run's default threshold, which is the fusion engine's for runs it wrote and the server's otherwise. In /runs/{id}: the threshold applied. null: the engine found no threshold that meets its error tolerance, so nothing is auto-accepted.
              */
-            threshold: number;
+            threshold: number | null;
+            /**
+             * Engine Tolerance
+             * @description Error tolerance the fusion engine chose the run's default threshold for (0.01 = 1%); null for runs the fusion engine did not write.
+             */
+            engine_tolerance: number | null;
         };
         /** RunSummary */
         RunSummary: {
@@ -563,9 +572,14 @@ export interface components {
             confidence_source: "model" | "agreement";
             /**
              * Threshold
-             * @description In /runs: the server's default threshold. In /runs/{id}: the threshold applied.
+             * @description In /runs: the run's default threshold, which is the fusion engine's for runs it wrote and the server's otherwise. In /runs/{id}: the threshold applied. null: the engine found no threshold that meets its error tolerance, so nothing is auto-accepted.
              */
-            threshold: number;
+            threshold: number | null;
+            /**
+             * Engine Tolerance
+             * @description Error tolerance the fusion engine chose the run's default threshold for (0.01 = 1%); null for runs the fusion engine did not write.
+             */
+            engine_tolerance: number | null;
             /** Attributes */
             attributes: string[];
             /** Sources */
