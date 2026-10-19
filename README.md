@@ -411,9 +411,10 @@ just import-p1 data/upstream/madi
 ```
 
 This writes `data/runs/p1_stored/`, which the app can load. The import requires Docker Compose. You can also supply the path through the environment: `MADI_DIR=data/upstream/madi just import-p1`.
-The imported run is versioned with DVC, so teammates with the service-account key can run `just data-pull` instead. After a reimport changes it, run `dvc add data/runs` and `just data-push`, then commit `data/runs.dvc`.
 Relative import paths are resolved from the repository root. Quote paths that contain spaces,
 for example `just import-p1 "/path/to/MaDI Bench"`.
+
+The imported run is versioned with DVC, so teammates with the service-account key can run `just data-pull` instead. After a reimport changes it, run `dvc add data/runs` and `just data-push`, then commit `data/runs.dvc`. Only `just import-p1` writes `data/runs/`; the fusion container writes its runs to `data/fusion/`, which gets its own pointer.
 
 ## Development and checks
 
