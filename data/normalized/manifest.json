@@ -1,0 +1,30 @@
+{
+  "code_version": "0.1.0",
+  "container": "ingestion",
+  "inputs": {
+    "data/normalized/schema_mapping.csv": "4e2af711054735a5f98ff17f38f5ab9bd1818e5a32b1c844df4c21b8d9c6f6a5",
+    "data/raw/madi/SOURCE.md": "95806d5d2730484bad18888c0b7d72ca3cf4ef3e20329368007262b1e328815e",
+    "data/raw/madi/use cases/companies/base/input/data/dbpedia.csv": "c3e154fdd068d939b1724b57b4b2cd84b157a977a532646004a206cd2b418a37",
+    "data/raw/madi/use cases/companies/base/input/data/dbpedia_metadata.json": "beb102f80e8f592f47b300590a23049f3f888ea7d384193e87b0e828a747e9cf",
+    "data/raw/madi/use cases/companies/base/input/data/forbes.csv": "1b95f9a611e6500aac69bf7dea27c1e1aa2b067181cea069158119da0f6580f3",
+    "data/raw/madi/use cases/companies/base/input/data/forbes_metadata.json": "63b806ff8acb6e14d71708345a182ed75b00cfbf69a51515c9772ec5455db497",
+    "data/raw/madi/use cases/companies/base/input/data/fullcontact.csv": "40947bea53f0ccbc8b0e159d6a0b4081678fb087c946ab8605f2d7ff621449a3",
+    "data/raw/madi/use cases/companies/base/input/data/fullcontact_metadata.json": "4834fae0c70200950abe3281b17e7041d84eddcd3443cdb7453bfd930840cdc2",
+    "data/raw/madi/use cases/companies/base/input/schemamatching/CLDR_Country_Taxonomy.csv": "ee9ef8ea3e6f0ed4150e1d608f247ec33ca4de3697bbbb58506bcafadf22c7d1",
+    "data/raw/madi/use cases/companies/base/input/schemamatching/GICS_Industry_Taxonomy.csv": "6753135c3f2854101167bc4724742d8c1eabbef43756215a59f04592d343027a",
+    "data/raw/madi/use cases/companies/base/input/schemamatching/sm_mapping_gold.json": "e43ee4bdc6bbcbd60edee930d3e8847477d8892fd51d78d90311a8eb4df7ca01",
+    "data/raw/madi/use cases/companies/base/input/schemamatching/target_schema.json": "2b198a554bab5d2f72fcf6e5972d3855e9ac47bd1ae88ccacebbb1a6c5601e81"
+  },
+  "madi_commit": "062058d09c8abd97026e6d4e9908b433753f58d3",
+  "outputs": {
+    "data/normalized/dbpedia.csv": "8014dccceeb694487add04ffe5a7928056afbab19b9ccc72eecce7ef0112eafd",
+    "data/normalized/forbes.csv": "5181ab8d91c4872455c85f711e62a549423c506886d5962f3a30425ea73dc267",
+    "data/normalized/fullcontact.csv": "03903bcd2351d452e8e114e83eaf50808bdfb53e2b32cb604fabf28c9af860f0",
+    "data/normalized/sources.json": "5256aedbf92a87e0de71fc1af3a0d908f462759f800e61cb74b3267a5f90853f"
+  },
+  "pydi_commit": "8623244f872d4662211abb48dd92f2ad5a5e3acf",
+  "schema_mapping": {
+    "model": "gemini-2.5-pro",
+    "status": "cached"
+  }
+}

@@ -232,6 +232,8 @@ data/*
 !data/normalized/
 data/normalized/*
 !data/normalized/*.csv
+!data/normalized/manifest.json
+!data/normalized/sources.json
 # MaDI's own run outputs (about 85 MB) stay local, as before
 data/raw/madi/**/output/
 
