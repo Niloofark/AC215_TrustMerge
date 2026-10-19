@@ -168,11 +168,47 @@ just ingest    # build the ingestion image, then map, normalize, and write data/
 
 `just ingest` runs the one-shot `ingestion` Compose service. It is in the `pipeline` profile, so `just app` does not start it. The service mounts `data/` at `/data` and `data/raw` read-only, runs `cli.py`, and exits nonzero when a step fails.
 
-The default input is the Companies `base` dataset. Results appear in `data/normalized/`: 10,085 DBpedia, 2,000 Forbes, and 1,931 FullContact records, plus `sources.json` and `manifest.json`. The saved `schema_mapping.csv` lets teammates rerun ingestion without Gemini credentials, so the Compose service passes none. An incompatible cached mapping fails validation; rerunning schema matching requires GCP credentials and the ingestion development shell (`containers/ingestion/docker-shell.sh` with `GOOGLE_APPLICATION_CREDENTIALS` set). See the [ingestion README](containers/ingestion/README.md) for setup and normalization details.
+The default input is the Companies `base` dataset. Results appear in `data/normalized/`: 10,085 DBpedia, 2,000 Forbes, and 1,931 FullContact records, plus `sources.json` and `manifest.json` (see [Data versioning](#data-versioning)). The saved `schema_mapping.csv` lets teammates rerun ingestion without Gemini credentials, so the Compose service passes none. An incompatible cached mapping fails validation; rerunning schema matching requires GCP credentials and the ingestion development shell (`containers/ingestion/docker-shell.sh` with `GOOGLE_APPLICATION_CREDENTIALS` set). See the [ingestion README](containers/ingestion/README.md) for setup and normalization details.
 
 Raw MaDI inputs, normalized CSVs, and the mapping are intentionally tracked in Git so a checkout is usable. Regenerate and commit affected CSVs with normalization changes. Other generated artifacts remain ignored. Input provenance and the pinned MaDI revision are recorded in [SOURCE.md](data/raw/madi/SOURCE.md).
 
-To version other artifacts with DVC, run `just dvc-setup`. It installs DVC 3.67.1 with Google Cloud Storage support as a uv tool and runs `dvc init` if the checkout has no `.dvc/` directory. To also set the default remote, pass its URL: `just dvc-setup gs://<bucket>/<path>`. Commit the resulting `.dvc/` and `.dvcignore` changes. Git keeps DVC pointer files such as `data/fusion.dvc` visible; `dvc push` and `dvc pull` need GCP credentials.
+## Data versioning
+
+Git versions the inputs and the normalized tables, which are small and needed from a clean clone. DVC is set up for the larger generated pipeline outputs.
+
+| What | Versioned with | Notes |
+|---|---|---|
+| `data/raw/madi/` | Git | MaDI-Bench inputs copied unchanged from commit `062058d09c8abd97026e6d4e9908b433753f58d3` ([SOURCE.md](data/raw/madi/SOURCE.md)) |
+| `data/normalized/*.csv` | Git | The normalized source tables and the cached `schema_mapping.csv`, rewritten by `just ingest` |
+| `data/normalized/manifest.json` | Git | Written by ingestion: the container, `code_version` from its `pyproject.toml`, the MaDI-Bench and PyDI commits, whether the schema mapping was `cached` or `generated` (with the Gemini model set in `cli.py`), and the path and sha256 of every file ingestion read and wrote |
+| `data/normalized/sources.json` | Git | Per-source `date_published`, `coverage_start`, and `coverage_end`, in the format fusion reads ([team guide](docs/TrustMerge_Team_Guide_1.pdf), section 5.2) |
+| Generated pipeline outputs, such as `data/fusion/` and `data/runs/` | DVC, once tracked | `dvc add data/fusion` writes the pointer `data/fusion.dvc`, which is committed to Git |
+
+`manifest.json` and `sources.json` have no timestamps and sorted keys, so rerunning `just ingest` on the same inputs writes byte-identical files and `git diff data/normalized` shows only real changes. `just ingestion-test` fails when the committed manifest no longer matches the committed files. Commit `data/normalized` after `just ingest`.
+
+`sources.json` comes from each source's `<source>_metadata.json` (schema.org `datePublished` and `temporalCoverage`). All three Companies sources have both fields. `trust` is always `null`: it is an optional user preference that the metadata does not hold. A missing metadata file or field is written as `null`, not guessed. `date_published` is the benchmark's release date (2016-06-09 for all three), not the date of the values; fusion (PR #8) uses `coverage_end` as each source's date.
+
+DVC pointers are top-level only: Git keeps `data/<name>.dvc` visible (for example `data/fusion.dvc` or `data/runs.dvc`), but not pointers inside a folder such as `data/runs/<run_id>.dvc`. Track a whole output folder; DVC's cache stores each unchanged file once. The bucket is not chosen yet (team guide, section 11). Once it is:
+
+```bash
+just dvc-setup gs://<bucket>/<path>     # install DVC 3.67.1 and set the default remote "storage"
+dvc remote modify --local storage credentialpath /path/to/key.json
+dvc add data/fusion && git add data/fusion.dvc
+just data-push                          # upload DVC-tracked data to the remote
+just data-pull                          # download it in another checkout
+just data-status                        # local changes, then what differs from the remote
+```
+
+`--local` writes the key's path to `.dvc/config.local`, which Git ignores; keep the key itself outside the repo and never commit it. `just dvc-setup` installs `dvc` as a uv tool, like `just`; if it is not on your PATH, run `"$(uv tool dir --bin)/dvc"` instead. Without a default remote, `just data-push`, `data-pull`, and `data-status` stop with a message saying how to set one. DVC is not part of `just setup` or CI.
+
+| Container | Reads | Version recorded in |
+|---|---|---|
+| ingestion | `data/raw/madi/use cases/companies/base/input/` and the cached `data/normalized/schema_mapping.csv` | `data/raw/madi/SOURCE.md` and `data/normalized/manifest.json` |
+| matching | `data/normalized/*.csv` (planned) | Planned |
+| fusion | `data/normalized/*.csv`, `sources.json`, and matching output | [PR #8](https://github.com/Niloofark/ac215-trust-the-merge/pull/8): a `manifest.json` in each run folder (team guide, section 5.6) |
+| evaluation | Fusion runs and MaDI-Bench gold labels (planned) | Planned |
+| api | Stored fusion runs and its own reviewer decisions under `data/`, plus a bundled P1 sample run committed with its code; the [API README](containers/api/README.md) has the layout | Not recorded by the API itself: it serves whichever run folders exist, which are generated and so go to DVC once tracked. Its code, the sample, and its dependencies are fixed by the Git commit and `containers/api/uv.lock` |
+| frontend | Nothing from `data/`; it calls the API | The Git commit, `package-lock.json`, and the API contract snapshot `containers/frontend/openapi.json` |
 
 ## Import the stored P1 fusion run
 
@@ -213,6 +249,7 @@ The root `justfile` defines the checks shared by GitHub Actions and the hooks:
 | `just openapi` | Refresh the OpenAPI snapshot and frontend types after API contract changes; requires frontend dependencies |
 | `just dvc-install` | Install the pinned DVC release as a uv tool |
 | `just dvc-setup [remote]` | Install DVC, run `dvc init` if needed, and optionally set the default remote |
+| `just data-push` / `just data-pull` / `just data-status` | Upload, download, or compare DVC-tracked data with the default remote; fail with a hint when none is set |
 | `just ingest` | Build the ingestion image and rewrite `data/normalized` through the Compose `ingestion` service |
 | `just` or `just --list` | List available recipes |
 

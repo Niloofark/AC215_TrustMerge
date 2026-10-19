@@ -76,7 +76,7 @@ committed files; run `just ingest` and commit `data/normalized` to fix that.
 | 5. Rename | Renames source columns to target columns and drops the rest. |
 | 6. Normalize | PyDI's type rules from the schema, then per column (missing values stay missing):<br>**`name`**: legal form removed, e.g. `Deutsche Börse AG` → `Deutsche Börse`, `Gannett Co., Inc.` → `Gannett` (Group, Holdings, Company kept)<br>**`founded`**: `YYYY-MM-DD`<br>**`country`**: the schema's CLDR name, e.g. `Korea, Republic of` → `South Korea`<br>**`industry`**: GICS name on an exact match, otherwise kept as is (full mapping left for fusion)<br>**`assets`, `revenue`**: commas removed, not rounded, so a value like `2.8` stays visible<br>**`keypeople`**: JSON list, e.g. `["A", "B"]` or `["A"]` |
 | 7. Write | One CSV per source: `record_id`, `source`, then the target columns that source has. |
-| 8. Record versions | `versioning.py` writes `sources.json` (per-source dates from each `<source>_metadata.json`, in the format fusion reads) and `manifest.json` (code version, MaDI-Bench and PyDI commits, cached or generated mapping, and the sha256 of every file read and written). No timestamps and sorted keys, so a rerun on the same inputs is byte-identical. |
+| 8. Record versions | `versioning.py` writes `sources.json` (per-source dates from each `<source>_metadata.json`, in the format fusion reads) and `manifest.json` (code version, MaDI-Bench and PyDI commits, cached or generated mapping, and the sha256 of every file read and written). No timestamps and sorted keys, so a rerun on the same inputs is byte-identical; see [Data versioning](../../README.md#data-versioning). |
 
 ## How it differs from MaDI-Bench
 

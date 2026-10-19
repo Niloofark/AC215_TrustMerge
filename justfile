@@ -71,6 +71,30 @@ dvc-setup remote="": dvc-install
     fi
     echo "DVC $("$dvc" --version) is set up. Commit any changes to .dvc/ and .dvcignore."
 
+# Upload DVC-tracked data (the data/*.dvc pointers) to the default remote
+data-push: (_dvc-remote "push")
+
+# Download DVC-tracked data from the default remote
+data-pull: (_dvc-remote "pull")
+
+# Show DVC-tracked data changed locally, then what differs from the default remote
+data-status: (_dvc-remote "status") (_dvc-remote "status" "--cloud")
+
+# Run a DVC command that needs the default remote, or explain how to set one
+_dvc-remote +args:
+    #!/usr/bin/env sh
+    set -eu
+    dvc="$(uv tool dir --bin)/dvc"
+    if [ ! -x "$dvc" ]; then
+        echo "DVC is not installed. Run: just dvc-setup gs://<bucket>/<path>" >&2
+        exit 1
+    fi
+    if ! "$dvc" remote default >/dev/null 2>&1; then
+        echo "No default DVC remote is configured. Set one with: just dvc-setup gs://<bucket>/<path>" >&2
+        exit 1
+    fi
+    "$dvc" {{ args }}
+
 # Pipeline owners: add ingest / match / fuse / evaluate recipes here.
 
 # Rebuild the ingestion image and rewrite data/normalized from data/raw (no Gemini call)
