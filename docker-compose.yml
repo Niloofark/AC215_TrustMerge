@@ -1,7 +1,9 @@
-# TrustMerge services. `just app` starts the API and the review app.
+# TrustMerge services. `just app` starts the API and the review app; `just run` first runs
+# the pipeline profile (ingestion, then fusion) and then starts them on the new fusion run.
 # Ports are bound to localhost: the API has no authentication yet.
-# Pipeline containers (ingestion, preprocessing, matching, fusion, evaluation) are added
-# by their owners and write their runs to ./data/runs, which the API reads.
+# Matching and evaluation containers are added by their owners. Fusion and the P1 importer
+# write runs to ./data/runs, which the API reads; the API appends reviewer actions to
+# ./data/reviews.
 name: trustmerge
 
 services:
@@ -18,6 +20,35 @@ services:
     volumes:
       - ./data:/data
       - ./data/raw:/data/raw:ro
+
+  # One-shot pipeline step after ingestion, not started by `just app`; `just run` runs it.
+  # Reads data/normalized and the MaDI-Bench gold in data/raw (read-only), writes
+  # data/runs/$RUN_ID/, then exits (nonzero on failure, including when that folder exists).
+  # `just run` sets RUN_ID; when it is unset, fusion names the run itself in the same format.
+  # Compose interpolates every service, even outside the active profiles, so a required
+  # ${RUN_ID:?} would break `just app`.
+  # Matching is not built yet, so CLUSTERS defaults to `gold`: the benchmark's gold clusters
+  # stand in for matching (an oracle). CLUSTERS=pipeline reads data/matching/membership.csv.
+  # `just fusion-run` runs this service alone (--no-deps) with its own options.
+  fusion:
+    build: ./containers/fusion
+    image: trustmerge-fusion
+    container_name: trustmerge-fusion
+    profiles: ["pipeline"]
+    command:
+      - fusion-run
+      - --method=tuned
+      - --split=validation
+      - --clusters=${CLUSTERS:-gold}
+      - --run-id=${RUN_ID:-}
+    environment:
+      GIT_SHA: ${GIT_SHA:-}
+    volumes:
+      - ./data:/data
+      - ./data/raw:/data/raw:ro
+    depends_on:
+      ingestion:
+        condition: service_completed_successfully
 
   api:
     build: ./containers/api
@@ -36,6 +67,14 @@ services:
       interval: 10s
       timeout: 3s
       retries: 5
+    # With the pipeline profile, start after fusion; without it (`just app`), fusion is not part
+    # of the project and this dependency is skipped (needs Compose 2.20 or newer). Compose only
+    # warns when an optional dependency fails and still starts the API, so `just run` checks
+    # each stage's exit code itself.
+    depends_on:
+      fusion:
+        condition: service_completed_successfully
+        required: false
 
   frontend:
     build: ./containers/frontend
@@ -46,13 +85,3 @@ services:
     depends_on:
       api:
         condition: service_healthy
-
-  # Fusion (pipeline stage). Opt-in: `just fusion-run`, or `docker compose --profile pipeline run --rm fusion`.
-  # Reads data/normalized and data/raw/madi, writes data/runs/<run_id>/ for the API.
-  fusion:
-    build: ./containers/fusion
-    image: trustmerge-fusion
-    profiles: ["pipeline"]
-    volumes:
-      - ./data:/data
-      - ./data/raw:/data/raw:ro
