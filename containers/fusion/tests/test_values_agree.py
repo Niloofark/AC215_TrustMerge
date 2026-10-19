@@ -1,0 +1,43 @@
+import pytest
+
+from fusion_engine.scoring import values_agree
+
+
+def test_same_fact_rules():
+    assert values_agree("name", "Volkswagen group", "Volkswagen Group")          # same words
+    assert not values_agree("name", "Volkswagen", "Volkswagen Group")
+    assert values_agree("assets", "446900000000", "450000000000")                # within 2%
+    assert not values_agree("assets", "323400000000", "446900000000")
+    assert values_agree("founded", "1937-05-28", "1937-01-01")                   # same year
+    assert not values_agree("industry", "Major Banks", "Banks")                  # identical only
+    assert not values_agree("city", "", "Wolfsburg")
+
+
+def test_keypeople_agree_only_on_the_same_names():
+    fused = '["Samuel Smith (watchmaker)", "Candace Bradshaw"]'
+    assert values_agree("keypeople", '["Candace Bradshaw", "samuel smith (watchmaker)"]', fused)  # order, case
+    assert not values_agree("keypeople", '["Samuel Smith (watchmaker)"]', fused)  # part of a combined list
+    assert not values_agree("keypeople", '["Someone Else"]', fused)
+
+
+def test_union_of_different_lists_is_not_supported():
+    # Manpower: DBpedia and FullContact name different people; the union must not look confident
+    from fusion_engine.baseline import RuleChoice, fuse_one
+    from fusion_engine.rules import Candidate
+    cands = [Candidate('["Elmer Winter"]', "dbpedia"), Candidate('["Vidya Gowda"]', "fullcontact")]
+    d = fuse_one("r", "c", "keypeople", cands, RuleChoice("union"))
+    assert d.supporting_sources == []
+    assert d.confidence == 0.25
+
+
+# Cases where the app (containers/api, agreement.py) says "same names"; fusion must say the same
+@pytest.mark.parametrize("a, b, same", [
+    ('["J. Smith"]', '["J Smith"]', True),                      # punctuation
+    ('["John Smith"]', '["Smith John"]', True),                 # word order
+    ('["Smith, John"]', '["John", "Smith"]', True),             # the app splits on commas
+    ('["José Ángel"]', '["jose angel"]', True),                  # accents and case
+    ('["Ann Lee", "Bo Chen"]', '["Bo Chen"]', False),           # part of a list
+    ('["Ann Lee"]', '["Ann Leer"]', False),
+])
+def test_keypeople_names_are_cleaned_like_the_app(a, b, same):
+    assert values_agree("keypeople", a, b) is same

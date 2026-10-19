@@ -4,7 +4,7 @@ AC215 Fall 2026 project by Niloofar Karimi, Lily Nguyen, Farzin Golkhosh, and An
 
 Organizations hold the same company under different names across systems, and the copies disagree. TrustMerge fuses company records from Forbes, DBpedia, and FullContact (the Companies task of [MaDI-Bench](https://github.com/wbsg-uni-mannheim/MaDI-Bench)) and gives every fused value a confidence. Values above a threshold are accepted automatically. The rest go to a reviewer with the candidate values and their sources. The goal is to raise the share of values accepted automatically while keeping the error rate of accepted values below a chosen tolerance.
 
-Ingestion (which also normalizes the source tables), the API, and the review app are implemented. Matching, fusion, and evaluation are scaffolds. The app currently reads stored fusion runs and uses source agreement for confidence; see the [API README](containers/api/README.md) for the scoring rules.
+Ingestion (which also normalizes the source tables), fusion, the API, and the review app are implemented. Matching and evaluation are scaffolds. The app currently reads stored fusion runs and uses source agreement for confidence; see the [API README](containers/api/README.md) for the scoring rules.
 
 ## Repository layout
 
@@ -12,14 +12,15 @@ Ingestion (which also normalizes the source tables), the API, and the review app
 |---|---|
 | `justfile` | Project commands for running the app, tests, API generation, and P1 imports (`just --list`) |
 | `containers/ingestion` | Schema matching, PyDI normalization, and one cleaned CSV per source; ingestion and normalization share this one container ([README](containers/ingestion/README.md)) |
-| `containers/matching`, `containers/fusion`, `containers/evaluation` | Scaffolds for the remaining pipeline stages |
+| `containers/fusion` | Fusion baselines, per-value confidence, accept/review decisions, thresholds, and error analysis ([README](containers/fusion/README.md)) |
+| `containers/matching`, `containers/evaluation` | Scaffolds for the remaining pipeline stages |
 | `containers/api` | FastAPI service: runs, review queue, decisions, provenance export ([README](containers/api/README.md)) |
 | `containers/frontend` | React review app ([README](containers/frontend/README.md)) |
 | `data/raw/madi/` | Committed MaDI-Bench inputs at the team-pinned revision ([provenance](data/raw/madi/SOURCE.md)) |
 | `data/normalized/` | Committed source CSVs and the cached schema mapping |
 | `data/runs/<run_id>/` | Imported fusion runs read by the API; versioned with DVC through `data/runs.dvc` ([Data versioning](#data-versioning)) |
 | `data/reviews/<run_id>.jsonl` | Append-only reviewer decision logs, in the team's review format; ignored by Git |
-| `docs/` | [Project plan](docs/plan.md), [team guide (PDF)](docs/TrustMerge_Team_Guide_1.pdf), and [Claude PR reviewer](docs/pr-reviewer.md) |
+| `docs/` | [Project plan](docs/plan.md), [team guide (PDF)](docs/TrustMerge_Team_Guide.pdf), and [Claude PR reviewer](docs/pr-reviewer.md) |
 | `AGENTS.md` | Repository instructions for coding agents, including the required PR review loop |
 | `CLAUDE.md`, `GEMINI.md` | Import the shared instructions from `AGENTS.md` for Claude Code and Gemini CLI |
 
@@ -147,7 +148,7 @@ flowchart TB
 
 Ingestion and the P1 importer are batch jobs that a team member runs by hand. Ingestion runs through `just ingest`, a one-shot Compose service in the `pipeline` profile, or interactively through `containers/ingestion/docker-shell.sh` ([Run ingestion](#run-ingestion)). The importer runs through `just import-p1`, which starts `tm-import-pydi` in a one-off container of the API image ([Import the stored P1 fusion run](#import-the-stored-p1-fusion-run)). For frontend development, `just frontend-dev` serves the app with Vite on :5173 and proxies `/api` to the API on :9000.
 
-The matching, fusion, and evaluation containers are scaffolds, and Compose does not start them. There is no separate preprocessing container: its planned role in [docs/plan.md](docs/plan.md), PyDI normalization, is done by ingestion in the same container.
+The matching and evaluation containers are scaffolds, and Compose does not start them. Fusion runs on demand with `just fusion-run` (Compose profile `pipeline`), so `just app` does not start it; the diagram still draws it as planned until it is updated. There is no separate preprocessing container: its planned role in [docs/plan.md](docs/plan.md), PyDI normalization, is done by ingestion in the same container.
 
 ## Data flow
 
@@ -364,7 +365,7 @@ Git versions the inputs and the normalized tables, which are small and needed fr
 | `data/raw/madi/` | Git | MaDI-Bench inputs copied unchanged from commit `062058d09c8abd97026e6d4e9908b433753f58d3` ([SOURCE.md](data/raw/madi/SOURCE.md)) |
 | `data/normalized/*.csv` | Git | The normalized source tables and the cached `schema_mapping.csv`, rewritten by `just ingest` |
 | `data/normalized/manifest.json` | Git | Written by ingestion: the container, `code_version` from its `pyproject.toml`, the MaDI-Bench and PyDI commits, whether the schema mapping was `cached` or `generated` (with the Gemini model set in `cli.py`), and the path and sha256 of every file ingestion read and wrote |
-| `data/normalized/sources.json` | Git | Per-source `date_published`, `coverage_start`, and `coverage_end`, in the format fusion reads ([team guide](docs/TrustMerge_Team_Guide_1.pdf), section 5.2) |
+| `data/normalized/sources.json` | Git | Per-source `date_published`, `coverage_start`, and `coverage_end`, in the format fusion reads ([team guide](docs/TrustMerge_Team_Guide.pdf), section 5.2) |
 | `data/runs/` | DVC (`data/runs.dvc`) | Imported runs, currently `p1_stored` from `just import-p1`. `just data-pull` restores it without a MaDI-Bench clone |
 | Other generated outputs: `data/fusion/`, `data/matching/`, `data/eval/`, and the reviewer decision logs | DVC, once written | Track each top-level folder with `dvc add data/<name>` when its container starts writing it. Snapshot the decision logs before a milestone or retraining, since the app appends to them continuously |
 
@@ -434,6 +435,8 @@ The root `justfile` defines the checks shared by GitHub Actions and the hooks:
 | `just api-test` | API tests with coverage |
 | `just api-lint` / `just api-format-check` | API Ruff lint and formatting checks |
 | `just api-shell` | Open the API container's development shell; run `uvicorn_server` inside for hot reload |
+| `just fusion-test` | Fusion tests (benchmark-equivalence tests run when a full MaDI-Bench clone is present) |
+| `just fusion-run` | Run fusion in Docker into `data/runs/`; pass options after the command, e.g. `just fusion-run --method naive --split validation --clusters gold` (see the [fusion README](containers/fusion/README.md)) |
 | `just frontend-dev` | Install frontend dependencies and start Vite on :5173; requires the API on :9000 |
 | `just frontend-test` / `just frontend-build` | Frontend tests, TypeScript checks, and production build |
 | `just frontend-contract-check` | Check that generated frontend API types match the OpenAPI snapshot |

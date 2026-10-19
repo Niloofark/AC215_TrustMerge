@@ -1,0 +1,1 @@
+{"schema_version": 1, "run_id": "20261015-1430_tuned_validation_gold", "cluster_id": "http://www.forbes.com/companies/volkswagen-group/", "attribute": "founded", "action": "accept", "final_value": "1937-01-01", "fusion_chosen_value": "1937-01-01", "fusion_decision": "review", "reviewer": "niloofar", "comment": null, "seconds_spent": 12.5, "timestamp": "2026-10-15T15:02:11+00:00"}

@@ -1,0 +1,354 @@
+"""Fusion CLI: build candidates, fuse with the naive or tuned rules, write fusion decisions, evaluate.
+
+Examples (inside the container, data/ mounted at /data):
+    # validation, gold clusters (isolates fusion from matching errors)
+    python -m fusion_engine.run_baseline --method tuned --split validation --clusters gold
+    # validation, pipeline clusters from matching/membership.csv
+    python -m fusion_engine.run_baseline --method tuned --split validation --clusters pipeline
+    # product use (no gold): reuse rules + threshold of a validation run
+    python -m fusion_engine.run_baseline --method tuned --split none --clusters pipeline --from-run /data/runs/<run_id>
+    # FINAL test evaluation (once, MS5): rules + thresholds frozen from a validation run
+    python -m fusion_engine.run_baseline --method tuned --split test --clusters gold --from-run /data/runs/<run_id> --final
+
+Writes data/runs/<run_id>/ in the API's run-folder format (containers/api/README.md):
+fused.csv, candidates.csv, membership.csv, scores.json, run.json, plus fusion's own files
+(fusion_decisions.jsonl, metrics.json, curve.csv, cells.csv, ...), which the API ignores.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import logging
+import os
+import platform
+import subprocess
+from datetime import datetime, timezone
+from pathlib import Path
+
+import pandas as pd
+
+from . import __version__
+from ._madi.fusion_gold import anchors_by_cluster
+from ._madi.fusion_score import score_fusion
+from .agreement import (accuracy_coverage_curve, apply_threshold, bootstrap_ratio, error_upper_bound,
+                        threshold_for_tolerance, unanimous_share)
+from .baseline import (fuse_all, fused_table, group_candidates, load_choices, naive_choices, save_choices,
+                       score_cells, tune_choices)
+from .benchmark_adapter import (bench_gold_version, gold_cells, gold_membership, raw_tables,
+                                source_dates_from_metadata, task_dir)
+from .candidates import build_candidates, load_normalized, load_source_dates
+from .industry import MODES as INDUSTRY_MODES, for_app, map_industry_candidates
+from .config import (ATTRIBUTES, DEFAULT_BENCH, DEFAULT_MATCHING, DEFAULT_NORMALIZED, DEFAULT_OUT_ROOT,
+                     DEFAULT_TOLERANCE, DOMAIN, MADI_COMMIT, N_BOOT, SEED, TOLERANCES, APP_THRESHOLD)
+from .decision import decide
+from .error_analysis import breakdown, categorize
+from .scoring import MadiScorer, lenient_match
+
+log = logging.getLogger("fusion")
+
+
+def sha256(path: Path) -> str | None:
+    if not path or not Path(path).is_file():
+        return None
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def git_sha() -> str | None:
+    if os.environ.get("GIT_SHA"):
+        return os.environ["GIT_SHA"]
+    try:
+        return subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True,
+                              cwd=Path(__file__).parent, timeout=5).stdout.strip() or None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def parse_args(argv=None) -> argparse.Namespace:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--method", choices=["naive", "tuned"], default="tuned")
+    ap.add_argument("--split", choices=["validation", "test", "none"], default="validation")
+    ap.add_argument("--clusters", choices=["gold", "pipeline"], default="gold")
+    ap.add_argument("--bench", default=DEFAULT_BENCH, help="MaDI-Bench clone (pinned commit)")
+    ap.add_argument("--normalized-dir", default=DEFAULT_NORMALIZED)
+    ap.add_argument("--sources-json", default=None, help="default: <normalized-dir>/sources.json")
+    ap.add_argument("--membership", default=f"{DEFAULT_MATCHING}/membership.csv")
+    ap.add_argument("--pairs", default=f"{DEFAULT_MATCHING}/pairs.csv")
+    ap.add_argument("--from-run", default=None, help="validation run folder to reuse rules and thresholds from")
+    ap.add_argument("--final", action="store_true", help="required for --split test (run the test set once)")
+    ap.add_argument("--tolerance", type=float, choices=TOLERANCES, default=DEFAULT_TOLERANCE,
+                    help="tolerance used for decisions (one of the tolerances thresholds are computed for)")
+    ap.add_argument("--out-root", default=DEFAULT_OUT_ROOT)
+    ap.add_argument("--run-id", default=None)
+    ap.add_argument("--n-boot", type=int, default=N_BOOT)
+    ap.add_argument("--industry-map", choices=INDUSTRY_MODES, default="flagged",
+                    help="how industry labels are mapped to GICS (see industry.py); 'none' for before/after comparisons")
+    ap.add_argument("--no-industry-map", dest="industry_map", action="store_const", const="none",
+                    help="same as --industry-map none")
+    args = ap.parse_args(argv)
+    if args.split == "test" and not (args.final and args.from_run):
+        ap.error("--split test needs --final and --from-run <validation run>: tune and pick thresholds on "
+                 "validation only; the test set is run once (team guide, section 7).")
+    if args.split == "none" and not args.from_run:
+        ap.error("--split none (no gold) needs --from-run <validation run> for rules and thresholds")
+    if args.split == "none" and args.clusters == "gold":
+        ap.error("gold clusters exist only for a gold split")
+    return args
+
+
+def new_run_dir(root: Path, base: str) -> Path:
+    """Create root/base, or root/base-2, base-3, ... when that folder exists (two runs in the same minute)."""
+    root.mkdir(parents=True, exist_ok=True)
+    name, n = base, 2
+    while True:
+        try:
+            (root / name).mkdir()
+            return root / name
+        except FileExistsError:
+            name, n = f"{base}-{n}", n + 1
+
+
+def main(argv=None) -> Path:
+    args = parse_args(argv)
+    if args.run_id:
+        out = Path(args.out_root) / args.run_id
+        try:
+            out.mkdir(parents=True)
+        except FileExistsError:
+            raise SystemExit(f"run folder {out} already exists; choose another --run-id") from None
+    else:
+        base = f"{datetime.now(timezone.utc):%Y%m%d-%H%M}_{args.method}_{args.split}_{args.clusters}"
+        out = new_run_dir(Path(args.out_root), base)
+    run_id = out.name
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s",
+                        handlers=[logging.FileHandler(out / "run.log"), logging.StreamHandler()], force=True)
+    log.info("fusion-engine %s | run_id=%s", __version__, run_id)
+    scorer = MadiScorer()
+    has_gold = args.split != "none"
+
+    # ---- inputs
+    if args.clusters == "gold":
+        membership = gold_membership(args.bench, args.split)
+        membership_path = None
+    else:
+        membership_path = Path(args.membership)
+        membership = pd.read_csv(membership_path, dtype=str)
+    normalized = load_normalized(args.normalized_dir)
+    sources_json = Path(args.sources_json or Path(args.normalized_dir) / "sources.json")
+    source_dates = load_source_dates(sources_json) or source_dates_from_metadata(args.bench)
+    pairs_path = Path(args.pairs)
+    pairs = pd.read_csv(pairs_path, dtype={"record_id_l": str, "record_id_r": str}) \
+        if args.clusters == "pipeline" and pairs_path.is_file() else None
+    log.info("membership: %d records in %d clusters (%s) | normalized: %d records | pairs: %s",
+             len(membership), membership["cluster_id"].nunique(), args.clusters, len(normalized),
+             "none" if pairs is None else len(pairs))
+
+    cands = build_candidates(membership, normalized, source_dates, pairs)
+    taxonomy = _taxonomy_path(args.bench)
+    cands = map_industry_candidates(cands, taxonomy, args.industry_map)
+    changed = int((cands["value"] != cands["raw_value"]).sum())
+    log.info("industry mapped to GICS (%s): %d candidate values changed, %d ambiguous (taxonomy: %s)",
+             args.industry_map, changed, int((cands["industry_mapping"] == "ambiguous").sum()), taxonomy or "none")
+    for_app(cands).to_csv(out / "candidates.csv", index=False)
+    membership[["record_id", "source", "cluster_id"]].to_csv(out / "membership.csv", index=False)
+    groups = group_candidates(cands)
+    log.info("candidates: %d rows, %d (cluster, attribute) groups", len(cands), len(groups))
+
+    # ---- gold
+    gold = gold_cells(args.bench, args.split) if has_gold else None
+    anchor_to_cluster = {}
+    if has_gold:
+        anchors = anchors_by_cluster(membership, DOMAIN)
+        anchor_to_cluster = {str(a): str(c) for c, a in anchors.items()}
+        log.info("gold (%s, %s): %d graded cells in %d records; %d records have a cluster", args.split,
+                 gold.attrs.get("gold_version"), len(gold), gold["anchor_id"].nunique(),
+                 sum(a in anchor_to_cluster for a in gold["anchor_id"].unique()))
+
+    # ---- rules
+    prior_metrics = {}
+    if args.from_run:
+        prior = Path(args.from_run)
+        prior_metrics = json.loads((prior / "metrics.json").read_text(encoding="utf-8"))
+        if prior_metrics.get("split") != "validation" or prior_metrics.get("method") != args.method:
+            raise SystemExit(f"--from-run must be a validation run of method {args.method}")
+    if args.method == "naive":
+        choices = naive_choices()
+    elif args.from_run:
+        choices, _ = load_choices(Path(args.from_run) / "tuned_rules.json")
+        log.info("tuned rules reused from %s", args.from_run)
+    else:
+        choices, trials = tune_choices(gold, anchor_to_cluster, groups, scorer, run_id)
+        trials.to_csv(out / "rule_trials.csv", index=False)
+        save_choices(choices, out / "tuned_rules.json",
+                     {"tuned_on": f"{args.split}/{args.clusters}", "run_id": run_id, "madi_commit": MADI_COMMIT})
+    if args.method == "tuned" and not (out / "tuned_rules.json").exists():
+        save_choices(choices, out / "tuned_rules.json", {"reused_from": args.from_run, "run_id": run_id})
+    log.info("rules: %s", {a: c.label for a, c in choices.items()})
+
+    # ---- fuse
+    decisions = fuse_all(groups, choices, run_id)
+    fused = fused_table(decisions, sorted(membership["cluster_id"].astype(str).unique()))
+    fused.to_csv(out / "fused.csv", index=False)
+
+    metrics: dict = {"run_id": run_id, "method": args.method, "split": args.split, "clusters": args.clusters,
+                     "rules": {a: c.label for a, c in choices.items()}}
+
+    # ---- evaluation (gold splits only)
+    threshold = None
+    if has_gold:
+        cells = score_cells(gold, anchor_to_cluster, groups, decisions, scorer)
+        cells["gold_in_gold_cluster"] = _gold_in_gold_cluster(args, gold, normalized, source_dates, scorer, cells)
+        cells["gold_in_raw"] = _gold_in_raw(args, gold).to_numpy()
+        cells["error_category"] = categorize(cells, args.clusters)
+        overall, per_attr = breakdown(cells)
+        per_attr.to_csv(out / "errors_by_attribute.csv")
+
+        curve = accuracy_coverage_curve(cells)
+        curve.to_csv(out / "curve.csv", index=False)
+        ones = pd.Series(1.0, index=cells.index)
+        acc_ci = bootstrap_ratio(cells, cells["correct"], ones, n_boot=args.n_boot)
+        thresholds = {"ucb": [threshold_for_tolerance(curve, t, "ucb") for t in TOLERANCES],
+                      "point": [threshold_for_tolerance(curve, t, "point") for t in TOLERANCES]}
+        if args.split == "validation":
+            for t in thresholds["ucb"]:  # record-level CIs of coverage and accepted error at each threshold
+                if t["threshold"] is not None:
+                    acc = cells["confidence"].fillna(-1) >= t["threshold"]
+                    t["coverage_ci95"] = bootstrap_ratio(cells, acc, ones, n_boot=args.n_boot)
+                    t["error_ci95"] = bootstrap_ratio(cells, acc & ~cells["correct"], acc, n_boot=args.n_boot)
+        # the benchmark's own scorer on our fused.csv + membership (what tm-eval reports)
+        official = score_fusion(task_dir(args.bench), fused, membership, split=args.split)
+        metrics.update({
+            "official": {k: official[k] for k in ("overall_accuracy_all_gold", "overall_accuracy_evaluated",
+                                                  "gold_coverage", "attribute_cell_coverage", "gold_cells_total",
+                                                  "gold_cells_gradeable", "n_gold", "n_gold_evaluated",
+                                                  "per_attribute_accuracy_all_gold")},
+            "accuracy_cells": float(cells["correct"].mean()),
+            "accuracy_cells_ci95": acc_ci,
+            "per_attribute": cells.groupby("attribute")["correct"].mean().reindex(
+                [a for a in ATTRIBUTES if a in set(cells["attribute"])]).round(4).to_dict(),
+            "n_cells": int(len(cells)), "n_records": int(cells["anchor_id"].nunique()),
+            "oracle_ceiling": float(cells["gold_in_candidates"].mean()),
+            "unanimous": unanimous_share(cells),
+            "thresholds": thresholds,
+            "error_breakdown": overall,
+        })
+        # what the app does at its default threshold, on the graded cells
+        at_app = apply_threshold(cells.fillna({"confidence": -1}), APP_THRESHOLD)
+        n_acc = at_app["accepted"]
+        n_err = int(round((at_app["error_rate"] or 0) * n_acc))
+        at_app.update({"threshold": APP_THRESHOLD, "errors": n_err,
+                       "error_ucb": error_upper_bound(n_err, n_acc) if n_acc else None})
+        metrics["at_app_threshold"] = at_app
+        if args.split == "validation":
+            threshold = next(t for t in thresholds["ucb"] if t["tolerance"] == args.tolerance)["threshold"]
+        else:  # test: thresholds frozen from validation
+            threshold = _prior_threshold(prior_metrics, args.tolerance)
+            metrics["test_at_validation_threshold"] = apply_threshold(cells.fillna({"confidence": -1}), threshold)
+        cells["decision"] = [decide(c, v, threshold) for c, v in zip(cells["confidence"], cells["chosen_value"])]
+        cells.to_csv(out / "cells.csv", index=False)
+        log.info("accuracy (cells) %.4f | official all-gold %.4f | oracle ceiling %.4f",
+                 metrics["accuracy_cells"], official["overall_accuracy_all_gold"], metrics["oracle_ceiling"])
+        log.info("at the app threshold %.2f: %s", APP_THRESHOLD, metrics["at_app_threshold"])
+        log.info("auto-accept at %.0f%% (UCB): %s", 100 * args.tolerance,
+                 next(t for t in thresholds["ucb"] if t["tolerance"] == args.tolerance))
+    else:
+        threshold = _prior_threshold(prior_metrics, args.tolerance)
+
+    # ---- fusion decisions
+    counts = {"accept": 0, "review": 0, "unresolved": 0}
+    with open(out / "fusion_decisions.jsonl", "w", encoding="utf-8") as f:
+        for d in decisions.values():
+            d.tolerance, d.threshold = args.tolerance, threshold
+            d.decision = decide(d.confidence, d.chosen_value, threshold)
+            counts[d.decision] += 1
+            f.write(d.to_json() + "\n")
+    metrics["decision_counts"] = counts
+    # the app's split over every value (clusters x 8 attributes) at its default threshold
+    n_values = fused["_id"].nunique() * len(ATTRIBUTES)
+    app_accept = sum(1 for d in decisions.values() if d.chosen_value is not None and (d.confidence or 0) >= APP_THRESHOLD)
+    app_review = sum(1 for d in decisions.values() if d.chosen_value is not None) - app_accept
+    metrics["app_view"] = {"threshold": APP_THRESHOLD, "values": n_values, "auto_accepted": app_accept,
+                           "needs_review": app_review, "unresolved": n_values - app_accept - app_review}
+    metrics["decision_threshold"] = {"tolerance": args.tolerance, "threshold": threshold}
+    (out / "metrics.json").write_text(json.dumps(metrics, indent=2, default=str), encoding="utf-8")
+    if has_gold:  # the API shows these benchmark scores; same JSON as madi-score-fusion, keyed by split
+        (out / "scores.json").write_text(json.dumps({args.split: official}, indent=2, default=str), encoding="utf-8")
+    run_info = {
+        "method": f"Fusion {args.method} rules",
+        "description": (f"{'Tuned rules (best rule per attribute on validation)' if args.method == 'tuned' else 'Naive rules (prefer Forbes, then DBpedia, then FullContact)'}"
+                        f" on {args.clusters} clusters, {args.split} split."),
+        "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "split": args.split, "clusters": args.clusters, "industry_map": args.industry_map,
+        "rules": {a: c.label for a, c in choices.items()},
+        "fusion_engine": __version__, "madi_commit": MADI_COMMIT,
+    }
+    (out / "run.json").write_text(json.dumps(run_info, indent=2), encoding="utf-8")
+
+    manifest = {
+        "run_id": run_id, "created_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "container": "fusion", "code_version": __version__, "git_sha": git_sha(), "madi_commit": MADI_COMMIT,
+        "gold_version": bench_gold_version(args.bench) if has_gold else None, "split": args.split,
+        "method": args.method, "clusters": args.clusters, "python": platform.python_version(),
+        "inputs": {str(p): sha256(Path(p)) for p in [*sorted(Path(args.normalized_dir).glob("*.csv")), sources_json,
+                                                      membership_path, pairs_path if pairs is not None else None]
+                   if p is not None},
+        "params": {"tolerance": args.tolerance, "n_boot": args.n_boot, "seed": SEED, "from_run": args.from_run,
+                   "industry_map": args.industry_map},
+    }
+    (out / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    log.info("app view: %s", metrics["app_view"])
+    log.info("decisions: %s | artifacts written to %s", counts, out)
+    return out
+
+
+def _taxonomy_path(bench) -> Path | None:
+    """GICS taxonomy file inside the benchmark folder, if present."""
+    try:
+        p = task_dir(bench) / "input" / "schemamatching" / "GICS_Industry_Taxonomy.csv"
+    except FileNotFoundError:
+        return None
+    return p if p.is_file() else None
+
+
+def _prior_threshold(prior_metrics: dict, tolerance: float) -> float | None:
+    for t in prior_metrics.get("thresholds", {}).get("ucb", []):
+        if t["tolerance"] == tolerance:
+            return t["threshold"]
+    return None
+
+
+def _gold_in_gold_cluster(args, gold, normalized, source_dates, scorer, cells) -> pd.Series:
+    """Is the correct value among the normalized candidates of the GOLD cluster?"""
+    if args.clusters == "gold":
+        return cells["gold_in_candidates"]
+    gm = gold_membership(args.bench, args.split)
+    gold_cands = map_industry_candidates(build_candidates(gm, normalized, source_dates),
+                                         _taxonomy_path(args.bench), args.industry_map)
+    groups = group_candidates(gold_cands)
+    return pd.Series([any(scorer.is_correct(g.attribute, c.value, g.gold_value)
+                          for c in groups.get((str(g.gold_id), g.attribute), []))
+                      for g in gold.itertuples(index=False)], index=cells.index)
+
+
+def _gold_in_raw(args, gold) -> pd.Series:
+    """Does any RAW (un-normalized) value of the gold cluster's records match the gold value leniently?"""
+    gm = gold_membership(args.bench, args.split)
+    raw = raw_tables(args.bench)
+    groups = group_candidates(build_candidates(gm, raw))
+    return pd.Series([any(lenient_match(g.attribute, c.value, g.gold_value)
+                          for c in groups.get((str(g.gold_id), g.attribute), []))
+                      for g in gold.itertuples(index=False)])
+
+
+def cli() -> None:
+    """Console entry point (`fusion-run`): exit code 0 on success."""
+    main()
+
+
+if __name__ == "__main__":
+    cli()

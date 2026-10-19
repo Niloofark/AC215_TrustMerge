@@ -46,3 +46,13 @@ services:
     depends_on:
       api:
         condition: service_healthy
+
+  # Fusion (pipeline stage). Opt-in: `just fusion-run`, or `docker compose --profile pipeline run --rm fusion`.
+  # Reads data/normalized and data/raw/madi, writes data/runs/<run_id>/ for the API.
+  fusion:
+    build: ./containers/fusion
+    image: trustmerge-fusion
+    profiles: ["pipeline"]
+    volumes:
+      - ./data:/data
+      - ./data/raw:/data/raw:ro

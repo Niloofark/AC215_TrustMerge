@@ -1,0 +1,30 @@
+# Decision log
+
+What we have agreed on, newest first. "Proposed" means we still talk it through at the next meeting.
+
+## 2026-10-14 (proposed by Niloofar)
+
+| # | Decision | Why |
+|---|---|---|
+| 17 | Naive fusion uses the benchmark's anchor order (Forbes > DBpedia > FullContact) for every attribute. The benchmark's trust order (DBpedia > FullContact > Forbes, used for its silver standard and human baseline) is one of the orders tuned tries; it scores lower on validation (e.g. name 0.35 vs 0.97, revenue 0.39 vs 0.80) | Naive stays a fixed, untuned reference; we score against gold, not silver |
+
+## 2026-10-13 (proposed by Niloofar, building on Farzin's plan of 2026-10-12)
+
+| # | Decision | Why |
+|---|---|---|
+| 1 | Who leads what: Andrew data preparation and DVC; Lily blocking, matching (Splink) and benchmark scoring (`tm-eval`); Niloofar fusion and the decision harness (confidence, curves, thresholds, bootstrap, error analysis); Farzin API, frontend, `docker-compose.yml`, `Makefile`, VM. Everyone reviews and understands all parts | Clear lead for each part, and no duplicated curve/bootstrap code |
+| 2 | Lily's `tm-eval` reports the official benchmark scores; fusion computes accept/review metrics. Both use the pinned MaDI-Bench comparator; a test checks they agree | One scorer, no drift |
+| 3 | 8 target attributes (`name, founded, country, city, industry, assets, revenue, keypeople`) | MaDI-Bench target schema; `id` is the identifier, not an attribute |
+| 4 | `fused.csv` comes from the **tuned** rules; naive is reported as a comparison | Tuned rules are the MS2 fusion baseline |
+| 5 | Fusion writes `fused.csv`, `candidates.csv`, `fusion_decisions.jsonl` per run in `data/runs/<run_id>/` (the app's run format) | API reads decisions instead of recomputing them |
+| 6 | "Fusion decision" = engine output (`fusion_decisions.jsonl`); "review" = reviewer action in the app (`reviews.jsonl`) | Two different things had the same name |
+| 7 | Matching hands over `membership.csv` + `pairs.csv` (Splink match probabilities) | Benchmark submission format; probabilities feed MS3 features |
+| 8 | Data layout, run_id and file schemas as in `docs/team_guide.md`; shared formats as JSON Schemas in `docs/shared_formats/` | Containers do not import each other's code |
+| 9 | MS2 evaluates our methods on **validation only**; test is run once at the end | Keep test untouched |
+| 10 | Headline: share of values auto-accepted at **1%** error (also 2%, 5%), threshold chosen on validation with the 95% upper bound | TA asked for ~99% accuracy on accepted values |
+| 11 | Bootstrap: B = 2000, seed 0, resample gold records | Values in a record are not independent |
+| 12 | Error categories as in Farzin's plan (cluster error, unrecoverable, normalization, wrong candidate, empty output) + oracle ceiling + unanimous share | Shared vocabulary for the slides |
+| 13 | Keep Jev (Pavlos's recommendation); direct access requested, fallback OpenRouter `typesafe/jev-1.13-20260917`. MS3 only | Core of the project's novelty |
+| 14 | Python 3.12, `python:3.12-slim-bookworm`, uv, course container pattern (`docker-shell.sh`) | MaDI-Bench/PyDI need >= 3.12 |
+| 15 | Splink for matching | TF suggestion; gives match probabilities |
+| 16 | MS3 calibrated model: not started, out of MS2 scope | Scope |

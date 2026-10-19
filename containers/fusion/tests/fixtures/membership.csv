@@ -1,0 +1,7 @@
+record_id,source,cluster_id
+http://www.forbes.com/companies/volkswagen-group/,forbes,c_vw
+http://dbpedia.org/resource/Volkswagen_Group,dbpedia,c_vw
+fullcontact_802,fullcontact,c_vw
+http://www.forbes.com/companies/acme/,forbes,c_acme
+http://dbpedia.org/resource/Acme_Corporation,dbpedia,c_acme
+fullcontact_9,fullcontact,c_acme

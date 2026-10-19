@@ -1,0 +1,5 @@
+record_id_l,record_id_r,match_probability
+http://www.forbes.com/companies/volkswagen-group/,http://dbpedia.org/resource/Volkswagen_Group,0.97
+http://www.forbes.com/companies/volkswagen-group/,fullcontact_802,0.91
+http://www.forbes.com/companies/acme/,http://dbpedia.org/resource/Acme_Corporation,0.66
+http://www.forbes.com/companies/acme/,fullcontact_9,0.58

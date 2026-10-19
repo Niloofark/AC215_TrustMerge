@@ -32,7 +32,7 @@ Sources: MS1 proposal, the AC215 Milestone 2 page, the MaDI-Bench README, and th
 
 **TF suggestion (Shivas, relayed 10/12): Splink for matching.** It replaces only the matcher: tables already in the shared schema go in, and pairwise match probabilities plus clusters come out. Schema mapping and fusion stay as planned. Its clusters write directly to `membership.csv`. The pair probabilities need a new contract file (e.g. `pairs.csv`: `record_id_l, record_id_r, match_probability`) and feed the confidence model.
 
-**Shared data contract to agree at Monday's meeting:** everything passes through files under `data/` mounted into every container. Fixed file names: `membership.csv`, `fused.csv`, `candidates.parquet`, `data/eval/<run_id>.json`. Nobody imports another container's code.
+**Shared data contract to agree at Monday's meeting:** everything passes through files under `data/` mounted into every container. Fixed file names: `membership.csv`, `fused.csv`, `candidates.csv`, `data/eval/<run_id>.json`. Nobody imports another container's code.
 
 ## 3. Farzin's MS2 plan: API + frontend skeleton (Oct 13–19)
 

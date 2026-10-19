@@ -1,0 +1,265 @@
+label,gics_industry,seen_in,ambiguous
+Advertising,Media,forbes,no
+Aerospace & Defense,Aerospace & Defense,forbes,no
+Air Courier,Air Freight & Logistics,forbes,no
+Airline,Passenger Airlines,forbes,no
+Aluminum,Metals & Mining,forbes,no
+Apparel/Accessories,Textiles Apparel & Luxury Goods,forbes,no
+Apparel/Footwear Retail,Specialty Retail,forbes,no
+Auto & Truck Manufacturers,Automobiles,forbes,no
+Auto & Truck Parts,Automobile Components,forbes,no
+Beverages,Beverages,forbes,no
+Biotechs,Biotechnology,forbes,no
+Broadcasting & Cable,Media,forbes,no
+Business & Personal Services,Professional Services,forbes,yes
+Business Products & Supplies,Commercial Services & Supplies,forbes,no
+Casinos & Gaming,Hotels Restaurants & Leisure,forbes,no
+Communications Equipment,Communications Equipment,forbes,no
+Computer & Electronics Retail,Specialty Retail,forbes,no
+Computer Hardware,Technology Hardware Storage & Peripherals,forbes,no
+Computer Services,IT Services,forbes,no
+Computer Storage Devices,Technology Hardware Storage & Peripherals,forbes,no
+Conglomerates,Industrial Conglomerates,forbes,no
+Construction Materials,Construction Materials,forbes,no
+Construction Services,Construction & Engineering,forbes,no
+Consumer Electronics,Household Durables,forbes,no
+Consumer Financial Services,Consumer Finance,forbes,no
+Containers & Packaging,Containers & Packaging,forbes,no
+Department Stores,Broadline Retail,forbes,no
+Discount Stores,Consumer Staples Distribution & Retail,forbes,no
+Diversified Chemicals,Chemicals,forbes,no
+Diversified Insurance,Insurance,forbes,no
+Diversified Metals & Mining,Metals & Mining,forbes,no
+Diversified Utilities,Multi-Utilities,forbes,no
+Drug Retail,Consumer Staples Distribution & Retail,forbes,no
+Electric Utilities,Electric Utilities,forbes,no
+Electrical Equipment,Electrical Equipment,forbes,no
+Electronics,Electronic Equipment Instruments & Components,forbes,yes
+Environmental & Waste,Commercial Services & Supplies,forbes,no
+Food Processing,Food Products,forbes,no
+Food Retail,Consumer Staples Distribution & Retail,forbes,no
+Furniture & Fixtures,Household Durables,forbes,no
+Healthcare Services,Health Care Providers & Services,forbes,no
+Heavy Equipment,Machinery,forbes,no
+Home Improvement Retail,Specialty Retail,forbes,no
+Hotels & Motels,Hotels Restaurants & Leisure,forbes,no
+Household Appliances,Household Durables,forbes,no
+Household/Personal Care,Household Products,forbes,yes
+Insurance Brokers,Insurance,forbes,no
+Internet & Catalog Retail,Broadline Retail,forbes,no
+Investment Services,Capital Markets,forbes,no
+Iron & Steel,Metals & Mining,forbes,no
+Life & Health Insurance,Insurance,forbes,no
+Major Banks,Banks,forbes,no
+Managed Health Care,Health Care Providers & Services,forbes,no
+Medical Equipment & Supplies,Health Care Equipment & Supplies,forbes,no
+Natural Gas Utilities,Gas Utilities,forbes,no
+Oil & Gas Operations,Oil Gas & Consumable Fuels,forbes,no
+Oil Services & Equipment,Energy Equipment & Services,forbes,no
+Other Industrial Equipment,Machinery,forbes,no
+Other Transportation,Transportation Infrastructure,forbes,yes
+Paper & Paper Products,Paper & Forest Products,forbes,no
+Pharmaceuticals,Pharmaceuticals,forbes,no
+Precision Healthcare Equipment,Health Care Equipment & Supplies,forbes,no
+Printing & Publishing,Media,forbes,yes
+Property & Casualty Insurance,Insurance,forbes,no
+Railroads,Ground Transportation,forbes,no
+Real Estate,Real Estate Management & Development,forbes,no
+Recreational Products,Leisure Products,forbes,no
+Regional Banks,Banks,forbes,no
+Rental & Leasing,Trading Companies & Distributors,forbes,yes
+Restaurants,Hotels Restaurants & Leisure,forbes,no
+Security Systems,Commercial Services & Supplies,forbes,no
+Semiconductors,Semiconductors & Semiconductor Equipment,forbes,no
+Software & Programming,Software,forbes,no
+Specialized Chemicals,Chemicals,forbes,no
+Specialty Stores,Specialty Retail,forbes,no
+Telecommunications services,Diversified Telecommunication Services,forbes,yes
+Thrifts & Mortgage Finance,Financial Services,forbes,no
+Tobacco,Tobacco,forbes,no
+Trading Companies,Trading Companies & Distributors,forbes,no
+Trucking,Ground Transportation,forbes,no
+3D printing,Technology Hardware Storage & Peripherals,dbpedia,no
+Aerospace,Aerospace & Defense,dbpedia,no
+Aerospace manufacturer,Aerospace & Defense,dbpedia,no
+Agribusiness,Food Products,dbpedia,yes
+Agricultural machinery,Machinery,dbpedia,no
+Agriculture,Food Products,dbpedia,yes
+Alcoholic beverage,Beverages,dbpedia,no
+Animation,Entertainment,dbpedia,no
+Architecture,Construction & Engineering,dbpedia,no
+Arms industry,Aerospace & Defense,dbpedia,no
+Asset management,Capital Markets,dbpedia,no
+Automobile,Automobiles,dbpedia,no
+Automotive industry,Automobiles,dbpedia,no
+Aviation,Passenger Airlines,dbpedia,yes
+Bank,Banks,dbpedia,no
+Bicycle,Leisure Products,dbpedia,no
+Biotechnology,Biotechnology,dbpedia,no
+Broadcast syndication,Media,dbpedia,no
+Broadcasting,Media,dbpedia,no
+Brokerage firm,Capital Markets,dbpedia,no
+Building material,Building Products,dbpedia,yes
+Business process outsourcing,Professional Services,dbpedia,no
+Cable television,Media,dbpedia,no
+Cement,Construction Materials,dbpedia,no
+Chemical industry,Chemicals,dbpedia,no
+Chemical substance,Chemicals,dbpedia,no
+Clothing,Textiles Apparel & Luxury Goods,dbpedia,no
+Cloud computing,IT Services,dbpedia,no
+Coal,Oil Gas & Consumable Fuels,dbpedia,no
+Coal mining,Oil Gas & Consumable Fuels,dbpedia,no
+Computer,Technology Hardware Storage & Peripherals,dbpedia,yes
+Computer data storage,Technology Hardware Storage & Peripherals,dbpedia,no
+Computer hardware,Technology Hardware Storage & Peripherals,dbpedia,no
+Computer industry,Technology Hardware Storage & Peripherals,dbpedia,no
+Computer network,Communications Equipment,dbpedia,no
+Computer security,Software,dbpedia,no
+Computer-generated imagery,Entertainment,dbpedia,no
+Confectionery,Food Products,dbpedia,no
+Conglomerate (company),Industrial Conglomerates,dbpedia,no
+Construction,Construction & Engineering,dbpedia,no
+Consultant,Professional Services,dbpedia,yes
+Consumer electronics,Household Durables,dbpedia,no
+Convenience store,Consumer Staples Distribution & Retail,dbpedia,no
+Cosmetics,Personal Care Products,dbpedia,no
+Customer relationship management,Software,dbpedia,no
+Dairy,Food Products,dbpedia,no
+Dairy product,Food Products,dbpedia,no
+Department store,Broadline Retail,dbpedia,no
+Digital media,Interactive Media & Services,dbpedia,no
+Drink,Beverages,dbpedia,no
+E-commerce,Broadline Retail,dbpedia,yes
+Education,Diversified Consumer Services,dbpedia,no
+Electric power,Electric Utilities,dbpedia,no
+Electric power distribution,Electric Utilities,dbpedia,no
+Electric power industry,Electric Utilities,dbpedia,no
+Electric utility,Electric Utilities,dbpedia,no
+Electricity,Electric Utilities,dbpedia,no
+Electricity generation,Independent Power and Renewable Electricity Producers,dbpedia,no
+Engineering,Construction & Engineering,dbpedia,yes
+Entertainment,Entertainment,dbpedia,no
+Fashion,Textiles Apparel & Luxury Goods,dbpedia,no
+Fast food,Hotels Restaurants & Leisure,dbpedia,no
+Fast-moving consumer goods,Household Products,dbpedia,yes
+Film,Entertainment,dbpedia,no
+Film industry,Entertainment,dbpedia,no
+Filmmaking,Entertainment,dbpedia,no
+Finance,Financial Services,dbpedia,yes
+Financial services,Financial Services,dbpedia,no
+Food,Food Products,dbpedia,no
+Food and Beverage,Food Products,dbpedia,yes
+Food industry,Food Products,dbpedia,no
+Food processing,Food Products,dbpedia,no
+Foodservice,Hotels Restaurants & Leisure,dbpedia,no
+Furniture,Household Durables,dbpedia,no
+Gambling,Hotels Restaurants & Leisure,dbpedia,no
+Grocery store,Consumer Staples Distribution & Retail,dbpedia,no
+Health care,Health Care Providers & Services,dbpedia,yes
+Health informatics,Health Care Technology,dbpedia,no
+Heavy equipment,Machinery,dbpedia,no
+Hospitality,Hotels Restaurants & Leisure,dbpedia,no
+Hospitality industry,Hotels Restaurants & Leisure,dbpedia,no
+Hotel,Hotels Restaurants & Leisure,dbpedia,no
+IT service management,IT Services,dbpedia,no
+Information and communications technology,IT Services,dbpedia,no
+Information technology,IT Services,dbpedia,yes
+Information technology consulting,IT Services,dbpedia,no
+Institutional investor,Capital Markets,dbpedia,no
+Insurance,Insurance,dbpedia,no
+Interactive entertainment,Entertainment,dbpedia,no
+Internet,Interactive Media & Services,dbpedia,yes
+Internet security,Software,dbpedia,no
+Internet service provider,Diversified Telecommunication Services,dbpedia,no
+Investment,Capital Markets,dbpedia,yes
+Investment banking,Capital Markets,dbpedia,no
+Investment management,Capital Markets,dbpedia,no
+Jewellery,Textiles Apparel & Luxury Goods,dbpedia,no
+Law,Professional Services,dbpedia,no
+Life insurance,Insurance,dbpedia,no
+Logistics,Air Freight & Logistics,dbpedia,yes
+Luxury goods,Textiles Apparel & Luxury Goods,dbpedia,no
+Mail,Air Freight & Logistics,dbpedia,yes
+Management consulting,Professional Services,dbpedia,no
+Market research,Professional Services,dbpedia,no
+Marketing,Media,dbpedia,yes
+Mass media,Media,dbpedia,no
+Meat packing industry,Food Products,dbpedia,no
+Metal,Metals & Mining,dbpedia,no
+Metalworking,Machinery,dbpedia,no
+Military,Aerospace & Defense,dbpedia,no
+Mining,Metals & Mining,dbpedia,no
+Mixed martial arts,Entertainment,dbpedia,no
+Mobile game,Entertainment,dbpedia,no
+Mobile phone,Technology Hardware Storage & Peripherals,dbpedia,no
+Multimedia,Media,dbpedia,no
+Music,Entertainment,dbpedia,no
+Music industry,Entertainment,dbpedia,no
+Musical instrument,Leisure Products,dbpedia,no
+Networking hardware,Communications Equipment,dbpedia,no
+News media,Media,dbpedia,no
+Nuclear power,Electric Utilities,dbpedia,no
+Outline of entertainment,Entertainment,dbpedia,no
+Outsourcing,Professional Services,dbpedia,no
+PC game,Entertainment,dbpedia,no
+Packaging and labeling,Containers & Packaging,dbpedia,no
+Petrochemical,Chemicals,dbpedia,no
+Petroleum,Oil Gas & Consumable Fuels,dbpedia,no
+Petroleum industry,Oil Gas & Consumable Fuels,dbpedia,no
+Pharmaceutical drug,Pharmaceuticals,dbpedia,no
+Pharmaceutical industry,Pharmaceuticals,dbpedia,no
+Photovoltaics,Semiconductors & Semiconductor Equipment,dbpedia,no
+Popular music,Entertainment,dbpedia,no
+Pornographic film,Entertainment,dbpedia,no
+Pornography,Entertainment,dbpedia,no
+Port,Transportation Infrastructure,dbpedia,no
+Pottery,Household Durables,dbpedia,no
+Private equity,Capital Markets,dbpedia,no
+Production company,Entertainment,dbpedia,no
+Professional services,Professional Services,dbpedia,no
+Property,Real Estate Management & Development,dbpedia,yes
+Public transport,Ground Transportation,dbpedia,no
+Public utility,Multi-Utilities,dbpedia,yes
+Publishing,Media,dbpedia,no
+Radio broadcasting,Media,dbpedia,no
+Rail transport,Ground Transportation,dbpedia,no
+Real estate,Real Estate Management & Development,dbpedia,no
+Real estate development,Real Estate Management & Development,dbpedia,no
+Renewable energy,Independent Power and Renewable Electricity Producers,dbpedia,yes
+Restaurant,Hotels Restaurants & Leisure,dbpedia,no
+Semiconductor,Semiconductors & Semiconductor Equipment,dbpedia,no
+Semiconductor industry,Semiconductors & Semiconductor Equipment,dbpedia,no
+Ship transport,Marine Transportation,dbpedia,no
+Shipbuilding,Machinery,dbpedia,no
+Show business,Entertainment,dbpedia,no
+Social media,Interactive Media & Services,dbpedia,no
+Software,Software,dbpedia,no
+Software as a service,Software,dbpedia,no
+Software development,Software,dbpedia,no
+Software industry,Software,dbpedia,no
+Solar energy,Independent Power and Renewable Electricity Producers,dbpedia,yes
+Sound recording and reproduction,Entertainment,dbpedia,no
+Sports equipment,Leisure Products,dbpedia,no
+Sportswear (activewear),Textiles Apparel & Luxury Goods,dbpedia,no
+Stationery,Commercial Services & Supplies,dbpedia,no
+Steel,Metals & Mining,dbpedia,no
+Stock photography,Interactive Media & Services,dbpedia,no
+Telecommunication,Diversified Telecommunication Services,dbpedia,yes
+Telecommunications equipment,Communications Equipment,dbpedia,no
+Television,Media,dbpedia,no
+Television program,Entertainment,dbpedia,no
+Terrestrial television,Media,dbpedia,no
+Textile,Textiles Apparel & Luxury Goods,dbpedia,no
+Textile industry,Textiles Apparel & Luxury Goods,dbpedia,no
+Tourism,Hotels Restaurants & Leisure,dbpedia,no
+Toy,Leisure Products,dbpedia,no
+Travel,Hotels Restaurants & Leisure,dbpedia,no
+Venture capital,Capital Markets,dbpedia,no
+Video game,Entertainment,dbpedia,no
+Video game industry,Entertainment,dbpedia,no
+Waste management,Commercial Services & Supplies,dbpedia,no
+Watch,Textiles Apparel & Luxury Goods,dbpedia,no
+Watchmaker,Textiles Apparel & Luxury Goods,dbpedia,no
+Water supply,Water Utilities,dbpedia,no
+Weapon,Aerospace & Defense,dbpedia,no
+Web hosting service,IT Services,dbpedia,no

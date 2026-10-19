@@ -105,11 +105,23 @@ ingest:
 ingestion-test:
     cd containers/ingestion && uv run --locked --python 3.12 pytest -q
 
-# Install the locked development dependencies for all three components.
-setup: ingestion-install api-install frontend-install
+# Install fusion dependencies with the supported Python version.
+fusion-install:
+    cd containers/fusion && uv sync --locked --python 3.12
+
+# Run the fusion tests (benchmark tests skip without a full MaDI-Bench clone)
+fusion-test:
+    cd containers/fusion && uv run --locked --python 3.12 pytest -q
+
+# Run fusion in Docker and write a run to data/runs; pass options to change the default
+fusion-run *args="--method tuned --split validation --clusters gold":
+    docker compose --profile pipeline run --rm fusion fusion-run {{ args }}
+
+# Install the locked development dependencies for all components.
+setup: ingestion-install fusion-install api-install frontend-install
 
 # Run the same checks as CI (run `just setup` first on a fresh clone).
-check: ingestion-test api-check frontend-check
+check: ingestion-test fusion-test api-check frontend-check
 
 # Install ingestion dependencies with the supported Python version.
 ingestion-install:

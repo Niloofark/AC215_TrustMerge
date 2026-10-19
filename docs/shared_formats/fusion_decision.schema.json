@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "trustmerge/fusion_decision/v1",
+  "title": "Fusion decision",
+  "description": "One fused value of one attribute of one entity cluster, written by the fusion container to data/runs/<run_id>/fusion_decisions.jsonl. Kept for evaluation and audit; the app computes its own review status from candidates.csv.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "run_id", "cluster_id", "attribute", "candidates", "chosen_value",
+               "supporting_sources", "method", "confidence", "confidence_type", "decision", "reason",
+               "tolerance", "threshold", "model_version", "timestamp"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "run_id": {"type": "string", "pattern": "^[0-9]{8}-[0-9]{4}_[a-z0-9]+_(validation|test|none)_(gold|pipeline)$"},
+    "cluster_id": {"type": "string", "minLength": 1},
+    "attribute": {"enum": ["name", "founded", "country", "city", "industry", "assets", "revenue", "keypeople"]},
+    "candidates": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["value", "sources", "record_ids", "score"],
+        "properties": {
+          "value": {"type": "string"},
+          "sources": {"type": "array", "items": {"enum": ["forbes", "dbpedia", "fullcontact"]}, "minItems": 1},
+          "record_ids": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+          "score": {"type": ["number", "null"], "minimum": 0, "maximum": 1}
+        }
+      }
+    },
+    "chosen_value": {"type": ["string", "null"]},
+    "supporting_sources": {"type": "array", "items": {"enum": ["forbes", "dbpedia", "fullcontact"]}},
+    "method": {"type": "string", "description": "e.g. rule:voting, rule:favour_sources[dbpedia>forbes>fullcontact], model:logreg-v1, jev:jev-1.13-20260917"},
+    "confidence": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+    "confidence_type": {"enum": ["agreement", "calibrated"]},
+    "decision": {"enum": ["accept", "review", "unresolved"]},
+    "reason": {"type": "string", "description": "One-line, template-based explanation shown to reviewers."},
+    "tolerance": {"type": ["number", "null"], "description": "Error tolerance the threshold was chosen for (0.01, 0.02, 0.05)."},
+    "threshold": {"type": ["number", "null"], "description": "Confidence threshold used; null = no threshold met the tolerance, so nothing is auto-accepted."},
+    "model_version": {"type": "string"},
+    "timestamp": {"type": "string", "format": "date-time"}
+  }
+}
