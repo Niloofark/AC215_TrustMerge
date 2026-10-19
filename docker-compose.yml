@@ -27,7 +27,7 @@ services:
       - "127.0.0.1:9000:9000"
     environment:
       TM_RUNS_DIR: /data/runs
-      TM_STATE_DIR: /data/app_state
+      TM_REVIEWS_DIR: /data/reviews
       TM_CORS_ORIGINS: http://localhost:3000,http://localhost:5173
     volumes:
       - ./data:/data

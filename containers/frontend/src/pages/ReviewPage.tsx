@@ -241,7 +241,7 @@ export function ReviewPage() {
           </section>
         </div>
         <footer className="review-foot">
-          <p>Every decision is logged with its confidence, sources, and reviewer.</p>
+          <p>Every decision is logged with the fused value it replaces, the run's own label, and the reviewer.</p>
           <label className="field reviewer">
             <span>Reviewer</span>
             <input

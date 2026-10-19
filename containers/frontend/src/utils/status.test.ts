@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { STATUS_INFO, STATUS_ORDER, actionLabel } from "./status";
+import { STATUS_INFO, STATUS_ORDER, actionLabel, fusionDecisionLabel } from "./status";
 
 describe("status mapping", () => {
   it("labels every API status", () => {
@@ -28,5 +28,13 @@ describe("status mapping", () => {
     expect(actionLabel("accept")).toBe("Accepted");
     expect(actionLabel("edit")).toBe("Edited");
     expect(actionLabel("unresolved")).toBe("Marked unresolved");
+  });
+});
+
+describe("fusionDecisionLabel", () => {
+  it("names the run's own label at the time of a review", () => {
+    expect(fusionDecisionLabel("accept")).toBe("auto-accepted");
+    expect(fusionDecisionLabel("review")).toBe("needed review");
+    expect(fusionDecisionLabel("unresolved")).toBe("unresolved");
   });
 });

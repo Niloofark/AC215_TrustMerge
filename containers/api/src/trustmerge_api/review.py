@@ -20,6 +20,9 @@ ACTION_TO_STATUS = {
     "unresolved": REVIEWER_UNRESOLVED,
 }
 
+# Automatic status -> the fusion engine's word for it, as the review log records it.
+FUSION_DECISION = {AUTO_ACCEPTED: "accept", NEEDS_REVIEW: "review", UNRESOLVED: "unresolved"}
+
 
 def auto_status(cell: Cell, threshold: float) -> str:
     """accept when confidence clears the threshold, unresolved when no source has a value."""

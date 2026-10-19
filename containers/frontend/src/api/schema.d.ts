@@ -429,8 +429,12 @@ export interface components {
             value: string | null;
             /** Previous Value */
             previous_value: string;
-            /** Confidence */
-            confidence: number | null;
+            /**
+             * Fusion Decision
+             * @description The run's own label for the cell when the reviewer acted, at the default threshold.
+             * @enum {string}
+             */
+            fusion_decision: "accept" | "review" | "unresolved";
             /** Reviewer */
             reviewer: string;
             /** Note */

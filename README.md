@@ -18,7 +18,7 @@ Ingestion (which also normalizes the source tables), the API, and the review app
 | `data/raw/madi/` | Committed MaDI-Bench inputs at the team-pinned revision ([provenance](data/raw/madi/SOURCE.md)) |
 | `data/normalized/` | Committed source CSVs and the cached schema mapping |
 | `data/runs/<run_id>/` | Imported fusion runs read by the API; versioned with DVC through `data/runs.dvc` ([Data versioning](#data-versioning)) |
-| `data/app_state/<run_id>/` | Append-only reviewer decision logs; ignored by Git |
+| `data/reviews/<run_id>.jsonl` | Append-only reviewer decision logs, in the team's review format; ignored by Git |
 | `docs/` | [Project plan](docs/plan.md), [team guide (PDF)](docs/TrustMerge_Team_Guide_1.pdf), and [Claude PR reviewer](docs/pr-reviewer.md) |
 | `AGENTS.md` | Repository instructions for coding agents, including the required PR review loop |
 | `CLAUDE.md`, `GEMINI.md` | Import the shared instructions from `AGENTS.md` for Claude Code and Gemini CLI |
@@ -91,7 +91,7 @@ flowchart TB
         app["<b>Review app</b><br/><small>[Container: TypeScript,<br/>React SPA in the<br/>browser]</small><br/><small>Lets the reviewer<br/>decide values and<br/>download exports.</small>"]
         web["<b>Web server</b><br/><small>[Container: nginx]</small><br/><small>Serves the built app<br/>and proxies /api/ to<br/>the API.</small>"]
         api["<b>API</b><br/><small>[Container: Python,<br/>FastAPI]</small><br/><small>Scores confidence,<br/>serves the review queue,<br/>records decisions,<br/>exports records,<br/>previews uploaded CSVs;<br/>ships the p1_sample run.</small>"]
-        logs@{ shape: cyl, label: "<b>Decision logs</b><br/><small>[Container:<br/>JSONL files in<br/>data/app_state]</small><br/><small>Append-only<br/>reviewer decisions<br/>per run.</small>" }
+        logs@{ shape: cyl, label: "<b>Decision logs</b><br/><small>[Container:<br/>JSONL files in<br/>data/reviews]</small><br/><small>Append-only<br/>reviewer decisions<br/>per run.</small>" }
         runs@{ shape: cyl, label: "<b>Run folders</b><br/><small>[Container: CSV + JSON<br/>files in data/runs]</small><br/><small>Fused values, candidates<br/>and benchmark scores.</small>" }
         importer["<b>P1 importer</b><br/><small>[Container: Python CLI,<br/>tm-import-pydi]</small><br/><small>One-off job on the API<br/>image; turns stored P1<br/>output into a run.</small>"]
     end
@@ -247,7 +247,7 @@ flowchart TB
     d2@{ shape: datastore, label: "D2 Fusion runs<br/><small>data/runs/&lt;run_id&gt;/<br/>+ bundled p1_sample</small>" }
     p6@{ shape: circle, label: "6<br/>Review<br/>values" }
     reviewer["Reviewer"]
-    d3@{ shape: datastore, label: "D3 Review decisions<br/><small>data/app_state/&lt;run_id&gt;/<br/>decisions.jsonl</small>" }
+    d3@{ shape: datastore, label: "D3 Review decisions<br/><small>data/reviews/<br/>&lt;run_id&gt;.jsonl</small>" }
     p7@{ shape: circle, label: "7<br/>Export<br/>records" }
     p8@{ shape: circle, label: "8<br/>Preview<br/>uploaded<br/>CSV" }
 
@@ -292,7 +292,7 @@ Processes 2, 3, and 5 are the planned matching, fusion, and evaluation stages. M
 
 Processes 6 to 8 run in the API, which the browser reaches through nginx. Each run needs `fused.csv`, plus `candidates.csv` for review; `membership.csv`, `scores.json`, and `run.json` are optional. `scores.json` contains benchmark accuracy, not per-value confidence. Process 6 computes confidence from source agreement, or uses a candidate `score` column when a run supplies one. The full contract and scoring rules are in the [API README](containers/api/README.md). Processes 4 and 6 to 8 also read the target schema bundled with the API ([companies_target_schema.json](containers/api/src/trustmerge_api/resources/companies_target_schema.json), a copy of MaDI-Bench's), which also supplies the attribute titles the reviewer sees. It is static reference data, so it is not drawn.
 
-Review decisions are appended to `decisions.jsonl` and applied when assembling the queue and exports. A decision whose original fused value has changed stays in history but no longer applies. The consolidated CSV combines run data with applicable decisions without rewriting the run files; the decision-log download is the raw log, including superseded and stale decisions. CSV upload on the Sources screen (process 8) only previews columns and suggested mappings; it does not start ingestion or change a run.
+Review decisions are appended to `data/reviews/<run_id>.jsonl`, one line per action in the team's review format (`docs/shared_formats/review.schema.json`), and applied when assembling the queue and exports. A decision whose original fused value has changed stays in history but no longer applies. The consolidated CSV combines run data with applicable decisions without rewriting the run files; the decision-log download is the raw log, including superseded and stale decisions. CSV upload on the Sources screen (process 8) only previews columns and suggested mappings; it does not start ingestion or change a run.
 
 ## Application screenshots
 
@@ -316,7 +316,7 @@ Inspect consolidated records and the selected value's provenance, then download 
 
 ![Export screen showing consolidated records, status highlights, selected-value provenance, and CSV and JSONL downloads](docs/screenshots/export.png)
 
-To refresh the screenshots, follow the [local API instructions](containers/api/README.md#local-api-without-docker), replacing `TM_STATE_DIR=../../data/app_state` in the startup command with `TM_STATE_DIR="$(mktemp -d)"` to use an empty temporary directory. In another terminal, run `just frontend-dev` and open http://localhost:5173. Select `p1_sample` and set the threshold to `0.75`. Capture each screen at a 1440 px viewport width after it loads, without saving review decisions. Keep the images in `docs/screenshots/` in sync with the UI.
+To refresh the screenshots, follow the [local API instructions](containers/api/README.md#local-api-without-docker), replacing `TM_REVIEWS_DIR=../../data/reviews` in the startup command with `TM_REVIEWS_DIR="$(mktemp -d)"` to use an empty temporary directory. In another terminal, run `just frontend-dev` and open http://localhost:5173. Select `p1_sample` and set the threshold to `0.75`. Capture each screen at a 1440 px viewport width after it loads, without saving review decisions. Keep the images in `docs/screenshots/` in sync with the UI.
 
 ## Run the application
 

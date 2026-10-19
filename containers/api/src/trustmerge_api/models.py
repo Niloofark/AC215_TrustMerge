@@ -137,7 +137,9 @@ class DecisionOut(BaseModel):
     action: Literal["accept", "edit", "unresolved"]
     value: str | None
     previous_value: str
-    confidence: float | None
+    fusion_decision: Literal["accept", "review", "unresolved"] = Field(
+        description="The run's own label for the cell when the reviewer acted, at the default threshold."
+    )
     reviewer: str
     note: str | None
     created_at: str

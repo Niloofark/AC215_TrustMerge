@@ -1,4 +1,7 @@
-"""FastAPI application: runs, review queue, reviewer decisions, provenance exports."""
+"""FastAPI application: runs, review queue, reviewer decisions, provenance exports.
+
+Reviewer decisions are stored in the team's review format (see reviews.py).
+"""
 
 from __future__ import annotations
 
@@ -16,7 +19,6 @@ from pydantic import ValidationError
 from . import __version__
 from .agreement import backing, values_agree
 from .config import Settings, load_settings
-from .decisions import DecisionStore
 from .models import (
     AttributeCounts,
     CandidateOut,
@@ -41,6 +43,7 @@ from .models import (
 )
 from .review import (
     AUTO_ACCEPTED,
+    FUSION_DECISION,
     NEEDS_REVIEW,
     UNRESOLVED,
     auto_status,
@@ -50,6 +53,7 @@ from .review import (
     options_for,
     value_confidence,
 )
+from .reviews import ReviewLog
 from .runs import Cell, InvalidRun, Run, RunNotFound, RunRepository
 from .schema import load_target_schema, suggest_mapping
 
@@ -64,7 +68,7 @@ class Services:
         self.settings = settings
         self.attributes = load_target_schema(settings.schema_path)
         self.runs = RunRepository(settings.runs_dir, settings.sample_runs_dir, self.attributes)
-        self.decisions = DecisionStore(settings.state_dir)
+        self.reviews = ReviewLog(settings.reviews_dir)
 
     def run(self, run_id: str) -> Run:
         try:
@@ -115,7 +119,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         """Latest decision per cell, dropping decisions made against an older fused value."""
         return {
             cid: d
-            for cid, d in svc.decisions.latest(run.run_id).items()
+            for cid, d in svc.reviews.latest(run.run_id).items()
             if cid in run.cells and is_current(run.cells[cid], d)
         }
 
@@ -302,7 +306,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if cell is None:
             raise HTTPException(status_code=404, detail=f"cell '{cell_id}' not found")
         t = svc.threshold(threshold)
-        history = [d for d in svc.decisions.all(run_id) if d["cell_id"] == cell_id]
+        history = [d for d in svc.reviews.all(run_id) if d["cell_id"] == cell_id]
         current = history[-1] if history and is_current(cell, history[-1]) else None
         base = cell_out(run, cell, t, current, entity_name(run, cell))
         # Match individual candidates, as the CSV export does. An option group's
@@ -340,26 +344,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 )
         if body.action == "unresolved":
             value = None
-        record = svc.decisions.append(
+        record = svc.reviews.append(
             run_id,
-            {
-                "cell_id": cell.cell_id,
-                "cluster_id": cell.cluster_id,
-                "attribute": cell.attribute,
-                "action": body.action,
-                "value": value,
-                "previous_value": cell.fused_value,
-                "confidence": cell.confidence,
-                "reviewer": body.reviewer,
-                "note": body.note,
-            },
+            cluster_id=cell.cluster_id,
+            attribute=cell.attribute,
+            action=body.action,
+            final_value=value,
+            fusion_chosen_value=cell.fused_value or None,
+            fusion_decision=FUSION_DECISION[auto_status(cell, svc.threshold(None))],
+            reviewer=body.reviewer,
+            comment=body.note,
         )
         return DecisionOut(**record)
 
     @app.get("/api/runs/{run_id}/decisions", response_model=list[DecisionOut], tags=["review"])
     def list_decisions(run_id: str, svc: Services = Depends(get_services)) -> list[DecisionOut]:
         svc.run(run_id)
-        return [DecisionOut(**d) for d in svc.decisions.all(run_id)]
+        return [DecisionOut(**d) for d in svc.reviews.all(run_id)]
 
     @app.get("/api/runs/{run_id}/records", response_model=RecordPage, tags=["records"])
     def list_records(
@@ -419,9 +420,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def export_decisions(run_id: str, svc: Services = Depends(get_services)) -> PlainTextResponse:
         svc.run(run_id)
         return PlainTextResponse(
-            svc.decisions.raw(run_id),
+            svc.reviews.raw(run_id),
             media_type="application/x-ndjson",
-            headers={"Content-Disposition": f'attachment; filename="{run_id}_decisions.jsonl"'},
+            headers={"Content-Disposition": f'attachment; filename="{run_id}_reviews.jsonl"'},
         )
 
     return app
