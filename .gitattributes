@@ -1,2 +1,5 @@
 # Accept existing CRLF CSV line endings in whitespace checks without normalizing data.
 *.csv whitespace=cr-at-eol
+# Check out data files byte for byte on every platform: data/normalized/manifest.json hashes their exact bytes.
+data/raw/** -text
+data/normalized/** -text
