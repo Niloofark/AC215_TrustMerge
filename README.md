@@ -398,6 +398,8 @@ The root `justfile` defines the checks shared by GitHub Actions and the hooks:
 
 For local API startup, follow the [API README](containers/api/README.md).
 
+After editing a README diagram, check GitHub's rendered preview in both light and dark mode. The diagram layouts depend on statement order and hand-wrapped labels, so a small wording change can move or overlap labels.
+
 The optional hooks give local feedback using these recipes. Pre-commit checks staged changes for whitespace errors and conflict markers, then runs API Ruff checks when API files are staged. Ruff checks the working tree; it does not stage or fix files. Pre-push runs the full `just check` suite against the current working tree, including uncommitted edits, rather than isolating the commits being pushed. Install all dependencies with `just setup` first. CI validates the committed code, including the API contract; Claude PR review stays in GitHub Actions.
 
 `just hooks-install` sets the repository's local `core.hooksPath` to `.githooks` and refuses to replace a different hooks path or existing custom hooks. To disable these hooks, run `git config --local --unset core.hooksPath`.
