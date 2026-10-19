@@ -1,0 +1,6 @@
+$ cd containers/fusion && uv run --locked --python 3.12 pytest -q --tb=line -rfE -rs
+.................s.........s.............                                [100%]
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_madi_vendored.py:10: needs a full MaDI-Bench clone (set MADI_BENCH or clone into data/upstream/madi)
+SKIPPED [1] tests/test_scoring_equivalence.py:12: needs a full MaDI-Bench clone (set MADI_BENCH or clone into data/upstream/madi)
+39 passed, 2 skipped in 0.50s

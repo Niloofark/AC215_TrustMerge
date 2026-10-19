@@ -1,0 +1,7 @@
+run_id 20261019-1742_tuned_validation_gold | clusters gold | git 891ab9e9ea27ae752c29db676fc8ba4262c09b6e-dirty | started 2026-10-19T17:42:03Z
+build 2 s | pipeline and app start 30 s
+stage      state    exit started_utc                     finished_utc                    seconds
+ingestion  exited   0    2026-10-19T17:42:07.209266731Z  2026-10-19T17:42:20.364629437Z  13.2
+fusion     exited   0    2026-10-19T17:42:20.827819907Z  2026-10-19T17:42:24.143406448Z  3.3
+api        running  0    2026-10-19T17:42:24.485031185Z  -                               -
+frontend   running  0    2026-10-19T17:42:35.340322671Z  -                               -

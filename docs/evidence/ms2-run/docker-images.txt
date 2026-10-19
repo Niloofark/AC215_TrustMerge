@@ -1,0 +1,5 @@
+REPOSITORY             TAG       IMAGE ID       CREATED         SIZE
+trustmerge-api         latest    f4bfbf615d56   2 minutes ago   653MB
+trustmerge-fusion      latest    9dba1d104d2f   2 minutes ago   558MB
+trustmerge-frontend    latest    832a658c9e1d   2 minutes ago   73.9MB
+trustmerge-ingestion   latest    b327cc5dd247   14 hours ago    3.63GB
