@@ -113,6 +113,20 @@ def hashes(paths: list[Path], data_dir: Path) -> dict[str, str]:
     return {(Path("data") / path.relative_to(data_dir)).as_posix(): sha256(path) for path in paths}
 
 
+def recorded_mapping_model(manifest_path: Path, mapping_key: str, mapping_digest: str) -> str | None:
+    """The model an earlier manifest names for this exact schema mapping file, or None if no manifest does."""
+    try:
+        previous = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(previous, dict):
+        return None
+    recorded = {**previous.get("inputs", {}), **previous.get("outputs", {})}
+    if recorded.get(mapping_key) != mapping_digest:
+        return None
+    return previous.get("schema_mapping", {}).get("model")
+
+
 def write_versioning(*, data_dir: Path, input_dir: Path, output_dir: Path, mapping_path: Path,
                      mapping_cached: bool, gemini_model: str, target_schema: dict[str, Any],
                      source_names: list[str]) -> None:
@@ -130,13 +144,16 @@ def write_versioning(*, data_dir: Path, input_dir: Path, output_dir: Path, mappi
     outputs += ([] if mapping_cached else [mapping_path]) + [sources_path]
 
     manifest_path = output_dir / "manifest.json"
+    # A cached mapping was made by an earlier run, so keep the model that run recorded for this exact file
+    # (null when no manifest vouches for it) instead of the model cli.py would use today.
+    ((mapping_key, mapping_digest),) = hashes([mapping_path], data_dir).items()
+    model = recorded_mapping_model(manifest_path, mapping_key, mapping_digest) if mapping_cached else gemini_model
     write_json(manifest_path, {
         "container": "ingestion",
         "code_version": code_version,
         "madi_commit": madi,
         "pydi_commit": pydi,
-        # The model cli.py uses; a cached mapping was made by an earlier run and is listed under inputs
-        "schema_mapping": {"status": "cached" if mapping_cached else "generated", "model": gemini_model},
+        "schema_mapping": {"status": "cached" if mapping_cached else "generated", "model": model},
         "inputs": hashes(inputs, data_dir),
         "outputs": hashes(outputs, data_dir),
     })

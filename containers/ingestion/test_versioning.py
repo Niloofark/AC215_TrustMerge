@@ -63,7 +63,7 @@ def test_manifest_records_versions_and_every_file(data_dir):
     base = "data/raw/madi/use cases/companies/base/input"
     assert manifest["container"] == "ingestion"
     assert manifest["madi_commit"] == COMMIT
-    assert manifest["schema_mapping"] == {"status": "cached", "model": "gemini-test"}
+    assert manifest["schema_mapping"] == {"status": "cached", "model": None}
     assert sorted(manifest["inputs"]) == sorted([
         "data/raw/madi/SOURCE.md",
         f"{base}/schemamatching/target_schema.json",
@@ -80,9 +80,22 @@ def test_manifest_records_versions_and_every_file(data_dir):
 def test_generated_mapping_is_an_output(data_dir):
     _, manifest_path = run(data_dir, mapping_cached=False)
     manifest = json.loads(manifest_path.read_text())
-    assert manifest["schema_mapping"]["status"] == "generated"
+    assert manifest["schema_mapping"] == {"status": "generated", "model": "gemini-test"}
     assert "data/normalized/schema_mapping.csv" in manifest["outputs"]
     assert "data/normalized/schema_mapping.csv" not in manifest["inputs"]
+
+
+def test_cached_mapping_keeps_the_model_that_generated_it(data_dir):
+    run(data_dir, mapping_cached=False)
+    _, manifest_path = run(data_dir, mapping_cached=True)
+    assert json.loads(manifest_path.read_text())["schema_mapping"] == {"status": "cached", "model": "gemini-test"}
+
+
+def test_changed_cached_mapping_has_no_recorded_model(data_dir):
+    run(data_dir, mapping_cached=False)
+    (data_dir[0] / "normalized/schema_mapping.csv").write_text("source_dataset,source_column\nexample,id\n")
+    _, manifest_path = run(data_dir, mapping_cached=True)
+    assert json.loads(manifest_path.read_text())["schema_mapping"] == {"status": "cached", "model": None}
 
 
 def test_rerun_on_same_inputs_is_byte_identical(data_dir):
@@ -173,3 +186,11 @@ def test_committed_manifest_matches_committed_files():
              if versioning.sha256(REPO / path) != digest]
     assert not stale, f"data/normalized/manifest.json is stale for {stale}; run `just ingest` and commit data/normalized"
     assert (manifest["code_version"], manifest["pydi_commit"]) == versioning.project_versions()
+
+    # A new source or normalized CSV committed without rerunning ingestion is missing from the manifest
+    def csvs(folder: Path) -> set[str]:
+        return {path.relative_to(REPO).as_posix() for path in folder.glob("*.csv")}
+
+    recorded = {path for path in {**manifest["inputs"], **manifest["outputs"]} if path.endswith(".csv")}
+    unrecorded = (csvs(REPO / "data/normalized") | csvs(BASE_INPUT / "data")) - recorded
+    assert not unrecorded, f"{sorted(unrecorded)} are not in data/normalized/manifest.json; run `just ingest`"
