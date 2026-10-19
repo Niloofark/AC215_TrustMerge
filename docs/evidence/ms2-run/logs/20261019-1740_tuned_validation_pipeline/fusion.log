@@ -1,0 +1,27 @@
+trustmerge-fusion  | fusion container | python Python 3.12.15 | data at /data
+trustmerge-fusion  | 2026-10-19 17:40:54,226 INFO fusion fusion-engine 0.2.0 | run_id=20261019-1740_tuned_validation_pipeline
+trustmerge-fusion  | Traceback (most recent call last):
+trustmerge-fusion  |   File "/app/.venv/bin/fusion-run", line 10, in <module>
+trustmerge-fusion  |     sys.exit(cli())
+trustmerge-fusion  |              ^^^^^
+trustmerge-fusion  |   File "/app/src/fusion_engine/run_baseline.py", line 350, in cli
+trustmerge-fusion  |     main()
+trustmerge-fusion  |   File "/app/src/fusion_engine/run_baseline.py", line 140, in main
+trustmerge-fusion  |     membership = pd.read_csv(membership_path, dtype=str)
+trustmerge-fusion  |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+trustmerge-fusion  |   File "/app/.venv/lib/python3.12/site-packages/pandas/io/parsers/readers.py", line 1026, in read_csv
+trustmerge-fusion  |     return _read(filepath_or_buffer, kwds)
+trustmerge-fusion  |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+trustmerge-fusion  |   File "/app/.venv/lib/python3.12/site-packages/pandas/io/parsers/readers.py", line 620, in _read
+trustmerge-fusion  |     parser = TextFileReader(filepath_or_buffer, **kwds)
+trustmerge-fusion  |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+trustmerge-fusion  |   File "/app/.venv/lib/python3.12/site-packages/pandas/io/parsers/readers.py", line 1620, in __init__
+trustmerge-fusion  |     self._engine = self._make_engine(f, self.engine)
+trustmerge-fusion  |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+trustmerge-fusion  |   File "/app/.venv/lib/python3.12/site-packages/pandas/io/parsers/readers.py", line 1880, in _make_engine
+trustmerge-fusion  |     self.handles = get_handle(
+trustmerge-fusion  |                    ^^^^^^^^^^^
+trustmerge-fusion  |   File "/app/.venv/lib/python3.12/site-packages/pandas/io/common.py", line 873, in get_handle
+trustmerge-fusion  |     handle = open(
+trustmerge-fusion  |              ^^^^^
+trustmerge-fusion  | FileNotFoundError: [Errno 2] No such file or directory: '/data/matching/membership.csv'

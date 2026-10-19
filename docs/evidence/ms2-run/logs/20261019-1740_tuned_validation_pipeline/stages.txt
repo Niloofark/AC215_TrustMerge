@@ -1,0 +1,7 @@
+run_id 20261019-1740_tuned_validation_pipeline | clusters pipeline | git 891ab9e9ea27ae752c29db676fc8ba4262c09b6e | started 2026-10-19T17:40:01Z
+build 30 s | pipeline and app start 34 s
+stage      state    exit started_utc                     finished_utc                    seconds
+ingestion  exited   0    2026-10-19T17:40:35.017020328Z  2026-10-19T17:40:51.993463919Z  17.0
+fusion     exited   1    2026-10-19T17:40:52.771875129Z  2026-10-19T17:40:54.264920849Z  1.5
+api        running  0    2026-10-19T17:40:54.6386576Z    -                               -
+frontend   running  0    2026-10-19T17:41:05.521726337Z  -                               -

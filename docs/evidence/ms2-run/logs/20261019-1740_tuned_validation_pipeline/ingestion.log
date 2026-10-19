@@ -1,0 +1,37 @@
+trustmerge-ingestion  | Architecture: x86_64
+trustmerge-ingestion  | Python version: Python 3.12.15
+trustmerge-ingestion  | UV version: uv 0.13.1 (x86_64-unknown-linux-gnu)
+trustmerge-ingestion  | cli.py
+trustmerge-ingestion  | Step 1: load target schema and normalization spec
+trustmerge-ingestion  |   target columns: ['id', 'name', 'founded', 'country', 'city', 'industry', 'assets', 'revenue', 'keypeople']
+trustmerge-ingestion  | Step 2: load source datasets
+trustmerge-ingestion  |   dbpedia: 10,085 rows, columns=['entity_uri', 'org_name', 'established', 'nation', 'headquarters', 'sector', 'keypeople_name', 'total_assets_val', 'annual_income']
+trustmerge-ingestion  |   forbes: 2,000 rows, columns=['forbes_url', 'company', 'url', 'region', 'business_segment', 'asset_value', 'sales_figure']
+trustmerge-ingestion  |   fullcontact: 1,931 rows, columns=['Attribute_1', 'Attribute_2', 'Attribute_3', 'Attribute_4', 'Attribute_5', 'Attribute_6']
+trustmerge-ingestion  | Step 3: schema matching
+trustmerge-ingestion  |   using saved mapping /data/normalized/schema_mapping.csv (delete it to run Gemini again)
+trustmerge-ingestion  | Step 4: evaluate schema matching against the gold mapping
+trustmerge-ingestion  |   all sources: precision=1.00 recall=1.00 f1=1.00
+trustmerge-ingestion  |   dbpedia: precision=1.00 recall=1.00 f1=1.00
+trustmerge-ingestion  |   forbes: precision=1.00 recall=1.00 f1=1.00
+trustmerge-ingestion  |   fullcontact: precision=1.00 recall=1.00 f1=1.00
+trustmerge-ingestion  | Step 5: rename columns to the target schema
+trustmerge-ingestion  |   dbpedia: columns=['id', 'name', 'founded', 'country', 'city', 'industry', 'assets', 'revenue', 'keypeople']
+trustmerge-ingestion  |   forbes: columns=['id', 'name', 'country', 'industry', 'assets', 'revenue']
+trustmerge-ingestion  |   fullcontact: columns=['id', 'name', 'founded', 'country', 'city', 'keypeople']
+trustmerge-ingestion  | Step 6: normalize values
+trustmerge-ingestion  |   dbpedia: 10,260 values normalized, 6,703 could not be and were kept as they were
+trustmerge-ingestion  | WARNING:PyDI.normalization.transform:Column 'founded' not found in DataFrame
+trustmerge-ingestion  | WARNING:PyDI.normalization.transform:Column 'city' not found in DataFrame
+trustmerge-ingestion  | WARNING:PyDI.normalization.transform:Column 'keypeople' not found in DataFrame
+trustmerge-ingestion  |   forbes: 2,038 values normalized, 1,848 could not be and were kept as they were
+trustmerge-ingestion  | WARNING:PyDI.normalization.transform:Column 'industry' not found in DataFrame
+trustmerge-ingestion  | WARNING:PyDI.normalization.transform:Column 'assets' not found in DataFrame
+trustmerge-ingestion  | WARNING:PyDI.normalization.transform:Column 'revenue' not found in DataFrame
+trustmerge-ingestion  |   fullcontact: 1,414 values normalized, 9 could not be and were kept as they were
+trustmerge-ingestion  | Step 7: write one CSV per source
+trustmerge-ingestion  |   dbpedia: 10,085 rows, columns=['record_id', 'source', 'name', 'founded', 'country', 'city', 'industry', 'assets', 'revenue', 'keypeople'] -> /data/normalized/dbpedia.csv
+trustmerge-ingestion  |   forbes: 2,000 rows, columns=['record_id', 'source', 'name', 'country', 'industry', 'assets', 'revenue'] -> /data/normalized/forbes.csv
+trustmerge-ingestion  |   fullcontact: 1,931 rows, columns=['record_id', 'source', 'name', 'founded', 'country', 'city', 'keypeople'] -> /data/normalized/fullcontact.csv
+trustmerge-ingestion  | Step 8: write sources.json and manifest.json
+trustmerge-ingestion  |   12 inputs and 4 outputs hashed -> /data/normalized/sources.json, /data/normalized/manifest.json

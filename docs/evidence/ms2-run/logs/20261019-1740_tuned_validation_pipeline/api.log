@@ -1,0 +1,6 @@
+trustmerge-api  | TrustMerge API container | Python 3.12.15 | uv 0.12.23
+trustmerge-api  | INFO:     Started server process [1]
+trustmerge-api  | INFO:     Waiting for application startup.
+trustmerge-api  | INFO:     Application startup complete.
+trustmerge-api  | INFO:     Uvicorn running on http://0.0.0.0:9000 (Press CTRL+C to quit)
+trustmerge-api  | INFO:     127.0.0.1:56758 - "GET /api/health HTTP/1.1" 200 OK

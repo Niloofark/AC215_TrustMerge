@@ -117,8 +117,11 @@ combined option (selected, `support` 0, shown as "combines dbpedia, fullcontact"
 of a fused list that another source gives whole. An edit that adds a name no source lists stays
 `reviewer`. Confidence keeps exact matching: every source backs a combined
 list by construction, so that agreement could not tell a correct union from a wrong match, such
-as JPMorgan's founders merged with Chase Aircraft's. Runs from the fusion container carry the
-engine's own confidence instead.
+as JPMorgan's founders merged with Chase Aircraft's. Runs from the fusion container get the same
+treatment: the API computes their confidence itself. Fusion uses the same formula for its own
+decisions, but it compares values by exact normalized text, so the two can differ when the
+MaDI-Bench rules treat two spellings as equal (Credit Agricole's name in the
+[MS2 evidence run](../../docs/evidence/ms2-run/README.md#confidence-and-the-auto-accept-threshold)).
 
 A cell with no value from any source is unresolved. Everything else below the threshold goes to
 review. When `candidates.csv` carries a `score` column (MS3 calibrated model), confidence becomes

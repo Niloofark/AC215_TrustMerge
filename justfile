@@ -3,6 +3,9 @@ set shell := ["bash", "-eu", "-o", "pipefail", "-c"]
 
 MADI_DIR := env("MADI_DIR", "data/raw/madi")
 
+# Clusters fusion reads: `gold` (benchmark gold clusters, the stand-in until matching exists) or `pipeline`
+CLUSTERS := env("CLUSTERS", "gold")
+
 # List available recipes (the default command)
 help:
     @{{ quote(just_executable()) }} --list
@@ -12,9 +15,9 @@ app:
     docker compose up --build -d api frontend
     @echo "Review app: http://localhost:3000   API docs: http://localhost:9000/docs"
 
-# Stop the app
+# Stop the app, and remove the exited pipeline containers that `just run` leaves
 app-down:
-    docker compose down
+    docker compose --profile pipeline down
 
 # Follow API and frontend logs
 app-logs:
@@ -115,13 +118,169 @@ fusion-test:
 
 # Run fusion in Docker and write a run to data/runs; pass options to change the default
 fusion-run *args="--method tuned --split validation --clusters gold":
-    docker compose --profile pipeline run --rm fusion fusion-run {{ args }}
+    docker compose --profile pipeline run --rm --no-deps fusion fusion-run {{ args }}
+
+# Run ingestion and fusion, start the API and app on the new run, then `dvc add data/runs`
+run clusters=CLUSTERS:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # Compose reads these three variables in the fusion service.
+    export CLUSTERS={{ quote(clusters) }}
+    case "$CLUSTERS" in
+        gold | pipeline) ;;
+        *) echo "clusters must be gold or pipeline, not '$CLUSTERS'" >&2; exit 1 ;;
+    esac
+    export RUN_ID="$(date -u +%Y%m%d-%H%M)_tuned_validation_${CLUSTERS}"
+    export GIT_SHA="$(git rev-parse HEAD 2>/dev/null || true)"
+    # Mark a run whose code differs from the commit: changed or untracked files go into the image
+    # builds. data/runs.dvc is left out, because the previous `just run` rewrote it.
+    if [ -n "$GIT_SHA" ] && [ -n "$(git status --porcelain -- . ':(exclude)data/runs.dvc' 2>/dev/null)" ]; then
+        GIT_SHA="$GIT_SHA-dirty"
+    fi
+    if [ -e "data/runs/$RUN_ID" ]; then
+        echo "data/runs/$RUN_ID already exists. Run ids have minute resolution; retry in a minute." >&2
+        exit 1
+    fi
+    # `dvc add` records only the runs on this machine. If data/runs does not match the committed
+    # pointer before this run (for example, its runs were never pulled), skip it so none are dropped.
+    dvc="$(uv tool dir --bin 2>/dev/null || true)/dvc"
+    dvc_in_sync=yes
+    if [ -x "$dvc" ] && [ -f data/runs.dvc ] && ! "$dvc" status -q data/runs.dvc > /dev/null 2>&1; then
+        dvc_in_sync=no
+    fi
+    logs="data/logs/$RUN_ID"
+    mkdir -p "$logs"
+    started="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    stages=(ingestion fusion api frontend)
+
+    # Each stage's log, and one line per container with its timing. The one-shot containers are
+    # new for every run; the API and web server may be reused, so their logs start at this run.
+    save_logs() {
+        for stage in "${stages[@]}"; do
+            if [ "$stage" = api ] || [ "$stage" = frontend ]; then
+                docker compose logs --no-color --since "$started" "$stage" > "$logs/$stage.log" 2>&1 || true
+            else
+                docker compose --profile pipeline logs --no-color "$stage" > "$logs/$stage.log" 2>&1 || true
+            fi
+        done
+        docker compose --profile pipeline ps -a > "$logs/compose-ps.txt" 2>&1 || true
+        {
+            echo "run_id $RUN_ID | clusters $CLUSTERS | git ${GIT_SHA:-unknown} | started $started"
+            echo "build ${build_seconds:--} s | pipeline and app start ${up_seconds:--} s"
+            printf '%-10s %-8s %-4s %-31s %-31s %s\n' stage state exit started_utc finished_utc seconds
+            for stage in "${stages[@]}"; do
+                docker inspect -f '{{{{.State.Status}} {{{{.State.ExitCode}} {{{{.State.StartedAt}} {{{{.State.FinishedAt}}' \
+                    "trustmerge-$stage" 2>/dev/null | awk -v stage="$stage" '
+                    # Seconds since midnight of a Docker UTC timestamp (2026-10-18T20:10:01.123456789Z).
+                    function sod(t, p) { split(t, p, /[T:Z]/); return p[2] * 3600 + p[3] * 60 + p[4] }
+                    NF < 4 { printf "%-10s absent\n", stage; next }
+                    {
+                        finished = "-"; seconds = "-"
+                        if ($1 == "exited") {
+                            finished = $4; seconds = sod($4) - sod($3)
+                            if (seconds < 0) seconds += 86400
+                            seconds = sprintf("%.1f", seconds)
+                        }
+                        printf "%-10s %-8s %-4s %-31s %-31s %s\n", stage, $1, $2, $3, finished, seconds
+                    }' || true
+            done
+        } > "$logs/stages.txt"
+    }
+    on_exit() {
+        status=$?
+        if [ "$status" -eq 0 ]; then
+            return
+        fi
+        # The pipeline and the app are already up; only recording the data version failed.
+        if [ "${pipeline_ok:-no}" = yes ]; then
+            echo "The run succeeded and the app is up, but dvc add data/runs failed (exit $status)." >&2
+            echo "Fix the DVC error, then run dvc add data/runs by hand." >&2
+            return
+        fi
+        save_logs
+        # Fusion creates its run folder before it reads any input and writes manifest.json last.
+        # Remove a run it did not finish, so the next `dvc add` does not record it; its log is in $logs.
+        if [ -d "data/runs/$RUN_ID" ] && [ ! -f "data/runs/$RUN_ID/manifest.json" ]; then
+            rm -rf "data/runs/$RUN_ID"
+            echo "Removed the unfinished run folder data/runs/$RUN_ID." >&2
+        fi
+        # `up` recreates the API and the web server before the pipeline runs, and leaves them stopped
+        # when ingestion fails. Start them again on the runs that already exist.
+        echo "Starting the API and the web server on the existing runs." >&2
+        docker compose up -d api frontend >&2 || true
+        echo "just run failed (exit $status). Stage logs: $logs/" >&2
+    }
+    trap on_exit EXIT
+
+    # Remove the previous one-shot containers, so their logs hold this run only.
+    docker compose --profile pipeline rm -fs ingestion fusion
+    SECONDS=0
+    docker compose --profile pipeline build
+    build_seconds=$SECONDS
+    SECONDS=0
+    # Starts ingestion, then fusion once ingestion exits 0, then the API after fusion, then the
+    # frontend once the API is healthy, so the API is healthy when this returns.
+    docker compose --profile pipeline up -d
+    up_seconds=$SECONDS
+    # Compose only warns when fusion, an optional dependency of the API, fails, and starts the
+    # API anyway, so check that both one-shot stages ran and exited 0.
+    for stage in ingestion fusion; do
+        state="$(docker inspect -f '{{{{.State.Status}} {{{{.State.ExitCode}}' "trustmerge-$stage")"
+        if [ "$state" != "exited 0" ]; then
+            echo "$stage did not exit 0 (state: $state); see $logs/$stage.log" >&2
+            exit 1
+        fi
+    done
+    if ! docker compose exec -T api curl -fsS "http://localhost:9000/api/runs/$RUN_ID" > /dev/null; then
+        echo "The API does not serve run $RUN_ID; see $logs/api.log" >&2
+        exit 1
+    fi
+    save_logs
+    cat "$logs/stages.txt"
+    echo
+    echo "Run id: $RUN_ID"
+    if [ "$CLUSTERS" = gold ]; then
+        echo "Clusters: benchmark gold clusters (oracle stand-in for matching, which is not built yet)"
+    fi
+    echo "Review app: http://localhost:3000   API docs: http://localhost:9000/docs"
+    echo "Run folder: data/runs/$RUN_ID/   Stage logs: $logs/"
+
+    pipeline_ok=yes
+
+    # Record the new data version. Pushing needs the team key, so it stays a separate step.
+    # A fusion run folder starts with run.log and ends with manifest.json; imported runs have neither.
+    incomplete=""
+    for dir in data/runs/*/; do
+        if [ -f "$dir/run.log" ] && [ ! -f "$dir/manifest.json" ]; then
+            incomplete="$incomplete ${dir%/}"
+        fi
+    done
+    if [ ! -x "$dvc" ]; then
+        echo "DVC is not installed, so data/runs was not recorded. Run: just dvc-setup" >&2
+        echo "Then: dvc add data/runs, commit data/runs.dvc, and just data-push" >&2
+    elif [ "$dvc_in_sync" = no ]; then
+        echo "data/runs did not match data/runs.dvc before this run, so dvc add was skipped: runs in the" >&2
+        echo "pointer may be missing here (never pulled), or runs here may not be recorded yet (for example" >&2
+        echo "from just fusion-run). Check with dvc status data/runs.dvc, run just data-pull if runs are" >&2
+        echo "missing, then dvc add data/runs." >&2
+    elif [ -n "$incomplete" ]; then
+        echo "dvc add was skipped: these fusion run folders have no manifest.json:$incomplete" >&2
+        echo "Delete the unfinished ones, then run dvc add data/runs." >&2
+    else
+        "$dvc" add data/runs
+        echo "Next: commit data/runs.dvc, then upload the data with just data-push (needs the team key)"
+    fi
 
 # Install the locked development dependencies for all components.
 setup: ingestion-install fusion-install api-install frontend-install
 
 # Run the same checks as CI (run `just setup` first on a fresh clone).
-check: ingestion-test fusion-test api-check frontend-check
+check: ingestion-test fusion-test api-check frontend-check compose-check
+
+# Check that docker-compose.yml parses with and without the pipeline profile (no daemon needed)
+compose-check:
+    docker compose config -q
+    docker compose --profile pipeline config -q
 
 # Install ingestion dependencies with the supported Python version.
 ingestion-install:

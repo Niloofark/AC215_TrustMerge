@@ -1,0 +1,5 @@
+NAME                   IMAGE                  COMMAND                  SERVICE     CREATED          STATUS                      PORTS
+trustmerge-api         trustmerge-api         "/bin/bash docker-en…"   api         33 seconds ago   Up 11 seconds (healthy)     127.0.0.1:9000->9000/tcp
+trustmerge-frontend    trustmerge-frontend    "/docker-entrypoint.…"   frontend    32 seconds ago   Up Less than a second       127.0.0.1:3000->80/tcp
+trustmerge-fusion      trustmerge-fusion      "/bin/bash ./docker-…"   fusion      33 seconds ago   Exited (1) 11 seconds ago
+trustmerge-ingestion   trustmerge-ingestion   "/bin/bash docker-en…"   ingestion   35 seconds ago   Exited (0) 14 seconds ago
