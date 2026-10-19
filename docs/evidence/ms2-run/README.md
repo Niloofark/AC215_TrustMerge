@@ -23,7 +23,7 @@ time just run            # 17:42 UTC -> 20261019-1742_tuned_validation_gold, the
 
 [api-checks.txt](api-checks.txt) holds checks of the running stack at 17:45 UTC, each with its exact `curl` command. The API lists both new runs next to the bundled `p1_sample` and the imported `p1_stored`. The second run has 800 values: 118 auto-accepted at the default threshold 0.75, 581 to review, and 101 unresolved. http://localhost:3000 serves the app, and its nginx server proxies `/api` to the API. [compose-ps.txt](compose-ps.txt) and [docker-images.txt](docker-images.txt) hold the output of `docker compose --profile pipeline ps -a` and `docker image ls --format 'table {{.Repository}}\t{{.Tag}}\t{{.ID}}\t{{.CreatedSince}}\t{{.Size}}' 'trustmerge-*'` after the second run.
 
-The two runs give identical results. `fused.csv`, `candidates.csv`, `membership.csv`, `cells.csv`, `curve.csv`, `rule_trials.csv`, `errors_by_attribute.csv` and `scores.json` are byte-identical. `metrics.json` and `tuned_rules.json` differ only in the run id, and `fusion_decisions.jsonl`, `run.json` and `manifest.json` only in the run id and timestamps. Ingestion rewrote `data/normalized` byte for byte (`git status` stayed clean).
+The two runs give identical results. `fused.csv`, `candidates.csv`, `membership.csv`, `cells.csv`, `curve.csv`, `rule_trials.csv`, `errors_by_attribute.csv` and `scores.json` are byte-identical. `metrics.json` and `tuned_rules.json` differ only in the run id, `fusion_decisions.jsonl` and `run.json` only in the run id and timestamps, and `manifest.json` also in the recorded commit (next paragraph). Ingestion rewrote `data/normalized` byte for byte (`git status` stayed clean).
 
 The second run's manifest records the commit as `891ab9e…-dirty`. The only change in the working tree was `data/runs.dvc`, which the first run's `dvc add` had updated.
 
@@ -99,7 +99,7 @@ More validation values, or confidence calibrated by a model (MS3), would let the
 
 ### Gold clusters are not clean
 
-The fusion container builds the gold clusters from the gold records, the records their provenance attributes name, and the entity-matching labels (`benchmark_adapter.gold_membership`). MaDI-Bench's provenance sometimes names records of other companies that only share a value. For Banca Popolare di Milano, the cluster holds DBpedia's Banca Monte dei Paschi di Siena and FullContact's CASTAGNA MILANO, which share only "Italy". In 16 of the 100 validation clusters, the three sources give three different names (compared ignoring case). Some are spelling variants of one company (Costco Wholesale, Costco, Costco Wholsale), while others join different companies (Deutsche Börse, Deutsche Telekom, Magyar Telekom). Among the two-source clusters, Kuwait Projects is joined with Google. The Review screen flags such cases as "Possible wrong match". The stand-in is therefore not a perfect oracle: some agreement, such as the shared "Italy", comes from records of other companies.
+The fusion container builds the gold clusters from the gold records, the records their provenance attributes name, and the entity-matching labels (`benchmark_adapter.gold_membership`). MaDI-Bench's provenance sometimes names records of other companies that only share a value. For Banca Popolare di Milano, the cluster holds DBpedia's Banca Monte dei Paschi di Siena and FullContact's CASTAGNA MILANO, which share only "Italy". In 14 of the 100 validation clusters, no two of the three sources give the same name (compared ignoring case); these are the 14 names with confidence 0.40. Some are spelling variants of one company (Costco Wholesale, Costco, Costco Wholsale), while others join different companies (Nabors Industries, NACCO Industries, Deep Space Industries). Among the two-source clusters, Kuwait Projects is joined with Google. The Review screen flags such cases as "Possible wrong match". The stand-in is therefore not a perfect oracle: some agreement, such as the shared "Italy", comes from records of other companies.
 
 ## Trace of one company
 
@@ -111,7 +111,7 @@ uv run --project containers/fusion python docs/evidence/ms2-run/trace_company.py
     --cluster http://www.forbes.com/companies/qualcomm/ > docs/evidence/ms2-run/trace-qualcomm.md
 ```
 
-The [Review screen screenshot](../../screenshots/review-fusion-run.png) shows the same company's city conflict: San Diego from FullContact against CaliforniaSan Diego from DBpedia, each with confidence 0.50.
+The [Review screen screenshot](../../screenshots/review-fusion-run.png) shows the same company's city conflict: San Diego from FullContact against CaliforniaSan Diego from DBpedia, each given by one of the two sources. San Diego is chosen, with confidence 0.50.
 
 ## Fusion tests
 
@@ -119,15 +119,26 @@ The [Review screen screenshot](../../screenshots/review-fusion-run.png) shows th
 cd containers/fusion && uv run --locked --python 3.12 pytest -q
 ```
 
-**39 passed, 2 skipped** ([pytest-fusion.txt](pytest-fusion.txt), local paths replaced by `<repo>`). The two skipped tests compare against a full MaDI-Bench clone; `data/raw/madi` holds only the committed inputs. Set `MADI_BENCH` to a full clone to run them, as the [fusion README](../../../containers/fusion/README.md) describes. CI runs them through `just fusion-test`.
+**39 passed, 2 skipped** ([pytest-fusion.txt](pytest-fusion.txt), local paths replaced by `<repo>`). The two skipped tests compare against a full MaDI-Bench clone, with `madi_bench/evaluation` and `results/`; `data/raw/madi` holds only the committed inputs, so it does not qualify. Point `MADI_BENCH` at a full clone to run them ([fusion README](../../../containers/fusion/README.md#tests)). CI runs the fusion tests through `just fusion-test`, where the same two skip.
 
 ## Design notes
 
-- **Compose does not fail on an optional dependency.** The API depends on fusion with `required: false`, so that `just app` works without the `pipeline` profile (this needs Compose 2.20 or newer). When fusion fails, Compose prints a warning, skips the dependency, and starts the API anyway. `just run` checks the state and exit code of `trustmerge-ingestion` and `trustmerge-fusion` itself (see the `20261019-1740` logs).
+- **Compose does not fail on an optional dependency.** The API depends on fusion with `required: false`, so that `just app` works without the `pipeline` profile (`required` needs Compose 2.20.0 or newer; these runs used v5.0.2). When fusion fails, Compose prints a warning, skips the dependency, and starts the API anyway. `just run` checks the state and exit code of `trustmerge-ingestion` and `trustmerge-fusion` itself (see the `20261019-1740` logs).
 - **A failed stage can leave the app down or a partial run behind.** `up` recreates the API and the web server before the pipeline runs. When ingestion fails, they are left created but stopped. Fusion also creates its run folder before it reads any input, and writes `manifest.json` last. On failure, `just run` therefore starts the API and the web server again, and it removes the run folder if it has no `manifest.json`.
 - **`dvc add` is guarded.** It is skipped when `data/runs` did not match `data/runs.dvc` before the run (for example, a fresh clone that never pulled `p1_stored`), so the pointer never drops runs another teammate pushed. It is also skipped when a fusion run folder (one with `run.log`) has no `manifest.json`. Imported runs such as `p1_stored` have neither file, so they do not trigger it.
 - **`RUN_ID` cannot be required in Compose.** Compose interpolates every service, including those outside the active profiles, so `${RUN_ID:?}` would break `just app`. The service uses `--run-id=${RUN_ID:-}`; with an empty value, fusion names the run itself in the same format.
 - **`just fusion-run` passes `--no-deps`.** Fusion now depends on ingestion, and `docker compose run` would otherwise rerun ingestion first.
+
+## Recipe changes after the runs
+
+The runs above used the recipe at `891ab9e`. Review then led to four small changes:
+
+- The dirty check uses `git status --porcelain` and leaves out `data/runs.dvc`. Untracked files, which go into the image builds, now mark the commit `-dirty` too, and the pointer that the previous `just run` rewrote no longer does. Run 2 would have recorded a clean commit.
+- When `dvc add` is skipped because `data/runs` differs from the pointer, the message names both causes: runs in the pointer missing here, or runs here not recorded yet (for example from `just fusion-run`).
+- `just app-down` adds `--profile pipeline`, so it also removes the exited `trustmerge-ingestion` and `trustmerge-fusion` containers and the network.
+- `just compose-check`, now part of `just check` and CI, parses `docker-compose.yml` with and without the `pipeline` profile, so a change that breaks `just app`, such as a required `${RUN_ID:?}`, fails CI.
+
+The new dirty check was tested on a clean tree, with only `data/runs.dvc` changed, with a changed tracked file, and with an untracked file; `just app-down` with `docker compose --profile pipeline down --dry-run`.
 
 ## Data versions
 
@@ -137,5 +148,5 @@ cd containers/fusion && uv run --locked --python 3.12 pytest -q
 
 ## Screenshots
 
-- [running-containers.png](../../screenshots/running-containers.png): a **rendered capture**, not a screen grab. A headless Chromium drew the verbatim text of [compose-ps.txt](compose-ps.txt) and [docker-images.txt](docker-images.txt) in a terminal style.
+- [running-containers.png](../../screenshots/running-containers.png): a **rendered capture**, not a screen grab. A headless Chromium drew the verbatim text of [compose-ps.txt](compose-ps.txt) and [docker-images.txt](docker-images.txt) in a terminal style. Its header gives the time the text was captured, 17:42:59 UTC.
 - [review-fusion-run.png](../../screenshots/review-fusion-run.png): the Review screen of run `20261019-1742_tuned_validation_gold` at http://localhost:3000/runs/20261019-1742_tuned_validation_gold/review, with the queue searched for Qualcomm and its city value open, captured in a 1440 px wide headless Chromium window with no saved review decisions.

@@ -223,9 +223,9 @@ __marimo__/
 
 
 # Data: keep the shared MaDI-Bench inputs and normalized CSVs in Git for teammates.
-# Other pipeline artifacts (matching/, fusion/, runs/, ...) stay local or use DVC.
+# Other pipeline artifacts (runs/, matching/, eval/, ...) stay local or use DVC.
 # DVC refuses to write pointer files Git ignores, so keep data/<name>.dvc visible.
-# Only top-level pointers (data/fusion.dvc), not data/fusion/<run_id>.dvc.
+# Only top-level pointers (data/runs.dvc), not data/runs/<run_id>.dvc.
 # `data/?*` ignores the same files as `data/*`, but DVC reads `data/*` as ignoring
 # data/ itself and then skips data/*.dvc in `dvc status`, `dvc push` and `dvc pull`.
 data/?*

@@ -15,9 +15,9 @@ app:
     docker compose up --build -d api frontend
     @echo "Review app: http://localhost:3000   API docs: http://localhost:9000/docs"
 
-# Stop the app
+# Stop the app, and remove the exited pipeline containers that `just run` leaves
 app-down:
-    docker compose down
+    docker compose --profile pipeline down
 
 # Follow API and frontend logs
 app-logs:
@@ -132,7 +132,9 @@ run clusters=CLUSTERS:
     esac
     export RUN_ID="$(date -u +%Y%m%d-%H%M)_tuned_validation_${CLUSTERS}"
     export GIT_SHA="$(git rev-parse HEAD 2>/dev/null || true)"
-    if [ -n "$GIT_SHA" ] && ! git diff --quiet HEAD 2>/dev/null; then
+    # Mark a run whose code differs from the commit: changed or untracked files go into the image
+    # builds. data/runs.dvc is left out, because the previous `just run` rewrote it.
+    if [ -n "$GIT_SHA" ] && [ -n "$(git status --porcelain -- . ':(exclude)data/runs.dvc' 2>/dev/null)" ]; then
         GIT_SHA="$GIT_SHA-dirty"
     fi
     if [ -e "data/runs/$RUN_ID" ]; then
@@ -249,8 +251,10 @@ run clusters=CLUSTERS:
         echo "DVC is not installed, so data/runs was not recorded. Run: just dvc-setup" >&2
         echo "Then: dvc add data/runs, commit data/runs.dvc, and just data-push" >&2
     elif [ "$dvc_in_sync" = no ]; then
-        echo "data/runs did not match data/runs.dvc before this run (were its runs pulled?), so" >&2
-        echo "dvc add was skipped to keep them. Run just data-pull, then dvc add data/runs." >&2
+        echo "data/runs did not match data/runs.dvc before this run, so dvc add was skipped: runs in the" >&2
+        echo "pointer may be missing here (never pulled), or runs here may not be recorded yet (for example" >&2
+        echo "from just fusion-run). Check with dvc status data/runs.dvc, run just data-pull if runs are" >&2
+        echo "missing, then dvc add data/runs." >&2
     elif [ -n "$incomplete" ]; then
         echo "dvc add was skipped: these fusion run folders have no manifest.json:$incomplete" >&2
         echo "Delete the unfinished ones, then run dvc add data/runs." >&2
@@ -263,7 +267,12 @@ run clusters=CLUSTERS:
 setup: ingestion-install fusion-install api-install frontend-install
 
 # Run the same checks as CI (run `just setup` first on a fresh clone).
-check: ingestion-test fusion-test api-check frontend-check
+check: ingestion-test fusion-test api-check frontend-check compose-check
+
+# Check that docker-compose.yml parses with and without the pipeline profile (no daemon needed)
+compose-check:
+    docker compose config -q
+    docker compose --profile pipeline config -q
 
 # Install ingestion dependencies with the supported Python version.
 ingestion-install:

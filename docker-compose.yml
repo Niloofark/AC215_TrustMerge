@@ -22,8 +22,9 @@ services:
       - ./data/raw:/data/raw:ro
 
   # One-shot pipeline step after ingestion, not started by `just app`; `just run` runs it.
-  # Reads data/normalized and the MaDI-Bench gold in data/raw (read-only), writes
-  # data/runs/$RUN_ID/, then exits (nonzero on failure, including when that folder exists).
+  # Reads data/normalized and, from data/raw (read-only), the MaDI-Bench gold, the GICS
+  # taxonomy and the raw source tables; writes data/runs/$RUN_ID/, then exits (nonzero on
+  # failure, including when that folder exists).
   # `just run` sets RUN_ID; when it is unset, fusion names the run itself in the same format.
   # Compose interpolates every service, even outside the active profiles, so a required
   # ${RUN_ID:?} would break `just app`.
@@ -68,7 +69,7 @@ services:
       timeout: 3s
       retries: 5
     # With the pipeline profile, start after fusion; without it (`just app`), fusion is not part
-    # of the project and this dependency is skipped (needs Compose 2.20 or newer). Compose only
+    # of the project and this dependency is skipped (`required` needs Compose 2.20.0 or newer). Compose only
     # warns when an optional dependency fails and still starts the API, so `just run` checks
     # each stage's exit code itself.
     depends_on:
