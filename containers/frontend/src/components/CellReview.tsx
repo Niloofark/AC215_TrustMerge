@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Cell } from "../api/client";
 import { formatConfidence, formatValue, rawIfDifferent, shortRecordId } from "../utils/format";
 import { useShortcuts } from "../utils/hooks";
+import { optionBacking } from "../utils/options";
 import { acceptanceDecision, nameConflict, type Decision } from "../utils/review";
 
 export type { Decision } from "../utils/review";
@@ -71,7 +72,7 @@ export function CellReview({ cell, attributeTitle, sourceOrder, threshold, savin
         {cell.options.length === 0 && <p className="muted">No source gives a value for this attribute.</p>}
         {cell.options.map((option, index) => {
           const raw = rawIfDifferent(cell.attribute, option.value);
-          const sourceShare = cell.n_sources > 0 ? option.sources.length / cell.n_sources : 0;
+          const backing = optionBacking(option, cell.n_sources);
           return (
             <label key={option.value} className={`option${option.value === chosen ? " is-chosen" : ""}`}>
               <input
@@ -88,13 +89,15 @@ export function CellReview({ cell, attributeTitle, sourceOrder, threshold, savin
                   {formatValue(cell.attribute, option.value) || "empty"}
                 </span>
                 {raw && <span className="option-raw">{raw}</span>}
-                <span className="option-meta">{option.sources.join(", ") || "no source"}{option.is_selected && " · fused"}</span>
+                <span className="option-meta">{backing.label}{option.is_selected && " · fused"}</span>
                 <span className="option-ids" title={option.record_ids.join("\n")}>
                   {option.record_ids.slice(0, 2).map(shortRecordId).join(", ")}
                   {option.record_ids.length > 2 && ` +${option.record_ids.length - 2}`}
                 </span>
               </span>
-              <span className="option-score" title={`${option.sources.length} of ${cell.n_sources} sources`}>{sourceShare.toFixed(2)}</span>
+              <span className="option-score" title={backing.share === null ? "No source gives this list whole" : `${option.sources.length} of ${cell.n_sources} sources`}>
+                {backing.share === null ? "–" : backing.share.toFixed(2)}
+              </span>
             </label>
           );
         })}

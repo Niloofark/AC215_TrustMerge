@@ -5,6 +5,12 @@ The rules follow the strict comparison table of MaDI-Bench for the Companies tas
 of words; assets and revenue agree within 2 %; founded compares the year; key people
 compare as the same set of names after accent and case folding; industry must be identical.
 Attributes without a rule fall back to identical after trimming and case folding.
+
+`backing` answers a provenance question: which source values can a value credit as its sources?
+It is the same rule, except for key people: fusion combines the names the sources list, so a list
+is credited when every name it lists is in the value and the credited lists together give every
+name. Confidence still uses values_agree: a combined list is backed by each of its sources by
+construction, so that agreement would not tell a correct union from a wrong match.
 """
 
 from __future__ import annotations
@@ -44,7 +50,9 @@ def year_of(value: str) -> str | None:
 
 def name_set(value: str) -> frozenset[str]:
     parts = re.split(r"[|;,\n]", str(value))
-    return frozenset(" ".join(word_set(p)) for p in parts if word_set(p))
+    # Sorted: a frozenset's order changes with the hash seed, so joining it unsorted made the
+    # same two lists match in one process and not in another.
+    return frozenset(" ".join(sorted(word_set(p))) for p in parts if word_set(p))
 
 
 def _same_words(a: str, b: str) -> bool:
@@ -90,3 +98,19 @@ def values_agree(attribute: str, a: str | None, b: str | None) -> bool:
     if is_missing(a) or is_missing(b):
         return False
     return RULES.get(attribute, _identical)(str(a), str(b))
+
+
+def backing(attribute: str, values: list[str | None], target: str | None) -> list[bool]:
+    """For each source value, whether the target value can credit it as a source.
+
+    Key people: a list is credited when all its names are in the target and the credited lists
+    together give every name in the target, so a name that no source lists credits no one.
+    Other attributes, and an empty target list: values_agree.
+    """
+    wanted = name_set(str(target)) if attribute == "keypeople" and not is_missing(target) else None
+    if not wanted:
+        return [values_agree(attribute, value, target) for value in values]
+    names = [frozenset() if is_missing(value) else name_set(str(value)) for value in values]
+    credited = [bool(n) and n <= wanted for n in names]
+    given = frozenset().union(*(n for n, ok in zip(names, credited, strict=True) if ok))
+    return credited if given == wanted else [False] * len(values)

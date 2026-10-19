@@ -5,7 +5,7 @@ from __future__ import annotations
 import csv
 import io
 
-from .agreement import to_number, values_agree
+from .agreement import backing, to_number
 from .review import REVIEWER_EDITED, final_state, value_confidence
 from .runs import Run
 
@@ -26,8 +26,9 @@ def spreadsheet_safe(text: str) -> str:
 def export_csv(run: Run, threshold: float, decisions: dict[str, dict]) -> str:
     """One row per entity. For each attribute: value, status, confidence, and source records.
 
-    `<attr>_sources` lists the source records whose value agrees with the exported value,
-    or `reviewer` when a reviewer typed a value that no source provides.
+    `<attr>_sources` lists the source records whose value agrees with the exported value (for key
+    people, the lists it combines; see agreement.backing), or `reviewer` when a reviewer typed a
+    value that no source provides.
     """
     header = ["entity_key", "cluster_id", "member_records"]
     for attr in run.attributes:
@@ -41,7 +42,8 @@ def export_csv(run: Run, threshold: float, decisions: dict[str, dict]) -> str:
         for attr in run.attributes:
             cell = entity.cells[attr]
             status, value = final_state(cell, threshold, decisions.get(cell.cell_id))
-            agreeing = [c.record_id for c in cell.candidates if values_agree(attr, c.value, value)]
+            credited = backing(attr, [c.value for c in cell.candidates], value)
+            agreeing = [c.record_id for c, ok in zip(cell.candidates, credited, strict=True) if ok]
             if status == REVIEWER_EDITED and not agreeing:
                 agreeing = ["reviewer"]
             conf = value_confidence(cell, status, value)
