@@ -16,7 +16,7 @@ accuracy-coverage curve, tolerance thresholds and error analysis on the MaDI-Ben
 
 ## Outputs
 
-One folder per run, `/data/runs/<run_id>/`, with `run_id = <YYYYMMDD-HHMM>_<method>_<split>_<clusters>`. The first five files are the API's run-folder format ([API README](../api/README.md)); the app ignores the rest.
+One folder per run, `/data/runs/<run_id>/`, with `run_id = <YYYYMMDD-HHMM>_<method>_<split>_<clusters>` (`-2`, `-3`, ... is added if that folder already exists). The first five files are the API's run-folder format ([API README](../api/README.md)); the app ignores the rest.
 
 | File | Description |
 |---|---|
@@ -45,7 +45,7 @@ uv run fusion-run --method tuned --split validation --clusters gold \
 | `--clusters` | `gold`, `pipeline` | `gold` |
 | `--from-run` | Validation run to reuse rules and thresholds from | |
 | `--final` | Required with `--split test` | |
-| `--tolerance` | Error tolerance for decisions | `0.01` |
+| `--tolerance` | Error tolerance for decisions: `0.01`, `0.02` or `0.05` | `0.01` |
 | `--industry-map` | `flagged`, `all`, `clear`, `none`: how industry labels are mapped to GICS ([details](src/fusion_engine/resources/README.md)) | `flagged` |
 
 `--split test` runs only with `--final` and `--from-run <validation run>`; `--split none` needs `--from-run`.
@@ -75,6 +75,11 @@ uv sync --group analysis   # then run the notebook
 ```
 
 `--madi-full` is a full MaDI-Bench clone (stored outputs of the published pipelines), not the input-only `data/raw/madi`.
+
+## Notes on the numbers
+
+- On a validation run, the rules and the thresholds are chosen on the same cells, so the validation error at a threshold is in-sample and somewhat optimistic. The test split reuses the rules and thresholds from a validation run (`--from-run`) and is run once (`--final`).
+- Gold clusters come from the benchmark's own labels: the gold provenance plus the positive entity-matching labels of all splits. A few are wrong in the benchmark itself (for example, `kuwait-projects` includes a Google record through a wrong label), so these clusters show fusion with near-perfect matching, not a clean test of matching.
 
 ## Docker
 

@@ -36,7 +36,10 @@ def test_naive_and_tuned_on_toy_gold(fixtures):
     choices, trials = tune_choices(gold, a2c, groups, s, "r")
     tuned = score_cells(gold, a2c, groups, fuse_all(groups, choices, "r"), s)
     assert len(naive) == 4 and not trials.empty
-    assert tuned["correct"].mean() >= naive["correct"].mean()
+    # naive (Forbes first) picks the short name "Acme"; tuning picks longest_string and gets all four right
+    assert naive["correct"].tolist() == [True, False, True, True]
+    assert choices["name"].rule == "longest_string"
+    assert tuned["correct"].all()
     assert tuned["gold_in_candidates"].all()
 
 

@@ -81,7 +81,8 @@ def parse_args(argv=None) -> argparse.Namespace:
     ap.add_argument("--pairs", default=f"{DEFAULT_MATCHING}/pairs.csv")
     ap.add_argument("--from-run", default=None, help="validation run folder to reuse rules and thresholds from")
     ap.add_argument("--final", action="store_true", help="required for --split test (run the test set once)")
-    ap.add_argument("--tolerance", type=float, default=DEFAULT_TOLERANCE, help="tolerance used for decisions")
+    ap.add_argument("--tolerance", type=float, choices=TOLERANCES, default=DEFAULT_TOLERANCE,
+                    help="tolerance used for decisions (one of the tolerances thresholds are computed for)")
     ap.add_argument("--out-root", default=DEFAULT_OUT_ROOT)
     ap.add_argument("--run-id", default=None)
     ap.add_argument("--n-boot", type=int, default=N_BOOT)
@@ -103,8 +104,14 @@ def parse_args(argv=None) -> argparse.Namespace:
 def main(argv=None) -> Path:
     args = parse_args(argv)
     run_id = args.run_id or f"{datetime.now(timezone.utc):%Y%m%d-%H%M}_{args.method}_{args.split}_{args.clusters}"
+    if not args.run_id:  # two runs in the same minute: add -2, -3, ...
+        base, n = run_id, 2
+        while (Path(args.out_root) / run_id).exists():
+            run_id, n = f"{base}-{n}", n + 1
     out = Path(args.out_root) / run_id
-    out.mkdir(parents=True, exist_ok=False)
+    if out.exists():
+        raise SystemExit(f"run folder {out} already exists; choose another --run-id")
+    out.mkdir(parents=True)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s",
                         handlers=[logging.FileHandler(out / "run.log"), logging.StreamHandler()], force=True)
     log.info("fusion-engine %s | run_id=%s", __version__, run_id)

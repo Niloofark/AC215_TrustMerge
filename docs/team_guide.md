@@ -137,8 +137,6 @@ Columns `record_id`, `source`, `cluster_id`. Every source record appears exactly
 
 The JSON file holds the run details plus the scores from MaDI-Bench's `score_fusion` (`overall_accuracy_all_gold`, `overall_accuracy_evaluated`, `gold_coverage`, `attribute_cell_coverage`, `gold_cells_total`, `gold_cells_gradeable`, per-attribute accuracy). The parquet file has `anchor_id`, `attribute`, `fused_value`, `gold_value`, `correct`.
 
-From MS3, the JSON also gets a `cost` block (tokens, US$, p50/p95 latency) for methods that call a model (LLM, Jev).
-
 From MS3, the JSON file also has a `cost` block for methods that call a model (Jev or an LLM): input and output tokens, cost in USD, and p50/p95 latency per 1,000 decisions, so we can compare methods on cost as well as accuracy.
 
 The accept/review metrics (curves, thresholds, bootstrap) live in fusion's `metrics.json`, so each number is computed in one place. Fusion scores cells with the same MaDI-Bench code, and a test checks that its totals match `score_fusion` exactly.
