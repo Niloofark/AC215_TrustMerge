@@ -290,7 +290,7 @@ export interface components {
             decision: components["schemas"]["DecisionOut"] | null;
             /**
              * Final Sources
-             * @description Distinct source names whose candidate values agree with the final value under the attribute rule, falling back to record IDs for unnamed sources. Empty when no candidate supports the final value.
+             * @description Distinct source names whose candidate values agree with the final value under the attribute rule (for key people: the lists it combines, when together they give every name), falling back to record IDs for unnamed sources. Empty when no candidate supports the final value.
              */
             final_sources: string[];
             /** History */
@@ -429,8 +429,12 @@ export interface components {
             value: string | null;
             /** Previous Value */
             previous_value: string;
-            /** Confidence */
-            confidence: number | null;
+            /**
+             * Fusion Decision
+             * @description The run's own label for the cell when the reviewer acted, at the default threshold.
+             * @enum {string}
+             */
+            fusion_decision: "accept" | "review" | "unresolved";
             /** Reviewer */
             reviewer: string;
             /** Note */
@@ -460,11 +464,20 @@ export interface components {
         OptionOut: {
             /** Value */
             value: string;
-            /** Sources */
+            /**
+             * Sources
+             * @description Sources that give this value. A selected option with `support` 0 and sources is a key-people list that combines those sources' lists: they are credited, but none gives it whole, and each backs it by construction, so show them as combined, not as a share.
+             */
             sources: string[];
-            /** Record Ids */
+            /**
+             * Record Ids
+             * @description Records behind `sources`.
+             */
             record_ids: string[];
-            /** Support */
+            /**
+             * Support
+             * @description Candidates that give this value; 0 for a value no source gives.
+             */
             support: number;
             /** Share */
             share: number;

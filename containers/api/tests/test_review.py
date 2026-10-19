@@ -74,6 +74,51 @@ class TestOptions:
         assert opts[0].value == "300" and opts[0].is_selected and opts[0].support == 0
         assert len(opts) == 3
 
+    def test_an_aggregate_credits_no_source(self):
+        # 103.5 is within 2 % of 101.9 but not of its group's 100; only key-people lists are
+        # credited on the added option, so it still lists no source.
+        opts = options_for(_cell("assets", "103.5", [("forbes", "100"), ("dbpedia", "101.9")]))
+        assert [(o.value, o.sources) for o in opts if o.is_selected] == [("103.5", [])]
+
+
+class TestCombinedKeyPeople:
+    """Fusion combines the founders the sources list (Smiths Group in the validation gold)."""
+
+    SMITH = '["Samuel Smith (watchmaker)"]'
+    BRADSHAW = '["Candace Bradshaw"]'
+    COMBINED = '["Samuel Smith (watchmaker)", "Candace Bradshaw"]'
+
+    def _combined(self):
+        return _cell("keypeople", self.COMBINED, [("dbpedia", self.SMITH), ("fullcontact", self.BRADSHAW)])
+
+    def test_confidence_still_needs_the_same_list(self):
+        # A combined list is backed by every source by construction, so agreement would say
+        # nothing about a wrong match; confidence keeps exact matching: (0 + 1) / (2 + 2).
+        cell = self._combined()
+        assert (cell.support, cell.n_sources, cell.confidence) == (0, 2, 0.25)
+
+    def test_combined_option_lists_the_sources_it_combines(self):
+        opts = options_for(self._combined())
+        assert [(o.value, o.sources, o.record_ids, o.support, o.is_selected) for o in opts] == [
+            # credited, not given whole: support 0 with sources marks a combined list
+            (self.COMBINED, ["dbpedia", "fullcontact"], ["r0", "r1"], 0, True),
+            (self.SMITH, ["dbpedia"], ["r0"], 1, False),
+            (self.BRADSHAW, ["fullcontact"], ["r1"], 1, False),
+        ]
+
+    def test_evidence_says_the_list_combines_the_sources(self):
+        cell = self._combined()
+        assert evidence_for(cell, options_for(cell)) == (
+            "0 of 2 sources agree with the selected value. "
+            "No single source gives this list; it combines the names of 2 sources. "
+            "Sources give 2 different values."
+        )
+
+    def test_a_list_with_a_name_from_no_source_is_not_credited(self):
+        cell = _cell("keypeople", '["Samuel Smith (watchmaker)", "Bogus Person"]', [("dbpedia", self.SMITH)])
+        assert options_for(cell)[0].sources == []
+        assert "does not appear in any source" in evidence_for(cell, options_for(cell))
+
 
 class TestEvidence:
     def test_numeric_spread(self):

@@ -28,7 +28,7 @@ Requires Python 3.12 and uv. Starting from the repository root:
 ```bash
 cd containers/api
 uv sync
-TM_RUNS_DIR=../../data/runs TM_STATE_DIR=../../data/app_state uv run uvicorn trustmerge_api.main:app --reload --port 9000
+TM_RUNS_DIR=../../data/runs TM_REVIEWS_DIR=../../data/reviews uv run uvicorn trustmerge_api.main:app --reload --port 9000
 ```
 
 The API is available at http://localhost:9000/docs. The relative data paths above
@@ -53,7 +53,7 @@ describes the shared checks and optional Git hooks.
 | Variable | Default | Meaning |
 |---|---|---|
 | `TM_RUNS_DIR` | `/data/runs` | Folder with one sub-folder per fusion run |
-| `TM_STATE_DIR` | `/data/app_state` | Where reviewer decisions are written |
+| `TM_REVIEWS_DIR` | `/data/reviews` | Where reviewer decisions are written, one `<run_id>.jsonl` per run |
 | `TM_INCLUDE_SAMPLE_RUN` | `true` | Also list the bundled sample run |
 | `TM_DEFAULT_THRESHOLD` | `0.75` | Auto-accept threshold when a request does not pass one |
 | `TM_CORS_ORIGINS` | `http://localhost:5173,http://localhost:3000` | Allowed browser origins |
@@ -72,8 +72,17 @@ run under `data/runs/<run_id>/`. The run id is the folder name (letters, digits,
 | `scores.json` | no | The JSON written by `madi-score-fusion`, keyed by split (`validation`, `test`). |
 | `run.json` | no | `{"method": ..., "description": ..., "created_at": ...}` shown in the app. |
 
-Run folders are read-only to the API. Decisions go to `TM_STATE_DIR/<run_id>/decisions.jsonl`,
-so pipeline outputs stay reproducible under DVC and reviewer work is kept separately.
+Other files in a run folder are ignored, such as the fusion container's `fusion_decisions.jsonl`,
+`metrics.json`, and `manifest.json`.
+
+Run folders are read-only to the API. Reviewer decisions go to `TM_REVIEWS_DIR/<run_id>.jsonl`,
+so pipeline outputs stay reproducible under DVC and reviewer work is kept separately. Each line
+follows the team's review format (`docs/shared_formats/review.schema.json`, schema version 1):
+`cluster_id`, `attribute`, `action`, `final_value`, `fusion_chosen_value`, `fusion_decision` (the
+run's own label at the default threshold), `reviewer`, `comment`, `seconds_spent` (not recorded
+yet), and `timestamp`. The format allows no other fields, so the API derives `cell_id` from cluster
+and attribute and `decision_id` from the line number when it reads the log. A line that cannot be
+read is skipped with a warning, and the next decision starts on a new line.
 A decision records the fused value it was made against. If a later pipeline run changes that value,
 the decision is stale: it stays in the history but no longer applies, and the cell returns to the queue.
 A run folder with a malformed file is reported as invalid and left out of `/api/runs`; the other runs still load.
@@ -98,6 +107,18 @@ threshold of 0.75, a value is auto-accepted only when at least two sources agree
 disagree. "Agree" follows the MaDI-Bench strict rules for the Companies task: same words for
 name, country, and city; within 2 % for assets and revenue; same year for founded; same set of
 names for key people; identical industry.
+
+Key people need care because fusion combines the names the sources list: for Smiths Group,
+DBpedia's Samuel Smith and FullContact's Candace Bradshaw, as in the gold. For provenance, a
+combined list credits the sources it combines: a source list counts when every name it lists is in
+the value and the counted lists together give every name. This decides the sources of the
+combined option (selected, `support` 0, shown as "combines dbpedia, fullcontact" with no share),
+`final_sources`, and the export's `keypeople_sources`. It also credits a source whose list is part
+of a fused list that another source gives whole. An edit that adds a name no source lists stays
+`reviewer`. Confidence keeps exact matching: every source backs a combined
+list by construction, so that agreement could not tell a correct union from a wrong match, such
+as JPMorgan's founders merged with Chase Aircraft's. Runs from the fusion container carry the
+engine's own confidence instead.
 
 A cell with no value from any source is unresolved. Everything else below the threshold goes to
 review. When `candidates.csv` carries a `score` column (MS3 calibrated model), confidence becomes
@@ -127,7 +148,7 @@ Full schema at `/docs` (Swagger) and `/openapi.json`. The frontend builds its ty
 | GET | `/api/runs/{run_id}/decisions` | Decision log |
 | GET | `/api/runs/{run_id}/records` | Consolidated records with the status of every value |
 | GET | `/api/runs/{run_id}/export.csv` | Consolidated CSV with status, confidence, and source records per value. Confidence is blank when a reviewer chose a value other than the fused one. Text that a spreadsheet would run as a formula gets a leading `'` |
-| GET | `/api/runs/{run_id}/decisions.jsonl` | Decision log download |
+| GET | `/api/runs/{run_id}/decisions.jsonl` | Decision log download (`<run_id>_reviews.jsonl`, in the review format above) |
 
 Cell details include `final_sources`: distinct source names whose candidate values
 agree with the final value, using the attribute's normalization rule. An unnamed
@@ -143,7 +164,7 @@ or `reviewer` for an edited value with no source support.
 | `src/trustmerge_api/runs.py` | Reads run folders, builds cells, computes confidence, caches runs |
 | `src/trustmerge_api/agreement.py` | Per-attribute rules for "same fact" |
 | `src/trustmerge_api/review.py` | Three-way status, candidate options, evidence sentence |
-| `src/trustmerge_api/decisions.py` | Append-only decision log |
+| `src/trustmerge_api/reviews.py` | Append-only reviewer log in the team's review format |
 | `src/trustmerge_api/export.py` | Consolidated CSV with provenance |
 | `src/trustmerge_api/schema.py` | Target schema and the upload column-mapping suggester |
 | `src/trustmerge_api/importers/pydi_debug.py` | PyDI output to run folder |

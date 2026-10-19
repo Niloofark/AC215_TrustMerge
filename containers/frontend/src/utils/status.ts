@@ -28,3 +28,14 @@ const ACTION_LABELS: Record<DecisionOut["action"], string> = {
 export function actionLabel(action: DecisionOut["action"]): string {
   return ACTION_LABELS[action];
 }
+
+const FUSION_DECISION_LABELS: Record<DecisionOut["fusion_decision"], string> = {
+  accept: "auto-accepted",
+  review: "needed review",
+  unresolved: "unresolved",
+};
+
+/** The run's own label for a value when a reviewer acted on it. */
+export function fusionDecisionLabel(decision: DecisionOut["fusion_decision"]): string {
+  return FUSION_DECISION_LABELS[decision];
+}

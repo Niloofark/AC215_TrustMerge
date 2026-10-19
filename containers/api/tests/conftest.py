@@ -87,7 +87,7 @@ def runs_dir(tmp_path: Path) -> Path:
 def settings(tmp_path: Path, runs_dir: Path) -> Settings:
     return Settings(
         runs_dir=runs_dir,
-        state_dir=tmp_path / "state",
+        reviews_dir=tmp_path / "reviews",
         sample_runs_dir=None,
         schema_path=SCHEMA,
         default_threshold=0.75,

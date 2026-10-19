@@ -11,7 +11,8 @@ A run is a folder `<runs_dir>/<run_id>/` that the fusion step writes:
     scores.json      optional  output of madi-score-fusion (keys: validation, test)
     run.json         optional  {"method", "description", "created_at", ...}
 
-Run folders are treated as read-only. Reviewer decisions live in the state folder instead,
+Run folders are treated as read-only, and other files in them (such as the fusion container's
+fusion_decisions.jsonl and metrics.json) are ignored. Reviewer decisions live in the reviews folder,
 so pipeline outputs stay reproducible and versioned by DVC.
 """
 
@@ -95,6 +96,10 @@ def entity_key_for(cluster_id: str) -> str:
     return hashlib.sha1(cluster_id.encode("utf-8")).hexdigest()[:10]
 
 
+def cell_id_for(cluster_id: str, attribute: str) -> str:
+    return f"{entity_key_for(cluster_id)}.{attribute}"
+
+
 def agreement_confidence(support: int, n_sources: int) -> float:
     """Laplace-smoothed share of sources that agree with the fused value.
 
@@ -159,7 +164,7 @@ def build_cell(
         confidence = agreement_confidence(len(agreeing_sources), len(present_sources))
 
     return Cell(
-        cell_id=f"{entity_key}.{attribute}",
+        cell_id=cell_id_for(cluster_id, attribute),
         entity_key=entity_key,
         cluster_id=cluster_id,
         attribute=attribute,

@@ -2,7 +2,9 @@
 
 import csv
 import io
+import json
 import os
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -150,7 +152,7 @@ class TestDecisions:
         )
         assert r1.status_code == 201
         assert r1.json()["previous_value"] == "500000000"
-        assert r1.json()["confidence"] == 0.5
+        assert r1.json()["fusion_decision"] == "review"  # 0.5 is below the 0.75 default
         client.post(
             "/api/runs/tiny/decisions",
             json={"cell_id": cid, "action": "edit", "value": "550000000"},
@@ -177,6 +179,108 @@ class TestDecisions:
         assert len(client.get("/api/runs/tiny/decisions").json()) == 2
         lines = client.get("/api/runs/tiny/decisions.jsonl").text.strip().splitlines()
         assert len(lines) == 2
+
+    def test_review_log_follows_the_shared_review_format(self, client, settings):
+        # docs/shared_formats/review.schema.json: these fields and no others
+        cid = cell_id(client, "tiny", "Acme", "revenue")
+        body = {"cell_id": cid, "action": "edit", "value": "550000000", "reviewer": "lily", "note": "10-K"}
+        client.post("/api/runs/tiny/decisions", json=body)
+        [line] = (settings.reviews_dir / "tiny.jsonl").read_text().splitlines()
+        review = json.loads(line)
+        timestamp = review.pop("timestamp")
+        assert review == {
+            "schema_version": 1,
+            "run_id": "tiny",
+            "cluster_id": "c1",
+            "attribute": "revenue",
+            "action": "edit",
+            "final_value": "550000000",
+            "fusion_chosen_value": "500000000",
+            "fusion_decision": "review",
+            "reviewer": "lily",
+            "comment": "10-K",
+            "seconds_spent": None,
+        }
+        assert datetime.fromisoformat(timestamp).tzinfo is not None
+
+    def test_review_log_records_what_the_reviewer_saw(self, client, settings):
+        accepted = cell_id(client, "tiny", "Acme", "name")  # 0.75: auto-accepted at the default
+        empty = cell_id(client, "tiny", "Globex", "founded")  # nothing fused
+        none = cell_id(client, "tiny", "Acme", "keypeople")  # no source has a value
+        client.post("/api/runs/tiny/decisions", json={"cell_id": accepted, "action": "unresolved"})
+        client.post("/api/runs/tiny/decisions", json={"cell_id": empty, "action": "edit", "value": "1950"})
+        client.post("/api/runs/tiny/decisions", json={"cell_id": none, "action": "edit", "value": "Ada"})
+        lines = (settings.reviews_dir / "tiny.jsonl").read_text().splitlines()
+        reviews = [json.loads(line) for line in lines]
+        assert [(r["fusion_decision"], r["fusion_chosen_value"], r["final_value"]) for r in reviews] == [
+            ("accept", "Acme", None),
+            ("review", None, "1950"),
+            ("unresolved", None, "Ada"),
+        ]
+
+    def test_a_broken_review_line_is_skipped_and_not_extended(self, client, settings):
+        # Another writer (MS5 simulated reviewers) could leave a truncated last line.
+        cid = cell_id(client, "tiny", "Acme", "city")
+        client.post("/api/runs/tiny/decisions", json={"cell_id": cid, "action": "accept"})
+        log = settings.reviews_dir / "tiny.jsonl"
+        log.write_text(log.read_text() + '{"schema_version": 1, "run_id": "ti')
+        assert client.get("/api/runs/tiny").status_code == 200
+        posted = client.post("/api/runs/tiny/decisions", json={"cell_id": cid, "action": "unresolved"}).json()
+        lines = log.read_text().splitlines()
+        assert len(lines) == 3 and json.loads(lines[2])["action"] == "unresolved"
+        history = client.get(f"/api/runs/tiny/cells/{cid}").json()["history"]
+        assert [(h["decision_id"], h["action"]) for h in history] == [("1", "accept"), ("3", "unresolved")]
+        assert posted["decision_id"] == "3"
+
+    @pytest.mark.parametrize(
+        "change",
+        [
+            {"action": "reject"},  # an action the API does not know
+            {"fusion_decision": "maybe"},
+            {"final_value": 1950},  # not a string
+            {"cluster_id": 5},
+        ],
+    )
+    def test_a_review_outside_the_format_is_skipped(self, client, settings, change):
+        # Another writer (MS5 simulated reviewers, a later schema version) can add lines the API
+        # cannot use; the run must still load, and the line stays in the raw log.
+        cid = cell_id(client, "tiny", "Acme", "city")
+        client.post("/api/runs/tiny/decisions", json={"cell_id": cid, "action": "accept"})
+        log = settings.reviews_dir / "tiny.jsonl"
+        [line] = log.read_text().splitlines()
+        log.write_text(log.read_text() + json.dumps({**json.loads(line), **change}) + "\n")
+        for path in ("/api/runs/tiny", "/api/runs/tiny/records", "/api/runs/tiny/export.csv"):
+            assert client.get(path).status_code == 200, path
+        assert [d["decision_id"] for d in client.get("/api/runs/tiny/decisions").json()] == ["1"]
+        assert len(client.get(f"/api/runs/tiny/cells/{cid}").json()["history"]) == 1
+        assert len(client.get("/api/runs/tiny/decisions.jsonl").text.splitlines()) == 2
+
+    def test_unicode_line_separators_stay_inside_one_review(self, client):
+        # JSON leaves U+2028, U+2029 and U+0085 unescaped; str.splitlines() would break on them.
+        cid = cell_id(client, "tiny", "Acme", "city")
+        note = "from the PDF:\u2028page 2\u2029end\x85"
+        client.post("/api/runs/tiny/decisions", json={"cell_id": cid, "action": "accept", "note": note})
+        posted = client.post("/api/runs/tiny/decisions", json={"cell_id": cid, "action": "unresolved"}).json()
+        history = client.get(f"/api/runs/tiny/cells/{cid}").json()["history"]
+        assert [(h["decision_id"], h["note"]) for h in history] == [("1", note), ("2", None)]
+        assert posted["decision_id"] == "2"
+
+    def test_reviews_read_back_with_cell_and_line_ids(self, client):
+        cid = cell_id(client, "tiny", "Acme", "city")
+        client.post("/api/runs/tiny/decisions", json={"cell_id": cid, "action": "accept"})
+        client.post("/api/runs/tiny/decisions", json={"cell_id": cid, "action": "edit", "value": "Cambridge"})
+        history = client.get(f"/api/runs/tiny/cells/{cid}").json()["history"]
+        assert [(h["cell_id"], h["action"], h["value"]) for h in history] == [
+            (cid, "accept", "Boston"),
+            (cid, "edit", "Cambridge"),
+        ]
+        assert len({h["decision_id"] for h in history}) == 2
+        download = client.get("/api/runs/tiny/decisions.jsonl")
+        assert 'filename="tiny_reviews.jsonl"' in download.headers["content-disposition"]
+        assert [json.loads(line)["final_value"] for line in download.text.splitlines()] == [
+            "Boston",
+            "Cambridge",
+        ]
 
     def test_accept_rejects_empty_and_invented_values(self, client):
         # Globex founded: fused value empty, one source says 1950

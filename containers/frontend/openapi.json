@@ -927,7 +927,7 @@
                         },
                         "type": "array",
                         "title": "Final Sources",
-                        "description": "Distinct source names whose candidate values agree with the final value under the attribute rule, falling back to record IDs for unnamed sources. Empty when no candidate supports the final value."
+                        "description": "Distinct source names whose candidate values agree with the final value under the attribute rule (for key people: the lists it combines, when together they give every name), falling back to record IDs for unnamed sources. Empty when no candidate supports the final value."
                     },
                     "history": {
                         "items": {
@@ -1306,16 +1306,15 @@
                         "type": "string",
                         "title": "Previous Value"
                     },
-                    "confidence": {
-                        "anyOf": [
-                            {
-                                "type": "number"
-                            },
-                            {
-                                "type": "null"
-                            }
+                    "fusion_decision": {
+                        "type": "string",
+                        "enum": [
+                            "accept",
+                            "review",
+                            "unresolved"
                         ],
-                        "title": "Confidence"
+                        "title": "Fusion Decision",
+                        "description": "The run's own label for the cell when the reviewer acted, at the default threshold."
                     },
                     "reviewer": {
                         "type": "string",
@@ -1347,7 +1346,7 @@
                     "action",
                     "value",
                     "previous_value",
-                    "confidence",
+                    "fusion_decision",
                     "reviewer",
                     "note",
                     "created_at"
@@ -1402,18 +1401,21 @@
                             "type": "string"
                         },
                         "type": "array",
-                        "title": "Sources"
+                        "title": "Sources",
+                        "description": "Sources that give this value. A selected option with `support` 0 and sources is a key-people list that combines those sources' lists: they are credited, but none gives it whole, and each backs it by construction, so show them as combined, not as a share."
                     },
                     "record_ids": {
                         "items": {
                             "type": "string"
                         },
                         "type": "array",
-                        "title": "Record Ids"
+                        "title": "Record Ids",
+                        "description": "Records behind `sources`."
                     },
                     "support": {
                         "type": "integer",
-                        "title": "Support"
+                        "title": "Support",
+                        "description": "Candidates that give this value; 0 for a value no source gives."
                     },
                     "share": {
                         "type": "number",

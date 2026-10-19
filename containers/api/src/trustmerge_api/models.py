@@ -97,9 +97,15 @@ class CandidateOut(BaseModel):
 
 class OptionOut(BaseModel):
     value: str
-    sources: list[str]
-    record_ids: list[str]
-    support: int
+    sources: list[str] = Field(
+        description=(
+            "Sources that give this value. A selected option with `support` 0 and sources is a "
+            "key-people list that combines those sources' lists: they are credited, but none gives "
+            "it whole, and each backs it by construction, so show them as combined, not as a share."
+        )
+    )
+    record_ids: list[str] = Field(description="Records behind `sources`.")
+    support: int = Field(description="Candidates that give this value; 0 for a value no source gives.")
     share: float
     score: float | None
     is_selected: bool
@@ -131,7 +137,9 @@ class DecisionOut(BaseModel):
     action: Literal["accept", "edit", "unresolved"]
     value: str | None
     previous_value: str
-    confidence: float | None
+    fusion_decision: Literal["accept", "review", "unresolved"] = Field(
+        description="The run's own label for the cell when the reviewer acted, at the default threshold."
+    )
     reviewer: str
     note: str | None
     created_at: str
@@ -161,7 +169,8 @@ class CellDetail(CellOut):
     final_sources: list[str] = Field(
         description=(
             "Distinct source names whose candidate values agree with the final value "
-            "under the attribute rule, falling back to record IDs for unnamed sources. "
+            "under the attribute rule (for key people: the lists it combines, when together "
+            "they give every name), falling back to record IDs for unnamed sources. "
             "Empty when no candidate supports the final value."
         )
     )
