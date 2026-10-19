@@ -159,7 +159,7 @@ jobs:
               `run.json`; see `RUN_FILES` in `runs.py` and the committed
               fixture `containers/api/sample_data/runs/p1_sample`) and writes reviewer
               decisions under `TM_STATE_DIR`. Python 3.12, uv, ruff, pytest
-              (`make api-test`).
+              (`just api-test`).
             - `frontend` — React 18 + Vite + TypeScript review app. API types
               are generated from `containers/frontend/openapi.json` into
               `src/api/schema.d.ts` (`npm run gen:api`). Build is
@@ -171,9 +171,11 @@ jobs:
             to have its own Dockerfile, uv `pyproject.toml` and `uv.lock` (a
             course requirement; the pipeline containers are still just a
             Dockerfile); the frontend uses `package.json` +
-            `package-lock.json`. `docker-compose.yml` and the `Makefile`
-            (`make app`, `make api-test`) are the one-command entry points the
-            course grades.
+            `package-lock.json`. Read the checked-out README and task-runner
+            file for the supported startup and test commands. Statically check
+            that those commands resolve from a clean clone (recipes exist and
+            referenced paths and files are committed). Do not infer a course
+            requirement for a particular task runner from this workflow.
 
             # Step 0 — Load context
             1. Read `.claude-pr-context.md` at the repo root for PR metadata.
@@ -222,8 +224,8 @@ jobs:
             **Containers and data:**
             7. **Build parity**: a dependency added to `pyproject.toml` without
                an updated `uv.lock`, or to `package.json` without an updated
-               `package-lock.json`; Dockerfile, compose, or Makefile changes
-               that would break `make app` / `docker compose up` from a clean
+               `package-lock.json`; Dockerfile, compose, or task-runner changes
+               that would break the documented startup commands from a clean
                clone.
             8. **Data hygiene**: raw or derived data, model weights, or other
                large files committed to git instead of DVC (`.dvc` pointer
@@ -285,7 +287,7 @@ jobs:
               `.env` files, or tokens committed anywhere — code, notebooks,
               fixtures, Dockerfiles, compose, or CI workflows.
             - **Injection**: shell/command injection in subprocess calls or
-              Makefile/Docker steps built from input, unsafe string
+              justfile/Docker steps built from input, unsafe string
               interpolation into queries or HTML.
             - **Input handling**: path traversal, unsafe deserialization
               (`pickle`, `yaml.load`), SSRF in server-side fetches, upload

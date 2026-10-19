@@ -4,57 +4,343 @@ AC215 Fall 2026 project by Niloofar Karimi, Lily Nguyen, Farzin Golkhosh, and An
 
 Organizations hold the same company under different names across systems, and the copies disagree. TrustMerge fuses company records from Forbes, DBpedia, and FullContact (the Companies task of [MaDI-Bench](https://github.com/wbsg-uni-mannheim/MaDI-Bench)) and gives every fused value a confidence. Values above a threshold are accepted automatically. The rest go to a reviewer with the candidate values and their sources. The goal is to raise the share of values accepted automatically while keeping the error rate of accepted values below a chosen tolerance.
 
-Ingestion, the API, and the review app are implemented. Matching, fusion, evaluation, and a separate preprocessing container are scaffolds. The app currently reads stored fusion runs and uses source agreement for confidence; see the [API README](containers/api/README.md) for the scoring rules.
+Ingestion, fusion, the API, and the review app are implemented. Matching, evaluation, and a separate preprocessing container are scaffolds. The app currently reads stored fusion runs and uses source agreement for confidence; see the [API README](containers/api/README.md) for the scoring rules.
 
 ## Repository layout
 
 | Path | Content |
 |---|---|
+| `justfile` | Project commands for running the app, tests, API generation, and P1 imports (`just --list`) |
 | `containers/ingestion` | Schema matching, PyDI normalization, and one cleaned CSV per source ([README](containers/ingestion/README.md)) |
-| `containers/preprocessing`, `containers/matching`, `containers/fusion`, `containers/evaluation` | Scaffolds for the remaining pipeline stages |
+| `containers/fusion` | Fusion baselines, per-value confidence, accept/review decisions, thresholds, and error analysis ([README](containers/fusion/README.md)) |
+| `containers/preprocessing`, `containers/matching`, `containers/evaluation` | Scaffolds for the remaining pipeline stages |
 | `containers/api` | FastAPI service: runs, review queue, decisions, provenance export ([README](containers/api/README.md)) |
 | `containers/frontend` | React review app ([README](containers/frontend/README.md)) |
 | `data/raw/madi/` | Committed MaDI-Bench inputs at the team-pinned revision ([provenance](data/raw/madi/SOURCE.md)) |
 | `data/normalized/` | Committed source CSVs and the cached schema mapping |
 | `data/runs/<run_id>/` | Local fusion runs read by the API; ignored by Git |
+| `data/app_state/<run_id>/` | Append-only reviewer decision logs; ignored by Git |
 | `docs/` | [Project plan](docs/plan.md), [team guide (PDF)](docs/TrustMerge_Team_Guide.pdf), and [Claude PR reviewer](docs/pr-reviewer.md) |
+| `AGENTS.md` | Repository instructions for coding agents, including the required PR review loop |
+| `CLAUDE.md`, `GEMINI.md` | Import the shared instructions from `AGENTS.md` for Claude Code and Gemini CLI |
+
+## Architecture
+
+The architecture is drawn in the [C4 model](https://c4model.com/): a system context diagram (level 1) and a container diagram (level 2). In the course's terms, these are the solution and technical architecture views.
+
+### System context
+
+```mermaid
+---
+title: System context diagram for TrustMerge
+config:
+  flowchart:
+    wrappingWidth: 200
+    diagramPadding: 8
+---
+flowchart TB
+    accTitle: System context diagram for TrustMerge (C4 level 1)
+    accDescr: A reviewer uses TrustMerge in a web browser to review uncertain values and export consolidated records. A pipeline operator runs ingestion and the P1 importer with Docker and just. TrustMerge requests a schema mapping from Gemini on Vertex AI when no cached mapping exists, and imports stored P1 outputs from a local clone of the MaDI-Bench repository.
+
+    reviewer@{ shape: person, label: "<b>Reviewer</b><br/><small>[Person]</small><br/><small>Checks uncertain values and exports consolidated records.</small>" }
+    operator@{ shape: person, label: "<b>Pipeline operator</b><br/><small>[Person]</small><br/><small>Team member who runs the batch jobs by hand.</small>" }
+    tm["<b>TrustMerge</b><br/><small>[Software System]</small><br/><small>Gives fused company values a confidence and sends uncertain ones to a reviewer.</small>"]
+    gemini["<b>Gemini on Vertex AI</b><br/><small>[Software System, external]</small><br/><small>Google LLM that proposes schema mappings.</small>"]
+    madi["<b>MaDI-Bench repository</b><br/><small>[Software System, external]</small><br/><small>Public benchmark: inputs, gold labels, stored P1 outputs.</small>"]
+
+    reviewer -- "Reviews uncertain values and exports consolidated records<br/><small>[web browser, HTTP]</small>" --> tm
+    operator -- "Runs ingestion and the P1 importer<br/><small>[Docker, just]</small>" --> tm
+    tm -- "Requests a schema mapping when no cached mapping exists<br/><small>[HTTPS, Vertex AI]</small>" --> gemini
+    tm -- "Imports stored P1 outputs from a local clone of<br/><small>[Git clone, read-only mount]</small>" --> madi
+
+    classDef person fill:#08427B,stroke:#5A8FCC,color:#fff
+    classDef system fill:#1168BD,stroke:#0B4884,color:#fff
+    classDef external fill:#6B6B6B,stroke:#B0B0B0,stroke-width:2px,color:#fff
+    class reviewer,operator person
+    class tm system
+    class gemini,madi external
+```
+
+Dark-blue figures are people, the blue box is TrustMerge, and grey boxes are external systems. Each arrow points from the element that starts the interaction; its label gives the intent, then the technology in brackets. P1 is MaDI-Bench's human-designed PyDI pipeline, whose stored output TrustMerge imports. MaDI-Bench's inputs and gold labels are not fetched at run time: an unchanged copy pinned to one upstream revision is committed in `data/raw/madi/` ([provenance](data/raw/madi/SOURCE.md)) and appears below as the Benchmark inputs store.
+
+### Containers
+
+```mermaid
+---
+title: Container diagram for TrustMerge
+config:
+  flowchart:
+    wrappingWidth: 200
+    diagramPadding: 8
+---
+flowchart TB
+    accTitle: Container diagram for TrustMerge (C4 level 2)
+    accDescr: A reviewer, outside the dashed TrustMerge boundary, uses the React review app in the browser. The nginx web server delivers the app to the browser and proxies its /api/ calls to the FastAPI API, which scores confidence, reads run folders, appends to and reads decision logs, exports records and previews uploaded CSV files. A pipeline operator runs the Ingestion CLI, which reads source tables, the target schema, taxonomies and the mapping gold from Benchmark inputs (the pinned MaDI-Bench copy), reads the cached schema mapping from and writes normalized CSV tables to Normalized data, and asks Gemini on Vertex AI for a mapping when no cache exists. The operator also runs the P1 importer, which reads stored P1 output from a sparse clone of the MaDI-Bench repository and writes a run folder. Planned and drawn dashed: Matching will read the normalized tables and pass clusters to Fusion; Fusion will read source values from Normalized data and write runs to the run folders; Evaluation will read fusion gold labels from Benchmark inputs, read fused values and membership from the run folders and write benchmark scores to them.
+
+    %% Statement order is tuned for the ELK layout; reordering lines changes the drawing.
+    %% Labels are hand-wrapped to keep the drawing at most about 1058px wide (scale 0.85 or more
+    %% in GitHub's 900px README column); recheck the width and label overlaps after any wording change.
+    operator@{ shape: person, label: "<b>Pipeline operator</b><br/><small>[Person]</small><br/><small>Team member who<br/>runs the batch<br/>jobs by hand.</small>" }
+    reviewer@{ shape: person, label: "<b>Reviewer</b><br/><small>[Person]</small><br/><small>Checks uncertain<br/>values and exports<br/>consolidated records.</small>" }
+    subgraph tm["<b>TrustMerge</b><br/><small>[Software System]</small>"]
+        match["<b>Matching</b><br/><small>[Container: Python,<br/>planned]</small><br/><small>Will cluster records of<br/>the same company.</small>"]
+        raw@{ shape: cyl, label: "<b>Benchmark inputs</b><br/><small>[Container: CSV, JSON,<br/>XML files in<br/>data/raw/madi]</small><br/><small>Pinned MaDI-Bench copy:<br/>source tables, schema,<br/>taxonomies, gold labels.</small>" }
+        evalc["<b>Evaluation</b><br/><small>[Container: Python,<br/>planned]</small><br/><small>Will score fused values<br/>against gold labels.</small>"]
+        ingest["<b>Ingestion</b><br/><small>[Container: Python CLI,<br/>PyDI]</small><br/><small>Batch job: maps source<br/>columns to the target<br/>schema, normalizes values.</small>"]
+        fuse["<b>Fusion</b><br/><small>[Container: Python,<br/>planned]</small><br/><small>Will fuse each cluster into<br/>values and candidates.</small>"]
+        norm@{ shape: cyl, label: "<b>Normalized data</b><br/><small>[Container: CSV files in<br/>data/normalized]</small><br/><small>One table per source and<br/>the schema-mapping cache.</small>" }
+        app["<b>Review app</b><br/><small>[Container: TypeScript,<br/>React SPA in the<br/>browser]</small><br/><small>Lets the reviewer<br/>decide values and<br/>download exports.</small>"]
+        web["<b>Web server</b><br/><small>[Container: nginx]</small><br/><small>Serves the built app<br/>and proxies /api/ to<br/>the API.</small>"]
+        api["<b>API</b><br/><small>[Container: Python,<br/>FastAPI]</small><br/><small>Scores confidence,<br/>serves the review queue,<br/>records decisions,<br/>exports records,<br/>previews uploaded CSVs;<br/>ships the p1_sample run.</small>"]
+        logs@{ shape: cyl, label: "<b>Decision logs</b><br/><small>[Container:<br/>JSONL files in<br/>data/app_state]</small><br/><small>Append-only<br/>reviewer decisions<br/>per run.</small>" }
+        runs@{ shape: cyl, label: "<b>Run folders</b><br/><small>[Container: CSV + JSON<br/>files in data/runs]</small><br/><small>Fused values, candidates<br/>and benchmark scores.</small>" }
+        importer["<b>P1 importer</b><br/><small>[Container: Python CLI,<br/>tm-import-pydi]</small><br/><small>One-off job on the API<br/>image; turns stored P1<br/>output into a run.</small>"]
+    end
+    gemini["<b>Gemini on<br/>Vertex AI</b><br/><small>[Software System,<br/>external]</small><br/><small>Google LLM that<br/>proposes schema<br/>mappings.</small>"]
+    madi["<b>MaDI-Bench<br/>repository</b><br/><small>[Software System,<br/>external]</small><br/><small>Public benchmark:<br/>inputs, gold labels,<br/>stored P1 outputs.</small>"]
+
+    %% Invisible links only rank nodes (Evaluation just above Run folders, Fusion below
+    %% Normalized data, P1 importer below Run folders); the real arrows keep their direction.
+    evalc ~~~ runs
+    norm ~~~ fuse
+    runs ~~~ importer
+
+    reviewer -- "Reviews values and<br/>exports records using<br/><small>[web browser]</small>" --> app
+    app -- "Sends /api/*<br/>calls to<br/><small>[HTTP: JSON,<br/>CSV, JSONL]</small>" --> web
+    web -- "Delivers to<br/>the browser<br/><small>[HTTP,<br/>localhost:3000]</small>" --> app
+    web -- "Proxies /api/*<br/>requests to<br/><small>[HTTP, api:9000]</small>" --> api
+    api -- "Appends to<br/>and reads<br/><small>[JSONL<br/>append/read]</small>" --> logs
+    api -- "Reads runs<br/>from<br/><small>[file read]</small>" --> runs
+    evalc p6@-->|"Will read fusion<br/>gold labels from<br/><small>[file read]</small>"| raw
+    evalc p5@-->|"Will read fused<br/>values, membership<br/>from and write<br/>benchmark scores to<br/><small>[CSV/JSON files]</small>"| runs
+    fuse p3@-->|"Will read source<br/>values from<br/><small>[CSV]</small>"| norm
+    match p1@-->|"Will read<br/>tables from<br/><small>[CSV]</small>"| norm
+    fuse p4@-->|"Will write<br/>runs to<br/><small>[CSV/JSON files]</small>"| runs
+    match p2@-->|"Will pass<br/>clusters to<br/><small>[CSV file]</small>"| fuse
+    operator -- "Runs<br/><small>[docker-shell.sh,<br/>python cli.py]</small>" --> ingest
+    ingest -- "Requests a schema<br/>mapping when no<br/>cache exists<br/><small>[HTTPS, Vertex AI]</small>" --> gemini
+    ingest -- "Reads source tables,<br/>schema, taxonomies,<br/>mapping gold from<br/><small>[read-only mount]</small>" --> raw
+    ingest -- "Reads the cached<br/>mapping from and<br/>writes tables to<br/><small>[CSV]</small>" --> norm
+    operator -- "Runs<br/><small>[just import-p1]</small>" --> importer
+    importer -- "Writes the<br/>p1_stored run to<br/><small>[CSV/JSON files]</small>" --> runs
+    importer -- "Reads stored P1<br/>output from a<br/>sparse clone of<br/><small>[Git clone, read-only mount]</small>" --> madi
+
+    classDef person fill:#08427B,stroke:#5A8FCC,color:#fff
+    classDef container fill:#2F74B5,stroke:#1F5A93,color:#fff
+    classDef external fill:#6B6B6B,stroke:#B0B0B0,stroke-width:2px,color:#fff
+    classDef planned fill:none,stroke:#2F74B5,stroke-width:2px,stroke-dasharray:6 4
+    classDef boundary fill:none,stroke:#6E7781,stroke-dasharray:8 4
+    classDef plannedEdge stroke-width:2px,stroke-dasharray:6 4,fill:none
+    class reviewer,operator person
+    class app,web,api,importer,ingest,raw,norm,runs,logs container
+    class match,fuse,evalc planned
+    class gemini,madi external
+    class tm boundary
+    class p1,p2,p3,p4,p5,p6 plannedEdge
+```
+
+- Blue boxes are containers (applications or jobs), and blue cylinders are data stores (folders under `data/` on the host). Grey boxes with an "external" type line are external systems; grey boxes on lines are relationship labels.
+- Dashed boxes with "planned" in their type and dashed arrows labelled "Will …" are not built yet. The dashed grey frame is the TrustMerge boundary.
+- Read each arrow as a sentence that starts at its source, for example "API appends to and reads Decision logs". Arrows show which element uses which, not the direction data moves.
+- The web server is the Compose service `frontend`. The API is the service `api`, reached at `api:9000` on the Compose network.
+
+`just app` starts only the web server and the API with Docker Compose. Both are published on 127.0.0.1, at ports 3000 and 9000, because the API has no authentication. The web server starts once the API passes its health check. The [Compose configuration](docker-compose.yml) mounts the repository's `data/` at `/data` in the API container. The API treats run files as read-only and saves decisions separately; this is application behavior, not a read-only Docker mount. The bundled 39-company sample run, [p1_sample](containers/api/sample_data/runs/p1_sample/), is part of the API image. The API's interactive docs are at http://localhost:9000/docs.
+
+Ingestion and the P1 importer are batch jobs that a team member runs by hand. Ingestion runs through `containers/ingestion/docker-shell.sh` ([Run ingestion](#run-ingestion)). The importer runs through `just import-p1`, which starts `tm-import-pydi` in a one-off container of the API image ([Import the stored P1 fusion run](#import-the-stored-p1-fusion-run)). For frontend development, `just frontend-dev` serves the app with Vite on :5173 and proxies `/api` to the API on :9000.
+
+The matching and evaluation containers are scaffolds. Fusion runs on demand with `just fusion-run` (Compose profile `pipeline`), so `just app` does not start it; the diagram still draws it as planned until it is updated. The preprocessing scaffold is not drawn: its planned role in [docs/plan.md](docs/plan.md), PyDI normalization, is already done by ingestion.
 
 ## Data flow
 
-The end-to-end flow is shown below. Dashed nodes mark planned stages.
+The data flow is a leveled data-flow diagram (DFD) in Yourdon–DeMarco notation. The context diagram shows TrustMerge as a single process and the data it exchanges with external entities. The level-1 diagram splits that process into numbered processes and data stores, and the flows crossing its edge match the context diagram.
+
+Circles are processes; their numbers are references, not an order. Pairs of parallel lines are data stores, rectangles are external entities, and each arrow is labelled with the data it carries. Dashed circles and arrows marked "(planned)" are not built yet; here, dashes do not mean control flow.
+
+### Context diagram
 
 ```mermaid
-flowchart TD
-    raw["Raw MaDI inputs"] --> ingestion["Ingestion and normalization"]
-    ingestion --> normalized["Normalized CSVs"]
-    normalized --> matching["Matching (planned)"]
-    matching --> fusion["Fusion (planned)"]
-    fusion --> runs[("Run folder")]
+---
+title: Context diagram (DFD level 0)
+config:
+  layout: dagre
+  look: classic
+  flowchart:
+    wrappingWidth: 200
+    curve: monotoneY
+    minNodeWidth: 160
+    rankSpacing: 45
+---
+flowchart TB
+    accTitle: TrustMerge context diagram (DFD level 0)
+    accDescr: The whole TrustMerge system is process 0. MaDI-Bench supplies benchmark inputs and stored P1 fusion output, and will supply fusion gold labels (planned). TrustMerge sends sample rows and the target schema to Gemini on Vertex AI and receives a schema mapping. The reviewer sends a run choice, threshold and decisions, an export request and a CSV file to preview, and receives the run list, benchmark scores, review queue and evidence, the consolidated records and decision log, and a column profile with a suggested mapping. The dashed arrow is planned.
 
-    p1["Stored P1 output"] --> importer["P1 importer"]
-    importer --> runs
+    %% Every flow here reappears with the same name at the boundary of the level-1 diagram.
+    %% Layout notes (dagre): Gemini is declared first so it sits above process 0;
+    %% minNodeWidth 160 widens the Reviewer box so its six arrows stay apart.
+    %% The three flows into the Reviewer answer, left to right, the three flows out of it.
+    %% Rendering notes: look: classic avoids the neo look's fading dark-mode outlines;
+    %% linkStyle default draws every flow at 1.5px. Label line breaks are set by hand to keep
+    %% lines clear of other labels and the diagram about 900px wide; re-render after any change.
 
-    runs --> api["API"]
-    api --> frontend["Review app"]
-    runs --> evaluation["Evaluation (planned)"]
-    evaluation --> scores["scores.json in run folder"]
-    scores --> api
+    gemini["Gemini on Vertex AI"]
+    madi["MaDI-Bench"]
+    p0@{ shape: circle, label: "0<br/>TrustMerge" }
+    reviewer["Reviewer"]
 
-    classDef planned stroke-dasharray: 5 5
-    class matching,fusion,evaluation planned
+    madi -->|"Benchmark<br/>inputs"| p0
+    madi -->|"Stored P1<br/>fusion output"| p0
+    madi f1@-->|"Fusion gold<br/>labels (planned)"| p0
+    gemini -->|"Schema<br/>mapping"| p0
+    p0 -->|"Sample rows,<br/>target schema"| gemini
+    reviewer -->|"Run choice,<br/>threshold, decisions"| p0
+    p0 -->|"Run list,<br/>benchmark scores,<br/>review queue,<br/>evidence"| reviewer
+    reviewer -->|"Export<br/>request"| p0
+    p0 -->|"Consolidated<br/>records, decision log"| reviewer
+    reviewer -->|"CSV file<br/>to preview"| p0
+    p0 -->|"Column<br/>profile,<br/>suggested<br/>mapping"| reviewer
+
+    linkStyle default stroke-width:1.5px
+    classDef planned stroke-width:2px,stroke-dasharray:6 4
+    class f1 planned
 ```
 
-Ingestion currently produces the normalized CSVs. The app can use its bundled sample or imported P1 output while the remaining stages are built. Each run needs `fused.csv`, plus `candidates.csv` for review; `membership.csv`, `scores.json`, and `run.json` are optional. Evaluation scores belong in `scores.json` in the run folder. The full format is in the [API README](containers/api/README.md).
+### Level 1
+
+```mermaid
+---
+title: Level-1 data-flow diagram
+config:
+  layout: dagre
+  look: classic
+  flowchart:
+    wrappingWidth: 200
+    curve: monotoneY
+    minNodeWidth: 0
+    nodeSpacing: 20
+    rankSpacing: 45
+---
+flowchart TB
+    accTitle: TrustMerge level-1 data-flow diagram (processes 1 to 8)
+    accDescr: Process 1 Normalize sources reads benchmark inputs from MaDI-Bench, sends sample rows and the target schema to Gemini on Vertex AI and receives a schema mapping, and writes normalized records to store D1 Normalized source tables. Planned process 2 Match entities will read normalized records from D1 and pass cluster membership and match scores to planned process 3 Fuse values, which will also read source values from D1 and write fused values, candidates and membership to store D2 Fusion runs. Process 4 Import stored P1 run reads stored P1 fusion output from MaDI-Bench, drawn a second time as MaDI-Bench*, and writes run files to D2. Planned process 5 Evaluate fusion will read fused values and membership from D2 and fusion gold labels from MaDI-Bench and write benchmark scores to D2. Process 6 Review values reads run files from D2 and the decision history from store D3 Review decisions, receives the reviewer's run choice, threshold and decisions, returns the run list, benchmark scores, review queue and evidence, and writes decision records to D3. Process 7 Export records reads run files from D2 and the decision history from D3, receives an export request and returns the consolidated records and decision log. Process 8 Preview uploaded CSV receives a CSV file to preview and returns a column profile and suggested mapping. Dashed circles and arrows are planned.
+
+    %% Layout notes (dagre): declaration order is significant.
+    %% - Process 5 is declared first, so the D2 -> 5 flow is the reversed one and 5 sits above D2.
+    %% - "6 -> Reviewer" precedes "6 -> D3" and "D2 -> 6" precedes "D2 -> 7", so the Reviewer
+    %%   and D3 sit side by side between processes 6 and 7.
+    %% - MaDI-Bench* is the same external entity as MaDI-Bench, drawn twice to avoid long lines.
+    %% - "gemini ~~~ madi2" is an invisible link that only aligns Gemini above MaDI-Bench*.
+    %% Rendering notes:
+    %% - look: classic replaces GitHub's default neo look, whose dark-mode gradient outline fades
+    %%   the right half of every store line and bubble below 3:1 contrast.
+    %% - linkStyle default draws every flow at 1.5px; dashes and "(planned)" mark planned flows.
+    %% - Label line breaks are set by hand to keep lines clear of other labels and the diagram
+    %%   about 900px wide. Re-render after any label change.
+
+    p5@{ shape: circle, label: "5<br/>Evaluate<br/>fusion<br/>(planned)" }
+    madi["MaDI-Bench"]
+    gemini["Gemini on Vertex AI"]
+    p1@{ shape: circle, label: "1<br/>Normalize<br/>sources" }
+    d1@{ shape: datastore, label: "D1 Normalized<br/>source tables<br/><small>data/normalized/&lt;source&gt;.csv</small>" }
+    p2@{ shape: circle, label: "2<br/>Match<br/>entities<br/>(planned)" }
+    madi2["MaDI-Bench*<br/><small>(drawn twice)</small>"]
+    p3@{ shape: circle, label: "3<br/>Fuse values<br/>(planned)" }
+    p4@{ shape: circle, label: "4<br/>Import<br/>stored P1<br/>run" }
+    d2@{ shape: datastore, label: "D2 Fusion runs<br/><small>data/runs/&lt;run_id&gt;/<br/>+ bundled p1_sample</small>" }
+    p6@{ shape: circle, label: "6<br/>Review<br/>values" }
+    reviewer["Reviewer"]
+    d3@{ shape: datastore, label: "D3 Review decisions<br/><small>data/app_state/&lt;run_id&gt;/<br/>decisions.jsonl</small>" }
+    p7@{ shape: circle, label: "7<br/>Export<br/>records" }
+    p8@{ shape: circle, label: "8<br/>Preview<br/>uploaded<br/>CSV" }
+
+    madi -->|"Benchmark<br/>inputs"| p1
+    p1 -->|"Normalized<br/>records"| d1
+    p1 -->|"Sample rows,<br/>target schema"| gemini
+    gemini -->|"Schema<br/>mapping"| p1
+    d1 f1@-->|"Normalized<br/>records (planned)"| p2
+    p2 f2@-->|"Cluster membership,<br/>match scores (planned)"| p3
+    d1 f3@-->|"Source<br/>values<br/>(planned)"| p3
+    p3 f4@-->|"Fused values,<br/>candidates,<br/>membership (planned)"| d2
+    madi2 f5@-->|"Fusion gold<br/>labels (planned)"| p5
+    madi2 -->|"Stored P1<br/>fusion output"| p4
+    p4 -->|"Run files"| d2
+    d2 f6@-->|"Fused values,<br/>membership (planned)"| p5
+    p5 f7@-->|"Benchmark<br/>scores (planned)"| d2
+    d2 -->|"Run files"| p6
+    d3 -->|"Decision<br/>history"| p6
+    reviewer -->|"Run choice,<br/>threshold, decisions"| p6
+    p6 -->|"Run list,<br/>benchmark scores,<br/>review queue,<br/>evidence"| reviewer
+    p6 -->|"Decision<br/>records"| d3
+    d2 -->|"Run files"| p7
+    d3 -->|"Decision<br/>history"| p7
+    reviewer -->|"Export<br/>request"| p7
+    p7 -->|"Consolidated<br/>records, decision log"| reviewer
+    reviewer -->|"CSV file<br/>to preview"| p8
+    p8 -->|"Column profile,<br/>suggested<br/>mapping"| reviewer
+    gemini ~~~ madi2
+
+    linkStyle default stroke-width:1.5px
+    classDef store fill:none,stroke-width:2px
+    classDef planned stroke-width:2px,stroke-dasharray:6 4
+    class d1,d2,d3 store
+    class p2,p3,p5,f1,f2,f3,f4,f5,f6,f7 planned
+```
+
+MaDI-Bench\* is MaDI-Bench drawn a second time to avoid long crossing lines. The pipeline operator is not drawn: they start processes 1 and 4 and the app but supply no data, and they receive only console output, such as ingestion's mapping precision, recall, and F1 against the gold mapping.
+
+Benchmark inputs are MaDI-Bench's source tables, target schema, CLDR and GICS taxonomies, and gold schema mapping. They are read from the pinned copy in `data/raw/madi/`, which the DFD treats as part of MaDI-Bench. Process 1 (ingestion) reads the cached `data/normalized/schema_mapping.csv`. Only when that file is absent does it send up to 40 sample rows per source and the target schema to Gemini, then save the returned mapping. The cache serves only process 1, so the level-1 diagram does not draw it.
+
+Processes 2, 3, and 5 are the planned matching, fusion, and evaluation stages. Matching will hand its output to fusion as a file; the diagram draws that hand-off as a direct flow. Evaluation is drawn writing benchmark scores to the run's `scores.json` because the API reads them there; [docs/plan.md](docs/plan.md) still names `data/eval/<run_id>.json`. Today, D2 holds the runs written by process 4, which imports MaDI-Bench's stored P1 output from a local clone, plus the bundled `p1_sample` run.
+
+Processes 6 to 8 run in the API, which the browser reaches through nginx. Each run needs `fused.csv`, plus `candidates.csv` for review; `membership.csv`, `scores.json`, and `run.json` are optional. `scores.json` contains benchmark accuracy, not per-value confidence. Process 6 computes confidence from source agreement, or uses a candidate `score` column when a run supplies one. The full contract and scoring rules are in the [API README](containers/api/README.md). Processes 4 and 6 to 8 also read the target schema bundled with the API ([companies_target_schema.json](containers/api/src/trustmerge_api/resources/companies_target_schema.json), a copy of MaDI-Bench's), which also supplies the attribute titles the reviewer sees. It is static reference data, so it is not drawn.
+
+Review decisions are appended to `decisions.jsonl` and applied when assembling the queue and exports. A decision whose original fused value has changed stays in history but no longer applies. The consolidated CSV combines run data with applicable decisions without rewriting the run files; the decision-log download is the raw log, including superseded and stale decisions. CSV upload on the Sources screen (process 8) only previews columns and suggested mappings; it does not start ingestion or change a run.
+
+## Application screenshots
+
+These captures show the current app with the bundled 39-company `p1_sample`, an auto-accept threshold of **0.75**, and no saved review decisions.
+
+### Inspect sources
+
+The first step, **Upload sources**, shows loaded-source counts, reference column mappings, and target-schema coverage. Additional CSV files can be previewed before opening the selected run for review. Loaded-source mappings are reference metadata from the bundled MaDI inputs; uploaded-file previews come from the API.
+
+![Sources screen showing the three loaded sources, reference column mappings, and target-schema coverage](docs/screenshots/sources.png)
+
+### Review uncertain values
+
+Compare candidate values, source evidence, and confidence before accepting a value, editing it, or marking it unresolved. The queue below includes a conflicting Air Canada record.
+
+![Review screen showing status counts, the confidence threshold, the Air Canada review case, candidate values, and decision controls](docs/screenshots/review.png)
+
+### Export with provenance
+
+Inspect consolidated records and the selected value's provenance, then download the CSV and reviewer decision log. The records table scrolls within the page, so the capture shows part of the 39-company result. Strings such as `New JerseyTrenton, New Jersey` are preserved from the [bundled P1 output](containers/api/sample_data/runs/p1_sample/fused.csv).
+
+![Export screen showing consolidated records, status highlights, selected-value provenance, and CSV and JSONL downloads](docs/screenshots/export.png)
+
+To refresh the screenshots, follow the [local API instructions](containers/api/README.md#local-api-without-docker), replacing `TM_STATE_DIR=../../data/app_state` in the startup command with `TM_STATE_DIR="$(mktemp -d)"` to use an empty temporary directory. In another terminal, run `just frontend-dev` and open http://localhost:5173. Select `p1_sample` and set the threshold to `0.75`. Capture each screen at a 1440 px viewport width after it loads, without saving review decisions. Keep the images in `docs/screenshots/` in sync with the UI.
 
 ## Run the application
 
-Requires Docker with Compose.
+Requires Docker with Compose, Bash, and [just](https://just.systems/man/en/packages.html) 1.59.0, matching CI.
+Project commands are defined in the root [justfile](justfile). If you already have uv,
+install just and list the available recipes with:
 
-    make app            # builds and starts the API on :9000 and the review app on :3000
-    make app-logs       # follow logs
-    make app-down       # stop
+```bash
+uv tool install rust-just==1.59.0
+just --list
+```
 
-Open http://localhost:3000 for the app and http://localhost:9000/docs for the API. A 39-entity sample of the MaDI-Bench P1 output ships with the API, so the app works from a clean clone. `make app` starts the API and frontend; ingestion runs separately.
+Run these commands from the repository root or any subdirectory:
+
+```bash
+just app           # build and start the API on :9000 and the review app on :3000
+just app-logs      # follow logs
+just app-down      # stop
+```
+
+Running `just` or `just help` also lists the recipes.
+
+Open http://localhost:3000 for the app and http://localhost:9000/docs for the API. A 39-entity sample of the MaDI-Bench P1 output ships with the API, so the app works from a clean clone. `just app` starts the API and frontend; ingestion runs separately.
 
 ## Run ingestion
 
@@ -80,28 +366,50 @@ The committed MaDI subset contains inputs. To obtain upstream's stored outputs, 
 git clone --filter=blob:none --no-checkout https://github.com/wbsg-uni-mannheim/MaDI-Bench.git data/upstream/madi
 git -C data/upstream/madi sparse-checkout set "use cases/companies/base/output"
 git -C data/upstream/madi checkout --detach 062058d09c8abd97026e6d4e9908b433753f58d3
-make import-p1 MADI_DIR=data/upstream/madi
+just import-p1 data/upstream/madi
 ```
 
-This writes `data/runs/p1_stored/`, which the app can load. The import requires Docker Compose.
+This writes `data/runs/p1_stored/`, which the app can load. The import requires Docker Compose. You can also supply the path through the environment: `MADI_DIR=data/upstream/madi just import-p1`.
+Relative import paths are resolved from the repository root. Quote paths that contain spaces,
+for example `just import-p1 "/path/to/MaDI Bench"`.
 
 ## Development and checks
 
 Local Python development uses Python 3.12 and uv. Frontend development uses Node 22 and npm. Run these commands from the repo root:
 
+```bash
+just setup          # install the ingestion, API, and frontend dependencies
+just check          # run the same checks as CI
+just hooks-install  # optionally enable the repository's Git hooks in this checkout
+```
+
+The root `justfile` defines the checks shared by GitHub Actions and the hooks:
+
 | Command | Purpose |
 |---|---|
-| `make ingestion-test` | Offline ingestion tests, including `& Co.` name handling and cached mapping validation |
-| `make api-test` | API tests with coverage |
-| `make fusion-test` | Fusion tests (benchmark-equivalence tests run when a full MaDI-Bench clone is present) |
-| `make fusion-run` | Run fusion in Docker into `data/runs/`; options via `FUSION_ARGS="..."` (see the [fusion README](containers/fusion/README.md)) |
-| `make frontend-dev` | Install frontend dependencies and start Vite on :5173; requires the API on :9000 |
-| `cd containers/frontend && npm ci && npm test && npm run build` | Frontend tests, TypeScript checks, and production build |
-| `make openapi` | Refresh the OpenAPI snapshot and frontend types after API contract changes; requires frontend dependencies |
-| `make help` | List available targets |
+| `just ingestion-test` | Offline ingestion tests, including `& Co.` name handling and cached mapping validation |
+| `just api-test` | API tests with coverage |
+| `just api-lint` / `just api-format-check` | API Ruff lint and formatting checks |
+| `just api-shell` | Open the API container's development shell; run `uvicorn_server` inside for hot reload |
+| `just fusion-test` | Fusion tests (benchmark-equivalence tests run when a full MaDI-Bench clone is present) |
+| `just fusion-run` | Run fusion in Docker into `data/runs/`; pass options after the command, e.g. `just fusion-run --method naive --split validation --clusters gold` (see the [fusion README](containers/fusion/README.md)) |
+| `just frontend-dev` | Install frontend dependencies and start Vite on :5173; requires the API on :9000 |
+| `just frontend-test` / `just frontend-build` | Frontend tests, TypeScript checks, and production build |
+| `just frontend-contract-check` | Check that generated frontend API types match the OpenAPI snapshot |
+| `just openapi` | Refresh the OpenAPI snapshot and frontend types after API contract changes; requires frontend dependencies |
+| `just` or `just --list` | List available recipes |
 
-For local API startup, follow the [API README](containers/api/README.md). CI runs ingestion tests, API tests and Ruff checks, frontend tests and builds, and API contract checks.
+For local API startup, follow the [API README](containers/api/README.md).
+
+After editing a README diagram, check GitHub's rendered preview in both light and dark mode. The diagram layouts depend on statement order and hand-wrapped labels, so a small wording change can move or overlap labels.
+
+The optional hooks give local feedback using these recipes. Pre-commit checks staged changes for whitespace errors and conflict markers, then runs API Ruff checks when API files are staged. Ruff checks the working tree; it does not stage or fix files. Pre-push runs the full `just check` suite against the current working tree, including uncommitted edits, rather than isolating the commits being pushed. Install all dependencies with `just setup` first. CI validates the committed code, including the API contract; Claude PR review stays in GitHub Actions.
+
+`just hooks-install` sets the repository's local `core.hooksPath` to `.githooks` and refuses to replace a different hooks path or existing custom hooks. To disable these hooks, run `git config --local --unset core.hooksPath`.
+Hooks require `just` on the PATH used by Git, including when Git runs through an IDE or GUI client.
 
 For new or changed Python functions, prefer type hints on parameters and return values, especially shared data structures. Keep DataFrame column and missing-value validation explicit. Python static type checking is not yet part of CI.
 
 Claude reviews non-draft PRs for correctness, security, performance, Python type hints, and test integrity. Missing or imprecise type hints are advisory; demonstrated correctness or contract bugs can be blocking. Its performance pass is a static review, with findings tied to workload and evidence. The [reviewer guide](docs/pr-reviewer.md) explains the checks and how to request another review; a human review is still required before merging.
+
+Authoring agents must follow the [PR review loop in AGENTS.md](AGENTS.md#pull-request-review-loop). The [reviewer guide](docs/pr-reviewer.md#review-until-convergence) explains completion criteria and pending cases.

@@ -3,6 +3,10 @@
 import csv
 import io
 import os
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
 
 from conftest import cell_id
 
@@ -119,10 +123,22 @@ class TestQueue:
             ("600000000", False),
         ]
         assert {c["record_id"] for c in item["candidates"]} == {"r1", "r2"}
+        assert item["final_sources"] == ["forbes"]
         assert item["history"] == []
 
     def test_unknown_cell(self, client):
         assert client.get("/api/runs/tiny/cells/nope.name").status_code == 404
+
+    def test_final_sources_identify_unnamed_candidates(self, client: TestClient, runs_dir: Path) -> None:
+        candidates = runs_dir / "tiny" / "candidates.csv"
+        candidates.write_text(
+            candidates.read_text().replace("c1,city,r2,dbpedia,Boston", "c1,city,r2,,Boston")
+        )
+        cid = cell_id(client, "tiny", "Acme", "city")
+        detail = client.get(f"/api/runs/tiny/cells/{cid}").json()
+        assert detail["candidates"][0]["source"] == ""
+        assert detail["n_sources"] == 1
+        assert detail["final_sources"] == ["r2"]
 
 
 class TestDecisions:
@@ -142,6 +158,7 @@ class TestDecisions:
 
         item = client.get(f"/api/runs/tiny/cells/{cid}").json()
         assert (item["final_status"], item["final_value"]) == ("reviewer_edited", "550000000")
+        assert item["final_sources"] == []
         assert [h["action"] for h in item["history"]] == ["accept", "edit"]
 
         counts = client.get("/api/runs/tiny").json()["counts"]
@@ -156,6 +173,7 @@ class TestDecisions:
         )
         body = client.post("/api/runs/tiny/decisions", json={"cell_id": cid, "action": "unresolved"}).json()
         assert body["value"] is None
+        assert client.get(f"/api/runs/tiny/cells/{cid}").json()["final_sources"] == []
         assert len(client.get("/api/runs/tiny/decisions").json()) == 2
         lines = client.get("/api/runs/tiny/decisions.jsonl").text.strip().splitlines()
         assert len(lines) == 2
@@ -183,7 +201,38 @@ class TestDecisions:
             None,
         )
         assert len(item["history"]) == 1  # still visible in the audit trail
+        assert item["final_sources"] == ["dbpedia"]
         assert client.get("/api/runs/tiny").json()["counts"]["reviewed"] == 0
+
+    @pytest.mark.parametrize(
+        ("attribute", "value", "sources", "records"),
+        [
+            ("founded", "1925-12-31", ["fullcontact"], "r3"),
+            ("name", "acmé", ["dbpedia", "forbes"], "r1|r2"),
+            ("country", "States, United", ["dbpedia", "forbes", "fullcontact"], "r1|r2|r3"),
+            ("revenue", "606,000,000", ["dbpedia"], "r2"),
+            ("assets", "1,014,000,000", ["dbpedia", "forbes"], "r1|r2"),
+            # The original assets option groups both sources, but this edit only
+            # agrees with Forbes. Numeric tolerance is not transitive.
+            ("assets", "985000000", ["forbes"], "r1"),
+        ],
+    )
+    def test_final_sources_use_the_same_agreement_as_export(
+        self, client: TestClient, attribute: str, value: str, sources: list[str], records: str
+    ) -> None:
+        cid = cell_id(client, "tiny", "Acme", attribute)
+        response = client.post(
+            "/api/runs/tiny/decisions", json={"cell_id": cid, "action": "edit", "value": value}
+        )
+        assert response.status_code == 201
+        detail = client.get(f"/api/runs/tiny/cells/{cid}").json()
+        assert detail["final_value"] == value
+        assert detail["final_sources"] == sources
+        exported = {
+            row["cluster_id"]: row
+            for row in csv.DictReader(io.StringIO(client.get("/api/runs/tiny/export.csv").text))
+        }
+        assert exported["c1"][f"{attribute}_sources"] == records
 
     def test_validation(self, client):
         cid = cell_id(client, "tiny", "Acme", "city")

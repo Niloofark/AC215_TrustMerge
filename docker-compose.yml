@@ -1,4 +1,4 @@
-# TrustMerge services. `make app` starts the API and the review app.
+# TrustMerge services. `just app` starts the API and the review app.
 # Ports are bound to localhost: the API has no authentication yet.
 # Pipeline containers (ingestion, preprocessing, matching, fusion, evaluation) are added
 # by their owners and write their runs to ./data/runs, which the API reads.
@@ -33,7 +33,7 @@ services:
       api:
         condition: service_healthy
 
-  # Fusion (pipeline stage). Opt-in: `make fusion-run`, or `docker compose --profile pipeline run --rm fusion`.
+  # Fusion (pipeline stage). Opt-in: `just fusion-run`, or `docker compose --profile pipeline run --rm fusion`.
   # Reads data/normalized and data/raw/madi, writes data/runs/<run_id>/ for the API.
   fusion:
     build: ./containers/fusion

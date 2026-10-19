@@ -12,6 +12,6 @@ export default defineConfig({
     proxy: { "/api": { target: apiTarget, changeOrigin: true } },
   },
   test: {
-    include: ["src/**/*.test.ts"],
+    include: ["src/**/*.test.{ts,tsx}"],
   },
 });

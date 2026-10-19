@@ -20,7 +20,7 @@ Each of us leads one part, and everyone helps, reviews and understands the whole
 | Data ingestion and preparation (PyDI normalization), data versioning (DVC) | Andrew | `containers/ingestion`, `containers/preprocessing`, `data/raw/`, `data/normalized/` |
 | Blocking, matching (Splink) and benchmark scoring (`tm-eval`) | Lily | `containers/matching`, `containers/evaluation`, `data/matching/`, `data/eval/` |
 | Fusion and the decision harness: rules, confidence, accuracy-coverage curves, thresholds, bootstrap, error analysis | Niloofar | `containers/fusion`, `data/runs/` |
-| API, frontend, `docker-compose.yml`, `Makefile`, VM setup | Farzin | `containers/api`, `containers/frontend`, `data/reviews/` |
+| API, frontend, `docker-compose.yml`, `justfile`, VM setup | Farzin | `containers/api`, `containers/frontend`, `data/reviews/` |
 
 For our own container, each of us looks after its `Dockerfile`, `pyproject.toml`, `uv.lock`, `docker-shell.sh`, tests and README section.
 
@@ -56,8 +56,8 @@ containers/<name>/
   tests/                 pytest and small fixtures
 docs/                    team_guide.md, decisions.md, shared_formats/
 data/                    not in git; versioned with DVC; mounted at /data
-docker-compose.yml       with the Makefile: one command runs everything
-Makefile                 (`make run` or `docker compose up`)
+docker-compose.yml       with the justfile: one command runs everything
+justfile                 (`just app`, `just fusion-run`, or `docker compose up`)
 ```
 
 A few habits that keep the parts independent:
@@ -227,7 +227,7 @@ This guide covers how the parts connect. The schedule lives in `docs/plan.md`; i
 | Tue 14 | Ingestion and DVC remote working; evaluation scores P1's stored output and matches the published numbers; API running on sample files |
 | Wed 15 | P1 rerun (or the `v0` fallback) produces `membership.csv`; fusion produces `fused.csv`; frontend screens on sample files |
 | Thu 16 | Scores for P1 to P4 and our rules on validation; first error-analysis figures; app reading real files |
-| Fri 17 to Sat 18 | README, architecture diagram, data versions, run commands, results table; `make run` from a clean clone with `dvc pull`; screenshots |
+| Fri 17 to Sat 18 | README, architecture diagram, data versions, run commands, results table; `just` commands from a clean clone with `dvc pull`; screenshots |
 | Sun 19 | Slides and a 15-minute dry run; each of us reads the other three parts |
 | Mon 20 | Create the `milestone2` branch and submit the commit hash before 10 PM ET |
 

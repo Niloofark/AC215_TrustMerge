@@ -19,11 +19,12 @@ jobs:
     name: Ingestion (pytest)
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: containers/ingestion
     steps:
       - uses: actions/checkout@v4
+
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+        with:
+          just-version: '1.59.0'
 
       - uses: astral-sh/setup-uv@v5
         with:
@@ -31,20 +32,21 @@ jobs:
           cache-dependency-glob: containers/ingestion/uv.lock
 
       - name: Install
-        run: uv sync --locked --python 3.12
+        run: just ingestion-install
 
       - name: Test
-        run: uv run --frozen pytest -q
+        run: just ingestion-test
 
   fusion:
     name: Fusion (pytest)
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: containers/fusion
     steps:
       - uses: actions/checkout@v4
+
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+        with:
+          just-version: '1.59.0'
 
       - uses: astral-sh/setup-uv@v5
         with:
@@ -52,21 +54,22 @@ jobs:
           cache-dependency-glob: containers/fusion/uv.lock
 
       - name: Install
-        run: uv sync --locked --python 3.12
+        run: just fusion-install
 
       # Tests that need a full MaDI-Bench clone skip themselves here.
       - name: Test
-        run: uv run --frozen pytest -q
+        run: just fusion-test
 
   api:
     name: API (pytest, ruff)
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: containers/api
     steps:
       - uses: actions/checkout@v4
+
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+        with:
+          just-version: '1.59.0'
 
       - uses: astral-sh/setup-uv@v5
         with:
@@ -76,28 +79,29 @@ jobs:
       # --locked fails when pyproject.toml changed without regenerating uv.lock.
       # Python comes from containers/api/.python-version.
       - name: Install
-        run: uv sync --locked
+        run: just api-install
 
       - name: Lint
-        run: uv run ruff check .
+        run: just api-lint
 
       - name: Format
-        run: uv run ruff format --check .
+        run: just api-format-check
 
       # Includes a test that fails when containers/frontend/openapi.json no
-      # longer matches the API (fix with `make openapi`).
+      # longer matches the API (fix with `just openapi`).
       - name: Test
-        run: uv run pytest --cov=trustmerge_api --cov-report=term-missing
+        run: just api-test
 
   frontend:
     name: Frontend (vitest, build)
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: containers/frontend
     steps:
       - uses: actions/checkout@v4
+
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
+        with:
+          just-version: '1.59.0'
 
       - uses: actions/setup-node@v4
         with:
@@ -106,19 +110,14 @@ jobs:
           cache-dependency-path: containers/frontend/package-lock.json
 
       - name: Install
-        run: npm ci
+        run: just frontend-install
 
       - name: Test
-        run: npm test
+        run: just frontend-test
 
       # vitest does not type-check; `build` runs `tsc --noEmit` first.
       - name: Type check and build
-        run: npm run build
+        run: just frontend-build
 
       - name: API types match openapi.json
-        run: |
-          npm run gen:api
-          if ! git diff --exit-code src/api/schema.d.ts; then
-            echo "::error::src/api/schema.d.ts is out of date. Run 'npm run gen:api' (or 'make openapi' from the repo root) and commit the result."
-            exit 1
-          fi
+        run: just frontend-contract-check

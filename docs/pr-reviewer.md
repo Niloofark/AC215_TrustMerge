@@ -6,9 +6,9 @@
 
 | Event | Review? |
 |---|---|
-| PR opened, new commits pushed, reopened, or marked ready for review | Yes |
-| Draft PR | No. Mark it ready for review to trigger one. |
-| A PR comment containing `@claude` | Yes, a fresh review of the current head |
+| Non-draft PR opened, new commits pushed, reopened, or marked ready for review | Yes |
+| Draft PR opened or updated | No automatic review. Mark it ready for review to trigger one. |
+| A non-bot PR comment containing `@claude` | Yes, a fresh review of the current head, including draft PRs |
 | Any other comment | No |
 
 A push while a review is still running cancels that review and starts a new one on the new commits.
@@ -30,7 +30,7 @@ One comment with these sections:
 - **Evaluation leakage**: thresholds, fusion functions, or features chosen on the test split or on gold labels; validation and test mixed.
 - **Data-contract drift**: a change to `fused.csv`, `membership.csv`, the candidate table, `scores.json`, `run.json`, or `data/eval/*.json` that another container reads, without updating that container in the same PR.
 - **API ↔ frontend drift**: API routes or models changed without regenerating `containers/frontend/openapi.json` and `src/api/schema.d.ts`.
-- **Build parity**: `pyproject.toml` changed without `uv.lock`, `package.json` without `package-lock.json`, or changes that break `make app` from a clean clone.
+- **Build parity**: `pyproject.toml` changed without `uv.lock`, `package.json` without `package-lock.json`, or changes that break `just app` from a clean clone.
 - **Data and secrets**: data or model files committed instead of DVC-tracked, except the intentionally shared MaDI inputs in `data/raw/madi/`, `data/normalized/*.csv`, and small test fixtures; API keys, GCP service-account JSON, or `.env` files committed anywhere. Shared CSVs should be updated with ingestion changes.
 - **API input handling**: `run_id`, `cell_id`, or upload file names that could read or write outside the data folders.
 - **Performance on every trigger**: candidate explosions and repeated table work in the pipeline; repeated CSV parsing, blocking work, and unbounded memory in the API; duplicate fetches and expensive renders in React; unnecessary LLM calls, token usage, retries, or concurrency; and unused dependencies or redundant build/CI work.
@@ -61,12 +61,48 @@ replace runtime column, dtype, or missing-value validation. Missing annotations 
 - **Red check with a "No review was posted" comment**: the job finished without posting. Retry once with `@claude please review`. If it comes back empty twice, ask a teammate for a manual review.
 - A red check does not block merging. Nothing enforces it on this repo.
 
+## Review until convergence
+
+The required steps for authoring agents are maintained in one place:
+[AGENTS.md — Pull request review loop](../AGENTS.md#pull-request-review-loop).
+Apply them to each affected PR. The notes below explain how to assess completion
+and handle cases that remain pending.
+
+A green review job means a review was posted; it can still contain findings. A clean
+review of an earlier commit, a skipped review, or an absent comment is not evidence
+that the current head is clean. The reviewer is instructed not to repeat earlier
+concerns, so an empty latest review does not clear unresolved findings from prior
+comments. Verify their fixes as well as the latest review's result.
+
+If a finding is incorrect or inapplicable, record the reasoning and supporting
+evidence rather than changing correct behavior to silence it. If it remains
+disputed, or a review or check cannot finish, report the unresolved item and what
+is needed next. Do not silently drop it or claim that the loop converged. Use the
+missing-review recovery steps above when no review is posted.
+
+Keep a dependent PR in draft when it must wait for another PR. Report the dependency
+as pending; after the prerequisite lands, update its base as needed, mark it ready
+when appropriate, and run the loop on the resulting head. Draft status does not
+count as a clean review. Follow the current task's authorization for comments,
+readiness changes, and merging. A clean automated review also does not replace the
+required human review before merging.
+
 ## Changing what it checks
 
-The instructions are the `prompt:` block in the workflow file. Edit them in a PR: the PR's own run uses the edited version, so you see the effect right away.
+The instructions are the `prompt:` block in the workflow file. Edit them in a PR:
+reviews triggered by PR events use the edited version. Reviews triggered by
+`@claude` comments use the default-branch workflow while checking out the PR head.
 
 Do not rename the `## Summary` heading in the prompt's output format. The last step of the job counts bot comments with that heading to prove a review was posted, so renaming it makes every run fail.
 
 ## Security note
 
 Any collaborator can edit the workflow in a PR, and a PR runs its own copy of the workflow with access to the secret, so a teammate could print the token. That is acceptable among the four of us. Before adding anyone else to the repo, generate a new token and replace the secret.
+
+Both review trigger paths check out PR-head content. Repository instruction files
+such as `AGENTS.md` may therefore be loaded even when an `@claude` run uses the
+default-branch workflow prompt. Treat these files as PR-controlled input; they do
+not authorize overriding the review-only role or tool permissions. This uses the
+same trusted-collaborator assumption as workflow edits. Accepting untrusted
+contributors requires a separate review of workflow and instruction-loading
+isolation; the role wording in these files is not a security sandbox.
