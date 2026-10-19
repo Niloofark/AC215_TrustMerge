@@ -73,6 +73,10 @@ dvc-setup remote="": dvc-install
 
 # Pipeline owners: add ingest / match / fuse / evaluate recipes here.
 
+# Rebuild the ingestion image and rewrite data/normalized from data/raw (no Gemini call)
+ingest:
+    docker compose run --rm --build -T ingestion
+
 # Run the ingestion normalization tests
 ingestion-test:
     cd containers/ingestion && uv run --locked --python 3.12 pytest -q

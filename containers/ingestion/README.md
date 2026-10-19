@@ -7,18 +7,24 @@ there is no separate preprocessing step.
 
 ## Run it
 
-Requires Docker Desktop (running) and git. For a new checkout:
+Requires Docker Desktop (running), git, and [just](../../README.md#run-the-application). For a new checkout:
 
 ```bash
 git clone https://github.com/Niloofark/ac215-trust-the-merge.git
-cd ac215-trust-the-merge/containers/ingestion
+cd ac215-trust-the-merge
+just ingest                # build the image, run all 8 steps, exit nonzero if one fails
+```
+
+`just ingest` runs the one-shot `ingestion` service in the root `docker-compose.yml` (profile `pipeline`), with
+the same `data/` mounts as `docker-shell.sh`, but with the code baked into the image and no GCP key. For
+development, open a shell with the code mounted at `/app` instead:
+
+```bash
+cd containers/ingestion
 sh docker-shell.sh         # build the image, open a shell in the container
 python cli.py              # inside the container: run all 8 steps
 exit                      # return to the host shell
 ```
-
-For an existing checkout, start with `cd containers/ingestion` from the repository
-root, then run the shell and CLI commands above.
 
 Results land in `data/normalized/` at the repo root.
 The source tables, normalized CSVs and cached schema mapping are intentionally committed so teammates can
@@ -26,7 +32,8 @@ use them from a clean clone. After changing normalization, regenerate and commit
 with the code, `manifest.json` and `sources.json`. Other pipeline artifacts remain ignored unless explicitly
 tracked with DVC.
 
-Gemini is only called when `data/normalized/schema_mapping.csv` doesn't exist. To re-run matching, delete that
+Gemini is only called when `data/normalized/schema_mapping.csv` doesn't exist. `just ingest` passes no
+credentials, so it fails at step 3 without that file. To re-run matching, delete that
 file and export the path to a GCP service-account key before `sh docker-shell.sh`:
 `export GOOGLE_APPLICATION_CREDENTIALS=/path/to/key.json`. Keep the key outside the repo.
 Before using a cached mapping, ingestion checks that its datasets and columns match the loaded input,

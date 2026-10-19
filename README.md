@@ -163,14 +163,12 @@ Open http://localhost:3000 for the app and http://localhost:9000/docs for the AP
 From the repo root, with Docker running:
 
 ```bash
-cd containers/ingestion
-bash docker-shell.sh       # build the image and open its shell
-python cli.py              # inside the container: map, normalize, and write CSVs
-exit                      # return to the host shell
-cd ../..
+just ingest    # build the ingestion image, then map, normalize, and write data/normalized
 ```
 
-The default input is the Companies `base` dataset. Results appear in `data/normalized/`: 10,085 DBpedia, 2,000 Forbes, and 1,931 FullContact records. The saved `schema_mapping.csv` lets teammates rerun ingestion without Gemini credentials. An incompatible cached mapping fails validation; rerunning schema matching requires GCP credentials. See the [ingestion README](containers/ingestion/README.md) for setup and normalization details.
+`just ingest` runs the one-shot `ingestion` Compose service. It is in the `pipeline` profile, so `just app` does not start it. The service mounts `data/` at `/data` and `data/raw` read-only, runs `cli.py`, and exits nonzero when a step fails.
+
+The default input is the Companies `base` dataset. Results appear in `data/normalized/`: 10,085 DBpedia, 2,000 Forbes, and 1,931 FullContact records, plus `sources.json` and `manifest.json`. The saved `schema_mapping.csv` lets teammates rerun ingestion without Gemini credentials, so the Compose service passes none. An incompatible cached mapping fails validation; rerunning schema matching requires GCP credentials and the ingestion development shell (`containers/ingestion/docker-shell.sh` with `GOOGLE_APPLICATION_CREDENTIALS` set). See the [ingestion README](containers/ingestion/README.md) for setup and normalization details.
 
 Raw MaDI inputs, normalized CSVs, and the mapping are intentionally tracked in Git so a checkout is usable. Regenerate and commit affected CSVs with normalization changes. Other generated artifacts remain ignored. Input provenance and the pinned MaDI revision are recorded in [SOURCE.md](data/raw/madi/SOURCE.md).
 
@@ -215,6 +213,7 @@ The root `justfile` defines the checks shared by GitHub Actions and the hooks:
 | `just openapi` | Refresh the OpenAPI snapshot and frontend types after API contract changes; requires frontend dependencies |
 | `just dvc-install` | Install the pinned DVC release as a uv tool |
 | `just dvc-setup [remote]` | Install DVC, run `dvc init` if needed, and optionally set the default remote |
+| `just ingest` | Build the ingestion image and rewrite `data/normalized` through the Compose `ingestion` service |
 | `just` or `just --list` | List available recipes |
 
 For local API startup, follow the [API README](containers/api/README.md).
