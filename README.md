@@ -188,10 +188,10 @@ Git versions the inputs and the normalized tables, which are small and needed fr
 
 `sources.json` comes from each source's `<source>_metadata.json` (schema.org `datePublished` and `temporalCoverage`). All three Companies sources have both fields. `trust` is always `null`: it is an optional user preference that the metadata does not hold. A missing metadata file or field is written as `null`, not guessed. `date_published` is the benchmark's release date (2016-06-09 for all three), not the date of the values; fusion (PR #8) uses `coverage_end` as each source's date.
 
-DVC pointers are top-level only: Git keeps `data/<name>.dvc` visible (for example `data/fusion.dvc` or `data/runs.dvc`), but not pointers inside a folder such as `data/runs/<run_id>.dvc`. Track a whole output folder; DVC's cache stores each unchanged file once. The bucket is not chosen yet (team guide, section 11). Once it is:
+DVC pointers are top-level only: Git keeps `data/<name>.dvc` visible (for example `data/fusion.dvc` or `data/runs.dvc`), but not pointers inside a folder such as `data/runs/<run_id>.dvc`. Track a whole output folder; DVC's cache stores each unchanged file once. The default remote `storage` is committed in `.dvc/config`: `gs://trustmerge-dvc/dvc`, a private bucket in GCP project `trustmerge` (`us-central1`). Pushing and pulling need the team service-account key for `trustmerge-service-account@trustmerge.iam.gserviceaccount.com`; ask a teammate for it. In a new checkout:
 
 ```bash
-just dvc-setup gs://<bucket>/<path>     # install DVC 3.67.1 and set the default remote "storage"
+just dvc-setup                          # install DVC 3.67.1; the remote is already configured
 dvc remote modify --local storage credentialpath /path/to/key.json
 dvc add data/fusion && git add data/fusion.dvc
 just data-push                          # upload DVC-tracked data to the remote
@@ -199,7 +199,7 @@ just data-pull                          # download it in another checkout
 just data-status                        # local changes, then what differs from the remote
 ```
 
-`--local` writes the key's path to `.dvc/config.local`, which Git ignores; keep the key itself outside the repo and never commit it. `just dvc-setup` installs `dvc` as a uv tool, like `just`; if it is not on your PATH, run `"$(uv tool dir --bin)/dvc"` instead. Without a default remote, `just data-push`, `data-pull`, and `data-status` stop with a message saying how to set one. DVC is not part of `just setup` or CI.
+`--local` writes the key's path to `.dvc/config.local`, which Git ignores; keep the key itself outside the repo and never commit it. Exporting `GOOGLE_APPLICATION_CREDENTIALS` with the key's path also works. `just dvc-setup` installs `dvc` as a uv tool, like `just`; if it is not on your PATH, run `"$(uv tool dir --bin)/dvc"` instead. Without a default remote, `just data-push`, `data-pull`, and `data-status` stop with a message saying how to set one. DVC is not part of `just setup` or CI.
 
 | Container | Reads | Version recorded in |
 |---|---|---|

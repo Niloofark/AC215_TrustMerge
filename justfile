@@ -86,7 +86,7 @@ _dvc-remote +args:
     set -eu
     dvc="$(uv tool dir --bin)/dvc"
     if [ ! -x "$dvc" ]; then
-        echo "DVC is not installed. Run: just dvc-setup gs://<bucket>/<path>" >&2
+        echo "DVC is not installed. Run: just dvc-setup" >&2
         exit 1
     fi
     if ! "$dvc" remote default >/dev/null 2>&1; then
