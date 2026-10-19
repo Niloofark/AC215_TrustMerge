@@ -59,6 +59,7 @@ def raw_rows(bench: Path, members: pd.DataFrame) -> list[tuple[str, pd.DataFrame
 
 
 def normalized_rows(normalized: Path, members: pd.DataFrame) -> list[tuple[str, pd.DataFrame]]:
+    """Normalized rows of the cluster's records from `data/normalized/<source>.csv`."""
     out: list[tuple[str, pd.DataFrame]] = []
     for source in SOURCES:
         ids = set(members.loc[members["source"] == source, "record_id"])

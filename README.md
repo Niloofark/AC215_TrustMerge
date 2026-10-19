@@ -404,7 +404,7 @@ Repeat the `export` before each run, because fusion refuses an existing run fold
 
 ## Early results and next steps
 
-**Gold clusters (an oracle stand-in for matching), validation split, tuned rules.** The rules are chosen on the same 100 companies, so these numbers are in-sample; the test split is run once, at the end, with rules and thresholds frozen. Details and the error analysis are in the [evidence](docs/evidence/ms2-run/README.md#results).
+**Gold clusters (an oracle stand-in for matching), validation split, tuned rules, MaDI-Bench `062058d`, gold v2.** The rules are chosen on the same 100 companies, so these numbers are in-sample; the test split is run once, at the end, with rules and thresholds frozen. Details and the error analysis are in the [evidence](docs/evidence/ms2-run/README.md#results).
 
 | Measure | Result |
 |---|---|

@@ -191,6 +191,12 @@ run clusters=CLUSTERS:
         if [ "$status" -eq 0 ]; then
             return
         fi
+        # The pipeline and the app are already up; only recording the data version failed.
+        if [ "${pipeline_ok:-no}" = yes ]; then
+            echo "The run succeeded and the app is up, but dvc add data/runs failed (exit $status)." >&2
+            echo "Fix the DVC error, then run dvc add data/runs by hand." >&2
+            return
+        fi
         save_logs
         # Fusion creates its run folder before it reads any input and writes manifest.json last.
         # Remove a run it did not finish, so the next `dvc add` does not record it; its log is in $logs.
@@ -238,6 +244,8 @@ run clusters=CLUSTERS:
     fi
     echo "Review app: http://localhost:3000   API docs: http://localhost:9000/docs"
     echo "Run folder: data/runs/$RUN_ID/   Stage logs: $logs/"
+
+    pipeline_ok=yes
 
     # Record the new data version. Pushing needs the team key, so it stays a separate step.
     # A fusion run folder starts with run.log and ends with manifest.json; imported runs have neither.
