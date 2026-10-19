@@ -7,12 +7,15 @@
                           # Step 5: rename columns to the target schema
                           # Step 6: normalize the values (dates, numbers, countries, industries, names)
                           # Step 7: write one CSV per source
+                          # Step 8: write sources.json and manifest.json (versioning.py)
 
 Nothing here knows the source files: each CSV in INPUT_DIR / "data" is a source, named after its file.
 
 Outputs:
     /data/normalized/schema_mapping.csv   the mapping from step 3; delete it to run Gemini again
     /data/normalized/<name>.csv           record_id, source, then the target attributes the source has
+    /data/normalized/sources.json         per-source dates for fusion, from <name>_metadata.json
+    /data/normalized/manifest.json        code and data versions, and the sha256 of every file read and written
 """
 
 import ast
@@ -26,6 +29,8 @@ from PyDI.io import load_csv
 from PyDI.normalization import load_normalization_spec, transform_dataframe
 from PyDI.normalization.integrations.country import normalize_country
 from PyDI.schemamatching import LLMBasedSchemaMatcher, SchemaMappingEvaluator, SchemaTranslator
+
+import versioning
 
 # The repo's data/ folder is mounted at /data (data/raw read-only)
 INPUT_DIR = Path("/data/raw/madi/use cases/companies/base/input")
@@ -377,6 +382,7 @@ def main():
     # Fail early with a clear message if data/ wasn't mounted
     assert INPUT_DIR.exists(), f"Input folder not found: {INPUT_DIR} (is data/ mounted at /data?)"
 
+    mapping_cached = MAPPING_PATH.exists()  # checked before step 3, which writes the mapping when it's missing
     target_schema, spec, df_target = load_schema()
     sources = load_sources()
     mapping = match_schemas(sources, target_schema, df_target)
@@ -384,6 +390,16 @@ def main():
     translated = translate_sources(sources, mapping, df_target)
     normalized = normalize_sources(translated, spec)
     write_sources(normalized)
+    versioning.write_versioning(
+        data_dir=OUTPUT_DIR.parent,
+        input_dir=INPUT_DIR,
+        output_dir=OUTPUT_DIR,
+        mapping_path=MAPPING_PATH,
+        mapping_cached=mapping_cached,
+        gemini_model=GEMINI_MODEL,
+        target_schema=target_schema,
+        source_names=list(normalized),
+    )
 
 
 # Run only when called as `python cli.py`, not on import

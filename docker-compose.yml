@@ -5,6 +5,20 @@
 name: trustmerge
 
 services:
+  # One-shot pipeline step, not started by `just app`; `just ingest` builds and runs it.
+  # Reads data/raw (read-only), writes data/normalized, then exits (nonzero on failure).
+  # It uses the committed data/normalized/schema_mapping.csv, so Gemini is not called and
+  # no credentials are passed; regenerate the mapping with containers/ingestion/docker-shell.sh.
+  ingestion:
+    build: ./containers/ingestion
+    image: trustmerge-ingestion
+    container_name: trustmerge-ingestion
+    profiles: ["pipeline"]
+    command: ["cli.py"]
+    volumes:
+      - ./data:/data
+      - ./data/raw:/data/raw:ro
+
   api:
     build: ./containers/api
     image: trustmerge-api

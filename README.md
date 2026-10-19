@@ -4,20 +4,20 @@ AC215 Fall 2026 project by Niloofar Karimi, Lily Nguyen, Farzin Golkhosh, and An
 
 Organizations hold the same company under different names across systems, and the copies disagree. TrustMerge fuses company records from Forbes, DBpedia, and FullContact (the Companies task of [MaDI-Bench](https://github.com/wbsg-uni-mannheim/MaDI-Bench)) and gives every fused value a confidence. Values above a threshold are accepted automatically. The rest go to a reviewer with the candidate values and their sources. The goal is to raise the share of values accepted automatically while keeping the error rate of accepted values below a chosen tolerance.
 
-Ingestion, the API, and the review app are implemented. Matching, fusion, evaluation, and a separate preprocessing container are scaffolds. The app currently reads stored fusion runs and uses source agreement for confidence; see the [API README](containers/api/README.md) for the scoring rules.
+Ingestion (which also normalizes the source tables), the API, and the review app are implemented. Matching, fusion, and evaluation are scaffolds. The app currently reads stored fusion runs and uses source agreement for confidence; see the [API README](containers/api/README.md) for the scoring rules.
 
 ## Repository layout
 
 | Path | Content |
 |---|---|
 | `justfile` | Project commands for running the app, tests, API generation, and P1 imports (`just --list`) |
-| `containers/ingestion` | Schema matching, PyDI normalization, and one cleaned CSV per source ([README](containers/ingestion/README.md)) |
-| `containers/preprocessing`, `containers/matching`, `containers/fusion`, `containers/evaluation` | Scaffolds for the remaining pipeline stages |
+| `containers/ingestion` | Schema matching, PyDI normalization, and one cleaned CSV per source; ingestion and normalization share this one container ([README](containers/ingestion/README.md)) |
+| `containers/matching`, `containers/fusion`, `containers/evaluation` | Scaffolds for the remaining pipeline stages |
 | `containers/api` | FastAPI service: runs, review queue, decisions, provenance export ([README](containers/api/README.md)) |
 | `containers/frontend` | React review app ([README](containers/frontend/README.md)) |
 | `data/raw/madi/` | Committed MaDI-Bench inputs at the team-pinned revision ([provenance](data/raw/madi/SOURCE.md)) |
 | `data/normalized/` | Committed source CSVs and the cached schema mapping |
-| `data/runs/<run_id>/` | Local fusion runs read by the API; ignored by Git |
+| `data/runs/<run_id>/` | Imported fusion runs read by the API; versioned with DVC through `data/runs.dvc` ([Data versioning](#data-versioning)) |
 | `data/app_state/<run_id>/` | Append-only reviewer decision logs; ignored by Git |
 | `docs/` | [Project plan](docs/plan.md), [team guide (PDF)](docs/TrustMerge_Team_Guide_1.pdf), and [Claude PR reviewer](docs/pr-reviewer.md) |
 | `AGENTS.md` | Repository instructions for coding agents, including the required PR review loop |
@@ -145,9 +145,9 @@ flowchart TB
 
 `just app` starts only the web server and the API with Docker Compose. Both are published on 127.0.0.1, at ports 3000 and 9000, because the API has no authentication. The web server starts once the API passes its health check. The [Compose configuration](docker-compose.yml) mounts the repository's `data/` at `/data` in the API container. The API treats run files as read-only and saves decisions separately; this is application behavior, not a read-only Docker mount. The bundled 39-company sample run, [p1_sample](containers/api/sample_data/runs/p1_sample/), is part of the API image. The API's interactive docs are at http://localhost:9000/docs.
 
-Ingestion and the P1 importer are batch jobs that a team member runs by hand. Ingestion runs through `containers/ingestion/docker-shell.sh` ([Run ingestion](#run-ingestion)). The importer runs through `just import-p1`, which starts `tm-import-pydi` in a one-off container of the API image ([Import the stored P1 fusion run](#import-the-stored-p1-fusion-run)). For frontend development, `just frontend-dev` serves the app with Vite on :5173 and proxies `/api` to the API on :9000.
+Ingestion and the P1 importer are batch jobs that a team member runs by hand. Ingestion runs through `just ingest`, a one-shot Compose service in the `pipeline` profile, or interactively through `containers/ingestion/docker-shell.sh` ([Run ingestion](#run-ingestion)). The importer runs through `just import-p1`, which starts `tm-import-pydi` in a one-off container of the API image ([Import the stored P1 fusion run](#import-the-stored-p1-fusion-run)). For frontend development, `just frontend-dev` serves the app with Vite on :5173 and proxies `/api` to the API on :9000.
 
-The matching, fusion, and evaluation containers are scaffolds, and Compose does not start them. The preprocessing scaffold is not drawn: its planned role in [docs/plan.md](docs/plan.md), PyDI normalization, is already done by ingestion.
+The matching, fusion, and evaluation containers are scaffolds, and Compose does not start them. There is no separate preprocessing container: its planned role in [docs/plan.md](docs/plan.md), PyDI normalization, is done by ingestion in the same container.
 
 ## Data flow
 
@@ -346,16 +346,58 @@ Open http://localhost:3000 for the app and http://localhost:9000/docs for the AP
 From the repo root, with Docker running:
 
 ```bash
-cd containers/ingestion
-bash docker-shell.sh       # build the image and open its shell
-python cli.py              # inside the container: map, normalize, and write CSVs
-exit                      # return to the host shell
-cd ../..
+just ingest    # build the ingestion image, then map, normalize, and write data/normalized
 ```
 
-The default input is the Companies `base` dataset. Results appear in `data/normalized/`: 10,085 DBpedia, 2,000 Forbes, and 1,931 FullContact records. The saved `schema_mapping.csv` lets teammates rerun ingestion without Gemini credentials. An incompatible cached mapping fails validation; rerunning schema matching requires GCP credentials. See the [ingestion README](containers/ingestion/README.md) for setup and normalization details.
+`just ingest` runs the one-shot `ingestion` Compose service. It is in the `pipeline` profile, so `just app` does not start it. The service mounts `data/` at `/data` and `data/raw` read-only, runs `cli.py`, and exits nonzero when a step fails. The container runs as uid 1000, like the course containers. Docker Desktop on macOS and Windows handles file ownership itself; on a Linux host, `data/normalized/` must be writable by uid 1000, which it is when your own uid is 1000 (check with `id -u`).
 
-Raw MaDI inputs, normalized CSVs, and the mapping are intentionally tracked in Git so a checkout is usable. Regenerate and commit affected CSVs with normalization changes. Other generated artifacts remain ignored; DVC setup is still planned. Input provenance and the pinned MaDI revision are recorded in [SOURCE.md](data/raw/madi/SOURCE.md).
+The default input is the Companies `base` dataset. Results appear in `data/normalized/`: 10,085 DBpedia, 2,000 Forbes, and 1,931 FullContact records, plus `sources.json` and `manifest.json` (see [Data versioning](#data-versioning)). The saved `schema_mapping.csv` lets teammates rerun ingestion without Gemini credentials, so the Compose service passes none. An incompatible cached mapping fails validation; rerunning schema matching requires GCP credentials and the ingestion development shell (`containers/ingestion/docker-shell.sh` with `GOOGLE_APPLICATION_CREDENTIALS` set). See the [ingestion README](containers/ingestion/README.md) for setup and normalization details.
+
+Raw MaDI inputs, normalized CSVs, and the mapping are intentionally tracked in Git so a checkout is usable. Regenerate and commit affected CSVs with normalization changes. Other generated artifacts remain ignored. Input provenance and the pinned MaDI revision are recorded in [SOURCE.md](data/raw/madi/SOURCE.md).
+
+## Data versioning
+
+Git versions the inputs and the normalized tables, which are small and needed from a clean clone. DVC versions generated outputs, starting with `data/runs/`.
+
+| What | Versioned with | Notes |
+|---|---|---|
+| `data/raw/madi/` | Git | MaDI-Bench inputs copied unchanged from commit `062058d09c8abd97026e6d4e9908b433753f58d3` ([SOURCE.md](data/raw/madi/SOURCE.md)) |
+| `data/normalized/*.csv` | Git | The normalized source tables and the cached `schema_mapping.csv`, rewritten by `just ingest` |
+| `data/normalized/manifest.json` | Git | Written by ingestion: the container, `code_version` from its `pyproject.toml`, the MaDI-Bench and PyDI commits, whether the schema mapping was `cached` or `generated` (with the Gemini model set in `cli.py`), and the path and sha256 of every file ingestion read and wrote |
+| `data/normalized/sources.json` | Git | Per-source `date_published`, `coverage_start`, and `coverage_end`, in the format fusion reads ([team guide](docs/TrustMerge_Team_Guide_1.pdf), section 5.2) |
+| `data/runs/` | DVC (`data/runs.dvc`) | Imported runs, currently `p1_stored` from `just import-p1`. `just data-pull` restores it without a MaDI-Bench clone |
+| Other generated outputs: `data/fusion/`, `data/matching/`, `data/eval/`, and the reviewer decision logs | DVC, once written | Track each top-level folder with `dvc add data/<name>` when its container starts writing it. Snapshot the decision logs before a milestone or retraining, since the app appends to them continuously |
+
+`manifest.json` and `sources.json` have no timestamps and sorted keys, so rerunning `just ingest` on the same inputs writes byte-identical files and `git diff data/normalized` shows only real changes. `just ingestion-test` fails when the committed manifest no longer matches the committed files. Commit `data/normalized` after `just ingest`.
+
+`sources.json` comes from each source's `<source>_metadata.json` (schema.org `datePublished` and `temporalCoverage`). All three Companies sources have both fields. `trust` is always `null`: it is an optional user preference that the metadata does not hold. A missing metadata file or field is written as `null`, not guessed. `date_published` is the benchmark's release date (2016-06-09 for all three), not the date of the values; fusion (PR #8) uses `coverage_end` as each source's date.
+
+DVC pointers are top-level only: Git keeps `data/<name>.dvc` visible (for example `data/fusion.dvc` or `data/runs.dvc`), but not pointers inside a folder such as `data/runs/<run_id>.dvc`. Track a whole output folder; DVC's cache stores each unchanged file once. The default remote `storage` is committed in `.dvc/config`: `gs://trustmerge-dvc/dvc`, a private bucket in GCP project `trustmerge` (`us-central1`). Pushing and pulling need the team service-account key for `trustmerge-service-account@trustmerge.iam.gserviceaccount.com`; ask a teammate for it. In a new checkout:
+
+```bash
+just dvc-setup                          # install DVC 3.67.1; the remote is already configured
+dvc remote modify --local storage credentialpath /path/to/key.json
+just data-pull                          # download DVC-tracked data, such as data/runs
+just data-status                        # local changes, then what differs from the remote
+```
+
+To track a new output folder, or record a changed one, add it, upload the data, then commit and push the pointer:
+
+```bash
+dvc add data/fusion && git add data/fusion.dvc
+just data-push                          # upload before pushing the commit, so the pointer never refers to missing data
+```
+
+`--local` writes the key's path to `.dvc/config.local`, which Git ignores; keep the key itself outside the repo and never commit it. Exporting `GOOGLE_APPLICATION_CREDENTIALS` with the key's path also works. `just dvc-setup` installs `dvc` as a uv tool, like `just`; if it is not on your PATH, run `"$(uv tool dir --bin)/dvc"` instead. Without a default remote, `just data-push`, `data-pull`, and `data-status` stop with a message saying how to set one. DVC is not part of `just setup` or CI.
+
+| Container | Reads | Version recorded in |
+|---|---|---|
+| ingestion | `data/raw/madi/use cases/companies/base/input/` and the cached `data/normalized/schema_mapping.csv` | `data/raw/madi/SOURCE.md` and `data/normalized/manifest.json` |
+| matching | `data/normalized/*.csv` (planned) | Planned |
+| fusion | `data/normalized/*.csv`, `sources.json`, and matching output | [PR #8](https://github.com/Niloofark/ac215-trust-the-merge/pull/8): a `manifest.json` in each run folder (team guide, section 5.6) |
+| evaluation | Fusion runs and MaDI-Bench gold labels (planned) | Planned |
+| api | Stored fusion runs and its own reviewer decisions under `data/`, plus a bundled P1 sample run committed with its code; the [API README](containers/api/README.md) has the layout | Not recorded by the API itself: it serves whichever run folders exist. `data/runs/` is tracked by DVC, and fusion runs and decision logs will be once written. Its code, the sample, and its dependencies are fixed by the Git commit and `containers/api/uv.lock` |
+| frontend | Nothing from `data/`; it calls the API | The Git commit, `package-lock.json`, and the API contract snapshot `containers/frontend/openapi.json` |
 
 ## Import the stored P1 fusion run
 
@@ -371,6 +413,8 @@ just import-p1 data/upstream/madi
 This writes `data/runs/p1_stored/`, which the app can load. The import requires Docker Compose. You can also supply the path through the environment: `MADI_DIR=data/upstream/madi just import-p1`.
 Relative import paths are resolved from the repository root. Quote paths that contain spaces,
 for example `just import-p1 "/path/to/MaDI Bench"`.
+
+The imported run is versioned with DVC, so teammates with the service-account key can run `just data-pull` instead. After a reimport changes it, run `dvc add data/runs` and `just data-push`, then commit `data/runs.dvc`. Only `just import-p1` writes `data/runs/`; the fusion container writes its runs to `data/fusion/`, which gets its own pointer.
 
 ## Development and checks
 
@@ -394,6 +438,10 @@ The root `justfile` defines the checks shared by GitHub Actions and the hooks:
 | `just frontend-test` / `just frontend-build` | Frontend tests, TypeScript checks, and production build |
 | `just frontend-contract-check` | Check that generated frontend API types match the OpenAPI snapshot |
 | `just openapi` | Refresh the OpenAPI snapshot and frontend types after API contract changes; requires frontend dependencies |
+| `just dvc-install` | Install the pinned DVC release as a uv tool |
+| `just dvc-setup [remote]` | Install DVC, run `dvc init` if needed, and optionally set the default remote |
+| `just data-push` / `just data-pull` / `just data-status` | Upload, download, or compare DVC-tracked data with the default remote; fail with a hint when none is set |
+| `just ingest` | Build the ingestion image and rewrite `data/normalized` through the Compose `ingestion` service |
 | `just` or `just --list` | List available recipes |
 
 For local API startup, follow the [API README](containers/api/README.md).
