@@ -74,6 +74,12 @@ class TestOptions:
         assert opts[0].value == "300" and opts[0].is_selected and opts[0].support == 0
         assert len(opts) == 3
 
+    def test_an_aggregate_credits_no_source(self):
+        # 103.5 is within 2 % of 101.9 but not of its group's 100; only key-people lists are
+        # credited on the added option, so it still lists no source.
+        opts = options_for(_cell("assets", "103.5", [("forbes", "100"), ("dbpedia", "101.9")]))
+        assert [(o.value, o.sources) for o in opts if o.is_selected] == [("103.5", [])]
+
 
 class TestCombinedKeyPeople:
     """Fusion combines the founders the sources list (Smiths Group in the validation gold)."""
@@ -94,7 +100,8 @@ class TestCombinedKeyPeople:
     def test_combined_option_lists_the_sources_it_combines(self):
         opts = options_for(self._combined())
         assert [(o.value, o.sources, o.record_ids, o.support, o.is_selected) for o in opts] == [
-            (self.COMBINED, ["dbpedia", "fullcontact"], ["r0", "r1"], 0, True),  # no source gives it whole
+            # credited, not given whole: support 0 with sources marks a combined list
+            (self.COMBINED, ["dbpedia", "fullcontact"], ["r0", "r1"], 0, True),
             (self.SMITH, ["dbpedia"], ["r0"], 1, False),
             (self.BRADSHAW, ["fullcontact"], ["r1"], 1, False),
         ]

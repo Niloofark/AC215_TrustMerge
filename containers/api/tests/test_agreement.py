@@ -3,10 +3,13 @@
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
 from trustmerge_api.agreement import backing, is_missing, values_agree
+
+SRC = Path(__file__).resolve().parents[1] / "src"
 
 
 class TestValuesAgree:
@@ -102,7 +105,7 @@ def test_key_people_names_compare_the_same_in_every_process():
     results = {
         subprocess.run(
             [sys.executable, "-c", code],
-            env={**os.environ, "PYTHONHASHSEED": str(seed)},
+            env={**os.environ, "PYTHONHASHSEED": str(seed), "PYTHONPATH": str(SRC)},
             capture_output=True,
             text=True,
             check=True,

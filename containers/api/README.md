@@ -102,9 +102,11 @@ names for key people; identical industry.
 Key people need care because fusion combines the names the sources list: for Smiths Group,
 DBpedia's Samuel Smith and FullContact's Candace Bradshaw, as in the gold. For provenance, a
 combined list credits the sources it combines: a source list counts when every name it lists is in
-the value and the counted lists together give every name. This decides the sources shown for the
-combined option, `final_sources`, and the export's `keypeople_sources`; an edit that adds a name
-no source lists stays `reviewer`. Confidence keeps exact matching: every source backs a combined
+the value and the counted lists together give every name. This decides the sources of the
+combined option (selected, `support` 0, shown as "combines dbpedia, fullcontact" with no share),
+`final_sources`, and the export's `keypeople_sources`. It also credits a source whose list is part
+of a fused list that another source gives whole. An edit that adds a name no source lists stays
+`reviewer`. Confidence keeps exact matching: every source backs a combined
 list by construction, so that agreement could not tell a correct union from a wrong match, such
 as JPMorgan's founders merged with Chase Aircraft's. Runs from the fusion container carry the
 engine's own confidence instead.

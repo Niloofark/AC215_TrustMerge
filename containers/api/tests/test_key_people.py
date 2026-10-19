@@ -26,6 +26,8 @@ def test_combined_list_credits_both_sources_but_stays_in_review(client, runs_dir
     # Confidence keeps exact matching: (0 + 1) / (2 + 2), as before.
     assert (detail["confidence"], detail["auto_status"]) == (0.25, "needs_review")
     assert detail["final_sources"] == ["dbpedia", "fullcontact"]
+    fused_option = detail["options"][0]
+    assert (fused_option["sources"], fused_option["support"]) == (["dbpedia", "fullcontact"], 0)
     assert _export_row(client)["keypeople_sources"] == "d9|f9"
 
 

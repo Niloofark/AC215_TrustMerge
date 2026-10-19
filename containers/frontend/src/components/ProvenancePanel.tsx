@@ -8,6 +8,7 @@ import {
   rawIfDifferent,
   shortRecordId,
 } from "../utils/format";
+import { isCombined } from "../utils/options";
 import { useApi } from "../utils/hooks";
 import { actionLabel, STATUS_INFO } from "../utils/status";
 import { LoadError } from "./LoadError";
@@ -71,9 +72,15 @@ export function ProvenancePanel({ runId, cellId, confidence, threshold, titleOf 
                     {option.is_selected && <span className="fused-tag">Fused value</span>}
                   </p>
                   <p className="prov-meta">
-                    {option.sources.join(", ")}: {option.sources.length} of {cell.n_sources}{" "}
-                    {cell.n_sources === 1 ? "source" : "sources"},{" "}
-                    {option.score !== null ? `score ${option.score.toFixed(2)}` : `${formatPercent(option.sources.length, cell.n_sources)} source share`}
+                    {isCombined(option) ? (
+                      <>Combines {option.sources.join(", ")}; no source gives this list whole.</>
+                    ) : (
+                      <>
+                        {option.sources.join(", ")}: {option.sources.length} of {cell.n_sources}{" "}
+                        {cell.n_sources === 1 ? "source" : "sources"},{" "}
+                        {option.score !== null ? `score ${option.score.toFixed(2)}` : `${formatPercent(option.sources.length, cell.n_sources)} source share`}
+                      </>
+                    )}
                   </p>
                   <ul className="record-ids">
                     {option.record_ids.map((id) => (

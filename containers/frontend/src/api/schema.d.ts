@@ -460,11 +460,20 @@ export interface components {
         OptionOut: {
             /** Value */
             value: string;
-            /** Sources */
+            /**
+             * Sources
+             * @description Sources that give this value. A selected option with `support` 0 and sources is a key-people list that combines those sources' lists: they are credited, but none gives it whole, and each backs it by construction, so show them as combined, not as a share.
+             */
             sources: string[];
-            /** Record Ids */
+            /**
+             * Record Ids
+             * @description Records behind `sources`.
+             */
             record_ids: string[];
-            /** Support */
+            /**
+             * Support
+             * @description Candidates that give this value; 0 for a value no source gives.
+             */
             support: number;
             /** Share */
             share: number;

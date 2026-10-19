@@ -97,9 +97,15 @@ class CandidateOut(BaseModel):
 
 class OptionOut(BaseModel):
     value: str
-    sources: list[str]
-    record_ids: list[str]
-    support: int
+    sources: list[str] = Field(
+        description=(
+            "Sources that give this value. A selected option with `support` 0 and sources is a "
+            "key-people list that combines those sources' lists: they are credited, but none gives "
+            "it whole, and each backs it by construction, so show them as combined, not as a share."
+        )
+    )
+    record_ids: list[str] = Field(description="Records behind `sources`.")
+    support: int = Field(description="Candidates that give this value; 0 for a value no source gives.")
     share: float
     score: float | None
     is_selected: bool
