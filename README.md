@@ -19,7 +19,7 @@ Ingestion, the API, and the review app are implemented. Matching, fusion, evalua
 | `data/normalized/` | Committed source CSVs and the cached schema mapping |
 | `data/fusion/<run_id>/` | Runs written by the fusion container and read by the API; ignored by Git |
 | `data/runs/<run_id>/` | Imported runs, such as stored P1 output, read by the API; ignored by Git |
-| `data/reviews/<run_id>.jsonl` | Append-only reviewer logs in the team's review format; ignored by Git |
+| `data/reviews/<run_id>.jsonl` | Append-only reviewer decision logs, in the team's review format; ignored by Git |
 | `docs/` | [Project plan](docs/plan.md), [team guide (PDF)](docs/TrustMerge_Team_Guide_1.pdf), and [Claude PR reviewer](docs/pr-reviewer.md) |
 | `AGENTS.md` | Repository instructions for coding agents, including the required PR review loop |
 | `CLAUDE.md`, `GEMINI.md` | Import the shared instructions from `AGENTS.md` for Claude Code and Gemini CLI |
@@ -75,7 +75,7 @@ config:
 ---
 flowchart TB
     accTitle: Container diagram for TrustMerge (C4 level 2)
-    accDescr: A reviewer, outside the dashed TrustMerge boundary, uses the React review app in the browser. The nginx web server delivers the app to the browser and proxies its /api/ calls to the FastAPI API, which scores confidence, reads run folders, appends to and reads review logs, exports records and previews uploaded CSV files. A pipeline operator runs the Ingestion CLI, which reads source tables, the target schema, taxonomies and the mapping gold from Benchmark inputs (the pinned MaDI-Bench copy), reads the cached schema mapping from and writes normalized CSV tables to Normalized data, and asks Gemini on Vertex AI for a mapping when no cache exists. The operator also runs the P1 importer, which reads stored P1 output from a sparse clone of the MaDI-Bench repository and writes a run folder. Planned and drawn dashed: Matching will read the normalized tables and pass clusters to Fusion; Fusion will read source values from Normalized data and write runs, with its confidence and decisions, to the run folders; Evaluation will read fusion gold labels from Benchmark inputs, read fused values and membership from the run folders and write benchmark scores to them.
+    accDescr: A reviewer, outside the dashed TrustMerge boundary, uses the React review app in the browser. The nginx web server delivers the app to the browser and proxies its /api/ calls to the FastAPI API, which scores confidence, reads run folders, appends to and reads decision logs, exports records and previews uploaded CSV files. A pipeline operator runs the Ingestion CLI, which reads source tables, the target schema, taxonomies and the mapping gold from Benchmark inputs (the pinned MaDI-Bench copy), reads the cached schema mapping from and writes normalized CSV tables to Normalized data, and asks Gemini on Vertex AI for a mapping when no cache exists. The operator also runs the P1 importer, which reads stored P1 output from a sparse clone of the MaDI-Bench repository and writes a run folder. Planned and drawn dashed: Matching will read the normalized tables and pass clusters to Fusion; Fusion will read source values from Normalized data and write runs, with its confidence and decisions, to the run folders; Evaluation will read fusion gold labels from Benchmark inputs, read fused values and membership from the run folders and write benchmark scores to them.
 
     %% Statement order is tuned for the ELK layout; reordering lines changes the drawing.
     %% Labels are hand-wrapped to keep the drawing at most about 1058px wide (scale 0.85 or more
@@ -92,7 +92,7 @@ flowchart TB
         app["<b>Review app</b><br/><small>[Container: TypeScript,<br/>React SPA in the<br/>browser]</small><br/><small>Lets the reviewer<br/>decide values and<br/>download exports.</small>"]
         web["<b>Web server</b><br/><small>[Container: nginx]</small><br/><small>Serves the built app<br/>and proxies /api/ to<br/>the API.</small>"]
         api["<b>API</b><br/><small>[Container: Python,<br/>FastAPI]</small><br/><small>Scores confidence,<br/>serves the review queue,<br/>records decisions,<br/>exports records,<br/>previews uploaded CSVs;<br/>ships the p1_sample run.</small>"]
-        logs@{ shape: cyl, label: "<b>Review logs</b><br/><small>[Container:<br/>JSONL files in<br/>data/reviews]</small><br/><small>Append-only<br/>reviewer decisions<br/>per run.</small>" }
+        logs@{ shape: cyl, label: "<b>Decision logs</b><br/><small>[Container:<br/>JSONL files in<br/>data/reviews]</small><br/><small>Append-only<br/>reviewer decisions<br/>per run.</small>" }
         runs@{ shape: cyl, label: "<b>Run folders</b><br/><small>[Container: CSV, JSON,<br/>Parquet files in<br/>data/fusion, data/runs]</small><br/><small>Fused values, candidates,<br/>engine decisions and<br/>benchmark scores.</small>" }
         importer["<b>P1 importer</b><br/><small>[Container: Python CLI,<br/>tm-import-pydi]</small><br/><small>One-off job on the API<br/>image; turns stored P1<br/>output into a run.</small>"]
     end
@@ -141,7 +141,7 @@ flowchart TB
 
 - Blue boxes are containers (applications or jobs), and blue cylinders are data stores (folders under `data/` on the host). Grey boxes with an "external" type line are external systems; grey boxes on lines are relationship labels.
 - Dashed boxes with "planned" in their type and dashed arrows labelled "Will …" are not built yet. The dashed grey frame is the TrustMerge boundary.
-- Read each arrow as a sentence that starts at its source, for example "API appends to and reads Review logs". Arrows show which element uses which, not the direction data moves.
+- Read each arrow as a sentence that starts at its source, for example "API appends to and reads Decision logs". Arrows show which element uses which, not the direction data moves.
 - The web server is the Compose service `frontend`. The API is the service `api`, reached at `api:9000` on the Compose network.
 
 `just app` starts only the web server and the API with Docker Compose. Both are published on 127.0.0.1, at ports 3000 and 9000, because the API has no authentication. The web server starts once the API passes its health check. The [Compose configuration](docker-compose.yml) mounts the repository's `data/` at `/data` in the API container. The API treats run files as read-only and saves reviewer decisions separately; this is application behavior, not a read-only Docker mount. The bundled 39-company sample run, [p1_sample](containers/api/sample_data/runs/p1_sample/), is part of the API image. The API's interactive docs are at http://localhost:9000/docs.
