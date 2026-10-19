@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "trustmerge/fusion_decision/v1",
   "title": "Fusion decision",
-  "description": "One fused value of one attribute of one entity cluster, written by the fusion container to data/fusion/<run_id>/fusion_decisions.jsonl. Read by the API (review queue), evaluation and audit/export.",
+  "description": "One fused value of one attribute of one entity cluster, written by the fusion container to data/runs/<run_id>/fusion_decisions.jsonl. Kept for evaluation and audit; the app computes its own review status from candidates.csv.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema_version", "run_id", "cluster_id", "attribute", "candidates", "chosen_value",

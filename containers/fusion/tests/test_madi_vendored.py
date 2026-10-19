@@ -8,8 +8,10 @@ from fusion_engine.config import MADI_COMMIT
 
 
 def test_vendored_files_identical(bench):
+    # only check the commit when bench is its own git repository (not a folder inside ours)
+    top = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=bench, capture_output=True, text=True).stdout.strip()
     head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=bench, capture_output=True, text=True).stdout.strip()
-    if head:
+    if top and Path(top).resolve() == bench.resolve():
         assert head == MADI_COMMIT, f"clone is at {head}, the team guide pins {MADI_COMMIT}"
     here = Path(vendored.__file__).parent
     for name in ("fusion_rules.py", "fusion_gold.py", "fusion_score.py"):

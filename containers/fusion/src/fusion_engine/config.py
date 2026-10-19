@@ -46,6 +46,7 @@ SOURCE_ORDERS_TO_TRY = [
 
 # Evaluation settings (team guide, section 7).
 TOLERANCES = [0.01, 0.02, 0.05]
+APP_THRESHOLD = 0.75             # the app's default auto-accept threshold (TM_DEFAULT_THRESHOLD)
 DEFAULT_TOLERANCE = 0.01          # app default and headline
 CONFIDENCE_LEVEL = 0.95           # one-sided upper bound on error among accepted values
 N_BOOT = 2000
@@ -60,7 +61,7 @@ TASK_SUBDIR = "use cases/companies/base"   # inside the MaDI-Bench clone
 DEFAULT_BENCH = "/data/raw/madi"
 DEFAULT_NORMALIZED = "/data/normalized"
 DEFAULT_MATCHING = "/data/matching"
-DEFAULT_OUT_ROOT = "/data/fusion"
+DEFAULT_OUT_ROOT = "/data/runs"   # the API reads runs from here (containers/api/README.md)
 
 
 def source_of(record_id: str) -> str | None:

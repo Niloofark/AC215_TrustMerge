@@ -246,3 +246,6 @@ data/raw/madi/**/output/
 # Node (frontend)
 node_modules/
 .vite/
+
+# Full MaDI-Bench clone (7.7 GB) used locally for stored P1/P3/P4 outputs; never commit
+data/raw/MaDI-Bench/

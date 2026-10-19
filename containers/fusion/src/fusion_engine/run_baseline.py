@@ -6,11 +6,13 @@ Examples (inside the container, data/ mounted at /data):
     # validation, pipeline clusters from matching/membership.csv
     python -m fusion_engine.run_baseline --method tuned --split validation --clusters pipeline
     # product use (no gold): reuse rules + threshold of a validation run
-    python -m fusion_engine.run_baseline --method tuned --split none --clusters pipeline --from-run /data/fusion/<run_id>
+    python -m fusion_engine.run_baseline --method tuned --split none --clusters pipeline --from-run /data/runs/<run_id>
     # FINAL test evaluation (once, MS5): rules + thresholds frozen from a validation run
-    python -m fusion_engine.run_baseline --method tuned --split test --clusters gold --from-run /data/fusion/<run_id> --final
+    python -m fusion_engine.run_baseline --method tuned --split test --clusters gold --from-run /data/runs/<run_id> --final
 
-Writes data/fusion/<run_id>/ as specified in docs/team_guide.md, section 5.5.
+Writes data/runs/<run_id>/ in the API's run-folder format (containers/api/README.md):
+fused.csv, candidates.csv, membership.csv, scores.json, run.json, plus fusion's own files
+(fusion_decisions.jsonl, metrics.json, curve.csv, cells.csv, ...), which the API ignores.
 """
 
 from __future__ import annotations
@@ -30,15 +32,16 @@ import pandas as pd
 from . import __version__
 from ._madi.fusion_gold import anchors_by_cluster
 from ._madi.fusion_score import score_fusion
-from .agreement import (accuracy_coverage_curve, apply_threshold, bootstrap_ratio, threshold_for_tolerance,
-                        unanimous_share)
+from .agreement import (accuracy_coverage_curve, apply_threshold, bootstrap_ratio, error_upper_bound,
+                        threshold_for_tolerance, unanimous_share)
 from .baseline import (fuse_all, fused_table, group_candidates, load_choices, naive_choices, save_choices,
                        score_cells, tune_choices)
 from .benchmark_adapter import (bench_gold_version, gold_cells, gold_membership, raw_tables,
                                 source_dates_from_metadata, task_dir)
 from .candidates import build_candidates, load_normalized, load_source_dates
+from .industry import MODES as INDUSTRY_MODES, for_app, map_industry_candidates
 from .config import (ATTRIBUTES, DEFAULT_BENCH, DEFAULT_MATCHING, DEFAULT_NORMALIZED, DEFAULT_OUT_ROOT,
-                     DEFAULT_TOLERANCE, DOMAIN, MADI_COMMIT, N_BOOT, SEED, TOLERANCES)
+                     DEFAULT_TOLERANCE, DOMAIN, MADI_COMMIT, N_BOOT, SEED, TOLERANCES, APP_THRESHOLD)
 from .decision import decide
 from .error_analysis import breakdown, categorize
 from .scoring import MadiScorer, lenient_match
@@ -82,6 +85,10 @@ def parse_args(argv=None) -> argparse.Namespace:
     ap.add_argument("--out-root", default=DEFAULT_OUT_ROOT)
     ap.add_argument("--run-id", default=None)
     ap.add_argument("--n-boot", type=int, default=N_BOOT)
+    ap.add_argument("--industry-map", choices=INDUSTRY_MODES, default="flagged",
+                    help="how industry labels are mapped to GICS (see industry.py); 'none' for before/after comparisons")
+    ap.add_argument("--no-industry-map", dest="industry_map", action="store_const", const="none",
+                    help="same as --industry-map none")
     args = ap.parse_args(argv)
     if args.split == "test" and not (args.final and args.from_run):
         ap.error("--split test needs --final and --from-run <validation run>: tune and pick thresholds on "
@@ -122,7 +129,13 @@ def main(argv=None) -> Path:
              "none" if pairs is None else len(pairs))
 
     cands = build_candidates(membership, normalized, source_dates, pairs)
-    cands.to_parquet(out / "candidates.parquet", index=False)
+    taxonomy = _taxonomy_path(args.bench)
+    cands = map_industry_candidates(cands, taxonomy, args.industry_map)
+    changed = int((cands["value"] != cands["raw_value"]).sum())
+    log.info("industry mapped to GICS (%s): %d candidate values changed, %d ambiguous (taxonomy: %s)",
+             args.industry_map, changed, int((cands["industry_mapping"] == "ambiguous").sum()), taxonomy or "none")
+    for_app(cands).to_csv(out / "candidates.csv", index=False)
+    membership[["record_id", "source", "cluster_id"]].to_csv(out / "membership.csv", index=False)
     groups = group_candidates(cands)
     log.info("candidates: %d rows, %d (cluster, attribute) groups", len(cands), len(groups))
 
@@ -204,6 +217,13 @@ def main(argv=None) -> Path:
             "thresholds": thresholds,
             "error_breakdown": overall,
         })
+        # what the app does at its default threshold, on the graded cells
+        at_app = apply_threshold(cells.fillna({"confidence": -1}), APP_THRESHOLD)
+        n_acc = at_app["accepted"]
+        n_err = int(round((at_app["error_rate"] or 0) * n_acc))
+        at_app.update({"threshold": APP_THRESHOLD, "errors": n_err,
+                       "error_ucb": error_upper_bound(n_err, n_acc) if n_acc else None})
+        metrics["at_app_threshold"] = at_app
         if args.split == "validation":
             threshold = next(t for t in thresholds["ucb"] if t["tolerance"] == args.tolerance)["threshold"]
         else:  # test: thresholds frozen from validation
@@ -213,6 +233,7 @@ def main(argv=None) -> Path:
         cells.to_csv(out / "cells.csv", index=False)
         log.info("accuracy (cells) %.4f | official all-gold %.4f | oracle ceiling %.4f",
                  metrics["accuracy_cells"], official["overall_accuracy_all_gold"], metrics["oracle_ceiling"])
+        log.info("at the app threshold %.2f: %s", APP_THRESHOLD, metrics["at_app_threshold"])
         log.info("auto-accept at %.0f%% (UCB): %s", 100 * args.tolerance,
                  next(t for t in thresholds["ucb"] if t["tolerance"] == args.tolerance))
     else:
@@ -227,8 +248,26 @@ def main(argv=None) -> Path:
             counts[d.decision] += 1
             f.write(d.to_json() + "\n")
     metrics["decision_counts"] = counts
+    # the app's split over every value (clusters x 8 attributes) at its default threshold
+    n_values = fused["_id"].nunique() * len(ATTRIBUTES)
+    app_accept = sum(1 for d in decisions.values() if d.chosen_value is not None and (d.confidence or 0) >= APP_THRESHOLD)
+    app_review = sum(1 for d in decisions.values() if d.chosen_value is not None) - app_accept
+    metrics["app_view"] = {"threshold": APP_THRESHOLD, "values": n_values, "auto_accepted": app_accept,
+                           "needs_review": app_review, "unresolved": n_values - app_accept - app_review}
     metrics["decision_threshold"] = {"tolerance": args.tolerance, "threshold": threshold}
     (out / "metrics.json").write_text(json.dumps(metrics, indent=2, default=str), encoding="utf-8")
+    if has_gold:  # the API shows these benchmark scores; same JSON as madi-score-fusion, keyed by split
+        (out / "scores.json").write_text(json.dumps({args.split: official}, indent=2, default=str), encoding="utf-8")
+    run_info = {
+        "method": f"Fusion {args.method} rules",
+        "description": (f"{'Tuned rules (best rule per attribute on validation)' if args.method == 'tuned' else 'Naive rules (prefer Forbes, then DBpedia, then FullContact)'}"
+                        f" on {args.clusters} clusters, {args.split} split."),
+        "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "split": args.split, "clusters": args.clusters, "industry_map": args.industry_map,
+        "rules": {a: c.label for a, c in choices.items()},
+        "fusion_engine": __version__, "madi_commit": MADI_COMMIT,
+    }
+    (out / "run.json").write_text(json.dumps(run_info, indent=2), encoding="utf-8")
 
     manifest = {
         "run_id": run_id, "created_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -238,11 +277,22 @@ def main(argv=None) -> Path:
         "inputs": {str(p): sha256(Path(p)) for p in [*sorted(Path(args.normalized_dir).glob("*.csv")), sources_json,
                                                       membership_path, pairs_path if pairs is not None else None]
                    if p is not None},
-        "params": {"tolerance": args.tolerance, "n_boot": args.n_boot, "seed": SEED, "from_run": args.from_run},
+        "params": {"tolerance": args.tolerance, "n_boot": args.n_boot, "seed": SEED, "from_run": args.from_run,
+                   "industry_map": args.industry_map},
     }
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    log.info("app view: %s", metrics["app_view"])
     log.info("decisions: %s | artifacts written to %s", counts, out)
     return out
+
+
+def _taxonomy_path(bench) -> Path | None:
+    """GICS taxonomy file inside the benchmark folder, if present."""
+    try:
+        p = task_dir(bench) / "input" / "schemamatching" / "GICS_Industry_Taxonomy.csv"
+    except FileNotFoundError:
+        return None
+    return p if p.is_file() else None
 
 
 def _prior_threshold(prior_metrics: dict, tolerance: float) -> float | None:
@@ -257,7 +307,9 @@ def _gold_in_gold_cluster(args, gold, normalized, source_dates, scorer, cells) -
     if args.clusters == "gold":
         return cells["gold_in_candidates"]
     gm = gold_membership(args.bench, args.split)
-    groups = group_candidates(build_candidates(gm, normalized, source_dates))
+    gold_cands = map_industry_candidates(build_candidates(gm, normalized, source_dates),
+                                         _taxonomy_path(args.bench), args.industry_map)
+    groups = group_candidates(gold_cands)
     return pd.Series([any(scorer.is_correct(g.attribute, c.value, g.gold_value)
                           for c in groups.get((str(g.gold_id), g.attribute), []))
                       for g in gold.itertuples(index=False)], index=cells.index)
@@ -273,5 +325,10 @@ def _gold_in_raw(args, gold) -> pd.Series:
                       for g in gold.itertuples(index=False)])
 
 
-if __name__ == "__main__":
+def cli() -> None:
+    """Console entry point (`fusion-run`): exit code 0 on success."""
     main()
+
+
+if __name__ == "__main__":
+    cli()

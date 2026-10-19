@@ -36,6 +36,28 @@ jobs:
       - name: Test
         run: uv run --frozen pytest -q
 
+  fusion:
+    name: Fusion (pytest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: containers/fusion
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: containers/fusion/uv.lock
+
+      - name: Install
+        run: uv sync --locked --python 3.12
+
+      # Tests that need a full MaDI-Bench clone skip themselves here.
+      - name: Test
+        run: uv run --frozen pytest -q
+
   api:
     name: API (pytest, ruff)
     runs-on: ubuntu-latest

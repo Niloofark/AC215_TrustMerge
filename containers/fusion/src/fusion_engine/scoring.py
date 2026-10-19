@@ -13,7 +13,7 @@ from typing import Protocol
 import pandas as pd
 
 from ._madi import fusion_rules as madi_rules
-from ._madi.fusion_gold import symmetric_prep
+from ._madi.fusion_gold import canon_scalar_str, symmetric_prep
 from .config import DOMAIN
 
 
@@ -41,6 +41,44 @@ class MadiScorer:
             return bool(compare(self.prep(attribute, predicted), gold))
         except Exception:  # noqa: BLE001 — as the benchmark: a comparator that cannot read the value says wrong
             return False
+
+
+def _light_prep(attribute: str, value):
+    """The companies part of MaDI-Bench's symmetric_prep, for one value (no DataFrame, fast)."""
+    if attribute == "founded":
+        return canon_scalar_str(value)
+    if attribute in ("assets", "revenue") and isinstance(value, str) and ("e" in value or "E" in value):
+        try:
+            return int(float(value))
+        except (TypeError, ValueError, OverflowError):
+            return value
+    return value
+
+
+def _person_names(value) -> frozenset[str]:
+    items = madi_rules.parse_list_literal(value)
+    items = items if isinstance(items, (list, tuple, set)) else [items]
+    return frozenset(k for k in (madi_rules._fold_person_name(i) for i in items) if k)
+
+
+def values_agree(attribute: str, candidate, fused) -> bool:
+    """Does a source's value state the same fact as the fused value?
+
+    Same rules as the app's agreement check (containers/api, agreement.py), which follow the MaDI-Bench
+    strict comparators: same words for name/country/city, within 2% for assets/revenue, same year for
+    founded, identical industry. For keypeople a source agrees when all its names are in the fused list,
+    so a combined list is supported by every source that contributed to it (proposed to the API, 19 Oct).
+    """
+    if candidate is None or fused is None or madi_rules._blank(candidate) or madi_rules._blank(fused):
+        return False
+    if attribute == "keypeople":
+        names = _person_names(candidate)
+        return bool(names) and names <= _person_names(fused)
+    compare = madi_rules.comparator_for(DOMAIN, attribute)
+    try:
+        return bool(compare(_light_prep(attribute, fused), _light_prep(attribute, candidate)))
+    except Exception:  # noqa: BLE001 - unreadable value: no agreement
+        return False
 
 
 def lenient_match(attribute: str, value, gold) -> bool:

@@ -1,5 +1,5 @@
 # TrustMerge make targets. Run `make help` for the list.
-.PHONY: help app app-down app-logs api-test api-shell frontend-dev openapi import-p1 ingestion-test
+.PHONY: help app app-down app-logs api-test api-shell frontend-dev openapi import-p1 ingestion-test fusion-test fusion-run
 
 MADI_DIR ?= data/raw/madi
 
@@ -47,3 +47,11 @@ import-p1: ## Import MaDI-Bench P1 stored output as run data/runs/p1_stored (MAD
 
 ingestion-test: ## Run the ingestion normalization tests
 	cd containers/ingestion && uv run --locked --python 3.12 pytest -q
+
+FUSION_ARGS ?= --method tuned --split validation --clusters gold
+
+fusion-test: ## Run the fusion tests
+	cd containers/fusion && uv run --locked --python 3.12 pytest -q
+
+fusion-run: ## Run fusion in Docker, writing a run to data/runs (change with FUSION_ARGS="...")
+	docker compose --profile pipeline run --rm fusion fusion-run $(FUSION_ARGS)

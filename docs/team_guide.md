@@ -19,7 +19,7 @@ Each of us leads one part, and everyone helps, reviews and understands the whole
 |---|---|---|
 | Data ingestion and preparation (PyDI normalization), data versioning (DVC) | Andrew | `containers/ingestion`, `containers/preprocessing`, `data/raw/`, `data/normalized/` |
 | Blocking, matching (Splink) and benchmark scoring (`tm-eval`) | Lily | `containers/matching`, `containers/evaluation`, `data/matching/`, `data/eval/` |
-| Fusion and the decision harness: rules, confidence, accuracy-coverage curves, thresholds, bootstrap, error analysis | Niloofar | `containers/fusion`, `data/fusion/` |
+| Fusion and the decision harness: rules, confidence, accuracy-coverage curves, thresholds, bootstrap, error analysis | Niloofar | `containers/fusion`, `data/runs/` |
 | API, frontend, `docker-compose.yml`, `Makefile`, VM setup | Farzin | `containers/api`, `containers/frontend`, `data/reviews/` |
 
 For our own container, each of us looks after its `Dockerfile`, `pyproject.toml`, `uv.lock`, `docker-shell.sh`, tests and README section.
@@ -77,7 +77,7 @@ data/
   normalized/sources.json      dates and other details for each source
   matching/pairs.csv           match probabilities for compared record pairs
   matching/membership.csv      which cluster each record belongs to
-  fusion/<run_id>/             one folder per fusion run (files listed in 5.5)
+  runs/<run_id>/               one folder per fusion run, read by the app (files listed in 5.5)
   eval/<run_id>.json           benchmark scores for a fusion run
   eval/<run_id>_cells.parquet  per-cell results for a fusion run
   reviews/<run_id>.jsonl       reviewer actions from the app
@@ -113,11 +113,12 @@ Columns `record_id_l`, `record_id_r`, `match_probability` (a number from 0 to 1)
 
 Columns `record_id`, `source`, `cluster_id`. Every source record appears exactly once, and records without a match get their own cluster. This is the format the MaDI-Bench scorer expects, so `tm-eval` can use it directly.
 
-### 5.5 Fusion results: `fusion/<run_id>/` (from fusion)
+### 5.5 Fusion results: `runs/<run_id>/` (from fusion, read by the app)
 
 | File | Content |
 |---|---|
-| `candidates.parquet` | one row per candidate value: `cluster_id`, `attribute`, `value`, `source`, `record_id`, `source_date`, `match_probability` |
+| `candidates.csv` | one row per candidate value: `cluster_id`, `attribute`, `record_id`, `source`, `value`, `source_date`, `match_probability`, plus `raw_value`, `industry_mapping` and `weak` (industry labels mapped to GICS; see the fusion README) |
+| `membership.csv`, `scores.json`, `run.json` | the clusters used, the benchmark scores by split, and the run description shown in the app (format in the API README) |
 | `fused.csv` | `_id` (the cluster ID) and the 8 attributes in the order of section 2; one row per cluster, in the benchmark's submission format |
 | `fusion_decisions.jsonl` | one fusion decision per cluster and attribute (format in `docs/shared_formats/fusion_decision.schema.json`) |
 | `tuned_rules.json` | for the tuned method: the rule chosen for each attribute on validation, reused unchanged later |

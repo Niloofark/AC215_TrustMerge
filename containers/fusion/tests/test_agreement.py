@@ -32,3 +32,12 @@ def test_bootstrap_ratio_is_record_level_and_reproducible():
     ci1 = bootstrap_ratio(df, df["correct"], ones, n_boot=500)
     ci2 = bootstrap_ratio(df, df["correct"], ones, n_boot=500)
     assert ci1 == ci2 and 0.0 <= ci1[0] <= 0.5 <= ci1[1] <= 1.0
+
+
+def test_confidence_matches_the_app_formula():
+    from fusion_engine.agreement import agreement_confidence
+    # the app's documented values (containers/api/README.md)
+    assert round(agreement_confidence(1, 1), 2) == 0.67
+    assert agreement_confidence(2, 2) == 0.75
+    assert agreement_confidence(3, 3) == 0.8
+    assert agreement_confidence(1, 2) == 0.5

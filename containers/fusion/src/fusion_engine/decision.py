@@ -1,6 +1,6 @@
 """Fusion decisions: the per-value output of the fusion engine.
 
-Every fused value becomes one FusionDecision, written to data/fusion/<run_id>/fusion_decisions.jsonl.
+Every fused value becomes one FusionDecision, written to data/runs/<run_id>/fusion_decisions.jsonl.
 The API shows them in the review queue, evaluation reads them, and the export keeps them for audit.
 Format: docs/shared_formats/fusion_decision.schema.json (schema_version 1). Changes are agreed with the team.
 
@@ -66,14 +66,17 @@ def decide(confidence: float | None, chosen_value: str | None, threshold: float 
     return "accept" if confidence >= threshold else "review"
 
 
-def explain(cands: list[CandidateView], chosen: str | None, confidence: float | None) -> str:
+def explain(cands: list[CandidateView], chosen: str | None, confidence: float | None,
+            agreeing: int | None = None, total_sources: int | None = None) -> str:
     """Short, template-based reason shown to reviewers (no model-generated text)."""
     if chosen is None:
         return "No source provides a value."
-    n_values = len(cands)
-    agreeing = next((len(c.sources) for c in cands if norm_text(c.value) == norm_text(chosen)), 0)
-    total = sum(len(c.sources) for c in cands)
-    if n_values == 1:
-        return f"All {total} source(s) agree." if total > 1 else "Only one source provides a value."
+    if total_sources is None:
+        total_sources = len({s for c in cands for s in c.sources})
+    if agreeing is None:
+        agreeing = next((len(c.sources) for c in cands if norm_text(c.value) == norm_text(chosen)), 0)
     conf = f" Confidence {confidence:.2f}." if confidence is not None else ""
-    return f"{n_values} different values; {agreeing} of {total} sources support the chosen value.{conf}"
+    if len(cands) == 1:
+        head = f"All {total_sources} sources agree." if total_sources > 1 else "Only one source provides a value."
+        return head + conf
+    return f"{len(cands)} different values; {agreeing} of {total_sources} sources support the chosen value.{conf}"

@@ -8,16 +8,19 @@ dependencies = [
     # same pandas/numpy bounds as MaDI-Bench (pinned commit), so the vendored scorer behaves identically
     "pandas>=2.2,<3.0",
     "numpy>=2.1,<2.2",
-    "pyarrow>=17",  # writes candidates.parquet
 ]
 
 # Dev-only tools (not installed in the Docker image): tests and JSON Schema checks of shared formats.
 [dependency-groups]
 dev = ["pytest>=8.0", "jsonschema>=4.23"]
+# For notebooks/fusion_error_analysis.ipynb only: uv sync --group analysis
+analysis = ["matplotlib>=3.9", "nbconvert>=7.16", "ipykernel>=6.29"]
 
 # Creates the `fusion-run` command, which calls main() in run_baseline.py.
 [project.scripts]
-fusion-run = "fusion_engine.run_baseline:main"
+fusion-run = "fusion_engine.run_baseline:cli"
+fusion-clusters = "fusion_engine.clusters:cli"
+fusion-errors = "fusion_engine.error_report:cli"
 
 # Build the package from src/fusion_engine with hatchling.
 [build-system]

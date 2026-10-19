@@ -19,8 +19,12 @@ from .config import CONFIDENCE_LEVEL, N_BOOT, SEED
 
 
 def agreement_confidence(supporting: int, total: int) -> float:
-    """Share of value-providing sources that support the chosen value."""
-    return 0.0 if total == 0 else supporting / total
+    """Smoothed share of sources that agree with the chosen value: (agreeing + 1) / (sources + 2).
+
+    Same formula as the app (containers/api, runs.py), so fusion's curves describe what reviewers see.
+    One source alone gives 0.67 (never looks certain), two of two 0.75, three of three 0.80, one of two 0.50.
+    Sources are counted, not records."""
+    return 0.0 if total == 0 else (supporting + 1) / (total + 2)
 
 
 def _binom_cdf(k: int, n: int, p: float) -> float:

@@ -20,7 +20,7 @@ from .agreement import agreement_confidence
 from .config import ATTRIBUTE_TYPES, ATTRIBUTES, DEFAULT_SOURCE_PRIORITY, RULES_BY_TYPE, SOURCE_ORDERS_TO_TRY
 from .decision import CandidateView, FusionDecision, decide, explain
 from .rules import Candidate, apply_rule, norm_text
-from .scoring import Scorer
+from .scoring import Scorer, values_agree
 
 Key = tuple[str, str]  # (cluster_id, attribute)
 
@@ -64,12 +64,14 @@ def group_candidates(cands: pd.DataFrame) -> dict[Key, list[Candidate]]:
     groups: dict[Key, list[Candidate]] = {}
     has_date = "source_date" in cands.columns
     has_prob = "match_probability" in cands.columns
+    has_weak = "weak" in cands.columns
     for row in cands.itertuples(index=False):
         prob = getattr(row, "match_probability") if has_prob else None
         groups.setdefault((str(row.cluster_id), row.attribute), []).append(
             Candidate(value=str(row.value), source=row.source, record_id=str(row.record_id),
                       source_date=getattr(row, "source_date") if has_date else None,
-                      match_probability=None if prob is None or pd.isna(prob) else float(prob)))
+                      match_probability=None if prob is None or pd.isna(prob) else float(prob),
+                      weak=bool(getattr(row, "weak")) if has_weak else False))
     return groups
 
 
@@ -87,15 +89,18 @@ def candidate_views(cands: list[Candidate]) -> list[CandidateView]:
 
 def fuse_one(run_id: str, cluster_id: str, attribute: str, cands: list[Candidate], choice: RuleChoice,
              threshold: float | None = None, tolerance: float | None = None) -> FusionDecision:
-    chosen, support = apply_rule(choice.rule, cands, list(choice.priority))
+    chosen, _ = apply_rule(choice.rule, cands, list(choice.priority))
     views = candidate_views(cands)
+    # count sources, not records; a source supports the value when it states the same fact (as in the app)
     total_sources = len({c.source for c in cands})
+    support = sorted({c.source for c in cands if not c.weak and values_agree(attribute, c.value, chosen)}) \
+        if chosen is not None else []
     conf = agreement_confidence(len(support), total_sources) if chosen is not None else None
     return FusionDecision(
         run_id=run_id, cluster_id=cluster_id, attribute=attribute, candidates=views,
         chosen_value=chosen, supporting_sources=support, method=choice.label,
         confidence=None if conf is None else round(conf, 4), confidence_type="agreement",
-        decision=decide(conf, chosen, threshold), reason=explain(views, chosen, conf),
+        decision=decide(conf, chosen, threshold), reason=explain(views, chosen, conf, len(support), total_sources),
         tolerance=tolerance, threshold=threshold)
 
 

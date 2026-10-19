@@ -17,7 +17,7 @@ def setup(fixtures):
 
 def test_candidates_format(fixtures):
     _, cands = setup(fixtures)
-    assert list(cands.columns) == ["cluster_id", "attribute", "value", "source", "record_id", "source_date",
+    assert list(cands.columns) == ["cluster_id", "attribute", "record_id", "source", "value", "source_date",
                                    "match_probability"]
     assert set(cands["attribute"]) <= set(ATTRIBUTES)
     vw_dbp = cands[(cands.cluster_id == "c_vw") & (cands.source == "dbpedia")]

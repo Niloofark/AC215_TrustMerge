@@ -17,7 +17,7 @@ Ingestion, the API, and the review app are implemented. Matching, fusion, evalua
 | `data/raw/madi/` | Committed MaDI-Bench inputs at the team-pinned revision ([provenance](data/raw/madi/SOURCE.md)) |
 | `data/normalized/` | Committed source CSVs and the cached schema mapping |
 | `data/runs/<run_id>/` | Local fusion runs read by the API; ignored by Git |
-| `docs/` | [Project plan](docs/plan.md), [team guide (PDF)](docs/TrustMerge_Team_Guide_1.pdf), and [Claude PR reviewer](docs/pr-reviewer.md) |
+| `docs/` | [Project plan](docs/plan.md), [team guide (PDF)](docs/TrustMerge_Team_Guide.pdf), and [Claude PR reviewer](docs/pr-reviewer.md) |
 
 ## Data flow
 
@@ -93,6 +93,8 @@ Local Python development uses Python 3.12 and uv. Frontend development uses Node
 |---|---|
 | `make ingestion-test` | Offline ingestion tests, including `& Co.` name handling and cached mapping validation |
 | `make api-test` | API tests with coverage |
+| `make fusion-test` | Fusion tests (benchmark-equivalence tests run when a full MaDI-Bench clone is present) |
+| `make fusion-run` | Run fusion in Docker into `data/runs/`; options via `FUSION_ARGS="..."` (see the [fusion README](containers/fusion/README.md)) |
 | `make frontend-dev` | Install frontend dependencies and start Vite on :5173; requires the API on :9000 |
 | `cd containers/frontend && npm ci && npm test && npm run build` | Frontend tests, TypeScript checks, and production build |
 | `make openapi` | Refresh the OpenAPI snapshot and frontend types after API contract changes; requires frontend dependencies |

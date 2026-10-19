@@ -29,6 +29,7 @@ class Candidate:
     record_id: str = ""
     source_date: str | None = None          # end of the source's temporal coverage (sources.json)
     match_probability: float | None = None  # from matching/pairs.csv; None on gold clusters
+    weak: bool = False                       # ambiguous industry mapping: may be chosen, never counts as agreement
 
 
 # ---------- value helpers ----------

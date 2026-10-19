@@ -29,9 +29,10 @@ def test_fusion_decisions_match_schema(run_dir):
         jsonschema.validate(json.loads(line), schema)
     decisions = [json.loads(x) for x in lines]
     assert {d["decision"] for d in decisions} <= {"accept", "review", "unresolved"}
-    assert all(d["threshold"] == 1.0 and d["tolerance"] == 0.01 for d in decisions)
-    unanimous = [d for d in decisions if d["confidence"] == 1.0]
-    assert unanimous and all(d["decision"] == "accept" for d in unanimous)
+    assert all(d["threshold"] == 0.75 and d["tolerance"] == 0.01 for d in decisions)
+    confident = [d for d in decisions if d["confidence"] >= 0.75]
+    assert confident and all(d["decision"] == "accept" for d in confident)
+    assert all(d["decision"] == "review" for d in decisions if d["confidence"] < 0.75)
 
 
 def test_examples_match_schemas():
@@ -43,9 +44,15 @@ def test_examples_match_schemas():
 def test_output_files(run_dir):
     fused = pd.read_csv(run_dir / "fused.csv", dtype=str)
     assert list(fused.columns) == ["_id", *ATTRIBUTES]
-    cands = pd.read_parquet(run_dir / "candidates.parquet")
+    cands = pd.read_csv(run_dir / "candidates.csv", dtype=str)
     expected = pd.read_csv(SHARED / "examples" / "candidates.csv", nrows=0).columns.tolist()
     assert list(cands.columns) == expected
+    # the API's run-folder contract (containers/api/README.md)
+    assert list(cands.columns)[:5] == ["cluster_id", "attribute", "record_id", "source", "value"]
+    membership = pd.read_csv(run_dir / "membership.csv", dtype=str)
+    assert list(membership.columns) == ["record_id", "source", "cluster_id"]
+    run_info = json.loads((run_dir / "run.json").read_text())
+    assert {"method", "description", "created_at"} <= set(run_info)
     manifest = json.loads((run_dir / "manifest.json").read_text())
     assert manifest["run_id"] == run_dir.name and manifest["madi_commit"].startswith("062058d")
 

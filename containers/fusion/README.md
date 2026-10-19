@@ -16,12 +16,15 @@ accuracy-coverage curve, tolerance thresholds and error analysis on the MaDI-Ben
 
 ## Outputs
 
-One folder per run, `/data/fusion/<run_id>/`, with `run_id = <YYYYMMDD-HHMM>_<method>_<split>_<clusters>`:
+One folder per run, `/data/runs/<run_id>/`, with `run_id = <YYYYMMDD-HHMM>_<method>_<split>_<clusters>`. The first five files are the API's run-folder format ([API README](../api/README.md)); the app ignores the rest.
 
 | File | Description |
 |---|---|
 | `fused.csv` | `_id` + 8 target attributes, one row per cluster (MaDI-Bench submission format) |
-| `candidates.parquet` | One row per candidate value |
+| `candidates.csv` | One row per candidate value: `cluster_id, attribute, record_id, source, value, source_date, match_probability, raw_value, industry_mapping, weak` |
+| `membership.csv` | `record_id, source, cluster_id` of the clusters used |
+| `scores.json` | Benchmark scores (`score_fusion`), keyed by split (gold splits only) |
+| `run.json` | Method, description, rules, versions (shown in the app) |
 | `fusion_decisions.jsonl` | One decision per cluster and attribute ([schema](../../docs/shared_formats/fusion_decision.schema.json)) |
 | `tuned_rules.json`, `rule_trials.csv` | Rule chosen per attribute, and every rule tried (tuned method) |
 | `metrics.json`, `curve.csv`, `cells.csv`, `errors_by_attribute.csv` | Accuracy, thresholds, bootstrap intervals, error categories (gold splits only) |
@@ -32,7 +35,7 @@ One folder per run, `/data/fusion/<run_id>/`, with `run_id = <YYYYMMDD-HHMM>_<me
 ```bash
 uv sync
 uv run fusion-run --method tuned --split validation --clusters gold \
-    --bench ../../data/raw/madi --normalized-dir ../../data/normalized --out-root ../../data/fusion
+    --bench ../../data/raw/madi --normalized-dir ../../data/normalized --out-root ../../data/runs
 ```
 
 | Option | Values | Default |
@@ -43,6 +46,7 @@ uv run fusion-run --method tuned --split validation --clusters gold \
 | `--from-run` | Validation run to reuse rules and thresholds from | |
 | `--final` | Required with `--split test` | |
 | `--tolerance` | Error tolerance for decisions | `0.01` |
+| `--industry-map` | `flagged`, `all`, `clear`, `none`: how industry labels are mapped to GICS ([details](src/fusion_engine/resources/README.md)) | `flagged` |
 
 `--split test` runs only with `--final` and `--from-run <validation run>`; `--split none` needs `--from-run`.
 
@@ -53,6 +57,24 @@ uv run fusion-run --method tuned --split validation --clusters gold \
 - **A naive baseline is not tuned:** the order is fixed in advance, so it stays a fair reference for `tuned` to beat.
 
 Forbes has no `founded`, `city` or `keypeople`, so for those attributes naive is effectively DBpedia > FullContact. MaDI-Bench's own human fusion workflow (used for its silver standard) uses the opposite trust order (DBpedia > FullContact > Forbes). On validation (gold clusters, 100 companies), Forbes first is best for `name`, `assets` and `revenue`, and FullContact first is best for `city`.
+
+## Borrowed clusters and error analysis
+
+Until our matcher is ready, fusion can run on the clusters of a published pipeline, and the error analysis explains
+every wrong validation value of P1, P3, P4 and our runs ([notebook](../../notebooks/fusion_error_analysis.ipynb)):
+
+```bash
+uv run fusion-clusters --from p1 --madi ../../data/raw/MaDI-Bench --normalized-dir ../../data/normalized \
+    --out ../../data/matching/v0_p1/membership.csv            # or --from p4
+uv run fusion-run --method tuned --split validation --clusters pipeline \
+    --membership ../../data/matching/v0_p1/membership.csv --bench ../../data/raw/madi \
+    --normalized-dir ../../data/normalized --out-root ../../data/runs
+uv run fusion-errors --madi-full ../../data/raw/MaDI-Bench --bench ../../data/raw/madi \
+    --ours "Ours, P1 clusters=../../data/runs/<run_id>" --out ../../data/analysis/errors_validation
+uv sync --group analysis   # then run the notebook
+```
+
+`--madi-full` is a full MaDI-Bench clone (stored outputs of the published pipelines), not the input-only `data/raw/madi`.
 
 ## Docker
 
@@ -77,12 +99,15 @@ Benchmark tests are skipped when `MADI_BENCH` is not set.
 |---|---|
 | `run_baseline.py` | CLI (`fusion-run`) |
 | `candidates.py` | Builds the candidate table |
+| `industry.py`, `resources/industry_to_gics.csv` | Industry labels mapped to GICS |
 | `rules.py`, `baseline.py` | Conflict-resolution rules, naive and tuned baselines |
 | `decision.py` | Fusion decision record and accept/review/unresolved logic |
 | `agreement.py` | Confidence, accuracy-coverage curve, thresholds, bootstrap |
 | `error_analysis.py` | Error categories |
 | `scoring.py` | Value comparison with the MaDI-Bench comparator |
 | `benchmark_adapter.py` | Gold cells, gold clusters, raw tables |
+| `clusters.py` | Clusters borrowed from P1 / P4 (`fusion-clusters`) |
+| `error_report.py` | Error analysis of P1, P3, P4 and our runs (`fusion-errors`) |
 | `_madi/` | MaDI-Bench evaluation code, copied unchanged from commit `062058d` |
 
 Shared names and file formats: [docs/team_guide.md](../../docs/team_guide.md).

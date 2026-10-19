@@ -6,7 +6,7 @@ Inputs (team guide, section 5):
     matching/membership.csv   record_id, source, cluster_id                        (Lily)
     matching/pairs.csv        record_id_l, record_id_r, match_probability          (Lily, optional)
 
-Output columns: cluster_id, attribute, value, source, record_id, source_date, match_probability
+Output columns: cluster_id, attribute, record_id, source, value, source_date, match_probability
 """
 
 from __future__ import annotations
@@ -22,7 +22,9 @@ from .rules import is_blank
 
 log = logging.getLogger(__name__)
 
-CANDIDATE_COLUMNS = ["cluster_id", "attribute", "value", "source", "record_id", "source_date", "match_probability"]
+# API run-folder order first (cluster_id, attribute, record_id, source, value), then fusion extras.
+# run_baseline adds `raw_value`, `industry_mapping` and `weak` (industry mapping, see industry.py) at the end.
+CANDIDATE_COLUMNS = ["cluster_id", "attribute", "record_id", "source", "value", "source_date", "match_probability"]
 
 
 def load_normalized(normalized_dir: str | Path) -> pd.DataFrame:
