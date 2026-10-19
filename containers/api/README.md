@@ -152,7 +152,7 @@ or `reviewer` for an edited value with no source support.
 | `src/trustmerge_api/runs.py` | Reads run folders, builds cells, computes confidence, caches runs |
 | `src/trustmerge_api/agreement.py` | Per-attribute rules for "same fact" |
 | `src/trustmerge_api/review.py` | Three-way status, candidate options, evidence sentence |
-| `src/trustmerge_api/decisions.py` | Append-only decision log |
+| `src/trustmerge_api/reviews.py` | Append-only reviewer log in the team's review format |
 | `src/trustmerge_api/export.py` | Consolidated CSV with provenance |
 | `src/trustmerge_api/schema.py` | Target schema and the upload column-mapping suggester |
 | `src/trustmerge_api/importers/pydi_debug.py` | PyDI output to run folder |
