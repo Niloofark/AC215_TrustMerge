@@ -12,7 +12,7 @@ TrustMerge works on tables, not text or images, so the course's track for vision
 
 | Deliverable | Where |
 |---|---|
-| Screenshot of running instances | [running-containers.png](docs/screenshots/running-containers.png): ingestion, fusion, the API, and the web server on local Docker after `just run` on 10/19, before matching joined Compose ([Run the whole pipeline](#run-the-whole-pipeline)) |
+| Screenshot of running instances | [running-containers.png](docs/screenshots/running-containers.png): terminal screenshot of matching and fusion evaluation in Docker on 10/20. The full pipeline's [Compose status](docs/evidence/ms2-docker/logs/compose-ps.txt) records ingestion, matching, and fusion exiting 0, the healthy API, and the running web server |
 | Dockerfiles and build instructions | A `Dockerfile` in each of the six `containers/<name>/`. `just run pipeline` builds the five pipeline and app images (`just run` skips matching); `just eval-run` builds evaluation. Without just: `docker compose --profile pipeline --profile matching --profile eval build` |
 | `pyproject.toml` with uv for each container | `containers/ingestion`, `containers/matching`, `containers/fusion`, `containers/evaluation`, and `containers/api`, each with a `uv.lock`. The frontend is TypeScript (`package.json` and `package-lock.json`, installed with `npm ci`) |
 | `docker-compose.yml` and scripts | [docker-compose.yml](docker-compose.yml), with the batch stages in the `pipeline` profile (matching in `matching`, evaluation in `eval`), and the [justfile](justfile) |
@@ -415,7 +415,7 @@ just eval-run fusion --run /data/runs/20261020-2237_tuned_validation_pipeline
 
 Matching achieved **precision 0.9677, recall 0.8060, and pair F1 0.8795** over **948 labelled pairs** ([evaluation JSON](docs/evidence/ms2-docker/eval/matching_membership_validation.json)). Fusion achieved **0.7748 accuracy over all gold values**, covering **96 of 100 validation companies**; the evaluator agrees with the run's own scores ([evaluation JSON](docs/evidence/ms2-docker/eval/20261020-2237_tuned_validation_pipeline_validation.json)). These reproduce the earlier native-run results.
 
-![Terminal screenshot of Docker evaluation: matching pair F1 0.8795, precision 0.9677, recall 0.8060 over 948 labelled pairs, and fusion accuracy 0.7748 over 614 graded values](docs/screenshot1.png)
+![Terminal screenshot of Docker evaluation: matching pair F1 0.8795, precision 0.9677, recall 0.8060 over 948 labelled pairs, and fusion accuracy 0.7748 over 614 graded values](docs/screenshots/running-containers.png)
 
 *Matching and fusion evaluation in Docker for run `20261020-2237_tuned_validation_pipeline`.*
 
@@ -423,9 +423,7 @@ The [run manifest](docs/evidence/ms2-docker/results/manifest.json) records the c
 
 ### Earlier gold-cluster run captures
 
-![Rendered capture of docker compose ps -a and the trustmerge images after just run: ingestion and fusion exited 0, the API is up and healthy, the web server is up](docs/screenshots/running-containers.png)
-
-*Rendered capture, not a screen grab: the verbatim output of `docker compose --profile pipeline ps -a` and `docker image ls` for the `trustmerge-*` images after `just run`, drawn in a terminal style. The text files are [compose-ps.txt](docs/evidence/ms2-run/compose-ps.txt) and [docker-images.txt](docs/evidence/ms2-run/docker-images.txt).*
+The earlier run's [Compose status](docs/evidence/ms2-run/compose-ps.txt) and [Docker image list](docs/evidence/ms2-run/docker-images.txt) preserve the container and image details from 10/19.
 
 ![Review screen of fusion run 20261019-1742_tuned_validation_gold, searched for Qualcomm: the city conflict between San Diego from FullContact and CaliforniaSan Diego from DBpedia, each with half of the sources; San Diego is chosen with confidence 0.50, below the 0.75 auto-accept threshold](docs/screenshots/review-fusion-run.png)
 
