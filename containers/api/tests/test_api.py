@@ -148,7 +148,7 @@ class TestDecisions:
         cid = cell_id(client, "tiny", "Acme", "revenue")
         r1 = client.post(
             "/api/runs/tiny/decisions",
-            json={"cell_id": cid, "action": "accept", "value": "600000000", "reviewer": "lily"},
+            json={"cell_id": cid, "action": "accept", "value": "600000000", "reviewer": "andrew"},
         )
         assert r1.status_code == 201
         assert r1.json()["previous_value"] == "500000000"
@@ -183,7 +183,7 @@ class TestDecisions:
     def test_review_log_follows_the_shared_review_format(self, client, settings):
         # docs/shared_formats/review.schema.json: these fields and no others
         cid = cell_id(client, "tiny", "Acme", "revenue")
-        body = {"cell_id": cid, "action": "edit", "value": "550000000", "reviewer": "lily", "note": "10-K"}
+        body = {"cell_id": cid, "action": "edit", "value": "550000000", "reviewer": "andrew", "note": "10-K"}
         client.post("/api/runs/tiny/decisions", json=body)
         [line] = (settings.reviews_dir / "tiny.jsonl").read_text().splitlines()
         review = json.loads(line)
@@ -197,7 +197,7 @@ class TestDecisions:
             "final_value": "550000000",
             "fusion_chosen_value": "500000000",
             "fusion_decision": "review",
-            "reviewer": "lily",
+            "reviewer": "andrew",
             "comment": "10-K",
             "seconds_spent": None,
         }
