@@ -1,0 +1,30 @@
+[project]
+name = "trustmerge-matching"
+version = "0.1.0"
+description = "TrustMerge matching: link records across normalized sources with Splink and cluster them for fusion"
+# PyDI pins numpy<2.2, which has no wheels for Python 3.14, so this container uses 3.12
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    # PyDI pinned to the same commit as ingestion; matching uses its one-to-one cleanup
+    "uma-pydi @ git+https://github.com/wbsg-uni-mannheim/PyDI.git@8623244f872d4662211abb48dd92f2ad5a5e3acf",
+    "pandas>=2.0,<3.0",
+    # Splink trains the matching model; DuckDB is the database it runs on
+    "splink>=4.0,<5.0",
+    "duckdb>=1.1",
+    # Connected components for clustering (already installed with PyDI)
+    "networkx>=3.0,<4.0",
+]
+
+[dependency-groups]
+dev = ["pytest>=8.0"]
+
+[tool.uv]
+# PyDI depends on torch, transformers and profiling libraries that matching never imports.
+# Dropping them keeps the image small, as in ingestion.
+override-dependencies = [
+    "sentence-transformers; sys_platform == 'never'",
+    "transformers; sys_platform == 'never'",
+    "torch; sys_platform == 'never'",
+    "ydata-profiling; sys_platform == 'never'",
+    "sweetviz; sys_platform == 'never'",
+]

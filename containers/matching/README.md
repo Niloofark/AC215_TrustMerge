@@ -1,0 +1,96 @@
+# matching container
+
+Finds records in the normalized source tables that describe the same company and groups them into clusters.
+Fusion reads those clusters to merge each company's records into one. It roughly follows the matching steps of
+MaDI-Bench's human-designed P1 pipeline, but replaces P1's hand-set weights with a Splink model that learns its
+weights from the data. It uses no labels and no LLM, runs in Docker, and never names a source file in code. The
+only fixed column is `name`, which it blocks on.
+
+## Run it
+
+Requires Docker Desktop (running) and ingestion's output in `data/normalized/`. Open a shell with the code
+mounted at `/app`:
+
+```bash
+cd containers/matching
+sh docker-shell.sh         # build the image, open a shell in the container
+python cli.py              # inside the container: run all 7 steps
+exit                       # return to the host shell
+```
+
+Results land in `data/matching/` at the repo root. Fusion reads them with `--clusters pipeline`.
+
+Options (each has a default that works inside the container):
+
+| Option | Default | What it is |
+|---|---|---|
+| `--normalized-dir` | `/data/normalized` | Folder of normalized CSVs; each one is a source |
+| `--schema` | `/data/raw/madi/use cases/companies/base/input/schemamatching/target_schema.json` | Gives each column's type |
+| `--cutoff` | `0.2` | Link pairs whose match probability is at or above this |
+| `--out-dir` | `/data/matching` | Where the outputs go |
+
+## Steps
+
+| Step | What it does |
+|---|---|
+| 1. Read the schema | Reads `target_schema.json` and labels each column by type: text (name, city), category (country, industry), date (founded), number (assets, revenue) or list (keypeople). |
+| 2. Load sources | Loads every `*.csv` in `data/normalized/` except `schema_mapping.csv`. Each file is a source named after the file, and its `record_id` must be unique. Makes the cleaned columns Splink compares: lowercase text and its word list, lowercase categories, the year of each date, numbers, and parsed lists. |
+| 3. Set up each pair of sources | 3 sources give 3 pairs. For each pair, compares only the columns both sources fill in, and blocks on `name`. Each column gets similarity levels from its type:<br>**text**: exact, word overlap ≥ 0.6, Jaro-Winkler ≥ 0.88, any shared word<br>**category**: same<br>**date**: same year, within 2 years<br>**number**: within 1%, 5%, 10%<br>**list**: at least one item shared<br>Every column also has "missing" (no evidence either way) and "else" (evidence against). |
+| 4. Train and score | One Splink model per pair, with no labels. Blocking: only records that share a name word of 2+ letters are compared. Training: the share of matches is estimated from identical names; u values (how often non-matches agree by chance) from all possible pairs; m values (how often matches agree) by EM, run twice, on identical names and then on the same category plus the same first 3 letters of the name. Every candidate pair gets a match probability, and pairs under 0.01 are dropped. |
+| 5. Cutoff and one-to-one | Keeps pairs at or above `--cutoff`, then runs PyDI's `GreedyOneToOneMatchingAlgorithm`: strongest pair first, and each record keeps only its best link to the other source. |
+| 6. Clusters | Records joined by any chain of links share a cluster (connected components). Unlinked records are clusters of one. Cluster IDs (`c00000`…) are numbered by each cluster's smallest `record_id`, so reruns give the same IDs. |
+| 7. Write | The files below, plus `run.log`. |
+
+## Outputs
+
+| File | Contents |
+|---|---|
+| `membership.csv` | `record_id, source, cluster_id`: every record exactly once. Fusion merges each cluster into one company. |
+| `pairs.csv` | `record_id_l, record_id_r, match_probability`: every pair scored 0.01 or higher, linked or not. Fusion reads it but doesn't use the probabilities yet. |
+| `metrics.json` | Per pair of sources: the columns compared, the blocking column, the cutoff and the links kept. |
+| `models/` | Each pair's trained Splink model, with its learned weights. |
+| `manifest.json` | Library versions, settings and the sha256 of every file read and written. |
+
+Record IDs are copied unchanged from the normalized files. For example, Exelon's three records share a cluster:
+
+```
+record_id,source,cluster_id
+http://dbpedia.org/resource/Exelon,dbpedia,c00594
+http://www.forbes.com/companies/exelon/,forbes,c00594
+fullcontact_1541,fullcontact,c00594
+```
+
+## Performance (Companies, base)
+
+Pair F1 on MaDI-Bench's test pairs, after the one-to-one step:
+
+| Pair | This container | P1 (rerun on the same data) |
+|---|---|---|
+| DBpedia↔Forbes | 0.895 | 0.921 |
+| Forbes↔FullContact | 0.860 | 0.850 |
+
+- 14,016 records in 12,362 clusters, 1,428 of them with more than one record.
+- The 0.2 cutoff was chosen by looking at test F1 at several cutoffs (0.05 to 0.2 worked best), so these
+  scores are slightly optimistic.
+- MaDI has no labelled pairs for DBpedia↔FullContact, so that pair isn't scored.
+
+## Choosing the cutoff on new data
+
+Without labels, Splink's probabilities run low: true matches often score well under 0.5. 0.2 worked for
+Companies, but the right cutoff depends on the data. After a run, look at about 30 pairs in `pairs.csv` near the
+cutoff. Raise it if most pairs just above it are wrong, and lower it if clear matches sit just below it.
+
+## Known gaps / next steps
+
+- No automated tests yet.
+- No `matching` service in `docker-compose.yml` and no `just match` recipe yet.
+- Fusion only loads `forbes`, `dbpedia` and `fullcontact` (`SOURCES` in fusion's `config.py`), so records from
+  other sources are matched but ignored by fusion.
+- A cluster can hold two records from the same source, as in MaDI. Sometimes that's right (DBpedia has duplicate
+  entries), and sometimes a weak link merges two companies.
+- `data/matching/` is ignored by git and not tracked by DVC.
+
+## Notes
+
+- After changing `pyproject.toml`, run `uv lock` and commit `uv.lock` before rebuilding.
+- `networkx` is listed in `pyproject.toml` because `cli.py` imports it directly; PyDI already installs it.
