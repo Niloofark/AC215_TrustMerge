@@ -5,7 +5,7 @@ from pathlib import Path
 import trustmerge_eval._madi as vendored
 
 
-def test_vendored_files_identical(full_clone):
+def test_vendored_files_identical(full_clone) -> None:
     here = Path(vendored.__file__).parent
     for name in ("fusion_rules.py", "fusion_gold.py", "fusion_score.py"):
         assert filecmp.cmp(here / name, full_clone / "madi_bench/evaluation" / name, shallow=False), name

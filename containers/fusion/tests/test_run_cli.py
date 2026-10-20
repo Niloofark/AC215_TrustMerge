@@ -21,4 +21,5 @@ def test_same_minute_runs_get_a_suffix(tmp_path):
 def test_run_label_tells_runs_apart():
     t = datetime(2026, 10, 19, 16, 54, tzinfo=timezone.utc)
     assert run_label("tuned", "gold", "x/membership.csv", t) == "Fusion tuned · gold clusters · 19 Oct 16:54 UTC"
-    assert run_label("tuned", "pipeline", "data/matching/v0_p1/membership.csv", t).startswith("Fusion tuned · v0_p1 clusters")
+    label = run_label("tuned", "pipeline", "data/matching/v0_p1/membership.csv", t)
+    assert label.startswith("Fusion tuned · v0_p1 clusters")

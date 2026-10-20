@@ -1,12 +1,14 @@
 """Matching evaluation: pair precision, recall and F1 of a membership.csv on the benchmark's labelled pairs.
 
 A labelled pair (record_id_l, record_id_r) counts as predicted "match" when both records are in the same
-cluster of the membership file. Records that are missing from the membership are predicted "no match".
+cluster of the membership file. Records that are missing from the membership, or have an empty cluster_id,
+are predicted "no match".
 """
 
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 
@@ -25,7 +27,7 @@ def load_pairs(task_dir: Path, split: str) -> pd.DataFrame:
     return pd.concat(frames, ignore_index=True)
 
 
-def _prf(df: pd.DataFrame) -> dict:
+def _prf(df: pd.DataFrame) -> dict[str, float | int]:
     tp = int((df["predicted"] & df["label"]).sum())
     fp = int((df["predicted"] & ~df["label"]).sum())
     fn = int((~df["predicted"] & df["label"]).sum())
@@ -36,13 +38,17 @@ def _prf(df: pd.DataFrame) -> dict:
             "pairs": int(len(df)), "matches_in_gold": int(df["label"].sum())}
 
 
-def evaluate_membership(membership: pd.DataFrame, task_dir: Path, split: str) -> dict:
+def evaluate_membership(membership: pd.DataFrame, task_dir: Path, split: str) -> dict[str, Any]:
     """Pair-level scores, overall and per pair file, plus how many labelled records the membership covers."""
+    missing = {"record_id", "cluster_id"} - set(membership.columns)
+    if missing:
+        raise ValueError(f"membership lacks the column(s) {sorted(missing)}")
     if membership["record_id"].isna().any():
         raise ValueError("membership has rows without a record_id")
     duplicated = membership["record_id"].astype(str).duplicated()
     if duplicated.any():
-        raise ValueError(f"membership lists {int(duplicated.sum())} record_id(s) more than once; each record needs one cluster")
+        raise ValueError(f"membership lists {int(duplicated.sum())} record_id(s) more than once; "
+                         "each record needs one cluster")
     # a record without a cluster_id is treated as unmatched (not as one shared "nan" cluster)
     known = membership.dropna(subset=["cluster_id"])
     cluster = dict(zip(known["record_id"].astype(str), known["cluster_id"].astype(str)))

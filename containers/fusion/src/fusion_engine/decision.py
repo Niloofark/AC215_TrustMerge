@@ -86,8 +86,8 @@ def explain(cands: list[CandidateView], chosen: str | None, confidence: float | 
             missing = total_sources - agreeing
             who = "it does" if total_sources == 1 else f"{missing} of them {'does' if missing == 1 else 'do'}"
             why = " (a vague label)" if weak_sources >= missing else ""
-            head = (f"{'All ' + str(total_sources) + ' sources give' if total_sources > 1 else 'Only one source gives'} "
-                    f"this value, but {who} not count as support{why}.")
+            givers = f"All {total_sources} sources give" if total_sources > 1 else "Only one source gives"
+            head = f"{givers} this value, but {who} not count as support{why}."
         else:
             head = f"All {total_sources} sources agree." if total_sources > 1 else "Only one source provides a value."
         return head + conf

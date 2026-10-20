@@ -290,7 +290,8 @@ eval-run +args:
         GIT_SHA="$GIT_SHA-dirty"
     fi
     export GIT_SHA
-    docker compose --profile pipeline run --rm --no-deps evaluation tm-eval "$@"
+    # --build: the code is baked into the image, so rebuild it (cached layers make this quick) to grade with this code.
+    docker compose --profile pipeline run --rm --build --no-deps evaluation tm-eval "$@"
 
 # Install the locked development dependencies for all components.
 setup: ingestion-install fusion-install eval-install api-install frontend-install

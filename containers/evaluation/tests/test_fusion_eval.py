@@ -23,7 +23,7 @@ def _run_from_gold(bench, tmp_path, breaks: int = 0):
     return run, len(gold)
 
 
-def test_gold_as_submission_scores_perfectly(bench, tmp_path):
+def test_gold_as_submission_scores_perfectly(bench, tmp_path) -> None:
     run, n = _run_from_gold(bench, tmp_path)
     scores = evaluate_run(run, bench, "validation")
     assert scores["n_gold"] == n == 100
@@ -31,14 +31,14 @@ def test_gold_as_submission_scores_perfectly(bench, tmp_path):
     assert scores["overall_accuracy_all_gold"] == 1.0
 
 
-def test_wrong_values_lower_the_score(bench, tmp_path):
+def test_wrong_values_lower_the_score(bench, tmp_path) -> None:
     run, _ = _run_from_gold(bench, tmp_path, breaks=10)
     scores = evaluate_run(run, bench, "validation")
     assert scores["overall_accuracy_all_gold"] < 1.0
     assert scores["per_attribute_accuracy_all_gold"]["name"] == 0.9
 
 
-def test_reports_whether_the_runs_own_scores_agree(bench, tmp_path):
+def test_reports_whether_the_runs_own_scores_agree(bench, tmp_path) -> None:
     run, _ = _run_from_gold(bench, tmp_path)
     (run / "scores.json").write_text(json.dumps({"validation": {"overall_accuracy_all_gold": 0.5}}))
     assert evaluate_run(run, bench, "validation")["run_scores_json_agrees"] is False
@@ -46,7 +46,7 @@ def test_reports_whether_the_runs_own_scores_agree(bench, tmp_path):
     assert evaluate_run(run, bench, "validation")["run_scores_json_agrees"] is True
 
 
-def test_a_run_is_graded_only_on_its_own_split(bench, tmp_path):
+def test_a_run_is_graded_only_on_its_own_split(bench, tmp_path) -> None:
     run, _ = _run_from_gold(bench, tmp_path)
     (run / "run.json").write_text(json.dumps({"split": "test"}))
     with pytest.raises(SplitMismatch):
@@ -55,11 +55,11 @@ def test_a_run_is_graded_only_on_its_own_split(bench, tmp_path):
     assert evaluate_run(run, bench, "validation")["overall_accuracy_all_gold"] == 1.0
 
 
-def test_gold_version_is_read(bench):
+def test_gold_version_is_read(bench) -> None:
     assert gold_version(bench) == "v2"
 
 
-def test_a_run_without_gold_or_with_a_broken_run_json_is_refused(bench, tmp_path):
+def test_a_run_without_gold_or_with_a_broken_run_json_is_refused(bench, tmp_path) -> None:
     run, _ = _run_from_gold(bench, tmp_path)
     (run / "run.json").write_text(json.dumps({"split": "none"}))
     with pytest.raises(SplitMismatch, match="nothing to grade"):
@@ -67,3 +67,17 @@ def test_a_run_without_gold_or_with_a_broken_run_json_is_refused(bench, tmp_path
     (run / "run.json").write_text("{not json")
     with pytest.raises(SplitMismatch, match="not a readable run.json"):
         evaluate_run(run, bench, "validation")
+
+
+def test_a_run_json_with_invalid_bytes_is_refused(bench, tmp_path) -> None:
+    run, _ = _run_from_gold(bench, tmp_path)
+    (run / "run.json").write_bytes(b"\xff\xfe not utf-8")
+    with pytest.raises(SplitMismatch, match="not a readable run.json"):
+        evaluate_run(run, bench, "validation")
+
+
+def test_a_broken_scores_json_does_not_stop_grading(bench, tmp_path) -> None:
+    run, _ = _run_from_gold(bench, tmp_path)
+    (run / "scores.json").write_text("[1, 2]")
+    scores = evaluate_run(run, bench, "validation")
+    assert scores["overall_accuracy_all_gold"] == 1.0 and "run_scores_json_agrees" not in scores

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 from ._madi.fusion_gold import gold_version as _madi_gold_version
 from ._madi.fusion_score import load_table, score_fusion
@@ -40,11 +41,11 @@ def run_split(run_dir: str | Path) -> str | None:
         return None
     try:
         return json.loads(info.read_text(encoding="utf-8")).get("split")
-    except (json.JSONDecodeError, AttributeError) as err:
-        raise SplitMismatch(f"{info} is not a readable run.json ({err})") from None
+    except (ValueError, AttributeError) as err:  # ValueError covers bad JSON and bad UTF-8; AttributeError a non-object
+        raise SplitMismatch(f"{info} is not a readable run.json ({err})") from err
 
 
-def evaluate_run(run_dir: str | Path, bench: str | Path, split: str) -> dict:
+def evaluate_run(run_dir: str | Path, bench: str | Path, split: str) -> dict[str, Any]:
     """Official fusion scores of one run folder, plus a check against the scores.json the run wrote itself.
 
     Refuses a run fused on another split: grading it against this split's gold would give a misleading number."""
@@ -61,10 +62,18 @@ def evaluate_run(run_dir: str | Path, bench: str | Path, split: str) -> dict:
     result = {k: official[k] for k in KEYS if k in official}
 
     # The run may carry its own scores.json (fusion scores itself); report whether it agrees with this grader.
-    own = run_dir / "scores.json"
-    if own.is_file():
-        reported = json.loads(own.read_text(encoding="utf-8")).get(split, {})
-        if "overall_accuracy_all_gold" in reported:
-            result["run_scores_json_agrees"] = bool(
-                abs(reported["overall_accuracy_all_gold"] - result["overall_accuracy_all_gold"]) < 1e-12)
+    reported = _reported_accuracy(run_dir / "scores.json", split)
+    if reported is not None:
+        result["run_scores_json_agrees"] = abs(reported - result["overall_accuracy_all_gold"]) < 1e-12
     return result
+
+
+def _reported_accuracy(path: Path, split: str) -> float | None:
+    """The accuracy a run reports for itself in scores.json, or None when there is none or it cannot be read."""
+    if not path.is_file():
+        return None
+    try:
+        value = json.loads(path.read_text(encoding="utf-8")).get(split, {}).get("overall_accuracy_all_gold")
+        return float(value) if value is not None else None
+    except (ValueError, TypeError, AttributeError):  # unreadable or unexpected content: nothing to compare
+        return None

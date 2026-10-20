@@ -19,7 +19,7 @@ from pathlib import Path
 from . import __version__
 from ._madi.fusion_score import load_table
 from .config import DEFAULT_BENCH, DEFAULT_OUT, MADI_COMMIT
-from .fusion_eval import SplitMismatch, evaluate_run, gold_version, task_dir
+from .fusion_eval import evaluate_run, gold_version, task_dir
 from .matching_eval import evaluate_membership
 
 
@@ -51,17 +51,19 @@ def _sha256(path: Path) -> str:
 
 def main(argv: list[str] | None = None) -> Path:
     args = parse_args(argv)
-    if args.what == "fusion":
-        source = Path(args.run)
-        try:
+    try:
+        if args.what == "fusion":
+            source = Path(args.run)
             scores = evaluate_run(source, args.bench, args.split)
-        except SplitMismatch as err:
-            raise SystemExit(f"tm-eval: {err}") from None
+        else:
+            source = Path(args.membership)
+            scores = evaluate_membership(load_table(source), task_dir(args.bench), args.split)
+    except (ValueError, OSError) as err:  # wrong split, missing or malformed input: a clear message, not a traceback
+        raise SystemExit(f"tm-eval: {err}") from err
+    if args.what == "fusion":
         name = source.name
         inputs = [source / "fused.csv", source / "membership.csv"]
     else:
-        source = Path(args.membership)
-        scores = evaluate_membership(load_table(source), task_dir(args.bench), args.split)
         folder = source.parent.name
         name = "matching_" + (args.name or (folder if folder and folder != "matching" else source.stem))
         inputs = [source]

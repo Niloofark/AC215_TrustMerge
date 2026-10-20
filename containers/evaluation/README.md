@@ -53,7 +53,8 @@ membership, or with an empty `cluster_id`, is predicted "no match". A `record_id
 ## Docker
 
 `./docker-shell.sh` builds the image and opens a shell with `data/` at `/data` (read-write; results go to
-`/data/eval`) and `data/raw` at `/data/raw` (read-only). In Compose the service is `evaluation`, profile `pipeline`.
+`/data/eval`) and `data/raw` at `/data/raw` (read-only). In Compose the service is `evaluation`, profile `pipeline`; `just eval-run` rebuilds
+the image first (`--build`), so the grade always comes from the current code.
 Same pattern as the other containers: Python 3.12 slim, pinned uv, dependencies installed before the code, non-root user.
 
 ## Tests

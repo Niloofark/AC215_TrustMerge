@@ -15,18 +15,18 @@ def _membership_from_true_pairs(pairs: pd.DataFrame) -> pd.DataFrame:
             x = parent[x]
         return x
 
-    for l, r in pairs.loc[pairs["label"], ["record_id_l", "record_id_r"]].itertuples(index=False):
-        parent[find(l)] = find(r)
+    for left, right in pairs.loc[pairs["label"], ["record_id_l", "record_id_r"]].itertuples(index=False):
+        parent[find(left)] = find(right)
     return pd.DataFrame([(x, "x", find(x)) for x in list(parent)], columns=["record_id", "source", "cluster_id"])
 
 
-def test_validation_pairs_load(bench):
+def test_validation_pairs_load(bench) -> None:
     pairs = load_pairs(bench / "use cases/companies/base", "validation")
     assert len(pairs) > 0 and pairs["label"].any() and (~pairs["label"]).any()
     assert set(pairs["pair_file"]) == {"forbes_2_dbpedia", "forbes_2_fullcontact"}
 
 
-def test_perfect_clusters_score_one(bench):
+def test_perfect_clusters_score_one(bench) -> None:
     task = bench / "use cases/companies/base"
     pairs = load_pairs(task, "validation")
     scores = evaluate_membership(_membership_from_true_pairs(pairs), task, "validation")
@@ -35,7 +35,7 @@ def test_perfect_clusters_score_one(bench):
     assert scores["overall"]["precision"] >= 0.95
 
 
-def test_every_record_alone_finds_no_matches(bench):
+def test_every_record_alone_finds_no_matches(bench) -> None:
     task = bench / "use cases/companies/base"
     pairs = load_pairs(task, "validation")
     ids = pd.unique(pairs[["record_id_l", "record_id_r"]].values.ravel())
@@ -45,7 +45,7 @@ def test_every_record_alone_finds_no_matches(bench):
     assert scores["labelled_records_in_membership"] == 1.0
 
 
-def test_empty_cluster_ids_do_not_become_one_shared_cluster(bench):
+def test_empty_cluster_ids_do_not_become_one_shared_cluster(bench) -> None:
     task = bench / "use cases/companies/base"
     pairs = load_pairs(task, "validation")
     ids = pd.unique(pairs[["record_id_l", "record_id_r"]].values.ravel())
@@ -54,8 +54,14 @@ def test_empty_cluster_ids_do_not_become_one_shared_cluster(bench):
     assert scores["overall"]["tp"] == 0 and scores["overall"]["fp"] == 0
 
 
-def test_a_record_listed_twice_is_an_error(bench):
+def test_a_record_listed_twice_is_an_error(bench) -> None:
     task = bench / "use cases/companies/base"
     twice = pd.DataFrame({"record_id": ["a", "a"], "source": "x", "cluster_id": ["1", "2"]})
     with pytest.raises(ValueError, match="more than once"):
         evaluate_membership(twice, task, "validation")
+
+
+def test_a_membership_without_cluster_ids_is_an_error(bench) -> None:
+    task = bench / "use cases/companies/base"
+    with pytest.raises(ValueError, match="lacks the column"):
+        evaluate_membership(pd.DataFrame({"record_id": ["a"], "source": ["x"]}), task, "validation")

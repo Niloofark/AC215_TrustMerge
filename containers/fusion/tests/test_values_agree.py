@@ -53,8 +53,8 @@ def test_accents_and_case_do_not_matter_for_names_and_places():
 def test_reason_for_the_same_name_written_differently():
     from fusion_engine.baseline import RuleChoice, fuse_one
     from fusion_engine.rules import Candidate
-    d = fuse_one("r", "c", "name", [Candidate("Credit Agricole", "forbes"), Candidate("Crédit Agricole", "fullcontact")],
-                 RuleChoice("voting"))
+    cands = [Candidate("Credit Agricole", "forbes"), Candidate("Crédit Agricole", "fullcontact")]
+    d = fuse_one("r", "c", "name", cands, RuleChoice("voting"))
     assert d.confidence == 0.75
     assert d.reason == "All 2 sources agree (written slightly differently). Confidence 0.75."
 
@@ -65,6 +65,7 @@ def test_reasons_name_the_right_cause():
     # one source does not count, but not because of a vague label
     assert explain(one, "Acme", 0.5, agreeing=1, total_sources=2, weak_sources=0).startswith(
         "All 2 sources give this value, but 1 of them does not count as support.")
-    two = [CandidateView(value="100", sources=["forbes"], record_ids=["f1"]), CandidateView(value="101.5", sources=["dbpedia"], record_ids=["d1"])]
+    two = [CandidateView(value="100", sources=["forbes"], record_ids=["f1"]),
+           CandidateView(value="101.5", sources=["dbpedia"], record_ids=["d1"])]
     assert explain(two, "100", 0.75, agreeing=2, total_sources=2, attribute="assets") == \
         "All 2 sources agree (within tolerance). Confidence 0.75."

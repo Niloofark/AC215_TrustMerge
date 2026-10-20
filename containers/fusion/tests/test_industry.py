@@ -4,7 +4,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from fusion_engine.baseline import fuse_one, RuleChoice
+from fusion_engine.baseline import RuleChoice, fuse_one
 from fusion_engine.industry import MAP_PATH, for_app, load_map, map_industry_candidates, to_gics
 from fusion_engine.rules import Candidate
 
