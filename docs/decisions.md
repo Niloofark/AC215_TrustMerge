@@ -2,6 +2,12 @@
 
 What we have agreed on, newest first. "Proposed" means we still talk it through at the next meeting.
 
+## 2026-10-20 (Lily left the course)
+
+| # | Decision | Why |
+|---|---|---|
+| 18 | Niloofar takes evaluation: a `tm-eval` container that grades fusion runs (benchmark scorer, vendored unchanged) and matching output (pair F1 on the labelled pairs). Matching is asked of Andrew (to confirm) | Evaluation already lived inside fusion; matching follows on from ingestion's cleaned tables |
+
 ## 2026-10-14 (proposed by Niloofar)
 
 | # | Decision | Why |
@@ -16,7 +22,7 @@ What we have agreed on, newest first. "Proposed" means we still talk it through 
 | 2 | Lily's `tm-eval` reports the official benchmark scores; fusion computes accept/review metrics. Both use the pinned MaDI-Bench comparator; a test checks they agree | One scorer, no drift |
 | 3 | 8 target attributes (`name, founded, country, city, industry, assets, revenue, keypeople`) | MaDI-Bench target schema; `id` is the identifier, not an attribute |
 | 4 | `fused.csv` comes from the **tuned** rules; naive is reported as a comparison | Tuned rules are the MS2 fusion baseline |
-| 5 | Fusion writes `fused.csv`, `candidates.csv`, `fusion_decisions.jsonl` per run in `data/runs/<run_id>/` (the app's run format) | API reads decisions instead of recomputing them |
+| 5 | Fusion writes `fused.csv`, `candidates.csv`, `fusion_decisions.jsonl` per run in `data/runs/<run_id>/` (the app's run format) | The app reads fused.csv and candidates.csv and recomputes confidence itself; fusion_decisions.jsonl is kept for evaluation and audit |
 | 6 | "Fusion decision" = engine output (`fusion_decisions.jsonl`); "review" = reviewer action in the app (`reviews.jsonl`) | Two different things had the same name |
 | 7 | Matching hands over `membership.csv` + `pairs.csv` (Splink match probabilities) | Benchmark submission format; probabilities feed MS3 features |
 | 8 | Data layout, run_id and file schemas as in `docs/team_guide.md`; shared formats as JSON Schemas in `docs/shared_formats/` | Containers do not import each other's code |

@@ -100,7 +100,9 @@ def fuse_one(run_id: str, cluster_id: str, attribute: str, cands: list[Candidate
         run_id=run_id, cluster_id=cluster_id, attribute=attribute, candidates=views,
         chosen_value=chosen, supporting_sources=support, method=choice.label,
         confidence=None if conf is None else round(conf, 4), confidence_type="agreement",
-        decision=decide(conf, chosen, threshold), reason=explain(views, chosen, conf, len(support), total_sources),
+        decision=decide(conf, chosen, threshold), reason=explain(views, chosen, conf, len(support), total_sources,
+                                                         weak_sources=len({c.source for c in cands if c.weak}),
+                                                         attribute=attribute),
         tolerance=tolerance, threshold=threshold)
 
 

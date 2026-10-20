@@ -69,7 +69,7 @@ def git_sha() -> str | None:
         return None
 
 
-def parse_args(argv=None) -> argparse.Namespace:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--method", choices=["naive", "tuned"], default="tuned")
     ap.add_argument("--split", choices=["validation", "test", "none"], default="validation")
@@ -101,6 +101,14 @@ def parse_args(argv=None) -> argparse.Namespace:
     return args
 
 
+def run_label(method: str, clusters: str, membership: str, created: datetime) -> str:
+    """The run's name in the app's run list, so runs can be told apart without opening them:
+    e.g. "Fusion tuned · gold clusters · 19 Oct 16:54 UTC" or "Fusion tuned · v0_p1 clusters · ..."."""
+    folder = Path(membership).parent.name
+    source = "gold" if clusters == "gold" else (folder if folder and folder != "matching" else "matching")
+    return f"Fusion {method} · {source} clusters · {created:%d %b %H:%M} UTC"
+
+
 def new_run_dir(root: Path, base: str) -> Path:
     """Create root/base, or root/base-2, base-3, ... when that folder exists (two runs in the same minute)."""
     root.mkdir(parents=True, exist_ok=True)
@@ -113,7 +121,7 @@ def new_run_dir(root: Path, base: str) -> Path:
             name, n = f"{base}-{n}", n + 1
 
 
-def main(argv=None) -> Path:
+def main(argv: list[str] | None = None) -> Path:
     args = parse_args(argv)
     if args.run_id:
         out = Path(args.out_root) / args.run_id
@@ -278,11 +286,12 @@ def main(argv=None) -> Path:
     (out / "metrics.json").write_text(json.dumps(metrics, indent=2, default=str), encoding="utf-8")
     if has_gold:  # the API shows these benchmark scores; same JSON as madi-score-fusion, keyed by split
         (out / "scores.json").write_text(json.dumps({args.split: official}, indent=2, default=str), encoding="utf-8")
+    created = datetime.now(timezone.utc)
     run_info = {
-        "method": f"Fusion {args.method} rules",
+        "method": run_label(args.method, args.clusters, args.membership, created),
         "description": (f"{'Tuned rules (best rule per attribute on validation)' if args.method == 'tuned' else 'Naive rules (prefer Forbes, then DBpedia, then FullContact)'}"
                         f" on {args.clusters} clusters, {args.split} split."),
-        "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "created_at": created.isoformat(timespec="seconds"),
         "split": args.split, "clusters": args.clusters, "industry_map": args.industry_map,
         "rules": {a: c.label for a, c in choices.items()},
         "fusion_engine": __version__, "madi_commit": MADI_COMMIT,

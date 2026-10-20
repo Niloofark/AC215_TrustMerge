@@ -1,7 +1,8 @@
 """Fusion decisions: the per-value output of the fusion engine.
 
 Every fused value becomes one FusionDecision, written to data/runs/<run_id>/fusion_decisions.jsonl.
-The API shows them in the review queue, evaluation reads them, and the export keeps them for audit.
+The API ignores this file: it recomputes confidence from candidates.csv with the same formula and applies the
+threshold set in the app. The file is kept for evaluation and audit (fusion's own tolerance-based decisions).
 Format: docs/shared_formats/fusion_decision.schema.json (schema_version 1). Changes are agreed with the team.
 
 Not to be confused with a *review*: what a person does in the app (reviews.jsonl, owned by the API).
@@ -66,8 +67,12 @@ def decide(confidence: float | None, chosen_value: str | None, threshold: float 
     return "accept" if confidence >= threshold else "review"
 
 
+NUMERIC_OR_DATE = {"assets", "revenue", "founded"}
+
+
 def explain(cands: list[CandidateView], chosen: str | None, confidence: float | None,
-            agreeing: int | None = None, total_sources: int | None = None) -> str:
+            agreeing: int | None = None, total_sources: int | None = None,
+            weak_sources: int = 0, attribute: str | None = None) -> str:
     """Short, template-based reason shown to reviewers (no model-generated text)."""
     if chosen is None:
         return "No source provides a value."
@@ -77,6 +82,16 @@ def explain(cands: list[CandidateView], chosen: str | None, confidence: float | 
         agreeing = next((len(c.sources) for c in cands if norm_text(c.value) == norm_text(chosen)), 0)
     conf = f" Confidence {confidence:.2f}." if confidence is not None else ""
     if len(cands) == 1:
-        head = f"All {total_sources} sources agree." if total_sources > 1 else "Only one source provides a value."
+        if agreeing < total_sources:  # the same value, but some sources do not count as support
+            missing = total_sources - agreeing
+            who = "it does" if total_sources == 1 else f"{missing} of them {'does' if missing == 1 else 'do'}"
+            why = " (a vague label)" if weak_sources >= missing else ""
+            givers = f"All {total_sources} sources give" if total_sources > 1 else "Only one source gives"
+            head = f"{givers} this value, but {who} not count as support{why}."
+        else:
+            head = f"All {total_sources} sources agree." if total_sources > 1 else "Only one source provides a value."
         return head + conf
+    if agreeing == total_sources:  # same fact, written differently ("Crédit"/"Credit", or numbers within 2%)
+        how = "within tolerance" if attribute in NUMERIC_OR_DATE else "written slightly differently"
+        return f"All {total_sources} sources agree ({how}).{conf}"
     return f"{len(cands)} different values; {agreeing} of {total_sources} sources support the chosen value.{conf}"

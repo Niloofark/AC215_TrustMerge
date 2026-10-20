@@ -271,11 +271,33 @@ run clusters=CLUSTERS:
         echo "Next: commit data/runs.dvc, then upload the data with just data-push (needs the team key)"
     fi
 
+# Install evaluation dependencies with the supported Python version.
+eval-install:
+    cd containers/evaluation && uv sync --locked --python 3.12
+
+# Run the evaluation tests
+eval-test:
+    cd containers/evaluation && uv run --locked --python 3.12 pytest -q
+
+# Grade in Docker and write data/eval/<name>_<split>.json, e.g. `just eval-run fusion --run /data/runs/<run_id>`
+[positional-arguments]
+eval-run +args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # Same provenance as `just run`: the commit, marked -dirty when the code differs from it.
+    GIT_SHA="$(git rev-parse HEAD 2>/dev/null || true)"
+    if [ -n "$GIT_SHA" ] && [ -n "$(git status --porcelain -- . ':(exclude)data/runs.dvc' 2>/dev/null)" ]; then
+        GIT_SHA="$GIT_SHA-dirty"
+    fi
+    export GIT_SHA
+    # --build: the code is baked into the image, so rebuild it (cached layers make this quick) to grade with this code.
+    docker compose --profile pipeline run --rm --build --no-deps evaluation tm-eval "$@"
+
 # Install the locked development dependencies for all components.
-setup: ingestion-install fusion-install api-install frontend-install
+setup: ingestion-install fusion-install eval-install api-install frontend-install
 
 # Run the same checks as CI (run `just setup` first on a fresh clone).
-check: ingestion-test fusion-test api-check frontend-check compose-check
+check: ingestion-test fusion-test eval-test api-check frontend-check compose-check
 
 # Check that docker-compose.yml parses with and without the pipeline profile (no daemon needed)
 compose-check:
