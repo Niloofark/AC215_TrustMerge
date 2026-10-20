@@ -1,6 +1,6 @@
-# TrustMerge services. `just app` starts the API and the review app; `just run` first runs
-# the pipeline profile (ingestion, then fusion) and then starts them on the new fusion run.
-# `just run pipeline` adds the matching profile, so matching runs between ingestion and fusion.
+# TrustMerge services. `just app` starts the API and the review app. `just run` executes
+# ingestion, matching, and fusion sequentially as one-off jobs, then starts the app and
+# waits for the API to be healthy. The profiles also allow running batch services with Compose up.
 # Ports are bound to localhost: the API has no authentication yet.
 # Fusion and the P1 importer write runs to ./data/runs, which the API reads; the API appends
 # reviewer actions to ./data/reviews. Evaluation grades on demand (`just eval-run`).
@@ -21,8 +21,8 @@ services:
       - ./data:/data
       - ./data/raw:/data/raw:ro
 
-  # One-shot pipeline step after ingestion, in its own `matching` profile because only
-  # CLUSTERS=pipeline needs it: `just run pipeline` and `just match` run it. Reads
+  # One-shot pipeline step after ingestion, in its own `matching` profile for Compose up.
+  # `just run` and `just match` target it directly. Reads
   # data/normalized and the target schema, writes data/matching (membership.csv, pairs.csv,
   # metrics.json, models/, manifest.json), then exits (nonzero on failure). It peaks at about
   # 8 GiB of memory (half a minute natively), so give Docker Desktop 12 GB or more.
@@ -45,13 +45,15 @@ services:
   # Reads data/normalized and, from data/raw (read-only), the MaDI-Bench gold, the GICS
   # taxonomy and the raw source tables; writes data/runs/$RUN_ID/, then exits (nonzero on
   # failure, including when that folder exists).
-  # `just run` sets RUN_ID; when it is unset, fusion names the run itself in the same format.
+  # RUN_ID optionally names a run for this service's default command. `just run` overrides
+  # the command and lets fusion generate a new run ID, with a suffix when needed.
   # Compose interpolates every service, even outside the active profiles, so a required
   # ${RUN_ID:?} would break `just app`.
-  # CLUSTERS defaults to `gold`: the benchmark's gold clusters, an oracle that measures fusion
-  # alone. CLUSTERS=pipeline reads matching's data/matching/membership.csv; with the matching
+  # This service's default command uses CLUSTERS=gold: the benchmark's clusters, which measure
+  # fusion alone. `just run` explicitly passes --clusters pipeline instead.
+  # CLUSTERS=pipeline reads matching's data/matching/membership.csv; with the matching
   # profile active, fusion waits for matching to exit, and without it the dependency is skipped.
-  # Compose starts fusion even when matching (optional) fails; `just run` then removes that run.
+  # `just run` runs each stage with --no-deps and stops before fusion if matching fails.
   # `just fusion-run` runs this service alone (--no-deps) with its own options.
   fusion:
     build: ./containers/fusion
@@ -95,8 +97,8 @@ services:
       retries: 5
     # With the pipeline profile, start after fusion; without it (`just app`), fusion is not part
     # of the project and this dependency is skipped (`required` needs Compose 2.20.0 or newer). Compose only
-    # warns when an optional dependency fails and still starts the API, so `just run` checks
-    # each stage's exit code itself.
+    # warns when an optional dependency fails and still starts the API. `just run` executes
+    # each batch stage first, stops on failure, then starts only the app with --no-deps --wait.
     depends_on:
       fusion:
         condition: service_completed_successfully

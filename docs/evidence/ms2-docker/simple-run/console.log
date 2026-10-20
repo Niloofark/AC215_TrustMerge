@@ -1,0 +1,401 @@
+ Image trustmerge-ingestion Building
+#1 [internal] load local bake definitions
+#1 reading from stdin 614B done
+#1 DONE 0.0s
+
+#2 [internal] load build definition from Dockerfile
+#2 transferring dockerfile: 1.83kB done
+#2 DONE 0.0s
+
+#3 [internal] load metadata for docker.io/library/python:3.12-slim-bookworm
+#3 DONE 0.4s
+
+#4 [internal] load .dockerignore
+#4 transferring context: 179B done
+#4 DONE 0.0s
+
+#5 [internal] load build context
+#5 transferring context: 679B done
+#5 DONE 0.0s
+
+#6 [1/6] FROM docker.io/library/python:3.12-slim-bookworm@sha256:34386ef0cb081344d7ec1c103ba398e6e9f64e9ab3a1509accc92a4e24a07258
+#6 resolve docker.io/library/python:3.12-slim-bookworm@sha256:34386ef0cb081344d7ec1c103ba398e6e9f64e9ab3a1509accc92a4e24a07258 0.0s done
+#6 DONE 0.0s
+
+#7 [4/6] COPY --chown=app:app pyproject.toml uv.lock ./
+#7 CACHED
+
+#8 [3/6] WORKDIR /app
+#8 CACHED
+
+#9 [5/6] RUN uv sync --frozen --no-install-project
+#9 CACHED
+
+#10 [2/6] RUN set -ex;     for i in $(seq 1 8); do mkdir -p "/usr/share/man/man${i}"; done &&     apt-get update &&     apt-get upgrade -y &&     apt-get install -y --no-install-recommends git build-essential &&     apt-get clean &&     rm -rf /var/lib/apt/lists/* &&     pip install --no-cache-dir --upgrade pip &&     pip install --no-cache-dir uv &&     useradd -ms /bin/bash app -d /home/app -u 1000 &&     mkdir -p /app /data &&     chown app:app /app /data
+#10 CACHED
+
+#11 [6/6] COPY --chown=app:app . ./
+#11 CACHED
+
+#12 exporting to image
+#12 exporting layers done
+#12 exporting manifest sha256:020790729417d4c69fca255261da40ee4b5112bccdbb95585c8deb55631cbb8d done
+#12 exporting config sha256:ae955dcac51d59162a1e8feb2f0187a4262c39481886ece7d4bf0f7259fb956e done
+#12 exporting attestation manifest sha256:29cfa8176c69915242722f657a40a92af1ecd8e21477f4563fd31536888af0d6 0.0s done
+#12 exporting manifest list sha256:a6c1df66671780d0602fb5e4f47df4e5d17e03abdd8b1e07902efaa832197952 0.0s done
+#12 naming to docker.io/library/trustmerge-ingestion:latest
+#12 naming to docker.io/library/trustmerge-ingestion:latest done
+#12 unpacking to docker.io/library/trustmerge-ingestion:latest done
+#12 DONE 0.1s
+
+#13 resolving provenance for metadata file
+#13 DONE 0.0s
+ Image trustmerge-ingestion Built
+ Container trustmerge-ingestion-run-d86e65ac154c Creating
+ Container trustmerge-ingestion-run-d86e65ac154c Created
+Architecture: x86_64
+Python version: Python 3.12.15
+UV version: uv 0.13.1 (x86_64-unknown-linux-gnu)
+cli.py
+Step 1: load target schema and normalization spec
+  target columns: ['id', 'name', 'founded', 'country', 'city', 'industry', 'assets', 'revenue', 'keypeople']
+Step 2: load source datasets
+  dbpedia: 10,085 rows, columns=['entity_uri', 'org_name', 'established', 'nation', 'headquarters', 'sector', 'keypeople_name', 'total_assets_val', 'annual_income']
+  forbes: 2,000 rows, columns=['forbes_url', 'company', 'url', 'region', 'business_segment', 'asset_value', 'sales_figure']
+  fullcontact: 1,931 rows, columns=['Attribute_1', 'Attribute_2', 'Attribute_3', 'Attribute_4', 'Attribute_5', 'Attribute_6']
+Step 3: schema matching
+  using saved mapping /data/normalized/schema_mapping.csv (delete it to run Gemini again)
+Step 4: evaluate schema matching against the gold mapping
+  all sources: precision=1.00 recall=1.00 f1=1.00
+  dbpedia: precision=1.00 recall=1.00 f1=1.00
+  forbes: precision=1.00 recall=1.00 f1=1.00
+  fullcontact: precision=1.00 recall=1.00 f1=1.00
+Step 5: rename columns to the target schema
+  dbpedia: columns=['id', 'name', 'founded', 'country', 'city', 'industry', 'assets', 'revenue', 'keypeople']
+  forbes: columns=['id', 'name', 'country', 'industry', 'assets', 'revenue']
+  fullcontact: columns=['id', 'name', 'founded', 'country', 'city', 'keypeople']
+Step 6: normalize values
+  dbpedia: 10,260 values normalized, 6,703 could not be and were kept as they were
+WARNING:PyDI.normalization.transform:Column 'founded' not found in DataFrame
+WARNING:PyDI.normalization.transform:Column 'city' not found in DataFrame
+WARNING:PyDI.normalization.transform:Column 'keypeople' not found in DataFrame
+  forbes: 2,038 values normalized, 1,848 could not be and were kept as they were
+WARNING:PyDI.normalization.transform:Column 'industry' not found in DataFrame
+WARNING:PyDI.normalization.transform:Column 'assets' not found in DataFrame
+WARNING:PyDI.normalization.transform:Column 'revenue' not found in DataFrame
+  fullcontact: 1,414 values normalized, 9 could not be and were kept as they were
+Step 7: write one CSV per source
+  dbpedia: 10,085 rows, columns=['record_id', 'source', 'name', 'founded', 'country', 'city', 'industry', 'assets', 'revenue', 'keypeople'] -> /data/normalized/dbpedia.csv
+  forbes: 2,000 rows, columns=['record_id', 'source', 'name', 'country', 'industry', 'assets', 'revenue'] -> /data/normalized/forbes.csv
+  fullcontact: 1,931 rows, columns=['record_id', 'source', 'name', 'founded', 'country', 'city', 'keypeople'] -> /data/normalized/fullcontact.csv
+Step 8: write sources.json and manifest.json
+  12 inputs and 4 outputs hashed -> /data/normalized/sources.json, /data/normalized/manifest.json
+ Image trustmerge-matching Building
+#1 [internal] load local bake definitions
+#1 reading from stdin 608B done
+#1 DONE 0.0s
+
+#2 [internal] load build definition from Dockerfile
+#2 transferring dockerfile: 1.86kB done
+#2 DONE 0.0s
+
+#3 [internal] load metadata for docker.io/library/python:3.12-slim-bookworm
+#3 DONE 0.2s
+
+#4 [internal] load .dockerignore
+#4 transferring context: 191B done
+#4 DONE 0.0s
+
+#5 [internal] load build context
+#5 transferring context: 8.66kB done
+#5 DONE 0.0s
+
+#6 [1/6] FROM docker.io/library/python:3.12-slim-bookworm@sha256:34386ef0cb081344d7ec1c103ba398e6e9f64e9ab3a1509accc92a4e24a07258
+#6 resolve docker.io/library/python:3.12-slim-bookworm@sha256:34386ef0cb081344d7ec1c103ba398e6e9f64e9ab3a1509accc92a4e24a07258 0.0s done
+#6 DONE 0.0s
+
+#7 [3/6] WORKDIR /app
+#7 CACHED
+
+#8 [4/6] COPY --chown=app:app pyproject.toml uv.lock ./
+#8 CACHED
+
+#9 [2/6] RUN set -ex;     for i in $(seq 1 8); do mkdir -p "/usr/share/man/man${i}"; done &&     apt-get update &&     apt-get upgrade -y &&     apt-get install -y --no-install-recommends git build-essential &&     apt-get clean &&     rm -rf /var/lib/apt/lists/* &&     pip install --no-cache-dir --upgrade pip &&     pip install --no-cache-dir uv &&     useradd -ms /bin/bash app -d /home/app -u 1000 &&     mkdir -p /app /data &&     chown app:app /app /data
+#9 CACHED
+
+#10 [5/6] RUN uv sync --frozen --no-install-project
+#10 CACHED
+
+#11 [6/6] COPY --chown=app:app . ./
+#11 DONE 0.0s
+
+#12 exporting to image
+#12 exporting layers 0.0s done
+#12 exporting manifest sha256:944cdb396b72f8fabc8a46353fdcb2ce5a6754fc203f64d4b1e38bd3402aec68 0.0s done
+#12 exporting config sha256:6c5b59381e7269242c4e7d31dd87cfe675729871ce90c7d4fbb1062423fa2b96
+#12 exporting config sha256:6c5b59381e7269242c4e7d31dd87cfe675729871ce90c7d4fbb1062423fa2b96 done
+#12 exporting attestation manifest sha256:47f53c81889136fc1cd3f9b3a88e8f2a57f46779634a58adf9a4248be9fe2044 0.0s done
+#12 exporting manifest list sha256:51d56d0ef9515f06201e2dd546e84786a6b07d6ebab0a80cd05ecd83e1df6c4b done
+#12 naming to docker.io/library/trustmerge-matching:latest done
+#12 unpacking to docker.io/library/trustmerge-matching:latest 0.0s done
+#12 DONE 0.1s
+
+#13 resolving provenance for metadata file
+#13 DONE 0.0s
+ Image trustmerge-matching Built
+ Container trustmerge-matching-run-45f0d515a55e Creating
+ Container trustmerge-matching-run-45f0d515a55e Created
+Architecture: x86_64
+Python version: Python 3.12.15
+UV version: uv 0.13.1 (x86_64-unknown-linux-gnu)
+cli.py
+2026-10-20 23:12:27,286 INFO matching Step 1: read attribute types from /data/raw/madi/use cases/companies/base/input/schemamatching/target_schema.json
+2026-10-20 23:12:27,287 INFO matching   {'name': 'text', 'founded': 'date', 'country': 'category', 'city': 'text', 'industry': 'category', 'assets': 'number', 'revenue': 'number', 'keypeople': 'list'}
+2026-10-20 23:12:27,287 INFO matching Step 2: load normalized sources from /data/normalized
+2026-10-20 23:12:27,451 INFO matching   dbpedia: 10085 records, attributes ['name', 'founded', 'country', 'city', 'industry', 'assets', 'revenue', 'keypeople']
+2026-10-20 23:12:27,463 INFO matching   forbes: 2000 records, attributes ['name', 'country', 'industry', 'assets', 'revenue']
+2026-10-20 23:12:27,478 INFO matching   fullcontact: 1931 records, attributes ['name', 'founded', 'country', 'city', 'keypeople']
+2026-10-20 23:12:27,482 INFO matching Step 3: dbpedia-forbes compares ['name', 'country', 'industry', 'assets', 'revenue'], blocks on shared name words
+2026-10-20 23:12:27,598 INFO matching Step 4: train dbpedia-forbes
+2026-10-20 23:12:39,938 INFO matching   16987 pairs scored >= 0.01
+2026-10-20 23:12:39,950 INFO matching Step 3: dbpedia-fullcontact compares ['name', 'founded', 'country', 'city', 'keypeople'], blocks on shared name words
+2026-10-20 23:12:40,056 INFO matching Step 4: train dbpedia-fullcontact
+2026-10-20 23:12:55,474 INFO matching   10109 pairs scored >= 0.01
+2026-10-20 23:12:55,481 INFO matching Step 3: forbes-fullcontact compares ['name', 'country'], blocks on shared name words
+2026-10-20 23:12:55,548 INFO matching Step 4: train forbes-fullcontact
+2026-10-20 23:12:57,679 INFO matching   3332 pairs scored >= 0.01
+2026-10-20 23:12:57,994 INFO matching Step 5: dbpedia-forbes keeps 1103 links at cutoff 0.01
+2026-10-20 23:12:58,142 INFO matching Step 5: dbpedia-fullcontact keeps 1101 links at cutoff 0.01
+2026-10-20 23:12:58,191 INFO matching Step 5: forbes-fullcontact keeps 834 links at cutoff 0.01
+2026-10-20 23:12:58,217 INFO matching Step 6: 14016 records in 11166 clusters (1970 multi-record)
+2026-10-20 23:12:58,318 INFO matching Step 7: wrote pairs.csv, membership.csv, metrics.json, manifest.json
+ Image trustmerge-fusion Building
+#1 [internal] load local bake definitions
+#1 reading from stdin 596B done
+#1 DONE 0.0s
+
+#2 [internal] load build definition from Dockerfile
+#2 transferring dockerfile: 1.14kB done
+#2 DONE 0.0s
+
+#3 [internal] load metadata for ghcr.io/astral-sh/uv:0.12.13
+#3 DONE 0.0s
+
+#4 [internal] load metadata for docker.io/library/python:3.12-slim-bookworm
+#4 DONE 0.4s
+
+#5 [internal] load .dockerignore
+#5 transferring context: 211B done
+#5 DONE 0.0s
+
+#6 FROM ghcr.io/astral-sh/uv:0.12.13@sha256:b485bd65cc2cf1c9a93b3554012c9c3778cf7b1b5fd3d3096ce9e1226c97e1e6
+#6 resolve ghcr.io/astral-sh/uv:0.12.13@sha256:b485bd65cc2cf1c9a93b3554012c9c3778cf7b1b5fd3d3096ce9e1226c97e1e6 0.0s done
+#6 DONE 0.0s
+
+#7 [stage-0  1/10] FROM docker.io/library/python:3.12-slim-bookworm@sha256:34386ef0cb081344d7ec1c103ba398e6e9f64e9ab3a1509accc92a4e24a07258
+#7 resolve docker.io/library/python:3.12-slim-bookworm@sha256:34386ef0cb081344d7ec1c103ba398e6e9f64e9ab3a1509accc92a4e24a07258 0.0s done
+#7 DONE 0.0s
+
+#8 [internal] load build context
+#8 transferring context: 2.58kB done
+#8 DONE 0.0s
+
+#9 [stage-0  9/10] COPY --chown=app:app docker-entrypoint.sh ./
+#9 CACHED
+
+#10 [stage-0  5/10] COPY --chown=app:app pyproject.toml uv.lock ./
+#10 CACHED
+
+#11 [stage-0  8/10] COPY --chown=app:app tests ./tests
+#11 CACHED
+
+#12 [stage-0  7/10] COPY --chown=app:app src ./src
+#12 CACHED
+
+#13 [stage-0  2/10] COPY --from=ghcr.io/astral-sh/uv:0.12.13 /uv /uvx /usr/local/bin/
+#13 CACHED
+
+#14 [stage-0  3/10] RUN useradd -ms /bin/bash app && mkdir -p /app && chown app:app /app
+#14 CACHED
+
+#15 [stage-0  4/10] WORKDIR /app
+#15 CACHED
+
+#16 [stage-0  6/10] RUN uv sync --frozen --no-dev --no-install-project
+#16 CACHED
+
+#17 [stage-0 10/10] RUN uv sync --frozen --no-dev
+#17 CACHED
+
+#18 exporting to image
+#18 exporting layers done
+#18 exporting manifest sha256:b9a4542bd087932924741a56a48c64c186712030533d1c43471051123c28ca36 done
+#18 exporting config sha256:7b68ad7bcb58c76578d1c49e159eeaf9a1dfce7e7ba107ef61efc0542a15a750 done
+#18 exporting attestation manifest sha256:403ed17f7c85eb84a541cebda034bd825ffcf44381e876058f9a050f0bada530 0.0s done
+#18 exporting manifest list sha256:dab8a85132bcbfb99f2a33d99464aa5fde270b8fbd13961dc5a2ce173f4616f4
+#18 exporting manifest list sha256:dab8a85132bcbfb99f2a33d99464aa5fde270b8fbd13961dc5a2ce173f4616f4 0.0s done
+#18 naming to docker.io/library/trustmerge-fusion:latest done
+#18 unpacking to docker.io/library/trustmerge-fusion:latest 0.0s done
+#18 DONE 0.1s
+
+#19 resolving provenance for metadata file
+#19 DONE 0.0s
+ Image trustmerge-fusion Built
+ Container trustmerge-fusion-run-91851a676c5d Creating
+ Container trustmerge-fusion-run-91851a676c5d Created
+fusion container | python Python 3.12.15 | data at /data
+2026-10-20 23:13:01,573 INFO fusion fusion-engine 0.2.0 | run_id=20261020-2313_tuned_validation_pipeline
+2026-10-20 23:13:01,630 INFO fusion membership: 14016 records in 11166 clusters (pipeline) | normalized: 14016 records | pairs: 30428
+2026-10-20 23:13:01,765 INFO fusion industry mapped to GICS (flagged): 6157 candidate values changed, 890 ambiguous (taxonomy: /data/raw/madi/use cases/companies/base/input/schemamatching/GICS_Industry_Taxonomy.csv)
+2026-10-20 23:13:02,043 INFO fusion candidates: 66030 rows, 57131 (cluster, attribute) groups
+2026-10-20 23:13:02,064 INFO fusion gold (validation, v2): 614 graded cells in 100 records; 96 records have a cluster
+2026-10-20 23:13:03,676 INFO fusion rules: {'assets': 'rule:favour_sources[forbes>dbpedia>fullcontact]', 'city': 'rule:favour_sources[fullcontact>dbpedia>forbes]', 'country': 'rule:voting', 'founded': 'rule:earliest', 'industry': 'rule:voting', 'keypeople': 'rule:union', 'name': 'rule:favour_sources[forbes>dbpedia>fullcontact]', 'revenue': 'rule:favour_sources[forbes>dbpedia>fullcontact]'}
+2026-10-20 23:13:09,381 WARNING fusion_engine.candidates 1 membership records have no normalized row
+2026-10-20 23:13:09,537 WARNING fusion_engine.candidates 1 membership records have no normalized row
+2026-10-20 23:13:09,788 INFO fusion accuracy (cells) 0.7769 | official all-gold 0.7748 | oracle ceiling 0.8046
+2026-10-20 23:13:09,788 INFO fusion at the app threshold 0.75: {'automation_rate': 0.22149837133550487, 'accepted': 136, 'error_rate': 0.02941176470588236, 'threshold': 0.75, 'errors': 4, 'error_ucb': 0.06603793163953686}
+2026-10-20 23:13:09,788 INFO fusion auto-accept at 1% (UCB): {'tolerance': 0.01, 'method': 'ucb', 'threshold': None, 'coverage': 0.0, 'accepted': 0, 'error_rate': None, 'error_ucb': None}
+2026-10-20 23:13:10,417 INFO fusion app view: {'threshold': 0.75, 'values': 89328, 'auto_accepted': 3288, 'needs_review': 53843, 'unresolved': 32197}
+2026-10-20 23:13:10,417 INFO fusion decisions: {'accept': 0, 'review': 57131, 'unresolved': 0} | artifacts written to /data/runs/20261020-2313_tuned_validation_pipeline
+ Image trustmerge-frontend Building
+ Image trustmerge-api Building
+#1 [internal] load local bake definitions
+#1 reading from stdin 1.10kB done
+#1 DONE 0.0s
+
+#2 [api internal] load build definition from Dockerfile
+#2 transferring dockerfile: 1.20kB done
+#2 DONE 0.0s
+
+#3 [frontend internal] load build definition from Dockerfile
+#3 transferring dockerfile: 462B done
+#3 DONE 0.0s
+
+#4 [frontend internal] load metadata for docker.io/library/nginx:1.27-alpine
+#4 ...
+
+#5 [api internal] load metadata for docker.io/library/python:3.12-slim-bookworm
+#5 DONE 0.2s
+
+#6 [api internal] load .dockerignore
+#6 transferring context: 108B done
+#6 DONE 0.0s
+
+#7 [api 1/7] FROM docker.io/library/python:3.12-slim-bookworm@sha256:34386ef0cb081344d7ec1c103ba398e6e9f64e9ab3a1509accc92a4e24a07258
+#7 resolve docker.io/library/python:3.12-slim-bookworm@sha256:34386ef0cb081344d7ec1c103ba398e6e9f64e9ab3a1509accc92a4e24a07258 0.0s done
+#7 DONE 0.0s
+
+#8 [api internal] load build context
+#8 transferring context: 3.67kB done
+#8 DONE 0.0s
+
+#9 [api 5/7] RUN uv sync --frozen --no-dev --no-install-project
+#9 CACHED
+
+#10 [api 3/7] WORKDIR /app
+#10 CACHED
+
+#11 [api 2/7] RUN set -ex;     apt-get update &&     apt-get upgrade -y &&     apt-get install -y --no-install-recommends curl &&     apt-get clean &&     rm -rf /var/lib/apt/lists/* &&     pip install --no-cache-dir --upgrade pip &&     pip install --no-cache-dir uv==0.12.23 &&     useradd -ms /bin/bash app -d /home/app -u 1000 &&     mkdir -p /app /.venv /data &&     chown app:app /app /.venv /data
+#11 CACHED
+
+#12 [api 6/7] COPY --chown=app:app . ./
+#12 CACHED
+
+#13 [api 4/7] COPY --chown=app:app pyproject.toml uv.lock .python-version README.md ./
+#13 CACHED
+
+#14 [api 7/7] RUN uv sync --frozen --no-dev
+#14 CACHED
+
+#15 [auth] library/nginx:pull token for registry-1.docker.io
+#15 DONE 0.0s
+
+#16 [auth] library/node:pull token for registry-1.docker.io
+#16 DONE 0.0s
+
+#17 [api] exporting to image
+#17 exporting layers done
+#17 exporting manifest sha256:fec614c962283cc7233e417198b57621a8ac91e5d0d5bf40aa3717273097cfe2 done
+#17 exporting config sha256:27484eb3c3d626168cf6109ae0d44d5c4d507123b372ab26f5c8131bc7b6bb5d done
+#17 exporting attestation manifest sha256:5f0da66be13c746493e0670b6d01994f636e2cf864eac3ba79bd10e690e2679a 0.0s done
+#17 exporting manifest list sha256:1eabb8a5b973b71c6f823d5661d4d4585e328e39bab0b2d4fa2987af8006367b done
+#17 naming to docker.io/library/trustmerge-api:latest done
+#17 unpacking to docker.io/library/trustmerge-api:latest done
+#17 DONE 0.1s
+
+#18 [api] resolving provenance for metadata file
+#18 DONE 0.0s
+
+#19 [frontend internal] load metadata for docker.io/library/node:22-bookworm-slim
+#19 DONE 0.6s
+
+#4 [frontend internal] load metadata for docker.io/library/nginx:1.27-alpine
+#4 DONE 0.6s
+
+#20 [frontend internal] load .dockerignore
+#20 transferring context: 66B done
+#20 DONE 0.0s
+
+#21 [frontend build 1/6] FROM docker.io/library/node:22-bookworm-slim@sha256:c3de60bf2f9dd0ac6370e6117950ff62d6e339527e7472301c9c78a017978392
+#21 resolve docker.io/library/node:22-bookworm-slim@sha256:c3de60bf2f9dd0ac6370e6117950ff62d6e339527e7472301c9c78a017978392 0.0s done
+#21 DONE 0.0s
+
+#22 [frontend stage-1 1/3] FROM docker.io/library/nginx:1.27-alpine@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10
+#22 resolve docker.io/library/nginx:1.27-alpine@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10 0.0s done
+#22 DONE 0.0s
+
+#23 [frontend internal] load build context
+#23 transferring context: 2.26kB done
+#23 DONE 0.0s
+
+#24 [frontend build 5/6] COPY . .
+#24 CACHED
+
+#25 [frontend stage-1 2/3] COPY nginx.conf /etc/nginx/conf.d/default.conf
+#25 CACHED
+
+#26 [frontend build 6/6] RUN npm run build
+#26 CACHED
+
+#27 [frontend build 2/6] WORKDIR /app
+#27 CACHED
+
+#28 [frontend build 3/6] COPY package.json package-lock.json ./
+#28 CACHED
+
+#29 [frontend build 4/6] RUN npm ci
+#29 CACHED
+
+#30 [frontend stage-1 3/3] COPY --from=build /app/dist /usr/share/nginx/html
+#30 CACHED
+
+#31 [frontend] exporting to image
+#31 exporting layers done
+#31 exporting manifest sha256:424c367b2cfe619e88a1445926c1452d87b8534d6cc59d970fcb087e9a4ccc23 done
+#31 exporting config sha256:d8d2837cc43e41124f952c7c0d0beec57929869e7a6b4ec7d6e182217e8de48d done
+#31 exporting attestation manifest sha256:821cd3e226342e5810ceda5ad1cbcf881486330d9a3f4e6685687d87fe005e70 0.0s done
+#31 exporting manifest list sha256:4d94096e22f82520a72125ab0da0bc2de9d9ade62c70b6c770009f469821c542
+#31 exporting manifest list sha256:4d94096e22f82520a72125ab0da0bc2de9d9ade62c70b6c770009f469821c542 0.0s done
+#31 naming to docker.io/library/trustmerge-frontend:latest done
+#31 unpacking to docker.io/library/trustmerge-frontend:latest done
+#31 DONE 0.1s
+
+#32 [frontend] resolving provenance for metadata file
+#32 DONE 0.0s
+ Image trustmerge-api Built
+ Image trustmerge-frontend Built
+ Container trustmerge-api Recreate
+ Container trustmerge-api Recreated
+ Container trustmerge-frontend Recreate
+ Container trustmerge-frontend Recreated
+ Container trustmerge-api Starting
+ Container trustmerge-api Started
+ Container trustmerge-api Waiting
+ Container trustmerge-api Healthy
+ Container trustmerge-frontend Starting
+ Container trustmerge-frontend Started
+ Container trustmerge-api Waiting
+ Container trustmerge-frontend Waiting
+ Container trustmerge-api Healthy
+ Container trustmerge-frontend Healthy
+Review app: http://localhost:3000   API docs: http://localhost:9000/docs

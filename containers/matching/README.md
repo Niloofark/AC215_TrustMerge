@@ -10,7 +10,7 @@ only fixed column is `name`, which it blocks on.
 
 Requires Docker Desktop (running, with 12 GB of memory or more: matching peaks at about 8 GiB) and ingestion's output in
 `data/normalized/`. From the repo root, `just match` builds the image and runs all 7 steps as the one-shot Compose
-service `matching`, and `just run pipeline` runs it between ingestion and fusion. For development, open a shell with
+service `matching`, and `just run` runs it between ingestion and fusion. For development, open a shell with
 the code mounted at `/app`:
 
 ```bash
