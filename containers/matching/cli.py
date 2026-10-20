@@ -1,6 +1,6 @@
 """TrustMerge matching:
 
-    python cli.py [--normalized-dir DIR] [--schema FILE] [--cutoff 0.2] [--out-dir DIR]
+    python cli.py [--normalized-dir DIR] [--schema FILE] [--cutoff 0.01] [--out-dir DIR]
 
     Step 1: read the attribute types from the target schema
     Step 2: load every normalized CSV; each one is a source
@@ -51,9 +51,8 @@ SCHEMA_PATH = Path("/data/raw/madi/use cases/companies/base/input/schemamatching
 # Files in the normalized folder that aren't sources
 NOT_SOURCES = {"schema_mapping.csv"}
 
-# Pairs at or above this probability are linked (change with --cutoff). Without labels Splink's
-# probabilities run low, so true matches mostly score well under 0.5; 0.05-0.2 worked for Companies
-DEFAULT_CUTOFF = 0.2
+# Link pairs Splink rates at least 1% likely to match; chosen on MaDI's validation pairs (change with --cutoff)
+DEFAULT_CUTOFF = 0.01
 # Column to block on: records are compared only if they share a word in it
 BLOCK_COL = "name"
 # Pairs scored below this are left out of pairs.csv (they would be millions of near-zero rows)

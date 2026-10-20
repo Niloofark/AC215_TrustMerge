@@ -26,7 +26,7 @@ Options (each has a default that works inside the container):
 |---|---|---|
 | `--normalized-dir` | `/data/normalized` | Folder of normalized CSVs; each one is a source |
 | `--schema` | `/data/raw/madi/use cases/companies/base/input/schemamatching/target_schema.json` | Gives each column's type |
-| `--cutoff` | `0.2` | Link pairs whose match probability is at or above this |
+| `--cutoff` | `0.01` | Link pairs whose match probability is at or above this |
 | `--out-dir` | `/data/matching` | Where the outputs go |
 
 ## Steps
@@ -55,28 +55,30 @@ Record IDs are copied unchanged from the normalized files. For example, Exelon's
 
 ```
 record_id,source,cluster_id
-http://dbpedia.org/resource/Exelon,dbpedia,c00594
-http://www.forbes.com/companies/exelon/,forbes,c00594
-fullcontact_1541,fullcontact,c00594
+http://dbpedia.org/resource/Exelon,dbpedia,c00588
+http://www.forbes.com/companies/exelon/,forbes,c00588
+fullcontact_1541,fullcontact,c00588
 ```
 
 ## Performance (Companies, base)
 
-Pair F1 on MaDI-Bench's test pairs, after the one-to-one step:
+The cutoff was chosen on MaDI-Bench's validation pairs only: 0.01 gave the best mean F1 of the cutoffs tried
+(0.01 to 0.9). Test pairs were then scored once at that frozen value. Pair F1, after the one-to-one step:
 
-| Pair | This container | P1 (rerun on the same data) |
-|---|---|---|
-| DBpedia↔Forbes | 0.895 | 0.921 |
-| Forbes↔FullContact | 0.860 | 0.850 |
+| Pair | Validation | Test | P1 test (rerun on the same data) |
+|---|---|---|---|
+| DBpedia↔Forbes | 0.924 | 0.909 | 0.921 |
+| Forbes↔FullContact | 0.869 | 0.834 | 0.850 |
 
-- 14,016 records in 12,362 clusters, 1,428 of them with more than one record.
-- The 0.2 cutoff was chosen by looking at test F1 at several cutoffs (0.05 to 0.2 worked best), so these
-  scores are slightly optimistic.
+- 14,016 records in 11,175 clusters, 1,974 of them with more than one record.
+- At 0.01, almost every scored pair can become a link, so the one-to-one step does most of the filtering.
+  MaDI's labels only cover a sample of pairs, so wrong links outside it aren't counted here; fusion's
+  evaluation shows their effect.
 - MaDI has no labelled pairs for DBpedia↔FullContact, so that pair isn't scored.
 
 ## Choosing the cutoff on new data
 
-Without labels, Splink's probabilities run low: true matches often score well under 0.5. 0.2 worked for
+Without labels, Splink's probabilities run low: true matches often score well under 0.5. 0.01 worked for
 Companies, but the right cutoff depends on the data. After a run, look at about 30 pairs in `pairs.csv` near the
 cutoff. Raise it if most pairs just above it are wrong, and lower it if clear matches sit just below it.
 
