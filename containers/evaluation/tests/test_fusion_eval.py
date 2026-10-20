@@ -43,3 +43,19 @@ def test_reports_whether_the_runs_own_scores_agree(bench, tmp_path):
     assert evaluate_run(run, bench, "validation")["run_scores_json_agrees"] is False
     (run / "scores.json").write_text(json.dumps({"validation": {"overall_accuracy_all_gold": 1.0}}))
     assert evaluate_run(run, bench, "validation")["run_scores_json_agrees"] is True
+
+
+def test_a_run_is_graded_only_on_its_own_split(bench, tmp_path):
+    import pytest
+    from trustmerge_eval.fusion_eval import SplitMismatch
+    run, _ = _run_from_gold(bench, tmp_path)
+    (run / "run.json").write_text(json.dumps({"split": "test"}))
+    with pytest.raises(SplitMismatch):
+        evaluate_run(run, bench, "validation")
+    (run / "run.json").write_text(json.dumps({"split": "validation"}))
+    assert evaluate_run(run, bench, "validation")["overall_accuracy_all_gold"] == 1.0
+
+
+def test_gold_version_is_read(bench):
+    from trustmerge_eval.fusion_eval import gold_version
+    assert gold_version(bench) == "v2"

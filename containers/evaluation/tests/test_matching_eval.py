@@ -42,3 +42,20 @@ def test_every_record_alone_finds_no_matches(bench):
     scores = evaluate_membership(singletons, task, "validation")
     assert scores["overall"]["tp"] == 0 and scores["overall"]["recall"] == 0.0
     assert scores["labelled_records_in_membership"] == 1.0
+
+
+def test_empty_cluster_ids_do_not_become_one_shared_cluster(bench):
+    task = bench / "use cases/companies/base"
+    pairs = load_pairs(task, "validation")
+    ids = pd.unique(pairs[["record_id_l", "record_id_r"]].values.ravel())
+    no_cluster = pd.DataFrame({"record_id": ids, "source": "x", "cluster_id": None})
+    scores = evaluate_membership(no_cluster, task, "validation")
+    assert scores["overall"]["tp"] == 0 and scores["overall"]["fp"] == 0
+
+
+def test_a_record_listed_twice_is_an_error(bench):
+    import pytest
+    task = bench / "use cases/companies/base"
+    twice = pd.DataFrame({"record_id": ["a", "a"], "source": "x", "cluster_id": ["1", "2"]})
+    with pytest.raises(ValueError, match="more than once"):
+        evaluate_membership(twice, task, "validation")

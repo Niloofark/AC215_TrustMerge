@@ -25,3 +25,15 @@ def test_fusion_writes_one_json(bench, tmp_path):
     assert out.name == "20261020-0900_tuned_validation_gold_validation.json"
     assert result["scores"]["overall_accuracy_all_gold"] == 1.0
     assert result["madi_commit"] and str(run / "fused.csv") in result["inputs"]
+    assert result["gold_version"] == "v2"
+
+
+def test_matching_result_is_named_after_its_folder(bench, tmp_path):
+    for folder, name, expected in (("v0_p1", None, "matching_v0_p1"), ("matching", None, "matching_membership"),
+                                   ("matching", "splink_v1", "matching_splink_v1")):
+        d = tmp_path / folder
+        d.mkdir(exist_ok=True)
+        pd.DataFrame({"record_id": ["a"], "source": ["x"], "cluster_id": ["1"]}).to_csv(d / "membership.csv", index=False)
+        argv = ["matching", "--membership", str(d / "membership.csv"), "--bench", str(bench), "--out-root", str(tmp_path / "eval")]
+        out = main(argv + (["--name", name] if name else []))
+        assert out.name == f"{expected}_validation.json"

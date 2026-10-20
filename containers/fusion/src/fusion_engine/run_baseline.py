@@ -104,7 +104,8 @@ def parse_args(argv=None) -> argparse.Namespace:
 def run_label(method: str, clusters: str, membership: str, created: datetime) -> str:
     """The run's name in the app's run list, so runs can be told apart without opening them:
     e.g. "Fusion tuned · gold clusters · 19 Oct 16:54 UTC" or "Fusion tuned · v0_p1 clusters · ..."."""
-    source = "gold" if clusters == "gold" else Path(membership).parent.name or "pipeline"
+    folder = Path(membership).parent.name
+    source = "gold" if clusters == "gold" else (folder if folder and folder != "matching" else "matching")
     return f"Fusion {method} · {source} clusters · {created:%d %b %H:%M} UTC"
 
 

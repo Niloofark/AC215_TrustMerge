@@ -1,6 +1,6 @@
-import pytest
-
 from datetime import datetime, timezone
+
+import pytest
 
 from fusion_engine.run_baseline import new_run_dir, parse_args, run_label
 

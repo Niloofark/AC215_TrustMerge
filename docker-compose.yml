@@ -93,6 +93,8 @@ services:
     build: ./containers/evaluation
     image: trustmerge-evaluation
     profiles: ["pipeline"]
+    environment:
+      GIT_SHA: ${GIT_SHA:-}
     volumes:
       - ./data:/data
       - ./data/raw:/data/raw:ro

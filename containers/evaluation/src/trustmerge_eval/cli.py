@@ -4,6 +4,7 @@
     tm-eval matching --membership /data/matching/<name>/membership.csv [--split ...]
 
 Rules: everything is tuned on validation; the test split needs --final, so it is run on purpose, once.
+A fusion run is graded on the split it was fused on (from its run.json). Re-grading overwrites the earlier JSON.
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ from pathlib import Path
 from . import __version__
 from ._madi.fusion_score import load_table
 from .config import DEFAULT_BENCH, DEFAULT_OUT, MADI_COMMIT
-from .fusion_eval import evaluate_run, task_dir
+from .fusion_eval import SplitMismatch, evaluate_run, gold_version, task_dir
 from .matching_eval import evaluate_membership
 
 
@@ -32,6 +33,8 @@ def parse_args(argv=None) -> argparse.Namespace:
             p.add_argument("--run", required=True, help="run folder with fused.csv (and membership.csv)")
         else:
             p.add_argument("--membership", required=True, help="membership.csv: record_id, source, cluster_id")
+            p.add_argument("--name", default=None,
+                           help="name for the result file (default: the membership's folder, e.g. v0_p1)")
         p.add_argument("--split", choices=["validation", "test"], default="validation")
         p.add_argument("--final", action="store_true", help="required for --split test (run the test set once)")
         p.add_argument("--bench", default=DEFAULT_BENCH, help="benchmark folder with the gold (pinned commit)")
@@ -50,19 +53,23 @@ def main(argv=None) -> Path:
     args = parse_args(argv)
     if args.what == "fusion":
         source = Path(args.run)
-        scores = evaluate_run(source, args.bench, args.split)
+        try:
+            scores = evaluate_run(source, args.bench, args.split)
+        except SplitMismatch as err:
+            raise SystemExit(f"tm-eval: {err}") from None
         name = source.name
         inputs = [source / "fused.csv", source / "membership.csv"]
     else:
         source = Path(args.membership)
         scores = evaluate_membership(load_table(source), task_dir(args.bench), args.split)
-        name = f"matching_{source.parent.name}"
+        folder = source.parent.name
+        name = "matching_" + (args.name or (folder if folder and folder != "matching" else source.stem))
         inputs = [source]
     result = {
         "evaluated": args.what, "name": name, "split": args.split,
         "created_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "evaluation_version": __version__, "madi_commit": MADI_COMMIT,
-        "git_sha": os.environ.get("GIT_SHA", "unknown"),
+        "evaluation_version": __version__, "madi_commit": MADI_COMMIT, "gold_version": gold_version(args.bench),
+        "git_sha": os.environ.get("GIT_SHA") or "unknown",
         "inputs": {str(p): _sha256(p) for p in inputs if p.is_file()},
         "scores": scores,
     }

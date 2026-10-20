@@ -91,8 +91,7 @@ def values_agree(attribute: str, candidate, fused) -> bool:
         names = _person_names(candidate)
         return bool(names) and names == _person_names(fused)
     if attribute in ("name", "country", "city"):  # same set of words after folding case and accents, as the app
-        words = _word_set(str(candidate))
-        return bool(words) and words == _word_set(str(fused))
+        return _word_set(str(candidate)) == _word_set(str(fused))  # as the app's _same_words
     compare = madi_rules.comparator_for(DOMAIN, attribute)
     try:
         return bool(compare(_light_prep(attribute, fused), _light_prep(attribute, candidate)))

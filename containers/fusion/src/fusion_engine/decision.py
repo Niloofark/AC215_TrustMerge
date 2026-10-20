@@ -67,8 +67,12 @@ def decide(confidence: float | None, chosen_value: str | None, threshold: float 
     return "accept" if confidence >= threshold else "review"
 
 
+NUMERIC_OR_DATE = {"assets", "revenue", "founded"}
+
+
 def explain(cands: list[CandidateView], chosen: str | None, confidence: float | None,
-            agreeing: int | None = None, total_sources: int | None = None) -> str:
+            agreeing: int | None = None, total_sources: int | None = None,
+            weak_sources: int = 0, attribute: str | None = None) -> str:
     """Short, template-based reason shown to reviewers (no model-generated text)."""
     if chosen is None:
         return "No source provides a value."
@@ -78,14 +82,16 @@ def explain(cands: list[CandidateView], chosen: str | None, confidence: float | 
         agreeing = next((len(c.sources) for c in cands if norm_text(c.value) == norm_text(chosen)), 0)
     conf = f" Confidence {confidence:.2f}." if confidence is not None else ""
     if len(cands) == 1:
-        if agreeing < total_sources:  # e.g. a vague (ambiguous) industry label: same value, but it does not count
-            vague = total_sources - agreeing
-            who = "it does" if total_sources == 1 else f"{vague} of them {'does' if vague == 1 else 'do'}"
+        if agreeing < total_sources:  # the same value, but some sources do not count as support
+            missing = total_sources - agreeing
+            who = "it does" if total_sources == 1 else f"{missing} of them {'does' if missing == 1 else 'do'}"
+            why = " (a vague label)" if weak_sources >= missing else ""
             head = (f"{'All ' + str(total_sources) + ' sources give' if total_sources > 1 else 'Only one source gives'} "
-                    f"this value, but {who} not count as support (a vague label).")
+                    f"this value, but {who} not count as support{why}.")
         else:
             head = f"All {total_sources} sources agree." if total_sources > 1 else "Only one source provides a value."
         return head + conf
-    if agreeing == total_sources:  # e.g. "Credit Agricole" and "Crédit Agricole": same fact, written differently
-        return f"All {total_sources} sources agree (written slightly differently).{conf}"
+    if agreeing == total_sources:  # same fact, written differently ("Crédit"/"Credit", or numbers within 2%)
+        how = "within tolerance" if attribute in NUMERIC_OR_DATE else "written slightly differently"
+        return f"All {total_sources} sources agree ({how}).{conf}"
     return f"{len(cands)} different values; {agreeing} of {total_sources} sources support the chosen value.{conf}"

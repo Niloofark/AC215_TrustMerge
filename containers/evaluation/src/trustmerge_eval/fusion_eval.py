@@ -23,9 +23,30 @@ def task_dir(bench: str | Path) -> Path:
     return path
 
 
+class SplitMismatch(ValueError):
+    """The run was fused on another split than the one asked for."""
+
+
+def gold_version(bench: str | Path) -> str:
+    """The fusion gold version committed with the benchmark inputs (e.g. "v2")."""
+    path = task_dir(bench) / "input" / "fusion" / "GOLD_VERSION"
+    return path.read_text(encoding="utf-8").strip() if path.is_file() else "unknown"
+
+
+def run_split(run_dir: str | Path) -> str | None:
+    """The split a run was fused on, from its run.json (None when the run does not say)."""
+    info = Path(run_dir) / "run.json"
+    return json.loads(info.read_text(encoding="utf-8")).get("split") if info.is_file() else None
+
+
 def evaluate_run(run_dir: str | Path, bench: str | Path, split: str) -> dict:
-    """Official fusion scores of one run folder, plus a check against the scores.json the run wrote itself."""
+    """Official fusion scores of one run folder, plus a check against the scores.json the run wrote itself.
+
+    Refuses a run fused on another split: grading it against this split's gold would give a misleading number."""
     run_dir = Path(run_dir)
+    fused_on = run_split(run_dir)
+    if fused_on is not None and fused_on != split:
+        raise SplitMismatch(f"{run_dir.name} was fused on the {fused_on!r} split; grade it with --split {fused_on}")
     fused = load_table(run_dir / "fused.csv")
     membership_path = run_dir / "membership.csv"
     membership = load_table(membership_path) if membership_path.is_file() else None

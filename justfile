@@ -280,8 +280,9 @@ eval-test:
     cd containers/evaluation && uv run --locked --python 3.12 pytest -q
 
 # Grade in Docker and write data/eval/<name>_<split>.json, e.g. `just eval-run fusion --run /data/runs/<run_id>`
+[positional-arguments]
 eval-run +args:
-    docker compose --profile pipeline run --rm --no-deps evaluation tm-eval {{ args }}
+    GIT_SHA="$(git rev-parse HEAD 2>/dev/null || true)" docker compose --profile pipeline run --rm --no-deps evaluation tm-eval "$@"
 
 # Install the locked development dependencies for all components.
 setup: ingestion-install fusion-install eval-install api-install frontend-install

@@ -38,7 +38,14 @@ def _prf(df: pd.DataFrame) -> dict:
 
 def evaluate_membership(membership: pd.DataFrame, task_dir: Path, split: str) -> dict:
     """Pair-level scores, overall and per pair file, plus how many labelled records the membership covers."""
-    cluster = dict(zip(membership["record_id"].astype(str), membership["cluster_id"].astype(str)))
+    if membership["record_id"].isna().any():
+        raise ValueError("membership has rows without a record_id")
+    duplicated = membership["record_id"].astype(str).duplicated()
+    if duplicated.any():
+        raise ValueError(f"membership lists {int(duplicated.sum())} record_id(s) more than once; each record needs one cluster")
+    # a record without a cluster_id is treated as unmatched (not as one shared "nan" cluster)
+    known = membership.dropna(subset=["cluster_id"])
+    cluster = dict(zip(known["record_id"].astype(str), known["cluster_id"].astype(str)))
     pairs = load_pairs(task_dir, split)
     left, right = pairs["record_id_l"].map(cluster), pairs["record_id_r"].map(cluster)
     pairs["predicted"] = left.notna() & (left == right)
