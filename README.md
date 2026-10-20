@@ -363,7 +363,7 @@ Open http://localhost:3000 for the app and http://localhost:9000/docs for the AP
 
 ## Run the whole pipeline
 
-From the repo root, with Docker running:
+From the root of a Git clone, with Git available and Docker running:
 
 ```bash
 just run

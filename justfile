@@ -95,7 +95,11 @@ data-record:
         for kind in ("deleted", "unknown", "renamed")
     )
     if unsafe:
-        sys.exit("Cannot record missing or unverifiable shared runs. Back up new local runs, restore shared runs with just data-pull, then retry.")
+        sys.exit(
+            "Cannot record missing or unverifiable shared runs. Back up new local runs. "
+            "If data/runs.dvc was rewritten, restore it from a trusted Git commit before "
+            "using just data-pull. Restore your complete new run folders, then retry."
+        )
     '
     "$dvc" add data/runs
 
