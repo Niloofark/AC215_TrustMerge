@@ -1,6 +1,6 @@
 # TrustMerge: Knowing When to Trust the Merge
 
-AC215 Fall 2026 project by Niloofar Karimi, Lily Nguyen, Farzin Golkhosh, and Andrew Russo.
+AC215 Fall 2026 project by Niloofar Karimi, Farzin Golkhosh, and Andrew Russo.
 
 Organizations hold the same company under different names across systems, and the copies disagree. TrustMerge fuses company records from Forbes, DBpedia, and FullContact (the Companies task of [MaDI-Bench](https://github.com/wbsg-uni-mannheim/MaDI-Bench)) and gives every fused value a confidence. Values above a threshold are accepted automatically. The rest go to a reviewer with the candidate values and their sources. The goal is to raise the share of values accepted automatically while keeping the error rate of accepted values below a chosen tolerance.
 
@@ -421,7 +421,7 @@ Confidence is the smoothed share of sources that agree with the fused value. It 
 
 Next, for MS3, following the [project plan](docs/plan.md#7-roadmap-after-ms2) and the [decision log](docs/decisions.md):
 
-- **Matching** (Lily, with Splink) replaces the gold clusters, so the pipeline runs without the oracle and cluster errors become measurable.
+- **Matching** (with Splink) replaces the gold clusters, so the pipeline runs without the oracle and cluster errors become measurable.
 - **Calibrated confidence**: a logistic regression on candidate features (agreement, source, recency, value validity, match probability), calibrated out-of-fold on validation, replaces the agreement share. The API already uses a candidate `score` column as the confidence when a run supplies one.
 - **Evaluation** moves the benchmark scoring into its own container (`tm-eval`), checked against fusion's scorer.
 - **Known gaps** to close: the engine and the API group equal values differently in one case (the [evidence](docs/evidence/ms2-run/README.md#confidence-and-the-auto-accept-threshold) explains it), and the review decisions in `data/reviews/` are not yet versioned with DVC.
