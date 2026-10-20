@@ -3,7 +3,8 @@ set shell := ["bash", "-eu", "-o", "pipefail", "-c"]
 
 MADI_DIR := env("MADI_DIR", "data/raw/madi")
 
-# Clusters fusion reads: `gold` (benchmark gold clusters, the stand-in until matching exists) or `pipeline`
+# Clusters fusion reads: `gold` (benchmark gold clusters, an oracle that measures fusion alone) or
+# `pipeline` (matching's clusters; `just run pipeline` runs matching first)
 CLUSTERS := env("CLUSTERS", "gold")
 
 # List available recipes (the default command)
@@ -17,7 +18,7 @@ app:
 
 # Stop the app, and remove the exited pipeline containers that `just run` leaves
 app-down:
-    docker compose --profile pipeline down
+    docker compose --profile pipeline --profile matching down
 
 # Follow API and frontend logs
 app-logs:
@@ -104,6 +105,18 @@ _dvc-remote +args:
 ingest:
     docker compose run --rm --build -T ingestion
 
+# Rebuild the matching image and rewrite data/matching from the committed data/normalized
+match:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # Same provenance as `just run`: the commit, marked -dirty when the code differs from it.
+    GIT_SHA="$(git rev-parse HEAD 2>/dev/null || true)"
+    if [ -n "$GIT_SHA" ] && [ -n "$(git status --porcelain -- . ':(exclude)data/runs.dvc' 2>/dev/null)" ]; then
+        GIT_SHA="$GIT_SHA-dirty"
+    fi
+    export GIT_SHA
+    docker compose run --rm --build --no-deps -T matching
+
 # Run the ingestion normalization tests
 ingestion-test:
     cd containers/ingestion && uv run --locked --python 3.12 pytest -q
@@ -120,7 +133,7 @@ fusion-test:
 fusion-run *args="--method tuned --split validation --clusters gold":
     docker compose --profile pipeline run --rm --no-deps fusion fusion-run {{ args }}
 
-# Run ingestion and fusion, start the API and app on the new run, then `dvc add data/runs`
+# Run ingestion, matching (with `pipeline`), and fusion, start the API and app on the new run, then `dvc add data/runs`
 run clusters=CLUSTERS:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -151,7 +164,15 @@ run clusters=CLUSTERS:
     logs="data/logs/$RUN_ID"
     mkdir -p "$logs"
     started="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-    stages=(ingestion fusion api frontend)
+    # With matching's clusters, the matching profile runs matching between ingestion and fusion.
+    if [ "$CLUSTERS" = pipeline ]; then
+        profiles=(--profile pipeline --profile matching)
+        batch=(ingestion matching fusion)
+    else
+        profiles=(--profile pipeline)
+        batch=(ingestion fusion)
+    fi
+    stages=("${batch[@]}" api frontend)
 
     # Each stage's log, and one line per container with its timing. The one-shot containers are
     # new for every run; the API and web server may be reused, so their logs start at this run.
@@ -160,10 +181,10 @@ run clusters=CLUSTERS:
             if [ "$stage" = api ] || [ "$stage" = frontend ]; then
                 docker compose logs --no-color --since "$started" "$stage" > "$logs/$stage.log" 2>&1 || true
             else
-                docker compose --profile pipeline logs --no-color "$stage" > "$logs/$stage.log" 2>&1 || true
+                docker compose "${profiles[@]}" logs --no-color "$stage" > "$logs/$stage.log" 2>&1 || true
             fi
         done
-        docker compose --profile pipeline ps -a > "$logs/compose-ps.txt" 2>&1 || true
+        docker compose "${profiles[@]}" ps -a > "$logs/compose-ps.txt" 2>&1 || true
         {
             echo "run_id $RUN_ID | clusters $CLUSTERS | git ${GIT_SHA:-unknown} | started $started"
             echo "build ${build_seconds:--} s | pipeline and app start ${up_seconds:--} s"
@@ -203,6 +224,11 @@ run clusters=CLUSTERS:
         if [ -d "data/runs/$RUN_ID" ] && [ ! -f "data/runs/$RUN_ID/manifest.json" ]; then
             rm -rf "data/runs/$RUN_ID"
             echo "Removed the unfinished run folder data/runs/$RUN_ID." >&2
+        # Compose still starts fusion when matching, an optional dependency, fails, so fusion can
+        # finish on an earlier run's data/matching. Remove that run too.
+        elif [ -d "data/runs/$RUN_ID" ] && [ -n "${upstream_failed:-}" ]; then
+            rm -rf "data/runs/$RUN_ID"
+            echo "Removed data/runs/$RUN_ID: $upstream_failed failed, so fusion read stale input." >&2
         fi
         # `up` recreates the API and the web server before the pipeline runs, and leaves them stopped
         # when ingestion fails. Start them again on the runs that already exist.
@@ -213,20 +239,24 @@ run clusters=CLUSTERS:
     trap on_exit EXIT
 
     # Remove the previous one-shot containers, so their logs hold this run only.
-    docker compose --profile pipeline rm -fs ingestion fusion
+    docker compose --profile pipeline --profile matching rm -fs ingestion matching fusion
     SECONDS=0
-    docker compose --profile pipeline build
+    docker compose "${profiles[@]}" build
     build_seconds=$SECONDS
     SECONDS=0
-    # Starts ingestion, then fusion once ingestion exits 0, then the API after fusion, then the
-    # frontend once the API is healthy, so the API is healthy when this returns.
-    docker compose --profile pipeline up -d
+    # Starts ingestion, then matching (with its profile) and fusion once the stage before exits 0,
+    # then the API after fusion, then the frontend once the API is healthy, so the API is healthy
+    # when this returns.
+    docker compose "${profiles[@]}" up -d
     up_seconds=$SECONDS
     # Compose only warns when fusion, an optional dependency of the API, fails, and starts the
-    # API anyway, so check that both one-shot stages ran and exited 0.
-    for stage in ingestion fusion; do
+    # API anyway, so check that every one-shot stage ran and exited 0.
+    for stage in "${batch[@]}"; do
         state="$(docker inspect -f '{{{{.State.Status}} {{{{.State.ExitCode}}' "trustmerge-$stage")"
         if [ "$state" != "exited 0" ]; then
+            if [ "$stage" != fusion ]; then
+                upstream_failed="$stage"
+            fi
             echo "$stage did not exit 0 (state: $state); see $logs/$stage.log" >&2
             exit 1
         fi
@@ -240,9 +270,11 @@ run clusters=CLUSTERS:
     echo
     echo "Run id: $RUN_ID"
     if [ "$CLUSTERS" = gold ]; then
-        echo "Clusters: benchmark gold clusters (oracle stand-in for matching, which is not built yet)"
+        echo "Clusters: benchmark gold clusters (an oracle; just run pipeline uses matching's clusters)"
+    else
+        echo "Clusters: matching's data/matching/membership.csv (not versioned with DVC yet)"
     fi
-    echo "Review app: http://localhost:3000   API docs: http://localhost:9000/docs"
+    echo "Review app: http://localhost:3000/?run=$RUN_ID   API docs: http://localhost:9000/docs"
     echo "Run folder: data/runs/$RUN_ID/   Stage logs: $logs/"
 
     pipeline_ok=yes
@@ -299,7 +331,7 @@ eval-run +args:
     fi
     export GIT_SHA
     # --build: the code is baked into the image, so rebuild it (cached layers make this quick) to grade with this code.
-    docker compose --profile pipeline run --rm --build --no-deps evaluation tm-eval "$@"
+    docker compose --profile eval run --rm --build --no-deps evaluation tm-eval "$@"
 
 # Install the locked development dependencies for all components.
 setup: ingestion-install matching-install fusion-install eval-install api-install frontend-install
@@ -307,10 +339,11 @@ setup: ingestion-install matching-install fusion-install eval-install api-instal
 # Run the same checks as CI (run `just setup` first on a fresh clone).
 check: ingestion-test matching-test fusion-test eval-test api-check frontend-check compose-check
 
-# Check that docker-compose.yml parses with and without the pipeline profile (no daemon needed)
+# Check that docker-compose.yml parses with and without the batch profiles (no daemon needed)
 compose-check:
     docker compose config -q
     docker compose --profile pipeline config -q
+    docker compose --profile pipeline --profile matching --profile eval config -q
 
 # Install ingestion dependencies with the supported Python version.
 ingestion-install:

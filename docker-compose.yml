@@ -1,9 +1,9 @@
 # TrustMerge services. `just app` starts the API and the review app; `just run` first runs
 # the pipeline profile (ingestion, then fusion) and then starts them on the new fusion run.
+# `just run pipeline` adds the matching profile, so matching runs between ingestion and fusion.
 # Ports are bound to localhost: the API has no authentication yet.
-# Matching and evaluation containers are added by their owners. Fusion and the P1 importer
-# write runs to ./data/runs, which the API reads; the API appends reviewer actions to
-# ./data/reviews.
+# Fusion and the P1 importer write runs to ./data/runs, which the API reads; the API appends
+# reviewer actions to ./data/reviews. Evaluation grades on demand (`just eval-run`).
 name: trustmerge
 
 services:
@@ -21,6 +21,26 @@ services:
       - ./data:/data
       - ./data/raw:/data/raw:ro
 
+  # One-shot pipeline step after ingestion, in its own `matching` profile because only
+  # CLUSTERS=pipeline needs it: `just run pipeline` and `just match` run it. Reads
+  # data/normalized and the target schema, writes data/matching (membership.csv, pairs.csv,
+  # metrics.json, models/, manifest.json), then exits (nonzero on failure). It peaks at about
+  # 8 GiB of memory (half a minute natively), so give Docker Desktop 12 GB or more.
+  matching:
+    build: ./containers/matching
+    image: trustmerge-matching
+    container_name: trustmerge-matching
+    profiles: ["matching"]
+    command: ["cli.py"]
+    environment:
+      GIT_SHA: ${GIT_SHA:-}
+    volumes:
+      - ./data:/data
+      - ./data/raw:/data/raw:ro
+    depends_on:
+      ingestion:
+        condition: service_completed_successfully
+
   # One-shot pipeline step after ingestion, not started by `just app`; `just run` runs it.
   # Reads data/normalized and, from data/raw (read-only), the MaDI-Bench gold, the GICS
   # taxonomy and the raw source tables; writes data/runs/$RUN_ID/, then exits (nonzero on
@@ -28,8 +48,10 @@ services:
   # `just run` sets RUN_ID; when it is unset, fusion names the run itself in the same format.
   # Compose interpolates every service, even outside the active profiles, so a required
   # ${RUN_ID:?} would break `just app`.
-  # Matching is not built yet, so CLUSTERS defaults to `gold`: the benchmark's gold clusters
-  # stand in for matching (an oracle). CLUSTERS=pipeline reads data/matching/membership.csv.
+  # CLUSTERS defaults to `gold`: the benchmark's gold clusters, an oracle that measures fusion
+  # alone. CLUSTERS=pipeline reads matching's data/matching/membership.csv; with the matching
+  # profile active, fusion waits for matching to exit, and without it the dependency is skipped.
+  # Compose starts fusion even when matching (optional) fails; `just run` then removes that run.
   # `just fusion-run` runs this service alone (--no-deps) with its own options.
   fusion:
     build: ./containers/fusion
@@ -50,6 +72,9 @@ services:
     depends_on:
       ingestion:
         condition: service_completed_successfully
+      matching:
+        condition: service_completed_successfully
+        required: false
 
   api:
     build: ./containers/api
@@ -87,12 +112,14 @@ services:
       api:
         condition: service_healthy
 
-  # Evaluation (pipeline stage, the grader). Opt-in: `just eval-run fusion --run /data/runs/<run_id>`.
+  # Evaluation (the grader). Opt-in: `just eval-run fusion --run /data/runs/<run_id>`.
   # Reads a run folder or a membership.csv and the gold in data/raw/madi, writes data/eval/<name>_<split>.json.
+  # Its own `eval` profile keeps `docker compose --profile pipeline up` from starting it with no
+  # command, which only printed tm-eval's help.
   evaluation:
     build: ./containers/evaluation
     image: trustmerge-evaluation
-    profiles: ["pipeline"]
+    profiles: ["eval"]
     environment:
       GIT_SHA: ${GIT_SHA:-}
     volumes:

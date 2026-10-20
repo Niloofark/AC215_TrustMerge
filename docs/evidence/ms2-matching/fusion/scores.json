@@ -1,0 +1,56 @@
+{
+  "validation": {
+    "task": "companies_base",
+    "split": "validation",
+    "gold_version": "v2",
+    "rules": "strict",
+    "overall_accuracy_all_gold": 0.7748223350253807,
+    "overall_accuracy_evaluated": 0.8071065989847716,
+    "gold_coverage": 0.96,
+    "attribute_cell_coverage": 1.0,
+    "n_gold": 100,
+    "n_gold_evaluated": 96,
+    "n_gold_missing": 4,
+    "n_gold_aligned": 96,
+    "gold_cells_total": 614,
+    "gold_cells_gradeable": 614,
+    "n_submitted_aligned": 11166,
+    "n_duplicate_anchor_rows": 0,
+    "missing_attributes": [],
+    "missing_schema_attributes": [],
+    "dtype_mismatches": [],
+    "per_attribute_accuracy_all_gold": {
+      "name": 0.9299999999999999,
+      "founded": 0.6308571428571428,
+      "country": 0.8993684210526316,
+      "city": 0.513103448275862,
+      "industry": 0.72,
+      "assets": 0.8429268292682927,
+      "revenue": 0.768,
+      "keypeople": 0.6857142857142857
+    },
+    "per_attribute_accuracy_evaluated": {
+      "name": 0.96875,
+      "founded": 0.6571428571428571,
+      "country": 0.9368421052631579,
+      "city": 0.5344827586206896,
+      "industry": 0.75,
+      "assets": 0.8780487804878049,
+      "revenue": 0.8,
+      "keypeople": 0.7142857142857143
+    },
+    "per_attribute_count": {
+      "name": 96,
+      "founded": 70,
+      "country": 95,
+      "city": 58,
+      "industry": 96,
+      "assets": 82,
+      "revenue": 80,
+      "keypeople": 14
+    },
+    "macro_accuracy_evaluated": 0.779944026975028,
+    "total_evaluations": 591,
+    "total_correct": 477
+  }
+}

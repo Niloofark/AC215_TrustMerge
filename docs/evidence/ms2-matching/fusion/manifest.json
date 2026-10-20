@@ -1,0 +1,29 @@
+{
+  "run_id": "native_tuned_validation_pipeline",
+  "created_utc": "2026-10-20T20:58:08+00:00",
+  "container": "fusion",
+  "code_version": "0.2.0",
+  "git_sha": "6fb8fab77881e5265f1b440d2b429a59a29e2cd8",
+  "madi_commit": "062058d09c8abd97026e6d4e9908b433753f58d3",
+  "gold_version": "v2",
+  "split": "validation",
+  "method": "tuned",
+  "clusters": "pipeline",
+  "python": "3.12.3",
+  "inputs": {
+    "<repo>/data/normalized/dbpedia.csv": "8014dccceeb694487add04ffe5a7928056afbab19b9ccc72eecce7ef0112eafd",
+    "<repo>/data/normalized/forbes.csv": "5181ab8d91c4872455c85f711e62a549423c506886d5962f3a30425ea73dc267",
+    "<repo>/data/normalized/fullcontact.csv": "03903bcd2351d452e8e114e83eaf50808bdfb53e2b32cb604fabf28c9af860f0",
+    "<repo>/data/normalized/schema_mapping.csv": "4e2af711054735a5f98ff17f38f5ab9bd1818e5a32b1c844df4c21b8d9c6f6a5",
+    "<repo>/data/normalized/sources.json": "5256aedbf92a87e0de71fc1af3a0d908f462759f800e61cb74b3267a5f90853f",
+    "<scratch>/matching/membership.csv": "e956e52589ce160d5bbf1e013ff78f5236918c0d8dc81b73d667ad24d27e4e8b",
+    "<scratch>/matching/pairs.csv": "7b6a65b77b0aeca72b6c7deade7105d4b2cc59b4899ae40181ed3325f1573194"
+  },
+  "params": {
+    "tolerance": 0.01,
+    "n_boot": 2000,
+    "seed": 0,
+    "from_run": null,
+    "industry_map": "flagged"
+  }
+}

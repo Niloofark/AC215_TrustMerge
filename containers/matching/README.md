@@ -8,8 +8,10 @@ only fixed column is `name`, which it blocks on.
 
 ## Run it
 
-Requires Docker Desktop (running) and ingestion's output in `data/normalized/`. Open a shell with the code
-mounted at `/app`:
+Requires Docker Desktop (running, with 12 GB of memory or more: matching peaks at about 8 GiB) and ingestion's output in
+`data/normalized/`. From the repo root, `just match` builds the image and runs all 7 steps as the one-shot Compose
+service `matching`, and `just run pipeline` runs it between ingestion and fusion. For development, open a shell with
+the code mounted at `/app`:
 
 ```bash
 cd containers/matching
@@ -49,7 +51,7 @@ Options (each has a default that works inside the container):
 | `pairs.csv` | `record_id_l, record_id_r, match_probability`: every pair scored 0.01 or higher, linked or not. Fusion reads it but doesn't use the probabilities yet. |
 | `metrics.json` | Per pair of sources: the columns compared, the blocking column, the cutoff and the links kept. |
 | `models/` | Each pair's trained Splink model, with its learned weights. |
-| `manifest.json` | Library versions, settings and the sha256 of every file read and written. |
+| `manifest.json` | Library versions, settings and the sha256 of every file read and of `pairs.csv`, `membership.csv` and `metrics.json` (not `models/`). |
 
 Record IDs are copied unchanged from the normalized files. For example, Exelon's three records share a cluster:
 
@@ -108,7 +110,6 @@ same files. CI runs them as the `Matching (pytest)` job.
 
 - `--cutoff` below 0.01 has no effect, yet `metrics.json` and `manifest.json` record the value given. Scoring
   down to a lower cutoff, or rejecting one below 0.01, is still to do.
-- No `matching` service in `docker-compose.yml` and no `just match` recipe yet.
 - Fusion only loads `forbes`, `dbpedia` and `fullcontact` (`SOURCES` in fusion's `config.py`), so records from
   other sources are matched but ignored by fusion.
 - A cluster can hold two records from the same source, as in MaDI. Sometimes that's right (DBpedia has duplicate

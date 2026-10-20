@@ -1,0 +1,20 @@
+2026-10-20 13:57:28,490 INFO matching Step 1: read attribute types from <repo>/data/raw/madi/use cases/companies/base/input/schemamatching/target_schema.json
+2026-10-20 13:57:28,491 INFO matching   {'name': 'text', 'founded': 'date', 'country': 'category', 'city': 'text', 'industry': 'category', 'assets': 'number', 'revenue': 'number', 'keypeople': 'list'}
+2026-10-20 13:57:28,491 INFO matching Step 2: load normalized sources from <repo>/data/normalized
+2026-10-20 13:57:28,614 INFO matching   dbpedia: 10085 records, attributes ['name', 'founded', 'country', 'city', 'industry', 'assets', 'revenue', 'keypeople']
+2026-10-20 13:57:28,626 INFO matching   forbes: 2000 records, attributes ['name', 'country', 'industry', 'assets', 'revenue']
+2026-10-20 13:57:28,675 INFO matching   fullcontact: 1931 records, attributes ['name', 'founded', 'country', 'city', 'keypeople']
+2026-10-20 13:57:28,680 INFO matching Step 3: dbpedia-forbes compares ['name', 'country', 'industry', 'assets', 'revenue'], blocks on shared name words
+2026-10-20 13:57:28,866 INFO matching Step 4: train dbpedia-forbes
+2026-10-20 13:57:40,960 INFO matching   16987 pairs scored >= 0.01
+2026-10-20 13:57:40,971 INFO matching Step 3: dbpedia-fullcontact compares ['name', 'founded', 'country', 'city', 'keypeople'], blocks on shared name words
+2026-10-20 13:57:41,080 INFO matching Step 4: train dbpedia-fullcontact
+2026-10-20 13:57:55,790 INFO matching   10109 pairs scored >= 0.01
+2026-10-20 13:57:55,799 INFO matching Step 3: forbes-fullcontact compares ['name', 'country'], blocks on shared name words
+2026-10-20 13:57:55,862 INFO matching Step 4: train forbes-fullcontact
+2026-10-20 13:57:57,930 INFO matching   3332 pairs scored >= 0.01
+2026-10-20 13:57:58,116 INFO matching Step 5: dbpedia-forbes keeps 1103 links at cutoff 0.01
+2026-10-20 13:57:58,283 INFO matching Step 5: dbpedia-fullcontact keeps 1101 links at cutoff 0.01
+2026-10-20 13:57:58,324 INFO matching Step 5: forbes-fullcontact keeps 834 links at cutoff 0.01
+2026-10-20 13:57:58,341 INFO matching Step 6: 14016 records in 11166 clusters (1970 multi-record)
+2026-10-20 13:57:58,408 INFO matching Step 7: wrote pairs.csv, membership.csv, metrics.json, manifest.json

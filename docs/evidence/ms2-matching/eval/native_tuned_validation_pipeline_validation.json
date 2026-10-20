@@ -1,0 +1,35 @@
+{
+  "evaluated": "fusion",
+  "name": "native_tuned_validation_pipeline",
+  "split": "validation",
+  "created_utc": "2026-10-20T20:58:11+00:00",
+  "evaluation_version": "0.1.0",
+  "madi_commit": "062058d09c8abd97026e6d4e9908b433753f58d3",
+  "git_sha": "6fb8fab77881e5265f1b440d2b429a59a29e2cd8",
+  "inputs": {
+    "<scratch>/runs/native_tuned_validation_pipeline/fused.csv": "cdb2695c1ea4e1756691f5f1176bc4fcc6badf009ccb62b84a8f14a75513b270",
+    "<scratch>/runs/native_tuned_validation_pipeline/membership.csv": "e956e52589ce160d5bbf1e013ff78f5236918c0d8dc81b73d667ad24d27e4e8b"
+  },
+  "scores": {
+    "overall_accuracy_all_gold": 0.7748223350253807,
+    "overall_accuracy_evaluated": 0.8071065989847716,
+    "gold_coverage": 0.96,
+    "attribute_cell_coverage": 1.0,
+    "gold_cells_total": 614,
+    "gold_cells_gradeable": 614,
+    "n_gold": 100,
+    "n_gold_evaluated": 96,
+    "per_attribute_accuracy_all_gold": {
+      "name": 0.9299999999999999,
+      "founded": 0.6308571428571428,
+      "country": 0.8993684210526316,
+      "city": 0.513103448275862,
+      "industry": 0.72,
+      "assets": 0.8429268292682927,
+      "revenue": 0.768,
+      "keypeople": 0.6857142857142857
+    },
+    "run_scores_json_agrees": true
+  },
+  "fusion_gold_version": "v2"
+}

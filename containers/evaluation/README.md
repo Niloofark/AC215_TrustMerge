@@ -109,5 +109,5 @@ uv run tm-eval matching --membership ../../data/matching/v0_p1/membership.csv --
 uv run tm-eval fusion --run ../../data/runs/<run_id> --bench ../../data/raw/madi --out-root ../../data/eval
 ```
 
-`data/matching/` and `data/eval/` are not versioned yet; they get DVC pointers (`data/matching.dvc`, `data/eval.dvc`)
-once matching writes its own output.
+`data/matching/` and `data/eval/` are not versioned yet; matching now writes its own output, so both are next for DVC
+pointers (`data/matching.dvc`, `data/eval.dvc`). Each result file records its inputs' sha256 in the meantime.

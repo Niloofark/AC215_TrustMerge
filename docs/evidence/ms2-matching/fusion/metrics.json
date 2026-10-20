@@ -1,0 +1,169 @@
+{
+  "run_id": "native_tuned_validation_pipeline",
+  "method": "tuned",
+  "split": "validation",
+  "clusters": "pipeline",
+  "rules": {
+    "assets": "rule:favour_sources[forbes>dbpedia>fullcontact]",
+    "city": "rule:favour_sources[fullcontact>dbpedia>forbes]",
+    "country": "rule:voting",
+    "founded": "rule:earliest",
+    "industry": "rule:voting",
+    "keypeople": "rule:union",
+    "name": "rule:favour_sources[forbes>dbpedia>fullcontact]",
+    "revenue": "rule:favour_sources[forbes>dbpedia>fullcontact]"
+  },
+  "official": {
+    "overall_accuracy_all_gold": 0.7748223350253807,
+    "overall_accuracy_evaluated": 0.8071065989847716,
+    "gold_coverage": 0.96,
+    "attribute_cell_coverage": 1.0,
+    "gold_cells_total": 614,
+    "gold_cells_gradeable": 614,
+    "n_gold": 100,
+    "n_gold_evaluated": 96,
+    "per_attribute_accuracy_all_gold": {
+      "name": 0.9299999999999999,
+      "founded": 0.6308571428571428,
+      "country": 0.8993684210526316,
+      "city": 0.513103448275862,
+      "industry": 0.72,
+      "assets": 0.8429268292682927,
+      "revenue": 0.768,
+      "keypeople": 0.6857142857142857
+    }
+  },
+  "accuracy_cells": 0.7768729641693811,
+  "accuracy_cells_ci95": [
+    0.7339845499328258,
+    0.8190819736842104
+  ],
+  "per_attribute": {
+    "name": 0.93,
+    "founded": 0.6389,
+    "country": 0.899,
+    "city": 0.5167,
+    "industry": 0.72,
+    "assets": 0.8372,
+    "revenue": 0.7711,
+    "keypeople": 0.7143
+  },
+  "n_cells": 614,
+  "n_records": 100,
+  "oracle_ceiling": 0.8045602605863192,
+  "unanimous": {
+    "share": 0.20846905537459284,
+    "accuracy": 0.96875,
+    "n": 128
+  },
+  "thresholds": {
+    "ucb": [
+      {
+        "tolerance": 0.01,
+        "method": "ucb",
+        "threshold": null,
+        "coverage": 0.0,
+        "accepted": 0,
+        "error_rate": null,
+        "error_ucb": null
+      },
+      {
+        "tolerance": 0.02,
+        "method": "ucb",
+        "threshold": null,
+        "coverage": 0.0,
+        "accepted": 0,
+        "error_rate": null,
+        "error_ucb": null
+      },
+      {
+        "tolerance": 0.05,
+        "method": "ucb",
+        "threshold": null,
+        "coverage": 0.0,
+        "accepted": 0,
+        "error_rate": null,
+        "error_ucb": null
+      }
+    ],
+    "point": [
+      {
+        "tolerance": 0.01,
+        "method": "point",
+        "threshold": null,
+        "coverage": 0.0,
+        "accepted": 0,
+        "error_rate": null,
+        "error_ucb": null
+      },
+      {
+        "tolerance": 0.02,
+        "method": "point",
+        "threshold": null,
+        "coverage": 0.0,
+        "accepted": 0,
+        "error_rate": null,
+        "error_ucb": null
+      },
+      {
+        "tolerance": 0.05,
+        "method": "point",
+        "threshold": 0.75,
+        "coverage": 0.22149837133550487,
+        "accepted": 136,
+        "error_rate": 0.029411764705882353,
+        "error_ucb": 0.06603793163953686
+      }
+    ]
+  },
+  "error_breakdown": {
+    "correct": {
+      "count": 477,
+      "share": 0.7768729641693811
+    },
+    "cluster_error": {
+      "count": 61,
+      "share": 0.0993485342019544
+    },
+    "unrecoverable": {
+      "count": 51,
+      "share": 0.08306188925081433
+    },
+    "normalization": {
+      "count": 6,
+      "share": 0.009771986970684038
+    },
+    "wrong_candidate": {
+      "count": 19,
+      "share": 0.030944625407166124
+    },
+    "empty_output": {
+      "count": 0,
+      "share": 0.0
+    }
+  },
+  "at_app_threshold": {
+    "automation_rate": 0.22149837133550487,
+    "accepted": 136,
+    "error_rate": 0.02941176470588236,
+    "threshold": 0.75,
+    "errors": 4,
+    "error_ucb": 0.06603793163953686
+  },
+  "decision_counts": {
+    "accept": 0,
+    "review": 57131,
+    "unresolved": 0
+  },
+  "app_view": {
+    "threshold": 0.75,
+    "values": 89328,
+    "auto_accepted": 3288,
+    "needs_review": 53843,
+    "unresolved": 32197
+  },
+  "decision_threshold": {
+    "tolerance": 0.01,
+    "threshold": null
+  }
+}

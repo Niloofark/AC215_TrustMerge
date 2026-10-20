@@ -7,6 +7,7 @@ import { referenceForSource } from "../data/sourceCatalog";
 import { formatAccuracy, formatCount, formatDateTime } from "../utils/format";
 import { useApi } from "../utils/hooks";
 import { parseThreshold, runPagePath } from "../utils/routes";
+import { defaultRun as newestRun, runLabel } from "../utils/runs";
 
 type DisplayColumn = {
   name: string;
@@ -25,7 +26,7 @@ export function SourcesPage() {
   const titleOf = (name: string) =>
     name === "id" ? "Company ID" : schema.data?.find((attribute) => attribute.name === name)?.title ?? name;
 
-  const defaultRun = runs.data?.find((run) => !run.is_sample) ?? runs.data?.[0];
+  const defaultRun = newestRun(runs.data);
   const runId = params.get("run") ?? defaultRun?.run_id;
   const summary = useApi(() => (runId ? api.summary(runId, threshold) : Promise.resolve(undefined)), [runId, threshold]);
   const selectRun = (id: string) =>
@@ -87,7 +88,7 @@ export function SourcesPage() {
               <option value={runId}>{runId}</option>
             )}
             {runs.data?.map((option) => (
-              <option key={option.run_id} value={option.run_id}>{option.method}{option.is_sample ? " (sample)" : ""}</option>
+              <option key={option.run_id} value={option.run_id}>{runLabel(option)}</option>
             ))}
           </select>
         </label>

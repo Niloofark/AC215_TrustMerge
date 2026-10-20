@@ -100,8 +100,10 @@ screens. It was added on 2026-10-18 in commit `3a772fd`, which also restyled the
 match it, and it cites `data/normalized/schema_mapping.csv`. It was built against the P1
 sample run, which it fetches from the design tool's host and which is not bundled in the
 file. Opened from this repository, its Review and Export boards show "Could not load the
-sample run", so their items in the second table below can only be checked against the
-file's HTML source (stored base64- and gzip-encoded). No reason for the redesign is
+sample run". The three boards are therefore also committed as images, rendered on
+2026-10-20 with the API's bundled `p1_sample` run (39 companies, 312 values) served in
+place of the design tool's copy: [upload](design/mockup-1-upload.png),
+[review](design/mockup-2-review.png), and [export](design/mockup-3-export.png). No reason for the redesign is
 recorded. The three screens, their order, and the Accept, Edit, and Unresolved actions
 are unchanged.
 
@@ -109,7 +111,7 @@ are unchanged.
 
 | Change | Reason in the repo | Code |
 |---|---|---|
-| React 18, TypeScript, and Vite instead of Streamlit. | The plan weighed Streamlit (fast, Python only) against React (used by the course reference project, better for the MS4 review UI) and recommended Streamlit until MS3 ([plan](../../docs/plan.md), section 3). The [team guide](../../docs/TrustMerge_Team_Guide_1.pdf), section 11, lists keeping React as still to confirm. No reason is recorded for choosing React for MS2. | `package.json` |
+| React 18, TypeScript, and Vite instead of Streamlit. | The plan weighed Streamlit (fast, Python only) against React (used by the course reference project, better for the MS4 review UI) and recommended Streamlit until MS3 ([plan](../../docs/plan.md), section 3). The [team guide](../../docs/TrustMerge_Team_Guide.pdf), section 11, lists keeping React as still to confirm. No reason is recorded for choosing React for MS2. | `package.json` |
 | Every fused value (one company and one attribute) has a confidence from 0 to 1. An **Auto-accept threshold** slider (0.50 to 0.95; the API default is 0.75) splits values into auto-accepted, needs review, and unresolved. The queue holds the values below the threshold instead of rows where sources disagree. | The project goal is "Values above a threshold are accepted automatically. The rest go to a reviewer" ([README](../../README.md)), and the plan's MS3 roadmap has the three-way decision "accept if conf ≥ t; unresolved if no valid candidate or top probability below a floor; otherwise review" ([plan](../../docs/plan.md), section 7). No reason is recorded for building this queue in MS2 instead of the planned disagreement queue. Confidence is source agreement, smoothed "so that one source cannot look certain". P1's own resolver confidence is not reused because it reports 1.0 for most choices, including a wrong merge ([API README](../api/README.md), "How confidence works in MS2"). | `src/pages/ReviewPage.tsx`, `src/components/TriageBar.tsx` |
 | Loaded sources keep a static mapping, labelled **Reference columns**. An uploaded CSV also gets a suggested mapping from the API (`POST /api/sources/preview`). | The static mapping follows the plan, and the page says the reference examples "do not show this run’s rows". No reason is recorded for adding the upload preview. | `src/data/sourceCatalog.ts`, `src/components/SourceUpload.tsx` |
 
