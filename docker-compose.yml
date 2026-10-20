@@ -47,6 +47,16 @@ services:
       api:
         condition: service_healthy
 
+  # Evaluation (pipeline stage, the grader). Opt-in: `just eval-run fusion --run /data/runs/<run_id>`.
+  # Reads a run folder or a membership.csv and the gold in data/raw/madi, writes data/eval/<name>_<split>.json.
+  evaluation:
+    build: ./containers/evaluation
+    image: trustmerge-evaluation
+    profiles: ["pipeline"]
+    volumes:
+      - ./data:/data
+      - ./data/raw:/data/raw:ro
+
   # Fusion (pipeline stage). Opt-in: `just fusion-run`, or `docker compose --profile pipeline run --rm fusion`.
   # Reads data/normalized and data/raw/madi, writes data/runs/<run_id>/ for the API.
   fusion:

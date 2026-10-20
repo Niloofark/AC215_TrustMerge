@@ -80,7 +80,7 @@ def values_agree(attribute: str, candidate, fused) -> bool:
     """Does a source's value state the same fact as the fused value?
 
     Same rules as the app's agreement check (containers/api, agreement.py), which follow the MaDI-Bench
-    strict comparators: same words for name/country/city, within 2% for assets/revenue, same year for
+    strict comparators: same words for name/country/city (case and accents folded, so "Crédit" = "Credit"), within 2% for assets/revenue, same year for
     founded, identical industry. For keypeople a source agrees only when its list has the same names as the
     fused list, with names cleaned exactly as the app does (see _person_names). A combined (union) list therefore counts only sources that already listed every name, so
     two sources with different people do not make a confident value (the app's rule, PR #14).
@@ -90,6 +90,9 @@ def values_agree(attribute: str, candidate, fused) -> bool:
     if attribute == "keypeople":
         names = _person_names(candidate)
         return bool(names) and names == _person_names(fused)
+    if attribute in ("name", "country", "city"):  # same set of words after folding case and accents, as the app
+        words = _word_set(str(candidate))
+        return bool(words) and words == _word_set(str(fused))
     compare = madi_rules.comparator_for(DOMAIN, attribute)
     try:
         return bool(compare(_light_prep(attribute, fused), _light_prep(attribute, candidate)))

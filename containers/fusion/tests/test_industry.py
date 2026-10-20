@@ -62,4 +62,16 @@ def test_flagged_value_is_shown_raw_to_the_app_and_never_counts_as_agreement():
                  Candidate("Interactive Media & Services", "forbes")]
     d = fuse_one("r", "c", "industry", ambiguous, RuleChoice("voting"))
     assert d.chosen_value == "Interactive Media & Services" and d.supporting_sources == ["forbes"]
+    # the reason must not claim that all sources agree (Amphenol case from the MS2 run)
+    assert "All 2 sources agree" not in d.reason
+    assert d.reason.startswith("All 2 sources give this value, but 1 of them does not count as support")
+
+
+def test_reason_when_every_source_uses_a_vague_label():
+    both = [Candidate("Electronic Equipment, Instruments & Components", "dbpedia", weak=True),
+            Candidate("Electronic Equipment, Instruments & Components", "forbes", weak=True)]
+    d = fuse_one("r", "c", "industry", both, RuleChoice("voting"))
+    assert d.confidence == 0.25
+    assert d.reason == ("All 2 sources give this value, but 2 of them do not count as support (a vague label)."
+                        " Confidence 0.25.")
     assert MAP_PATH.is_file()

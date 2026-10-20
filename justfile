@@ -117,11 +117,23 @@ fusion-test:
 fusion-run *args="--method tuned --split validation --clusters gold":
     docker compose --profile pipeline run --rm fusion fusion-run {{ args }}
 
+# Install evaluation dependencies with the supported Python version.
+eval-install:
+    cd containers/evaluation && uv sync --locked --python 3.12
+
+# Run the evaluation tests
+eval-test:
+    cd containers/evaluation && uv run --locked --python 3.12 pytest -q
+
+# Grade in Docker and write data/eval/<name>_<split>.json, e.g. `just eval-run fusion --run /data/runs/<run_id>`
+eval-run +args:
+    docker compose --profile pipeline run --rm evaluation tm-eval {{ args }}
+
 # Install the locked development dependencies for all components.
-setup: ingestion-install fusion-install api-install frontend-install
+setup: ingestion-install fusion-install eval-install api-install frontend-install
 
 # Run the same checks as CI (run `just setup` first on a fresh clone).
-check: ingestion-test fusion-test api-check frontend-check
+check: ingestion-test fusion-test eval-test api-check frontend-check
 
 # Install ingestion dependencies with the supported Python version.
 ingestion-install:
