@@ -9,6 +9,7 @@ SCHEMA = REPO / "data/raw/madi/use cases/companies/base/input/schemamatching/tar
 
 @pytest.fixture(scope="session")
 def schema() -> Path:
+    # Committed with the code, so a missing file means the path changed: fail rather than skip the run tests
     if not SCHEMA.is_file():
-        pytest.skip(f"benchmark schema not found at {SCHEMA}")
+        pytest.fail(f"benchmark schema not found at {SCHEMA}")
     return SCHEMA
