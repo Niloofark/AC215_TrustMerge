@@ -271,6 +271,14 @@ run clusters=CLUSTERS:
         echo "Next: commit data/runs.dvc, then upload the data with just data-push (needs the team key)"
     fi
 
+# Install matching dependencies with the supported Python version.
+matching-install:
+    cd containers/matching && uv sync --locked --python 3.12
+
+# Run the matching tests
+matching-test:
+    cd containers/matching && uv run --locked --python 3.12 pytest -q
+
 # Install evaluation dependencies with the supported Python version.
 eval-install:
     cd containers/evaluation && uv sync --locked --python 3.12
@@ -294,10 +302,10 @@ eval-run +args:
     docker compose --profile pipeline run --rm --build --no-deps evaluation tm-eval "$@"
 
 # Install the locked development dependencies for all components.
-setup: ingestion-install fusion-install eval-install api-install frontend-install
+setup: ingestion-install matching-install fusion-install eval-install api-install frontend-install
 
 # Run the same checks as CI (run `just setup` first on a fresh clone).
-check: ingestion-test fusion-test eval-test api-check frontend-check compose-check
+check: ingestion-test matching-test fusion-test eval-test api-check frontend-check compose-check
 
 # Check that docker-compose.yml parses with and without the pipeline profile (no daemon needed)
 compose-check:

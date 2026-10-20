@@ -1,0 +1,153 @@
+"""The whole run on three small made-up sources: what fusion reads with --clusters pipeline."""
+
+import json
+import logging
+from collections.abc import Iterator
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+import cli
+
+# Twelve companies every source has: name, country, city, industry, founded, assets, revenue, chief executive
+COMPANIES = [
+    ("Exelon", "United States", "Chicago", "Electric Utilities", 1999, 90e9, 34e9, "Dana Reyes"),
+    ("Gannett", "United States", "McLean", "Publishing", 1923, 8e9, 5e9, "Sam Okafor"),
+    ("Toyota Motor", "Japan", "Toyota City", "Automobiles", 1937, 380e9, 250e9, "Kenji Arata"),
+    ("Royal Dutch Shell", "Netherlands", "The Hague", "Oil & Gas", 1907, 350e9, 400e9, "Pieter Vos"),
+    ("Banco Santander", "Spain", "Santander", "Banks", 1857, 1500e9, 50e9, "Lucia Marin"),
+    ("Siemens", "Germany", "Munich", "Industrial Conglomerates", 1847, 140e9, 90e9, "Jonas Keller"),
+    ("Nestle", "Switzerland", "Vevey", "Food Products", 1866, 130e9, 95e9, "Elise Favre"),
+    ("Samsung Electronics", "South Korea", "Suwon", "Technology Hardware", 1969, 220e9, 200e9, "Min-jun Park"),
+    ("BHP Billiton", "Australia", "Melbourne", "Metals & Mining", 1885, 120e9, 45e9, "Grace Lowe"),
+    ("Petrobras", "Brazil", "Rio de Janeiro", "Oil & Gas", 1953, 300e9, 140e9, "Rafael Costa"),
+    ("Tata Steel", "India", "Mumbai", "Metals & Mining", 1907, 30e9, 20e9, "Arjun Mehta"),
+    ("Unilever", "United Kingdom", "London", "Household Products", 1929, 60e9, 65e9, "Helen Shaw"),
+]
+
+
+def _dbpedia_id(name: str) -> str:
+    return f"http://dbpedia.org/resource/{name.replace(' ', '_')}"
+
+
+def _write_sources(normalized: Path) -> None:
+    """The sources write the same companies differently and fill in different columns, as the real ones do:
+    DBpedia and FullContact share city and key people, DBpedia and Forbes share assets and revenue."""
+    dbpedia, forbes, fullcontact = [], [], []
+    for i, (name, country, city, industry, founded, assets, revenue, ceo) in enumerate(COMPANIES):
+        dbpedia.append({"record_id": _dbpedia_id(name), "source": "dbpedia", "name": name, "country": country,
+                        "city": city, "founded": f"{founded}-01-01", "industry": industry,
+                        "assets": str(int(assets)), "revenue": str(int(revenue)), "keypeople": json.dumps([ceo])})
+        forbes.append({"record_id": f"forbes_{i}", "source": "forbes", "name": f"{name} Inc." if i % 3 == 0 else name,
+                       "country": country, "industry": industry, "assets": str(int(assets * 1.003)),
+                       "revenue": str(int(revenue * 0.998))})
+        fullcontact.append({"record_id": f"fullcontact_{i}", "source": "fullcontact",
+                            "name": name.upper() if i % 2 else name, "country": country, "city": city.lower(),
+                            "founded": str(founded), "industry": industry,
+                            "keypeople": json.dumps([ceo.upper() if i % 2 else ceo, "Chris Ford"])})
+    # Only in Forbes: a company no other source has, and one that shares "Toyota" with Toyota Motor
+    forbes.append({"record_id": "forbes_zurich", "source": "forbes", "name": "Zurich Insurance",
+                   "country": "Switzerland", "industry": "Insurance", "assets": "400000000000",
+                   "revenue": "70000000000"})
+    forbes.append({"record_id": "forbes_toyota_industries", "source": "forbes", "name": "Toyota Industries",
+                   "country": "Japan", "industry": "Machinery", "assets": "70000000000", "revenue": "25000000000"})
+    normalized.mkdir()
+    for source, rows in (("dbpedia", dbpedia), ("forbes", forbes), ("fullcontact", fullcontact)):
+        pd.DataFrame(rows).to_csv(normalized / f"{source}.csv", index=False)
+
+
+@pytest.fixture(scope="module")
+def restore_logging() -> Iterator[None]:
+    """main() sets up logging for a run (to the screen and run.log); put the test session's back afterwards."""
+    root = logging.getLogger()
+    handlers, level = root.handlers[:], root.level
+    yield
+    for handler in root.handlers:
+        if handler not in handlers:
+            handler.close()
+    root.handlers[:], root.level = handlers, level
+
+
+@pytest.fixture(scope="module")
+def normalized(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    folder = tmp_path_factory.mktemp("matching") / "normalized"
+    _write_sources(folder)
+    return folder
+
+
+def _match(normalized: Path, schema: Path, out: Path, *options: str) -> Path:
+    cli.main(["--normalized-dir", str(normalized), "--schema", str(schema), "--out-dir", str(out), *options])
+    return out
+
+
+@pytest.fixture(scope="module")
+def run(normalized: Path, schema: Path, restore_logging: None) -> Path:
+    return _match(normalized, schema, normalized.parent / "default")
+
+
+def _clusters(out: Path) -> set[frozenset[str]]:
+    membership = pd.read_csv(out / "membership.csv", dtype=str)
+    return set(membership.groupby("cluster_id")["record_id"].apply(frozenset))
+
+
+def test_each_company_ends_up_in_one_cluster_and_the_rest_alone(run: Path) -> None:
+    membership = pd.read_csv(run / "membership.csv", dtype=str)
+    assert membership.columns.tolist() == ["record_id", "source", "cluster_id"]
+    assert membership["record_id"].is_unique
+    assert len(membership) == 3 * len(COMPANIES) + 2
+    expected = {frozenset({_dbpedia_id(name), f"forbes_{i}", f"fullcontact_{i}"})
+                for i, (name, *_) in enumerate(COMPANIES)}
+    expected |= {frozenset({"forbes_zurich"}), frozenset({"forbes_toyota_industries"})}
+    assert _clusters(run) == expected
+
+
+def test_pairs_put_the_first_source_on_the_left(run: Path) -> None:
+    pairs = pd.read_csv(run / "pairs.csv", dtype={"record_id_l": str, "record_id_r": str})
+    assert pairs.columns.tolist() == ["record_id_l", "record_id_r", "match_probability"]
+    assert pairs["match_probability"].between(cli.MIN_PAIR_PROBABILITY, 1).all()
+    source = pd.read_csv(run / "membership.csv", dtype=str).set_index("record_id")["source"]
+    sides = set(zip(pairs["record_id_l"].map(source), pairs["record_id_r"].map(source)))
+    # Sources are paired in alphabetical order, and each pair's left record comes from the first source
+    assert sides == {("dbpedia", "forbes"), ("dbpedia", "fullcontact"), ("forbes", "fullcontact")}
+
+
+def test_each_pair_compares_the_columns_both_sources_have(run: Path) -> None:
+    metrics = json.loads((run / "metrics.json").read_text())
+    compared = {pair: m["compared_columns"] for pair, m in metrics.items()}
+    # In schema order
+    assert compared == {"dbpedia__forbes": ["name", "country", "industry", "assets", "revenue"],
+                        "dbpedia__fullcontact": ["name", "founded", "country", "city", "industry", "keypeople"],
+                        "forbes__fullcontact": ["name", "country", "industry"]}
+    assert sorted(p.name for p in (run / "models").iterdir()) == [f"{pair}.json" for pair in sorted(metrics)]
+
+
+def test_one_to_one_leaves_one_link_per_shared_company(run: Path) -> None:
+    metrics = json.loads((run / "metrics.json").read_text())
+    pairs = pd.read_csv(run / "pairs.csv", dtype=str)
+    source = pd.read_csv(run / "membership.csv", dtype=str).set_index("record_id")["source"]
+    written = (pairs["record_id_l"].map(source) + "__" + pairs["record_id_r"].map(source)).value_counts()
+    for pair, m in metrics.items():
+        assert m["cutoff"] == cli.DEFAULT_CUTOFF
+        assert m["candidate_pairs_written"] == written[pair]
+        # Twelve companies are in both sources of every pair
+        assert m["links_after_one_to_one"] == len(COMPANIES), pair
+    # Toyota Industries scores against FullContact's Toyota Motor, so it is a candidate there; one-to-one drops it
+    decoy = pairs[pairs["record_id_l"] == "forbes_toyota_industries"]
+    assert decoy["record_id_r"].tolist() == ["fullcontact_2"]
+
+
+def test_the_cutoff_decides_which_pairs_can_link(run: Path, normalized: Path, schema: Path) -> None:
+    pairs = pd.read_csv(run / "pairs.csv")
+    assert pairs["match_probability"].max() < 1  # so a cutoff of 1 links nothing
+    out = _match(normalized, schema, normalized.parent / "cutoff_1", "--cutoff", "1")
+    assert all(len(cluster) == 1 for cluster in _clusters(out))
+    metrics = json.loads((out / "metrics.json").read_text())
+    assert {pair: (m["cutoff"], m["links_after_one_to_one"]) for pair, m in metrics.items()} == {
+        "dbpedia__forbes": (1.0, 0), "dbpedia__fullcontact": (1.0, 0), "forbes__fullcontact": (1.0, 0)}
+
+
+def test_a_rerun_gives_the_same_files(run: Path, normalized: Path, schema: Path) -> None:
+    again = _match(normalized, schema, normalized.parent / "again")
+    for name in ("pairs.csv", "membership.csv", "metrics.json"):
+        assert (again / name).read_bytes() == (run / name).read_bytes(), name

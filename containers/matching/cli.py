@@ -1,0 +1,413 @@
+"""TrustMerge matching:
+
+    python cli.py [--normalized-dir DIR] [--schema FILE] [--cutoff 0.01] [--out-dir DIR]
+
+    Step 1: read the attribute types from the target schema
+    Step 2: load every normalized CSV; each one is a source
+    Step 3: for each pair of sources, build Splink settings from the shared columns
+    Step 4: train each pair's model without labels and score the candidate pairs
+    Step 5: keep pairs at or above --cutoff, then one-to-one cleanup (PyDI) [from MaDI P1]
+    Step 6: join the links into clusters (connected components) [from MaDI P1]
+    Step 7: write pairs.csv, membership.csv, metrics.json, manifest.json
+
+Nothing here knows the sources: every CSV in --normalized-dir is a source, named after its file, and what
+to compare comes from the column types in target_schema.json. No labels and no LLM are used.
+
+Comments marked [from MaDI P1] copy MaDI-Bench's human-designed PyDI pipeline; everything else is ours.
+
+Outputs (team guide 5.3 and 5.4; fusion reads both with --clusters pipeline):
+    /data/matching/pairs.csv        record_id_l, record_id_r, match_probability (pairs scored >= MIN_PAIR_PROBABILITY)
+    /data/matching/membership.csv   record_id, source, cluster_id (every record once; unmatched records alone)
+    /data/matching/metrics.json     per pair: shared columns, comparisons, blocking, cutoff, links kept
+    /data/matching/models/          each pair's trained Splink model, for inspecting the learned weights
+    /data/matching/manifest.json    versions, parameters and the sha256 of every file read and written
+"""
+
+import argparse
+import hashlib
+import itertools
+import json
+import logging
+import os
+import re
+from importlib.metadata import version
+from pathlib import Path
+
+import networkx as nx
+import pandas as pd
+import splink.comparison_level_library as cll
+from PyDI.entitymatching import GreedyOneToOneMatchingAlgorithm
+from splink import DuckDBAPI, Linker, SettingsCreator, block_on
+from splink.comparison_library import CustomComparison
+
+# This script's own logger; its lines go to the screen and to run.log
+log = logging.getLogger("matching")
+
+# The repo's data/ folder is mounted at /data (data/raw read-only)
+NORMALIZED_DIR = Path("/data/normalized")
+OUTPUT_DIR = Path("/data/matching")
+SCHEMA_PATH = Path("/data/raw/madi/use cases/companies/base/input/schemamatching/target_schema.json")
+
+# Files in the normalized folder that aren't sources
+NOT_SOURCES = {"schema_mapping.csv"}
+
+# Link pairs Splink rates at least 1% likely to match; chosen on MaDI's validation pairs (change with --cutoff)
+DEFAULT_CUTOFF = 0.01
+# Column to block on: records are compared only if they share a word in it
+BLOCK_COL = "name"
+# Pairs scored below this are left out of pairs.csv (they would be millions of near-zero rows)
+MIN_PAIR_PROBABILITY = 0.01
+# Pairs used to estimate how often non-matches agree by chance (Splink's u values). Above the
+# number of possible pairs (about 20 million for Companies), Splink uses all of them instead of a
+# random sample, so every run gives the same output
+U_SAMPLE_PAIRS = 100_000_000
+# Random seed, only used if Splink ever has to sample
+SEED = 0
+
+
+# ---------------------------------------------------------------- Step 1
+
+
+def load_attribute_kinds(schema_path):
+    """target attribute -> how to compare it, read from the JSON Schema types."""
+    log.info("Step 1: read attribute types from %s", schema_path)
+    schema = json.loads(Path(schema_path).read_text())
+    kinds = {}
+    for name, prop in schema.get("properties", {}).items():
+        if name == "id":
+            continue
+        # Lists (keypeople)
+        if prop.get("type") == "array":
+            kinds[name] = "list"
+        # Numbers (assets, revenue)
+        elif prop.get("type") in ("integer", "number"):
+            kinds[name] = "number"
+        # Dates (founded)
+        elif prop.get("format") == "date":
+            kinds[name] = "date"
+        # Fixed values (country, industry)
+        elif "x-pydi-taxonomy" in prop or "enum" in prop or prop.get("format") == "country-name":
+            kinds[name] = "category"
+        # Free text (name, city)
+        else:
+            kinds[name] = "text"
+    log.info("  %s", kinds)
+    return kinds
+
+
+# ---------------------------------------------------------------- Step 2
+
+
+def words(value):
+    """Lowercase words of 2+ letters, punctuation removed: 'Gannett Co.' -> ['gannett', 'co'].
+
+    [from MaDI P1] the same word rules as PyDI's TokenBlocker."""
+    return [w for w in re.sub(r"[^\w\s]|_", " ", str(value).lower()).split() if len(w) >= 2]
+
+
+def parse_list(value):
+    """keypeople is a JSON list in the normalized tables; lowercase each name for comparison."""
+    try:
+        items = json.loads(value)
+    except (TypeError, ValueError):
+        return None
+    items = [" ".join(words(x)) for x in items if str(x).strip()] if isinstance(items, list) else []
+    return items or None
+
+
+def prepare(df, kinds):
+    """Add the derived columns Splink compares: cleaned text, word lists, years, numbers and lists."""
+    out = pd.DataFrame({"unique_id": df["record_id"], "source": df["source"]})
+    for col in df.columns:
+        # Columns not in the schema are skipped
+        kind = kinds.get(col)
+        # Blanks become missing, so Splink treats them as unknown, not a mismatch
+        raw = df[col].where(df[col].str.strip() != "")
+        # Text: cleaned string plus its word list
+        if kind == "text":
+            out[col] = raw.map(lambda v: " ".join(words(v)) if isinstance(v, str) else None)
+            out[f"{col}_words"] = raw.map(lambda v: words(v) or None if isinstance(v, str) else None)
+        elif kind == "category":
+            out[col] = raw.str.lower().str.strip()
+        # Date: year only
+        elif kind == "date":
+            out[col] = pd.to_numeric(raw.str[:4], errors="coerce").astype("Int64")
+        elif kind == "number":
+            out[col] = pd.to_numeric(raw, errors="coerce")
+        elif kind == "list":
+            out[col] = raw.map(parse_list)
+    return out
+
+
+def load_sources(normalized_dir, kinds):
+    """Load every CSV in the normalized folder; each one is a source named after its file."""
+    log.info("Step 2: load normalized sources from %s", normalized_dir)
+    # raw: CSVs as read; prepared: cleaned columns for Splink
+    raw, prepared = {}, {}
+    for path in sorted(Path(normalized_dir).glob("*.csv")):
+        if path.name in NOT_SOURCES:
+            continue
+        # All text, so IDs like "007" stay as they are
+        df = pd.read_csv(path, dtype=str, keep_default_na=False)
+        if not {"record_id", "source"} <= set(df.columns):
+            log.warning("  skipping %s: no record_id/source columns", path.name)
+            continue
+        # Matching and fusion look records up by record_id, so it must be unique
+        assert df["record_id"].is_unique, f"{path.name}: record_id is not unique"
+        raw[path.stem] = df
+        # The file name is the source name everywhere below
+        prepared[path.stem] = prepare(df, kinds).assign(source=path.stem)
+        log.info("  %s: %d records, attributes %s", path.stem, len(df),
+                 [c for c in df.columns if c in kinds])
+    if len(raw) < 2:
+        raise ValueError(f"need at least two sources in {normalized_dir}, found {sorted(raw)}")
+    return raw, prepared
+
+
+# ---------------------------------------------------------------- Step 3
+
+
+def comparison(col, kind):
+    """Splink comparison levels for one column, chosen by its schema type (most to least similar)."""
+    # [from MaDI P1] names compared by word overlap and spelling similarity; P1 summed them with fixed
+    # weights, Splink learns them. The thresholds (0.6, 0.88, 1/5/10%, 2 years) are ours
+    # Shared words / all distinct words
+    word_jaccard = (f'len(list_intersect("{col}_words_l", "{col}_words_r")) / '
+                    f'len(list_distinct(list_concat("{col}_words_l", "{col}_words_r")))')
+    # Splink uses the first level that's true for a pair and learns a weight for each
+    levels = {
+        # exact, most words shared, close spelling, any shared word
+        "text": [cll.ExactMatchLevel(col),
+                 cll.CustomLevel(f"{word_jaccard} >= 0.6", label_for_charts="word Jaccard >= 0.6"),
+                 cll.JaroWinklerLevel(col, 0.88),
+                 cll.CustomLevel(f"{word_jaccard} > 0", label_for_charts="any shared word")],
+        # same value
+        "category": [cll.ExactMatchLevel(col)],
+        # same year; within 2 years
+        "date": [cll.ExactMatchLevel(col), cll.AbsoluteDifferenceLevel(col, 2)],
+        # within 1%, 5%, 10%
+        "number": [cll.PercentageDifferenceLevel(col, p) for p in (0.01, 0.05, 0.10)],
+        # at least one item in common
+        "list": [cll.ArrayIntersectLevel(col, 1)],
+    }[kind]
+    # Plus "missing" first (no evidence) and "else" last (evidence against)
+    return CustomComparison(output_column_name=col,
+                            comparison_levels=[cll.NullLevel(col), *levels, cll.ElseLevel()])
+
+
+def coverage(df, col):
+    """Share of records with a value in this column (0 to 1)."""
+    return df[col].notna().mean()
+
+
+def build_pair_settings(left, right, kinds):
+    """Comparisons and blocking for one pair of sources, chosen from the columns both of them have."""
+    # Columns both sources have and fill in
+    shared = [c for c in kinds if c in left.columns and c in right.columns
+              and coverage(left, c) > 0 and coverage(right, c) > 0]
+    # [from MaDI P1] block on the name column, which every source must have
+    if BLOCK_COL not in shared:
+        raise ValueError(f"both sources need a filled-in {BLOCK_COL!r} column to block on")
+
+    comparisons = [comparison(c, kinds[c]) for c in shared]
+    # A second column to block on during training, so EM can also learn the block column's weights
+    categories = [c for c in shared if kinds[c] == "category"]
+    train_col = max(categories, key=lambda c: min(coverage(left, c), coverage(right, c))) if categories else None
+    return {"shared": shared, "block_col": BLOCK_COL, "train_col": train_col,
+            "comparisons": comparisons}
+
+
+# ---------------------------------------------------------------- Step 4
+
+
+def quiet_splink():
+    """Splink logs every training step at INFO; keep only its warnings."""
+    for name in list(logging.root.manager.loggerDict):
+        if name.startswith("splink"):
+            logging.getLogger(name).setLevel(logging.WARNING)
+
+
+def train_and_score(a, b, left, right, kinds):
+    """Fit one Splink model for the pair (a, b) without labels and score every candidate pair."""
+    settings = build_pair_settings(left, right, kinds)
+    block = settings["block_col"]
+    log.info("Step 3: %s-%s compares %s, blocks on shared %s words", a, b, settings["shared"], block)
+    # First three letters, a tighter key for unsupervised training (see below)
+    for df in (left, right):
+        df[f"{block}_prefix"] = df[block].str[:3]
+    # Splink stacks the two tables, so both keep exactly the same columns: the ones this pair compares
+    keep = ["unique_id", "source", *settings["shared"], f"{block}_prefix"]
+    keep += [f"{c}_words" for c in settings["shared"] if kinds[c] == "text"]
+    left, right = left[keep], right[keep]
+
+    # [from MaDI P1] compare two records if they share any word, as PyDI's TokenBlocker does
+    blocking = block_on(f"{block}_words", arrays_to_explode=[f"{block}_words"])
+    # One Splink model per pair, run on DuckDB (in-memory, no setup)
+    linker = Linker(
+        [left, right],
+        SettingsCreator(
+            # Only compare across the two sources
+            link_type="link_only",
+            unique_id_column_name="unique_id",
+            source_dataset_column_name="source",
+            comparisons=settings["comparisons"],
+            blocking_rules_to_generate_predictions=[blocking],
+            retain_intermediate_calculation_columns=False,
+        ),
+        db_api=DuckDBAPI(),
+        input_table_aliases=[a, b],
+    )
+
+    log.info("Step 4: train %s-%s", a, b)
+    # How likely two random records are the same entity, from pairs with an identical identifier
+    linker.training.estimate_probability_two_random_records_match([block_on(block)], recall=0.7)
+    # How often non-matches agree by chance (u values), from random pairs
+    linker.training.estimate_u_using_random_sampling(max_pairs=U_SAMPLE_PAIRS, seed=SEED)
+    # How often true matches agree (m values), by EM. It runs twice: blocked on identical identifiers
+    # (learns the other columns), then on the same category plus the identifier's first letters (learns
+    # the identifier; a category alone, like country, gives mostly non-matches and EM learns nonsense)
+    linker.training.estimate_parameters_using_expectation_maximisation(block_on(block))
+    if settings["train_col"]:
+        linker.training.estimate_parameters_using_expectation_maximisation(
+            block_on(settings["train_col"], f"{block}_prefix"))
+
+    # Score every candidate pair
+    scored = linker.inference.predict(threshold_match_probability=MIN_PAIR_PROBABILITY).as_pandas_dataframe()
+    # Keep the left record from source a, whichever way round Splink returned it
+    flip = scored["source_l"] != a
+    pairs = pd.DataFrame({
+        "id1": scored["unique_id_l"].where(~flip, scored["unique_id_r"]),
+        "id2": scored["unique_id_r"].where(~flip, scored["unique_id_l"]),
+        "score": scored["match_probability"].astype(float),
+    })
+    # Splink returns pairs in no fixed order; fix it, so ties in the one-to-one step break the same way every run
+    pairs = pairs.sort_values(["score", "id1", "id2"], ascending=[False, True, True], ignore_index=True)
+    log.info("  %d pairs scored >= %s", len(pairs), MIN_PAIR_PROBABILITY)
+    info = {"compared_columns": settings["shared"], "blocking_column": block,
+            "candidate_pairs_written": len(pairs)}
+    return pairs, linker, info
+
+
+# ---------------------------------------------------------------- Step 5
+
+
+def one_to_one(pairs, cutoff):
+    """PyDI's greedy one-to-one cleanup on the pairs at or above the cutoff. [from MaDI P1]"""
+    # PyDI expects a "notes" column
+    kept = pairs[pairs["score"] >= cutoff].assign(notes="")
+    if kept.empty:
+        return kept
+    # Strongest first; each record keeps only its best link
+    return GreedyOneToOneMatchingAlgorithm().cluster(kept)
+
+
+# ---------------------------------------------------------------- Step 6
+
+
+def build_clusters(raw, kept_pairs):
+    """Join the kept links into clusters: records connected by any chain of links share a cluster.
+
+    [from MaDI P1] connected components, as PyDI's build_record_groups_from_correspondences does."""
+    members = pd.concat([df[["record_id", "source"]] for df in raw.values()], ignore_index=True)
+    graph = nx.Graph()
+    # Every record is a node, so unlinked records become clusters of one
+    graph.add_nodes_from(members["record_id"])
+    graph.add_edges_from(zip(kept_pairs["id1"], kept_pairs["id2"]))
+    # Cluster IDs numbered by each cluster's smallest record_id, so reruns give the same IDs
+    clusters = sorted(sorted(c) for c in nx.connected_components(graph))
+    cluster_of = {rid: f"c{i:05d}" for i, c in enumerate(clusters) for rid in c}
+    members["cluster_id"] = members["record_id"].map(cluster_of)
+    log.info("Step 6: %d records in %d clusters (%d multi-record)",
+             len(members), len(clusters), sum(len(c) > 1 for c in clusters))
+    return members.sort_values(["cluster_id", "source", "record_id"])[["record_id", "source", "cluster_id"]]
+
+
+# ---------------------------------------------------------------- Step 7
+
+
+def sha256(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def write_outputs(out_dir, all_pairs, membership, metrics, linkers, inputs, cutoff):
+    """Write every output file into out_dir (default /data/matching)."""
+    out_dir = Path(out_dir)
+    (out_dir / "models").mkdir(parents=True, exist_ok=True)
+    # pairs.csv, with the column names fusion expects
+    pairs = all_pairs.rename(columns={"id1": "record_id_l", "id2": "record_id_r", "score": "match_probability"})
+    pairs["match_probability"] = pairs["match_probability"].round(6)
+    pairs = pairs.sort_values(["record_id_l", "record_id_r"])
+    pairs.to_csv(out_dir / "pairs.csv", index=False)
+    membership.to_csv(out_dir / "membership.csv", index=False)
+    (out_dir / "metrics.json").write_text(json.dumps(metrics, indent=2, sort_keys=True) + "\n")
+    for name, linker in linkers.items():
+        linker.misc.save_model_to_json(str(out_dir / "models" / f"{name}.json"), overwrite=True)
+
+    # manifest.json: versions, settings and file hashes, to trace a result back
+    outputs = [out_dir / "pairs.csv", out_dir / "membership.csv", out_dir / "metrics.json"]
+    manifest = {
+        "container": "matching",
+        "git_sha": os.environ.get("GIT_SHA", ""),
+        "versions": {p: version(p) for p in ("splink", "duckdb", "uma-pydi", "pandas")},
+        "params": {"cutoff": cutoff, "min_pair_probability": MIN_PAIR_PROBABILITY,
+                   "u_sample_pairs": U_SAMPLE_PAIRS, "seed": SEED},
+        "inputs": {str(p): sha256(p) for p in inputs},
+        "outputs": {str(p): sha256(p) for p in outputs},
+    }
+    (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
+    log.info("Step 7: wrote %s", ", ".join(p.name for p in outputs + [out_dir / "manifest.json"]))
+
+
+# ---------------------------------------------------------------- main
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--normalized-dir", default=str(NORMALIZED_DIR))
+    ap.add_argument("--schema", default=str(SCHEMA_PATH), help="target_schema.json with the attribute types")
+    ap.add_argument("--cutoff", type=float, default=DEFAULT_CUTOFF,
+                    help="link pairs at or above this match probability (default %(default)s)")
+    ap.add_argument("--out-dir", default=str(OUTPUT_DIR))
+    args = ap.parse_args(argv)
+
+    out_dir = Path(args.out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    # Log to the screen and run.log
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s",
+                        handlers=[logging.FileHandler(out_dir / "run.log", mode="w"), logging.StreamHandler()],
+                        force=True)
+    # PyDI and Splink log every step; keep their warnings, and this script's INFO lines
+    logging.getLogger().setLevel(logging.WARNING)
+    log.setLevel(logging.INFO)
+    quiet_splink()
+
+    # Steps 1 and 2
+    schema_path = Path(args.schema)
+    kinds = load_attribute_kinds(schema_path)
+    raw, prepared = load_sources(args.normalized_dir, kinds)
+
+    # Steps 3 and 4, once per pair of sources
+    scored, linkers, metrics = {}, {}, {}
+    for a, b in itertools.combinations(sorted(raw), 2):
+        name = f"{a}__{b}"
+        pairs, linker, info = train_and_score(a, b, prepared[a].copy(), prepared[b].copy(), kinds)
+        scored[(a, b)], linkers[name], metrics[name] = pairs, linker, info
+
+    # Step 5
+    kept = []
+    for (a, b), pairs in scored.items():
+        clean = one_to_one(pairs, args.cutoff)
+        metrics[f"{a}__{b}"].update(cutoff=args.cutoff, links_after_one_to_one=len(clean))
+        log.info("Step 5: %s-%s keeps %d links at cutoff %s", a, b, len(clean), args.cutoff)
+        kept.append(clean[["id1", "id2", "score"]])
+    # Step 6
+    membership = build_clusters(raw, pd.concat(kept, ignore_index=True))
+
+    # Step 7
+    inputs = [schema_path] + [Path(args.normalized_dir) / f"{s}.csv" for s in raw]
+    write_outputs(out_dir, pd.concat(scored.values(), ignore_index=True), membership, metrics, linkers,
+                  inputs, args.cutoff)
+
+
+if __name__ == "__main__":
+    main()

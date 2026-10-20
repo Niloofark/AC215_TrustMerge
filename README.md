@@ -506,7 +506,7 @@ The imported run is versioned with DVC, so teammates with the service-account ke
 Local Python development uses Python 3.12 and uv. Frontend development uses Node 22 and npm. Run these commands from the repo root:
 
 ```bash
-just setup          # install the ingestion, API, and frontend dependencies
+just setup          # install the dependencies of every container and the frontend
 just check          # run the same checks as CI
 just hooks-install  # optionally enable the repository's Git hooks in this checkout
 ```
@@ -519,6 +519,7 @@ The root `justfile` defines the checks shared by GitHub Actions and the hooks:
 | `just api-test` | API tests with coverage |
 | `just api-lint` / `just api-format-check` | API Ruff lint and formatting checks |
 | `just api-shell` | Open the API container's development shell; run `uvicorn_server` inside for hot reload |
+| `just matching-test` | Matching tests (small made-up sources and the committed benchmark schema) |
 | `just fusion-test` | Fusion tests (benchmark-equivalence tests run when a full MaDI-Bench clone is present) |
 | `just eval-test` | Evaluation tests (use the committed benchmark gold) |
 | `just eval-run fusion --run /data/runs/<run_id>` | Grade a run in Docker; writes `data/eval/<run_id>_validation.json` (`just eval-run matching --membership ...` grades matching) |
