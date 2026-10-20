@@ -1,0 +1,169 @@
+{
+  "run_id": "native_tuned_validation_gold",
+  "method": "tuned",
+  "split": "validation",
+  "clusters": "gold",
+  "rules": {
+    "assets": "rule:favour_sources[forbes>dbpedia>fullcontact]",
+    "city": "rule:favour_sources[fullcontact>dbpedia>forbes]",
+    "country": "rule:voting",
+    "founded": "rule:earliest",
+    "industry": "rule:voting",
+    "keypeople": "rule:union",
+    "name": "rule:voting",
+    "revenue": "rule:favour_sources[forbes>dbpedia>fullcontact]"
+  },
+  "official": {
+    "overall_accuracy_all_gold": 0.8729641693811075,
+    "overall_accuracy_evaluated": 0.8729641693811075,
+    "gold_coverage": 1.0,
+    "attribute_cell_coverage": 1.0,
+    "gold_cells_total": 614,
+    "gold_cells_gradeable": 614,
+    "n_gold": 100,
+    "n_gold_evaluated": 100,
+    "per_attribute_accuracy_all_gold": {
+      "name": 0.97,
+      "founded": 0.9583333333333334,
+      "country": 0.9595959595959596,
+      "city": 0.7666666666666667,
+      "industry": 0.73,
+      "assets": 0.8837209302325582,
+      "revenue": 0.7951807228915663,
+      "keypeople": 1.0
+    }
+  },
+  "accuracy_cells": 0.8729641693811075,
+  "accuracy_cells_ci95": [
+    0.8456422575836142,
+    0.8983877368151562
+  ],
+  "per_attribute": {
+    "name": 0.97,
+    "founded": 0.9583,
+    "country": 0.9596,
+    "city": 0.7667,
+    "industry": 0.73,
+    "assets": 0.8837,
+    "revenue": 0.7952,
+    "keypeople": 1.0
+  },
+  "n_cells": 614,
+  "n_records": 100,
+  "oracle_ceiling": 0.9039087947882736,
+  "unanimous": {
+    "share": 0.19055374592833876,
+    "accuracy": 0.9572649572649573,
+    "n": 117
+  },
+  "thresholds": {
+    "ucb": [
+      {
+        "tolerance": 0.01,
+        "method": "ucb",
+        "threshold": null,
+        "coverage": 0.0,
+        "accepted": 0,
+        "error_rate": null,
+        "error_ucb": null
+      },
+      {
+        "tolerance": 0.02,
+        "method": "ucb",
+        "threshold": null,
+        "coverage": 0.0,
+        "accepted": 0,
+        "error_rate": null,
+        "error_ucb": null
+      },
+      {
+        "tolerance": 0.05,
+        "method": "ucb",
+        "threshold": null,
+        "coverage": 0.0,
+        "accepted": 0,
+        "error_rate": null,
+        "error_ucb": null
+      }
+    ],
+    "point": [
+      {
+        "tolerance": 0.01,
+        "method": "point",
+        "threshold": 0.8,
+        "coverage": 0.0749185667752443,
+        "accepted": 46,
+        "error_rate": 0.0,
+        "error_ucb": 0.06304930167405448
+      },
+      {
+        "tolerance": 0.02,
+        "method": "point",
+        "threshold": 0.75,
+        "coverage": 0.19218241042345277,
+        "accepted": 118,
+        "error_rate": 0.01694915254237288,
+        "error_ucb": 0.052391251835650576
+      },
+      {
+        "tolerance": 0.05,
+        "method": "point",
+        "threshold": 0.75,
+        "coverage": 0.19218241042345277,
+        "accepted": 118,
+        "error_rate": 0.01694915254237288,
+        "error_ucb": 0.052391251835650576
+      }
+    ]
+  },
+  "error_breakdown": {
+    "correct": {
+      "count": 536,
+      "share": 0.8729641693811075
+    },
+    "cluster_error": {
+      "count": 0,
+      "share": 0.0
+    },
+    "unrecoverable": {
+      "count": 51,
+      "share": 0.08306188925081433
+    },
+    "normalization": {
+      "count": 5,
+      "share": 0.008143322475570033
+    },
+    "wrong_candidate": {
+      "count": 22,
+      "share": 0.035830618892508145
+    },
+    "empty_output": {
+      "count": 0,
+      "share": 0.0
+    }
+  },
+  "at_app_threshold": {
+    "automation_rate": 0.19218241042345277,
+    "accepted": 118,
+    "error_rate": 0.016949152542372836,
+    "threshold": 0.75,
+    "errors": 2,
+    "error_ucb": 0.052391251835650576
+  },
+  "decision_counts": {
+    "accept": 0,
+    "review": 699,
+    "unresolved": 0
+  },
+  "app_view": {
+    "threshold": 0.75,
+    "values": 800,
+    "auto_accepted": 118,
+    "needs_review": 581,
+    "unresolved": 101
+  },
+  "decision_threshold": {
+    "tolerance": 0.01,
+    "threshold": null
+  }
+}

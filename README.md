@@ -4,7 +4,7 @@ AC215 Fall 2026 project by Niloofar Karimi, Farzin Golkhosh, and Andrew Russo.
 
 Organizations hold the same company under different names across systems, and the copies disagree. TrustMerge fuses company records from Forbes, DBpedia, and FullContact (the Companies task of [MaDI-Bench](https://github.com/wbsg-uni-mannheim/MaDI-Bench)) and gives every fused value a confidence. Values above a threshold are accepted automatically. The rest go to a reviewer with the candidate values and their sources. The goal is to raise the share of values accepted automatically while keeping the error rate of accepted values below a chosen tolerance.
 
-Ingestion (which also normalizes the source tables), fusion, the API, and the review app are implemented, and `just run` runs them end to end ([Run the whole pipeline](#run-the-whole-pipeline)). Evaluation grades runs and matching output with the benchmark's own scorer (`just eval-run`). Matching is a scaffold; until it exists, fusion uses the benchmark's gold clusters as a stand-in. The API scores each value's confidence from source agreement, with the same formula as fusion; see the [API README](containers/api/README.md) for the scoring rules.
+Ingestion (which also normalizes the source tables), matching, fusion, evaluation, the API, and the review app are implemented. `just run pipeline` runs ingestion, matching, fusion, the API, and the app end to end; `just run` does the same with the benchmark's gold clusters in place of matching, which measures fusion alone ([Run the whole pipeline](#run-the-whole-pipeline)). Evaluation grades runs and matching output with the benchmark's own scorer (`just eval-run`). The API scores each value's confidence from source agreement, with the same formula as fusion; see the [API README](containers/api/README.md) for the scoring rules.
 
 ## Milestone 2 deliverables
 
@@ -12,18 +12,18 @@ TrustMerge works on tables, not text or images, so the course's track for vision
 
 | Deliverable | Where |
 |---|---|
-| Screenshot of running instances | [running-containers.png](docs/screenshots/running-containers.png): the four containers on local Docker after `just run` ([Run the whole pipeline](#run-the-whole-pipeline)) |
-| Dockerfiles and build instructions | A `Dockerfile` in each `containers/<name>/`. `just run` builds the four images; without just, `docker compose --profile pipeline build` |
-| `pyproject.toml` with uv for each container | `containers/ingestion`, `containers/fusion`, `containers/evaluation`, and `containers/api`, each with a `uv.lock`. The frontend is TypeScript (`package.json` and `package-lock.json`). `containers/matching` is a scaffold with only a Dockerfile |
-| `docker-compose.yml` and scripts | [docker-compose.yml](docker-compose.yml), with the batch stages in the `pipeline` profile, and the [justfile](justfile) |
-| Pipeline that runs with one command | `just run`: ingestion, then fusion, then the API and the review app on the new run |
+| Screenshot of running instances | [running-containers.png](docs/screenshots/running-containers.png): ingestion, fusion, the API, and the web server on local Docker after `just run` on 10/19, before matching joined Compose ([Run the whole pipeline](#run-the-whole-pipeline)) |
+| Dockerfiles and build instructions | A `Dockerfile` in each of the six `containers/<name>/`. `just run pipeline` builds the five pipeline and app images (`just run` skips matching); `just eval-run` builds evaluation. Without just: `docker compose --profile pipeline --profile matching --profile eval build` |
+| `pyproject.toml` with uv for each container | `containers/ingestion`, `containers/matching`, `containers/fusion`, `containers/evaluation`, and `containers/api`, each with a `uv.lock`. The frontend is TypeScript (`package.json` and `package-lock.json`, installed with `npm ci`) |
+| `docker-compose.yml` and scripts | [docker-compose.yml](docker-compose.yml), with the batch stages in the `pipeline` profile (matching in `matching`, evaluation in `eval`), and the [justfile](justfile) |
+| Pipeline that runs with one command | `just run pipeline`: ingestion, matching, fusion, then the API and the review app on the new run. `just run` swaps matching for the benchmark's gold clusters |
 | Pipeline documentation and exact run instructions | [Architecture](#architecture), [Data flow](#data-flow), and [Run the whole pipeline](#run-the-whole-pipeline) |
 | Evidence that it works end to end | [docs/evidence/ms2-run](docs/evidence/ms2-run/README.md): logs and timings of two runs and of a failure check. [trace-qualcomm.md](docs/evidence/ms2-run/trace-qualcomm.md) follows one company from its raw source rows to the API |
 | Data versioning | Git for the inputs and normalized tables, DVC for the runs ([Data versioning](#data-versioning)). Ingestion and fusion each write a `manifest.json` with the code version, the MaDI-Bench commit, and the sha256 of the normalized tables |
 | Ingestion and preprocessing pipeline | [containers/ingestion](containers/ingestion/README.md): schema matching with Gemini (cached in Git) and PyDI normalization |
-| Baseline model, with datasets, hyperparameters, and versions | [containers/fusion](containers/fusion/README.md): rule-based fusion that picks one rule per attribute on the validation split. The chosen rules are in [tuned_rules.json](docs/evidence/ms2-run/results/tuned_rules.json); the parameters (tolerance, bootstrap samples, seed) and the code and data versions are in each run's [manifest.json](docs/evidence/ms2-run/results/manifest.json) |
+| Baseline model, with datasets, hyperparameters, and versions | [containers/matching](containers/matching/README.md): an unsupervised Splink matcher, one model per pair of sources, with its blocking, comparison levels, and cutoff documented and each trained model saved in `data/matching/models/`. [containers/fusion](containers/fusion/README.md): rule-based fusion that picks one rule per attribute on the validation split. The chosen rules are in [tuned_rules.json](docs/evidence/ms2-run/results/tuned_rules.json); the parameters (tolerance, bootstrap samples, seed) and the code and data versions are in each run's [manifest.json](docs/evidence/ms2-run/results/manifest.json) |
 | Experiment logs, early results, and the next iteration | [Early results and next steps](#early-results-and-next-steps), the [results of the evidence run](docs/evidence/ms2-run/README.md#results), and the [fusion error analysis notebook](notebooks/fusion_error_analysis.ipynb) |
-| App mock-up and a working skeleton with UI and backend | Mock-up: [design/TrustMerge.html](containers/frontend/design/TrustMerge.html) and the [changes since MS1](containers/frontend/README.md#changes-since-the-ms1-mock-up). App: the React review app calling the FastAPI API ([Application screenshots](#application-screenshots)) |
+| App mock-up and a working skeleton with UI and backend | Mock-up: its three boards as images ([upload](containers/frontend/design/mockup-1-upload.png), [review](containers/frontend/design/mockup-2-review.png), [export](containers/frontend/design/mockup-3-export.png)), the interactive [design/TrustMerge.html](containers/frontend/design/TrustMerge.html) (download and open it in a browser), and the [changes since MS1](containers/frontend/README.md#changes-since-the-ms1-mock-up). App: the React review app calling the FastAPI API ([Application screenshots](#application-screenshots)) |
 
 ## Repository layout
 
@@ -33,11 +33,13 @@ TrustMerge works on tables, not text or images, so the course's track for vision
 | `containers/ingestion` | Schema matching, PyDI normalization, and one cleaned CSV per source; ingestion and normalization share this one container ([README](containers/ingestion/README.md)) |
 | `containers/fusion` | Fusion baselines, per-value confidence, accept/review decisions, thresholds, and error analysis ([README](containers/fusion/README.md)) |
 | `containers/evaluation` | The grader: scores fusion runs and matching output against the MaDI-Bench gold with the benchmark's own scorer ([README](containers/evaluation/README.md)) |
-| `containers/matching` | Scaffold for entity matching |
+| `containers/matching` | Entity matching: a Splink model per pair of sources, then clusters of records of the same company ([README](containers/matching/README.md)) |
 | `containers/api` | FastAPI service: runs, review queue, decisions, provenance export ([README](containers/api/README.md)) |
 | `containers/frontend` | React review app ([README](containers/frontend/README.md)) |
 | `data/raw/madi/` | Committed MaDI-Bench inputs at the team-pinned revision ([provenance](data/raw/madi/SOURCE.md)) |
 | `data/normalized/` | Committed source CSVs and the cached schema mapping |
+| `data/matching/` | Matching output: `membership.csv`, `pairs.csv`, `metrics.json`, the trained models, and a manifest; ignored by Git and not yet versioned with DVC |
+| `data/eval/` | Evaluation results, one JSON file per graded run or membership; ignored by Git |
 | `data/runs/<run_id>/` | Runs read by the API: fusion runs from `just run` and imported runs such as `p1_stored`; versioned with DVC through `data/runs.dvc` ([Data versioning](#data-versioning)) |
 | `data/reviews/<run_id>.jsonl` | Append-only reviewer decision logs, in the team's review format; ignored by Git |
 | `data/logs/<run_id>/` | Stage logs and timings saved by `just run`; ignored by Git |
@@ -97,7 +99,7 @@ config:
 ---
 flowchart TB
     accTitle: Container diagram for TrustMerge (C4 level 2)
-    accDescr: A reviewer, outside the dashed TrustMerge boundary, uses the React review app in the browser. The nginx web server delivers the app to the browser and proxies its /api/ calls to the FastAPI API, which scores confidence, reads run folders, appends to and reads decision logs, exports records and previews uploaded CSV files. A pipeline operator runs the Ingestion CLI. Ingestion reads source tables, the target schema, taxonomies and the mapping gold from Benchmark inputs (the pinned MaDI-Bench copy), reads the cached schema mapping from and writes normalized CSV tables, source dates and a manifest to Normalized data, and asks Gemini on Vertex AI for a mapping when no cache exists. Fusion reads source values and source dates from Normalized data and writes runs with fused values, candidates, decisions and benchmark scores to the run folders. Two of its relationships are described in the text, not drawn: the operator starts it after ingestion with just run, and it reads the gold clusters, gold labels, GICS taxonomy and raw source tables from Benchmark inputs, with the gold clusters standing in for Matching. The operator also runs the P1 importer, which reads stored P1 output from a sparse clone of the MaDI-Bench repository and writes a run folder. Planned and drawn dashed: Matching will read the normalized tables and pass clusters to Fusion; Evaluation will read fusion gold labels from Benchmark inputs, read fused values and membership from the run folders and write benchmark scores to them.
+    accDescr: A reviewer, outside the dashed TrustMerge boundary, uses the React review app in the browser. The nginx web server delivers the app to the browser and proxies its /api/ calls to the FastAPI API, which scores confidence, reads run folders, appends to and reads decision logs, exports records and previews uploaded CSV files. A pipeline operator runs the Ingestion CLI. Ingestion reads source tables, the target schema, taxonomies and the mapping gold from Benchmark inputs (the pinned MaDI-Bench copy), reads the cached schema mapping from and writes normalized CSV tables, source dates and a manifest to Normalized data, and asks Gemini on Vertex AI for a mapping when no cache exists. Matching reads the normalized tables and passes clusters to Fusion. Fusion reads source values and source dates from Normalized data and writes runs with fused values, candidates, decisions and benchmark scores to the run folders. Evaluation reads fusion gold labels from Benchmark inputs and fused values and membership from the run folders. Relationships described in the text, not drawn: the operator starts matching and fusion after ingestion with just run, and evaluation with just eval-run; matching reads the target schema from Benchmark inputs; fusion reads the gold clusters, gold labels, GICS taxonomy and raw source tables from Benchmark inputs, using the gold clusters in place of Matching's with just run; and evaluation writes its results to data/eval. The operator also runs the P1 importer, which reads stored P1 output from a sparse clone of the MaDI-Bench repository and writes a run folder.
 
     %% Statement order is tuned for the ELK layout; reordering lines changes the drawing.
     %% Labels are hand-wrapped to keep the drawing at most about 1058px wide (scale 0.85 or more
@@ -105,11 +107,11 @@ flowchart TB
     operator@{ shape: person, label: "<b>Pipeline operator</b><br/><small>[Person]</small><br/><small>Team member who<br/>runs the batch<br/>jobs by hand.</small>" }
     reviewer@{ shape: person, label: "<b>Reviewer</b><br/><small>[Person]</small><br/><small>Checks uncertain<br/>values and exports<br/>consolidated records.</small>" }
     subgraph tm["<b>TrustMerge</b><br/><small>[Software System]</small>"]
-        match["<b>Matching</b><br/><small>[Container: Python,<br/>planned]</small><br/><small>Will cluster records of<br/>the same company.</small>"]
+        match["<b>Matching</b><br/><small>[Container: Python CLI,<br/>Splink, PyDI]</small><br/><small>Batch job: clusters<br/>records of the<br/>same company.</small>"]
         raw@{ shape: cyl, label: "<b>Benchmark inputs</b><br/><small>[Container: CSV, JSON,<br/>XML files in<br/>data/raw/madi]</small><br/><small>Pinned MaDI-Bench copy:<br/>source tables, schema,<br/>taxonomies, gold labels.</small>" }
-        evalc["<b>Evaluation</b><br/><small>[Container: Python,<br/>planned]</small><br/><small>Will score fused values<br/>against gold labels.</small>"]
+        evalc["<b>Evaluation</b><br/><small>[Container: Python CLI,<br/>tm-eval]</small><br/><small>Scores fused values<br/>and clusters against<br/>gold labels.</small>"]
         ingest["<b>Ingestion</b><br/><small>[Container: Python CLI,<br/>PyDI]</small><br/><small>Batch job: maps source<br/>columns to the target<br/>schema, normalizes values.</small>"]
-        fuse["<b>Fusion</b><br/><small>[Container: Python CLI,<br/>pandas]</small><br/><small>Batch job: fuses each<br/>cluster, scores confidence,<br/>decides accept or review;<br/>gold clusters stand in<br/>for Matching for now.</small>"]
+        fuse["<b>Fusion</b><br/><small>[Container: Python CLI,<br/>pandas]</small><br/><small>Batch job: fuses each<br/>cluster, scores confidence,<br/>decides accept or review;<br/>can use gold clusters<br/>in place of Matching's.</small>"]
         norm@{ shape: cyl, label: "<b>Normalized data</b><br/><small>[Container: CSV, JSON<br/>files in<br/>data/normalized]</small><br/><small>One table per source,<br/>the mapping cache,<br/>source dates and<br/>a manifest.</small>" }
         app["<b>Review app</b><br/><small>[Container: TypeScript,<br/>React SPA in the<br/>browser]</small><br/><small>Lets the reviewer<br/>decide values and<br/>download exports.</small>"]
         web["<b>Web server</b><br/><small>[Container: nginx]</small><br/><small>Serves the built app<br/>and proxies /api/ to<br/>the API.</small>"]
@@ -133,12 +135,12 @@ flowchart TB
     web -- "Proxies /api/*<br/>requests to<br/><small>[HTTP, api:9000]</small>" --> api
     api -- "Appends to<br/>and reads<br/><small>[JSONL<br/>append/read]</small>" --> logs
     api -- "Reads runs<br/>from<br/><small>[file read]</small>" --> runs
-    evalc p6@-->|"Will read fusion<br/>gold labels from<br/><small>[file read]</small>"| raw
-    evalc p5@-->|"Will read fused<br/>values, membership<br/>from and write<br/>benchmark scores to<br/><small>[CSV/JSON files]</small>"| runs
+    evalc p6@-->|"Reads fusion<br/>gold labels from<br/><small>[read-only mount]</small>"| raw
+    evalc p5@-->|"Reads fused<br/>values and<br/>membership from<br/><small>[CSV files]</small>"| runs
     fuse p3@-->|"Reads source<br/>values and dates<br/>from<br/><small>[CSV, JSON]</small>"| norm
-    match p1@-->|"Will read<br/>tables from<br/><small>[CSV]</small>"| norm
+    match p1@-->|"Reads<br/>tables from<br/><small>[CSV]</small>"| norm
     fuse p4@-->|"Writes<br/>runs to<br/><small>[CSV, JSON,<br/>JSONL files]</small>"| runs
-    match p2@-->|"Will pass<br/>clusters to<br/><small>[CSV file]</small>"| fuse
+    match p2@-->|"Passes<br/>clusters to<br/><small>[CSV file in<br/>data/matching]</small>"| fuse
     operator -- "Runs<br/><small>[just run,<br/>just ingest]</small>" --> ingest
     ingest -- "Requests a schema<br/>mapping when no<br/>cache exists<br/><small>[HTTPS, Vertex AI]</small>" --> gemini
     ingest -- "Reads source tables,<br/>schema, taxonomies,<br/>mapping gold from<br/><small>[read-only mount]</small>" --> raw
@@ -150,34 +152,30 @@ flowchart TB
     classDef person fill:#08427B,stroke:#5A8FCC,color:#fff
     classDef container fill:#2F74B5,stroke:#1F5A93,color:#fff
     classDef external fill:#6B6B6B,stroke:#B0B0B0,stroke-width:2px,color:#fff
-    classDef planned fill:none,stroke:#2F74B5,stroke-width:2px,stroke-dasharray:6 4
     classDef boundary fill:none,stroke:#6E7781,stroke-dasharray:8 4
-    classDef plannedEdge stroke-width:2px,stroke-dasharray:6 4,fill:none
     class reviewer,operator person
-    class app,web,api,importer,ingest,fuse,raw,norm,runs,logs container
-    class match,evalc planned
+    class app,web,api,importer,ingest,match,fuse,evalc,raw,norm,runs,logs container
     class gemini,madi external
     class tm boundary
-    class p1,p2,p5,p6 plannedEdge
 ```
 
 - Blue boxes are containers (applications or jobs), and blue cylinders are data stores (folders under `data/` on the host). Grey boxes with an "external" type line are external systems; grey boxes on lines are relationship labels.
-- Dashed boxes with "planned" in their type and dashed arrows labelled "Will …" are not built yet. The dashed grey frame is the TrustMerge boundary.
+- The dashed grey frame is the TrustMerge boundary.
 - Read each arrow as a sentence that starts at its source, for example "API appends to and reads Decision logs". Arrows show which element uses which, not the direction data moves.
 - The web server is the Compose service `frontend`. The API is the service `api`, reached at `api:9000` on the Compose network.
-- Two relationships are left out to keep the drawing within the README column: the operator starts Fusion too (`just run` runs ingestion, then fusion), and Fusion reads the gold clusters, the gold labels, the GICS taxonomy, and the raw source tables (only to classify errors) from Benchmark inputs. The gold clusters stand in for Matching until it exists.
+- Some relationships are left out to keep the drawing within the README column. The operator starts Matching and Fusion too (`just run pipeline` runs ingestion, matching, then fusion) and Evaluation (`just eval-run`). Matching reads the target schema from Benchmark inputs. Fusion reads the gold clusters, the gold labels, the GICS taxonomy, and the raw source tables (only to classify errors) from Benchmark inputs; `just run` uses the gold clusters in place of Matching's. Evaluation writes one JSON result per graded run or membership to `data/eval/`.
 
 `just app` starts only the web server and the API with Docker Compose. Both are published on 127.0.0.1, at ports 3000 and 9000, because the API has no authentication. The web server starts once the API passes its health check. The [Compose configuration](docker-compose.yml) mounts the repository's `data/` at `/data` in the API container. The API treats run files as read-only and saves decisions separately; this is application behavior, not a read-only Docker mount. The bundled 39-company sample run, [p1_sample](containers/api/sample_data/runs/p1_sample/), is part of the API image. The API's interactive docs are at http://localhost:9000/docs.
 
-Ingestion, fusion, and the P1 importer are batch jobs that a team member starts by hand. `just run` runs ingestion and then fusion as one-shot Compose services in the `pipeline` profile, then starts the API and the web server on the new run ([Run the whole pipeline](#run-the-whole-pipeline)). Ingestion also runs alone through `just ingest`, or interactively through `containers/ingestion/docker-shell.sh` ([Run ingestion](#run-ingestion)), and fusion alone through `just fusion-run`. The importer runs through `just import-p1`, which starts `tm-import-pydi` in a one-off container of the API image ([Import the stored P1 fusion run](#import-the-stored-p1-fusion-run)). For frontend development, `just frontend-dev` serves the app with Vite on :5173 and proxies `/api` to the API on :9000.
+Ingestion, matching, fusion, evaluation, and the P1 importer are batch jobs that a team member starts by hand. `just run pipeline` runs ingestion, matching, and then fusion as one-shot Compose services (the `pipeline` and `matching` profiles), then starts the API and the web server on the new run; `just run` leaves out matching ([Run the whole pipeline](#run-the-whole-pipeline)). Ingestion also runs alone through `just ingest`, or interactively through `containers/ingestion/docker-shell.sh` ([Run ingestion](#run-ingestion)), matching alone through `just match`, and fusion alone through `just fusion-run`. The importer runs through `just import-p1`, which starts `tm-import-pydi` in a one-off container of the API image ([Import the stored P1 fusion run](#import-the-stored-p1-fusion-run)). For frontend development, `just frontend-dev` serves the app with Vite on :5173 and proxies `/api` to the API on :9000.
 
-The matching container is a scaffold, and Compose does not start it. Evaluation runs on demand with `just eval-run` (Compose profile `pipeline`). Until matching exists, fusion reads the benchmark's gold clusters (`--clusters gold`) as an oracle stand-in for matching's output. There is no separate preprocessing container: its planned role in [docs/plan.md](docs/plan.md), PyDI normalization, is done by ingestion in the same container.
+Evaluation runs on demand with `just eval-run` (Compose profile `eval`). With `just run` (`--clusters gold`), fusion reads the benchmark's gold clusters instead of matching's output: an oracle that measures fusion alone. There is no separate preprocessing container: its planned role in [docs/plan.md](docs/plan.md), PyDI normalization, is done by ingestion in the same container.
 
 ## Data flow
 
 The data flow is a leveled data-flow diagram (DFD) in Yourdon–DeMarco notation. The context diagram shows TrustMerge as a single process and the data it exchanges with external entities. The level-1 diagram splits that process into numbered processes and data stores, and the flows crossing its edge match the context diagram.
 
-Circles are processes; their numbers are references, not an order. Pairs of parallel lines are data stores, rectangles are external entities, and each arrow is labelled with the data it carries. Dashed circles and arrows marked "(planned)" are not built yet; here, dashes do not mean control flow.
+Circles are processes; their numbers are references, not an order. Pairs of parallel lines are data stores, rectangles are external entities, and each arrow is labelled with the data it carries.
 
 ### Context diagram
 
@@ -242,7 +240,7 @@ config:
 ---
 flowchart TB
     accTitle: TrustMerge level-1 data-flow diagram (processes 1 to 8)
-    accDescr: Process 1 Normalize sources reads benchmark inputs from MaDI-Bench, sends sample rows and the target schema to Gemini on Vertex AI and receives a schema mapping, and writes normalized records and source dates to store D1 Normalized source tables. Planned process 2 Match entities will read normalized records from D1 and pass cluster membership and match scores to process 3 Fuse values. Until then, process 3 reads gold clusters, fusion gold labels and benchmark inputs (the GICS taxonomy and the raw source tables) from MaDI-Bench, drawn a second time as MaDI-Bench*; it reads source values and source dates from D1 and writes fused values, candidates, membership and scores to store D2 Fusion runs. Process 4 Import stored P1 run reads stored P1 fusion output from MaDI-Bench* and writes run files to D2. Planned process 5 Evaluate fusion will read fused values and membership from D2 and fusion gold labels from MaDI-Bench and write benchmark scores to D2. Process 6 Review values reads run files from D2 and the decision history from store D3 Review decisions, receives the reviewer's run choice, threshold and decisions, returns the run list, benchmark scores, review queue and evidence, and writes decision records to D3. Process 7 Export records reads run files from D2 and the decision history from D3, receives an export request and returns the consolidated records and decision log. Process 8 Preview uploaded CSV receives a CSV file to preview and returns a column profile and suggested mapping. Dashed circles and arrows are planned.
+    accDescr: Process 1 Normalize sources reads benchmark inputs from MaDI-Bench, sends sample rows and the target schema to Gemini on Vertex AI and receives a schema mapping, and writes normalized records and source dates to store D1 Normalized source tables. Process 2 Match entities reads normalized records from D1 and passes cluster membership and match scores to process 3 Fuse values. Process 3 can instead read gold clusters from MaDI-Bench, drawn a second time as MaDI-Bench*, and it reads fusion gold labels and benchmark inputs (the GICS taxonomy and the raw source tables) from there; it reads source values and source dates from D1 and writes fused values, candidates, membership and scores to store D2 Fusion runs. Process 4 Import stored P1 run reads stored P1 fusion output from MaDI-Bench* and writes run files to D2. Process 5 Evaluate reads fused values and membership from D2 and fusion gold labels from MaDI-Bench* and writes benchmark scores to store D4 Evaluation results. Process 6 Review values reads run files from D2 and the decision history from store D3 Review decisions, receives the reviewer's run choice, threshold and decisions, returns the run list, benchmark scores, review queue and evidence, and writes decision records to D3. Process 7 Export records reads run files from D2 and the decision history from D3, receives an export request and returns the consolidated records and decision log. Process 8 Preview uploaded CSV receives a CSV file to preview and returns a column profile and suggested mapping.
 
     %% Layout notes (dagre): declaration order is significant.
     %% - Process 5 is declared first, so the D2 -> 5 flow is the reversed one and 5 sits above D2.
@@ -253,16 +251,17 @@ flowchart TB
     %% Rendering notes:
     %% - look: classic replaces GitHub's default neo look, whose dark-mode gradient outline fades
     %%   the right half of every store line and bubble below 3:1 contrast.
-    %% - linkStyle default draws every flow at 1.5px; dashes and "(planned)" mark planned flows.
+    %% - linkStyle default draws every flow at 1.5px.
     %% - Label line breaks are set by hand to keep lines clear of other labels and the diagram
     %%   about 900px wide. Re-render after any label change.
 
-    p5@{ shape: circle, label: "5<br/>Evaluate<br/>fusion<br/>(planned)" }
+    p5@{ shape: circle, label: "5<br/>Evaluate" }
+    d4@{ shape: datastore, label: "D4 Evaluation results<br/><small>data/eval/&lt;name&gt;_&lt;split&gt;.json</small>" }
     madi["MaDI-Bench"]
     gemini["Gemini on Vertex AI"]
     p1@{ shape: circle, label: "1<br/>Normalize<br/>sources" }
     d1@{ shape: datastore, label: "D1 Normalized<br/>source tables<br/><small>data/normalized/&lt;source&gt;.csv,<br/>sources.json, manifest.json</small>" }
-    p2@{ shape: circle, label: "2<br/>Match<br/>entities<br/>(planned)" }
+    p2@{ shape: circle, label: "2<br/>Match<br/>entities" }
     madi2["MaDI-Bench*<br/><small>(drawn twice)</small>"]
     p3@{ shape: circle, label: "3<br/>Fuse<br/>values" }
     p4@{ shape: circle, label: "4<br/>Import<br/>stored P1<br/>run" }
@@ -277,16 +276,16 @@ flowchart TB
     p1 -->|"Normalized<br/>records,<br/>source dates"| d1
     p1 -->|"Sample rows,<br/>target schema"| gemini
     gemini -->|"Schema<br/>mapping"| p1
-    d1 f1@-->|"Normalized<br/>records (planned)"| p2
-    p2 f2@-->|"Cluster membership,<br/>match scores (planned)"| p3
+    d1 f1@-->|"Normalized<br/>records"| p2
+    p2 f2@-->|"Cluster membership,<br/>match scores"| p3
     d1 f3@-->|"Source<br/>values,<br/>source<br/>dates"| p3
     p3 f4@-->|"Fused values,<br/>candidates,<br/>membership,<br/>scores"| d2
-    madi2 f5@-->|"Fusion gold<br/>labels (planned)"| p5
+    madi2 f5@-->|"Fusion gold<br/>labels"| p5
     madi2 -->|"Gold<br/>clusters,<br/>fusion gold<br/>labels,<br/>benchmark<br/>inputs"| p3
     madi2 -->|"Stored P1<br/>fusion output"| p4
     p4 -->|"Run files"| d2
-    d2 f6@-->|"Fused values,<br/>membership (planned)"| p5
-    p5 f7@-->|"Benchmark<br/>scores (planned)"| d2
+    d2 f6@-->|"Fused values,<br/>membership"| p5
+    p5 f7@-->|"Benchmark<br/>scores"| d4
     d2 -->|"Run files"| p6
     d3 -->|"Decision<br/>history"| p6
     reviewer -->|"Run choice,<br/>threshold, decisions"| p6
@@ -302,16 +301,14 @@ flowchart TB
 
     linkStyle default stroke-width:1.5px
     classDef store fill:none,stroke-width:2px
-    classDef planned stroke-width:2px,stroke-dasharray:6 4
-    class d1,d2,d3 store
-    class p2,p5,f1,f2,f5,f6,f7 planned
+    class d1,d2,d3,d4 store
 ```
 
-MaDI-Bench\* is MaDI-Bench drawn a second time to avoid long crossing lines. The pipeline operator is not drawn: they start processes 1, 3, and 4 and the app but supply no data, and they receive only console output, such as ingestion's mapping precision, recall, and F1 against the gold mapping.
+MaDI-Bench\* is MaDI-Bench drawn a second time to avoid long crossing lines. The pipeline operator is not drawn: they start processes 1 to 5 and the app but supply no data, and they receive only console output, such as ingestion's mapping precision, recall, and F1 against the gold mapping.
 
 Benchmark inputs are MaDI-Bench's source tables, target schema, CLDR and GICS taxonomies, and gold schema mapping. They are read from the pinned copy in `data/raw/madi/`, which the DFD treats as part of MaDI-Bench. Process 1 (ingestion) reads the cached `data/normalized/schema_mapping.csv`. Only when that file is absent does it send up to 40 sample rows per source and the target schema to Gemini, then save the returned mapping. The cache serves only process 1, so the level-1 diagram does not draw it.
 
-Processes 2 and 5 are the planned matching and evaluation stages. Matching will hand its output to fusion as a file; the diagram draws that hand-off as a direct flow. Until then, process 3 (fusion) reads MaDI-Bench's gold clusters in place of matching's cluster membership, and the fusion gold labels, with which it tunes its rules and scores each run on the validation split (`scores.json` and `metrics.json`). It also reads two benchmark inputs: the GICS taxonomy, to map industry labels, and the raw source tables, only to tell normalization errors from unrecoverable ones. Evaluation is drawn writing benchmark scores to the run's `scores.json` because the API reads them there; [docs/plan.md](docs/plan.md) still names `data/eval/<run_id>.json`. D2 holds the runs process 3 writes, the run process 4 imports from MaDI-Bench's stored P1 output (a local clone), and the bundled `p1_sample` run.
+Processes 2 and 5 are the matching and evaluation containers. Matching hands its output to fusion as files in `data/matching/` (`membership.csv`, `pairs.csv`); the diagram draws that hand-off as a direct flow. With `just run` (`--clusters gold`), process 3 (fusion) reads MaDI-Bench's gold clusters in place of matching's cluster membership. Either way it reads the fusion gold labels, with which it tunes its rules and scores each run on the validation split (`scores.json` and `metrics.json`, which the API shows). It also reads two benchmark inputs: the GICS taxonomy, to map industry labels, and the raw source tables, only to tell normalization errors from unrecoverable ones. Process 5 (`tm-eval`) grades a fusion run or a matching membership with the benchmark's own scorer and writes the result to D4, `data/eval/`, without changing the run. D2 holds the runs process 3 writes, the run process 4 imports from MaDI-Bench's stored P1 output (a local clone), and the bundled `p1_sample` run.
 
 Processes 6 to 8 run in the API, which the browser reaches through nginx. Each run needs `fused.csv`, plus `candidates.csv` for review; `membership.csv`, `scores.json`, and `run.json` are optional. `scores.json` contains benchmark accuracy, not per-value confidence. Process 6 computes confidence from source agreement, or uses a candidate `score` column when a run supplies one. The full contract and scoring rules are in the [API README](containers/api/README.md). Processes 4 and 6 to 8 also read the target schema bundled with the API ([companies_target_schema.json](containers/api/src/trustmerge_api/resources/companies_target_schema.json), a copy of MaDI-Bench's), which also supplies the attribute titles the reviewer sees. It is static reference data, so it is not drawn.
 
@@ -369,31 +366,33 @@ Open http://localhost:3000 for the app and http://localhost:9000/docs for the AP
 From the repo root, with Docker running:
 
 ```bash
-just run    # ingestion, then fusion, then the API and the app on the new fusion run
+just run pipeline   # ingestion, matching, fusion on matching's clusters, then the API and the app
+just run            # the same without matching: fusion on the benchmark's gold clusters (an oracle)
 ```
 
-`just run` names the run `<YYYYMMDD-HHMM>_tuned_validation_<clusters>` (UTC) and starts the `pipeline` Compose profile:
+`just run pipeline` (or `CLUSTERS=pipeline just run`) is the whole pipeline. `just run` is the default because it measures fusion alone: the gold clusters take matching's errors out of the result. Both name the run `<YYYYMMDD-HHMM>_tuned_validation_<clusters>` (UTC) and start the `pipeline` Compose profile, plus the `matching` profile for `pipeline`:
 
 1. The one-shot `ingestion` service rewrites `data/normalized` from the pinned MaDI-Bench inputs ([Run ingestion](#run-ingestion)).
-2. The one-shot `fusion` service starts once ingestion exits 0. It fuses the 100 validation companies with the tuned rules and writes `data/runs/<run_id>/` ([fusion README](containers/fusion/README.md)).
-3. The API starts after fusion, and the web server once the API is healthy.
+2. With `pipeline` only: the one-shot `matching` service starts once ingestion exits 0. It trains one Splink model per pair of sources and writes clusters to `data/matching/` ([matching README](containers/matching/README.md)). It peaks at about 8 GiB of memory, so give Docker Desktop 12 GB or more.
+3. The one-shot `fusion` service starts once ingestion exits 0 and, with `pipeline`, once matching exits. Compose starts fusion even when matching fails, so the recipe then removes the run. It fuses the 100 validation companies with the tuned rules and writes `data/runs/<run_id>/` ([fusion README](containers/fusion/README.md)).
+4. The API starts after fusion, and the web server once the API is healthy.
 
-The recipe then checks that both one-shot stages exited 0 and that the API serves the new run, saves each stage's log and timing in `data/logs/<run_id>/` (ignored by Git), and prints the URLs. A clean run takes about 35 seconds once the images are built. When a stage fails, it stops with an error, removes the run folder if fusion did not finish it, and starts the API and the web server again on the existing runs. Run ids have minute resolution, so a second `just run` in the same minute stops with a message.
+The recipe then checks that every one-shot stage exited 0 and that the API serves the new run, saves each stage's log and timing in `data/logs/<run_id>/` (ignored by Git), and prints the URLs. A clean `just run` takes about 35 seconds once the images are built; matching added about 35 seconds when run natively, outside Docker ( [matching evidence](docs/evidence/ms2-matching/README.md)). When a stage fails, it stops with an error, removes the run folder if fusion did not finish it or if ingestion or matching failed, and starts the API and the web server again on the existing runs. Run ids have minute resolution, so a second `just run` in the same minute stops with a message.
 
 Finally it records the new data version with `dvc add data/runs`. Commit the updated `data/runs.dvc`, then upload the runs with `just data-push`, which needs the team key ([Data versioning](#data-versioning)). `dvc add` records only the runs on your machine, so the recipe skips it, and says why, when `data/runs` did not match `data/runs.dvc` before the run (for example, when the committed runs were never pulled with `just data-pull`) or when a fusion run folder is unfinished.
 
-Matching is not built yet. Until it is, fusion reads the benchmark's gold clusters (`CLUSTERS=gold`, the default), an oracle stand-in for matching, so the results measure fusion, not the whole pipeline. Some of these clusters also hold records of other companies ([evidence](docs/evidence/ms2-run/README.md#gold-clusters-are-not-clean)). Once matching writes `data/matching/membership.csv`, `just run pipeline` (or `CLUSTERS=pipeline just run`) uses its clusters instead; until then it stops at the fusion stage because that file is missing.
+The gold clusters are not a perfect oracle: some of them also hold records of other companies ([evidence](docs/evidence/ms2-run/README.md#gold-clusters-are-not-clean)). Matching's own output, `data/matching/`, is not versioned with DVC yet, so a `pipeline` run's `manifest.json` records the sha256 of the `membership.csv` it read. `just match` reruns matching alone on the committed `data/normalized`, and `just eval-run matching --membership /data/matching/membership.csv` grades its clusters.
 
 The same pipeline with Docker Compose alone:
 
 ```bash
-export RUN_ID="$(date -u +%Y%m%d-%H%M)_tuned_validation_gold" GIT_SHA="$(git rev-parse HEAD)"
-docker compose --profile pipeline up --build -d
+export CLUSTERS=pipeline RUN_ID="$(date -u +%Y%m%d-%H%M)_tuned_validation_pipeline" GIT_SHA="$(git rev-parse HEAD)"
+docker compose --profile pipeline --profile matching up --build -d
 ```
 
-Repeat the `export` before each run, because fusion refuses an existing run folder. Without `RUN_ID`, fusion names the run itself in the same format. Compose only warns when fusion fails, because fusion is an optional dependency of the API, and starts the API anyway; check that `docker compose --profile pipeline ps -a` shows `Exited (0)` for `trustmerge-ingestion` and `trustmerge-fusion`. `just run` makes that check itself. `just app` still starts only the API and the web server, so it needs no `RUN_ID`.
+Leave out `CLUSTERS=pipeline` and `--profile matching` (and name the run `..._gold`) for the gold-cluster run. Repeat the `export` before each run, because fusion refuses an existing run folder. Without `RUN_ID`, fusion names the run itself in the same format. Compose only warns when fusion fails, because fusion is an optional dependency of the API, and starts the API anyway; check that `docker compose --profile pipeline --profile matching ps -a` shows `Exited (0)` for `trustmerge-ingestion`, `trustmerge-matching`, and `trustmerge-fusion`. `just run` makes that check itself. A plain `docker compose up` starts only the API and the web server, like `just app`. `just app` still starts only the API and the web server, so it needs no `RUN_ID`.
 
-[docs/evidence/ms2-run](docs/evidence/ms2-run/README.md) records two real runs and a failure check: the commands, run ids, per-stage timings and logs, a trace of one company from the raw source rows to the API, the results, and the fusion test results.
+[docs/evidence/ms2-run](docs/evidence/ms2-run/README.md) records two real `just run` runs from 10/19 and a failure check: the commands, run ids, per-stage timings and logs, a trace of one company from the raw source rows to the API, the results, and the fusion test results. They predate the matching and evaluation containers. [docs/evidence/ms2-matching](docs/evidence/ms2-matching/README.md) adds matching, fusion on matching's clusters, and `tm-eval` on main after they merged, run natively with each container's locked environment.
 
 ![Rendered capture of docker compose ps -a and the trustmerge images after just run: ingestion and fusion exited 0, the API is up and healthy, the web server is up](docs/screenshots/running-containers.png)
 
@@ -405,26 +404,28 @@ Repeat the `export` before each run, because fusion refuses an existing run fold
 
 ## Early results and next steps
 
-**Gold clusters (an oracle stand-in for matching), validation split, tuned rules, MaDI-Bench `062058d`, gold v2.** The rules are chosen on the same 100 companies, so these numbers are in-sample; the test split is run once, at the end, with rules and thresholds frozen. Details and the error analysis are in the [evidence](docs/evidence/ms2-run/README.md#results).
+**Validation split, tuned rules, MaDI-Bench `062058d`, gold v2.** The rules are chosen on the same 100 companies, so these numbers are in-sample; the test split is run once, at the end, with rules and thresholds frozen. The gold clusters are an oracle that measures fusion alone; matching's clusters measure the whole pipeline. Details are in the [10/19 run evidence](docs/evidence/ms2-run/README.md#results) (gold clusters, with the error analysis) and the [matching evidence](docs/evidence/ms2-matching/README.md) (main after PRs #16 and #17).
 
-| Measure | Result |
-|---|---|
-| Fused values graded against the gold labels | 614 |
-| Accuracy (95 % CI) | **0.873** (0.846 to 0.898); the benchmark's own scorer agrees |
-| Best possible with these candidates (gold value among them) | 0.904 |
-| Accuracy per attribute | name 0.97, country 0.96, founded 0.96, assets 0.88, revenue 0.80, city 0.77, industry 0.73, key people 1.00 (14 values) |
-| Auto-accepted at the app's default threshold, 0.75 | 117 of 614 graded values (19.1 %), 2 of them wrong (1.7 %, upper 95 % bound 5.3 %) |
-| Auto-accepted at 0.80 (all sources agree, three sources) | 46 (7.5 %), none wrong |
-| Strict rule of the [team guide](docs/team_guide.md): upper 95 % bound on the error within 1 % | No threshold qualifies (nor at 2 % or 5 %), so the engine's own decisions accept nothing |
+| Measure | Gold clusters | Matching's clusters |
+|---|---|---|
+| Fused values graded against the gold labels | 614 | 614 (96 of the 100 companies have a cluster) |
+| Accuracy | **0.873** (95 % CI 0.846 to 0.898); the benchmark's own scorer agrees | **0.775** |
+| Best possible with these candidates (gold value among them) | 0.904 | 0.805 |
+| Accuracy per attribute | name 0.97, country 0.96, founded 0.96, assets 0.88, revenue 0.80, city 0.77, industry 0.73, key people 1.00 (14 values) | name 0.93, country 0.90, assets 0.84, revenue 0.77, industry 0.72, key people 0.69, founded 0.63, city 0.51 |
+| Auto-accepted at the app's default threshold, 0.75 | 118 of 614 graded values (19.2 %), 2 of them wrong (1.7 %, upper 95 % bound 5.2 %) | 136 (22.1 %), 4 wrong (2.9 %, upper 95 % bound 6.6 %) |
+| Auto-accepted at 0.80 | 46 (7.5 %), none wrong | 47 (7.7 %), 1 wrong |
+| Strict rule of the [team guide](docs/team_guide.md): upper 95 % bound on the error within 1 % | No threshold qualifies (nor at 2 % or 5 %), so the engine's own decisions accept nothing | No threshold qualifies |
 
-Confidence is the smoothed share of sources that agree with the fused value. It already separates good values from doubtful ones: values on which all sources agree (two or three of them) are 97 to 100 % correct, and values that only one source gives are 85 % correct. But 100 validation companies are too few to prove a 1 % error rate: even 46 accepted values with no mistakes leave an upper bound of 6.3 %. Most remaining errors are values no source gets right (51 of 78) and choices among the candidates (22).
+Matching alone, graded by `tm-eval` on MaDI-Bench's 948 labelled validation pairs: precision 0.968, recall 0.806, F1 0.879 (Forbes–DBpedia 0.919, Forbes–FullContact 0.861). The gold-cluster numbers are from main ([evidence](docs/evidence/ms2-matching/README.md#fusion-on-matchings-clusters)); the 10/19 run auto-accepted 117 values, one fewer, before PR #17 changed how names, countries, and cities are compared for agreement.
+
+Confidence is the smoothed share of sources that agree with the fused value. On the gold clusters it already separates good values from doubtful ones: values on which all sources agree (two or three of them) are 97 to 100 % correct, and values that only one source gives are 85 % correct. Matching costs about 10 points of accuracy, mostly on the attributes only some sources give (city, founded, key people), where a missing or wrong link removes or replaces the right value. But 100 validation companies are too few to prove a 1 % error rate: even 46 accepted values with no mistakes leave an upper bound of 6.3 %. Most remaining errors are values no source gets right (51 of 78) and choices among the candidates (22).
 
 Next, for MS3, following the [project plan](docs/plan.md#7-roadmap-after-ms2) and the [decision log](docs/decisions.md):
 
-- **Matching** (with Splink) replaces the gold clusters, so the pipeline runs without the oracle and cluster errors become measurable.
+- **Matching recall**: the Splink matcher misses about one in five labelled matches (recall 0.806), and four validation companies get no cluster. Tune its blocking and cutoff on the validation pairs, and pass its match probabilities to fusion, which reads `pairs.csv` but does not use them yet.
 - **Calibrated confidence**: a logistic regression on candidate features (agreement, source, recency, value validity, match probability), calibrated out-of-fold on validation, replaces the agreement share. The API already uses a candidate `score` column as the confidence when a run supplies one.
-- **Evaluation** moves the benchmark scoring into its own container (`tm-eval`), checked against fusion's scorer.
-- **Known gaps** to close: the engine and the API group equal values differently in one case (the [evidence](docs/evidence/ms2-run/README.md#confidence-and-the-auto-accept-threshold) explains it), and the review decisions in `data/reviews/` are not yet versioned with DVC.
+- **Versioning**: track `data/matching/`, `data/eval/`, and the review decisions in `data/reviews/` with DVC, as `data/runs/` already is.
+- Done since the 10/19 run: the matching container (PR #16) and the evaluation container `tm-eval` (PR #17), whose scorer gives the same accuracy as fusion's; and the engine and the API now group equal values the same way.
 
 ## Run ingestion
 
@@ -451,7 +452,7 @@ Git versions the inputs and the normalized tables, which are small and needed fr
 | `data/normalized/manifest.json` | Git | Written by ingestion: the container, `code_version` from its `pyproject.toml`, the MaDI-Bench and PyDI commits, whether the schema mapping was `cached` or `generated` (with the Gemini model set in `cli.py`), and the path and sha256 of every file ingestion read and wrote |
 | `data/normalized/sources.json` | Git | Per-source `date_published`, `coverage_start`, and `coverage_end`, in the format fusion reads ([team guide](docs/TrustMerge_Team_Guide.pdf), section 5.2) |
 | `data/runs/` | DVC (`data/runs.dvc`) | Fusion runs from `just run` and the imported `p1_stored` from `just import-p1`. `just run` runs `dvc add data/runs` after each run; commit the pointer, then `just data-push`. `just data-pull` restores the runs without rerunning the pipeline or cloning MaDI-Bench |
-| Other generated outputs: `data/matching/`, `data/eval/`, and the reviewer decision logs | DVC, once written | Track each top-level folder with `dvc add data/<name>` when its container starts writing it. Snapshot the decision logs before a milestone or retraining, since the app appends to them continuously |
+| `data/matching/`, `data/eval/`, and the reviewer decision logs | Not yet (DVC next) | Matching and evaluation write them now; each output records its own version (below). Track each top-level folder with `dvc add data/<name>`. Snapshot the decision logs before a milestone or retraining, since the app appends to them continuously |
 
 `manifest.json` and `sources.json` have no timestamps and sorted keys, so rerunning `just ingest` on the same inputs writes byte-identical files and `git diff data/normalized` shows only real changes. `just ingestion-test` fails when the committed manifest no longer matches the committed files. Commit `data/normalized` after `just ingest`.
 
@@ -478,7 +479,7 @@ just data-push                          # upload before pushing the commit, so t
 | Container | Reads | Version recorded in |
 |---|---|---|
 | ingestion | `data/raw/madi/use cases/companies/base/input/` and the cached `data/normalized/schema_mapping.csv` | `data/raw/madi/SOURCE.md` and `data/normalized/manifest.json` |
-| matching | `data/normalized/*.csv` (planned) | Planned |
+| matching | `data/normalized/*.csv` and, from `data/raw/madi/`, the target schema | `data/matching/manifest.json`: library versions, settings (cutoff, minimum pair probability, seed, sample size), the Git commit (`GIT_SHA`, set by `just run` and `just match`), and the sha256 of every input and of `membership.csv`, `pairs.csv`, and `metrics.json` (not the saved models). `metrics.json` records the blocking. A fusion run on these clusters records the sha256 of the `membership.csv` and `pairs.csv` it read |
 | fusion | `data/normalized/*.csv`, `sources.json`, and, from `data/raw/madi/`, the gold clusters, the gold labels, the GICS taxonomy, and the raw source tables (only to classify errors); with `CLUSTERS=pipeline`, matching's `data/matching/membership.csv` replaces the gold clusters | A `manifest.json` in each run folder ([team guide](docs/team_guide.md), section 5.6): code version, Git commit, MaDI-Bench commit and gold version, split, method, clusters, parameters, and the sha256 of every normalized input. The run folders are versioned through `data/runs.dvc` |
 | evaluation | A run folder (`fused.csv`, `membership.csv`) or a `membership.csv`, and the MaDI-Bench gold in `data/raw/madi/` | Each result in `data/eval/` records the evaluation version, the MaDI-Bench commit, the Git commit, and the sha256 of every input |
 | api | Stored fusion runs and its own reviewer decisions under `data/`, plus a bundled P1 sample run committed with its code; the [API README](containers/api/README.md) has the layout | Not recorded by the API itself: it serves whichever run folders exist. `data/runs/`, which holds the fusion and imported runs, is tracked by DVC; the decision logs are not yet. Its code, the sample, and its dependencies are fixed by the Git commit and `containers/api/uv.lock` |

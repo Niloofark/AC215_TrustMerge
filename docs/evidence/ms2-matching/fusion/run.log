@@ -1,0 +1,13 @@
+2026-10-20 13:57:59,582 INFO fusion fusion-engine 0.2.0 | run_id=native_tuned_validation_pipeline
+2026-10-20 13:57:59,631 INFO fusion membership: 14016 records in 11166 clusters (pipeline) | normalized: 14016 records | pairs: 30428
+2026-10-20 13:57:59,757 INFO fusion industry mapped to GICS (flagged): 6157 candidate values changed, 890 ambiguous (taxonomy: <repo>/data/raw/madi/use cases/companies/base/input/schemamatching/GICS_Industry_Taxonomy.csv)
+2026-10-20 13:57:59,981 INFO fusion candidates: 66030 rows, 57131 (cluster, attribute) groups
+2026-10-20 13:58:00,004 INFO fusion gold (validation, v2): 614 graded cells in 100 records; 96 records have a cluster
+2026-10-20 13:58:01,539 INFO fusion rules: {'assets': 'rule:favour_sources[forbes>dbpedia>fullcontact]', 'city': 'rule:favour_sources[fullcontact>dbpedia>forbes]', 'country': 'rule:voting', 'founded': 'rule:earliest', 'industry': 'rule:voting', 'keypeople': 'rule:union', 'name': 'rule:favour_sources[forbes>dbpedia>fullcontact]', 'revenue': 'rule:favour_sources[forbes>dbpedia>fullcontact]'}
+2026-10-20 13:58:07,172 WARNING fusion_engine.candidates 1 membership records have no normalized row
+2026-10-20 13:58:07,338 WARNING fusion_engine.candidates 1 membership records have no normalized row
+2026-10-20 13:58:07,583 INFO fusion accuracy (cells) 0.7769 | official all-gold 0.7748 | oracle ceiling 0.8046
+2026-10-20 13:58:07,583 INFO fusion at the app threshold 0.75: {'automation_rate': 0.22149837133550487, 'accepted': 136, 'error_rate': 0.02941176470588236, 'threshold': 0.75, 'errors': 4, 'error_ucb': 0.06603793163953686}
+2026-10-20 13:58:07,583 INFO fusion auto-accept at 1% (UCB): {'tolerance': 0.01, 'method': 'ucb', 'threshold': None, 'coverage': 0.0, 'accepted': 0, 'error_rate': None, 'error_ucb': None}
+2026-10-20 13:58:08,094 INFO fusion app view: {'threshold': 0.75, 'values': 89328, 'auto_accepted': 3288, 'needs_review': 53843, 'unresolved': 32197}
+2026-10-20 13:58:08,094 INFO fusion decisions: {'accept': 0, 'review': 57131, 'unresolved': 0} | artifacts written to <scratch>/runs/native_tuned_validation_pipeline

@@ -1,0 +1,27 @@
+{
+  "container": "matching",
+  "git_sha": "6fb8fab77881e5265f1b440d2b429a59a29e2cd8",
+  "inputs": {
+    "<repo>/data/normalized/dbpedia.csv": "8014dccceeb694487add04ffe5a7928056afbab19b9ccc72eecce7ef0112eafd",
+    "<repo>/data/normalized/forbes.csv": "5181ab8d91c4872455c85f711e62a549423c506886d5962f3a30425ea73dc267",
+    "<repo>/data/normalized/fullcontact.csv": "03903bcd2351d452e8e114e83eaf50808bdfb53e2b32cb604fabf28c9af860f0",
+    "<repo>/data/raw/madi/use cases/companies/base/input/schemamatching/target_schema.json": "2b198a554bab5d2f72fcf6e5972d3855e9ac47bd1ae88ccacebbb1a6c5601e81"
+  },
+  "outputs": {
+    "<scratch>/matching/membership.csv": "e956e52589ce160d5bbf1e013ff78f5236918c0d8dc81b73d667ad24d27e4e8b",
+    "<scratch>/matching/metrics.json": "2eae5fd9e9fa62fbe90594cca057d39d981d59654f3de23d421fb4c9daf8f832",
+    "<scratch>/matching/pairs.csv": "7b6a65b77b0aeca72b6c7deade7105d4b2cc59b4899ae40181ed3325f1573194"
+  },
+  "params": {
+    "cutoff": 0.01,
+    "min_pair_probability": 0.01,
+    "seed": 0,
+    "u_sample_pairs": 100000000
+  },
+  "versions": {
+    "duckdb": "1.5.6",
+    "pandas": "2.3.3",
+    "splink": "4.0.17",
+    "uma-pydi": "0.2.1"
+  }
+}

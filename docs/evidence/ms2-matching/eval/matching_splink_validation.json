@@ -1,0 +1,47 @@
+{
+  "evaluated": "matching",
+  "name": "matching_splink",
+  "split": "validation",
+  "created_utc": "2026-10-20T20:58:11+00:00",
+  "evaluation_version": "0.1.0",
+  "madi_commit": "062058d09c8abd97026e6d4e9908b433753f58d3",
+  "git_sha": "6fb8fab77881e5265f1b440d2b429a59a29e2cd8",
+  "inputs": {
+    "<scratch>/matching/membership.csv": "e956e52589ce160d5bbf1e013ff78f5236918c0d8dc81b73d667ad24d27e4e8b"
+  },
+  "scores": {
+    "overall": {
+      "precision": 0.967741935483871,
+      "recall": 0.8059701492537313,
+      "f1": 0.8794788273615635,
+      "tp": 270,
+      "fp": 9,
+      "fn": 65,
+      "pairs": 948,
+      "matches_in_gold": 335
+    },
+    "per_pair_file": {
+      "forbes_2_dbpedia": {
+        "precision": 0.9680851063829787,
+        "recall": 0.875,
+        "f1": 0.9191919191919191,
+        "tp": 91,
+        "fp": 3,
+        "fn": 13,
+        "pairs": 219,
+        "matches_in_gold": 104
+      },
+      "forbes_2_fullcontact": {
+        "precision": 0.9675675675675676,
+        "recall": 0.7748917748917749,
+        "f1": 0.860576923076923,
+        "tp": 179,
+        "fp": 6,
+        "fn": 52,
+        "pairs": 729,
+        "matches_in_gold": 231
+      }
+    },
+    "labelled_records_in_membership": 1.0
+  }
+}

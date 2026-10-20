@@ -1,0 +1,38 @@
+{
+  "dbpedia__forbes": {
+    "blocking_column": "name",
+    "candidate_pairs_written": 16987,
+    "compared_columns": [
+      "name",
+      "country",
+      "industry",
+      "assets",
+      "revenue"
+    ],
+    "cutoff": 0.01,
+    "links_after_one_to_one": 1103
+  },
+  "dbpedia__fullcontact": {
+    "blocking_column": "name",
+    "candidate_pairs_written": 10109,
+    "compared_columns": [
+      "name",
+      "founded",
+      "country",
+      "city",
+      "keypeople"
+    ],
+    "cutoff": 0.01,
+    "links_after_one_to_one": 1101
+  },
+  "forbes__fullcontact": {
+    "blocking_column": "name",
+    "candidate_pairs_written": 3332,
+    "compared_columns": [
+      "name",
+      "country"
+    ],
+    "cutoff": 0.01,
+    "links_after_one_to_one": 834
+  }
+}
