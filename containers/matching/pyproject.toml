@@ -28,3 +28,8 @@ override-dependencies = [
     "ydata-profiling; sys_platform == 'never'",
     "sweetviz; sys_platform == 'never'",
 ]
+
+[tool.pytest.ini_options]
+# cli.py sits at the container root, next to tests/
+pythonpath = ["."]
+testpaths = ["tests"]

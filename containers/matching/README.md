@@ -85,9 +85,27 @@ on the data. After a run, look at about 30 pairs in `pairs.csv` near the cutoff.
 it are wrong, and lower it if clear matches sit just below it. It cannot go below 0.01: `pairs.csv` holds nothing
 under 0.01, so at the default there is nothing below the cutoff to look at, and only raising it can be checked.
 
+## Tests
+
+```bash
+just matching-test
+```
+
+Most tests check one step on small tables: the attribute types read from the committed Companies schema, the
+cleaned columns (blanks become missing, IDs stay text), which files count as sources, each type's similarity
+levels, the columns each pair compares, the cutoff and one-to-one step, cluster numbering, and the output files
+fusion reads.
+
+`tests/test_run.py` runs the whole matcher on three made-up sources. They have twelve companies in common and
+share columns the way the real sources do (DBpedia and FullContact: city and key people; DBpedia and Forbes:
+assets and revenue). Forbes also has two companies of its own. One of them, Toyota Industries, shares "Toyota"
+with Toyota Motor and becomes a candidate pair with FullContact's Toyota Motor; the one-to-one step keeps it out
+of that cluster. The tests check that each company ends up in one cluster and the Forbes-only ones stay alone,
+that every pair keeps twelve links, that `--cutoff` reaches the one-to-one step, and that a rerun writes the
+same files. CI runs them as the `Matching (pytest)` job.
+
 ## Known gaps / next steps
 
-- No automated tests yet.
 - `--cutoff` below 0.01 has no effect, yet `metrics.json` and `manifest.json` record the value given. Scoring
   down to a lower cutoff, or rejecting one below 0.01, is still to do.
 - No `matching` service in `docker-compose.yml` and no `just match` recipe yet.
