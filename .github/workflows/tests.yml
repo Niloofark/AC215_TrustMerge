@@ -177,7 +177,7 @@ jobs:
         with:
           just-version: '1.59.0'
 
-      # Catches a change that breaks `just app` (no profile) or `just run` (pipeline profile),
+      # Catches a change that breaks `just app` (no profile) or the optional batch profiles,
       # such as a required ${RUN_ID:?} that Compose interpolates in every service.
       - name: Parse docker-compose.yml
         run: just compose-check

@@ -11,7 +11,7 @@ environment (`uv run --locked --python 3.12`), the same code and dependencies th
 [run-native.sh](run-native.sh) (`bash run-native.sh <scratch folder>`): matching, then fusion with `--clusters pipeline` on matching's output and with
 `--clusters gold` for comparison, then `tm-eval` on the matching output and on both fusion runs. Outputs went to a scratch
 folder, written as `<scratch>` in the copied logs; `<repo>` is the repository root. The Docker equivalent is
-`just run pipeline` followed by `just eval-run` ([Run the whole pipeline](../../../README.md#run-the-whole-pipeline)).
+`just run` followed by `just eval-run` ([Run the whole pipeline](../../../README.md#run-the-whole-pipeline)); the launcher was simplified after this evidence was recorded.
 
 ## Matching
 
