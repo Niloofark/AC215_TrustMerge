@@ -18,7 +18,7 @@ Each of us leads one part, and everyone helps, reviews and understands the whole
 | Part | Led by | Main pieces |
 |---|---|---|
 | Data ingestion and preparation (PyDI normalization), data versioning (DVC) | Andrew | `containers/ingestion`, `containers/preprocessing`, `data/raw/`, `data/normalized/` |
-| Blocking and matching (Splink or PyDI) | Andrew (asked, 20 Oct; Lily left the course) | `containers/matching`, `data/matching/` |
+| Blocking and matching (Splink or PyDI) | Andrew (asked, 20 Oct) | `containers/matching`, `data/matching/` |
 | Benchmark scoring (`tm-eval`) | Niloofar (from 20 Oct) | `containers/evaluation`, `data/eval/` |
 | Fusion and the decision harness: rules, confidence, accuracy-coverage curves, thresholds, bootstrap, error analysis | Niloofar | `containers/fusion`, `data/runs/` |
 | API, frontend, `docker-compose.yml`, `justfile`, VM setup | Farzin | `containers/api`, `containers/frontend`, `data/reviews/` |

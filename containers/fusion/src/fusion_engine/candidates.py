@@ -3,8 +3,8 @@
 Inputs (team guide, section 5):
     normalized/<source>.csv   record_id, source, <attributes the source has>      (Andrew)
     normalized/sources.json   per-source dates                                     (Andrew)
-    matching/membership.csv   record_id, source, cluster_id                        (Lily)
-    matching/pairs.csv        record_id_l, record_id_r, match_probability          (Lily, optional)
+    matching/membership.csv   record_id, source, cluster_id                        (Andrew, to confirm)
+    matching/pairs.csv        record_id_l, record_id_r, match_probability          (Andrew, to confirm; optional)
 
 Output columns: cluster_id, attribute, record_id, source, value, source_date, match_probability
 """
