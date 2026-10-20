@@ -23,7 +23,7 @@ from .fusion_eval import SplitMismatch, evaluate_run, gold_version, task_dir
 from .matching_eval import evaluate_membership
 
 
-def parse_args(argv=None) -> argparse.Namespace:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(prog="tm-eval", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="what", required=True)
@@ -49,7 +49,7 @@ def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def main(argv=None) -> Path:
+def main(argv: list[str] | None = None) -> Path:
     args = parse_args(argv)
     if args.what == "fusion":
         source = Path(args.run)
@@ -68,11 +68,13 @@ def main(argv=None) -> Path:
     result = {
         "evaluated": args.what, "name": name, "split": args.split,
         "created_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "evaluation_version": __version__, "madi_commit": MADI_COMMIT, "gold_version": gold_version(args.bench),
+        "evaluation_version": __version__, "madi_commit": MADI_COMMIT,
         "git_sha": os.environ.get("GIT_SHA") or "unknown",
         "inputs": {str(p): _sha256(p) for p in inputs if p.is_file()},
         "scores": scores,
     }
+    if args.what == "fusion":  # the fusion gold's version; the labelled matching pairs are not versioned this way
+        result["fusion_gold_version"] = gold_version(args.bench)
     out_dir = Path(args.out_root)
     out_dir.mkdir(parents=True, exist_ok=True)
     out = out_dir / f"{name}_{args.split}.json"

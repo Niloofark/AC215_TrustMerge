@@ -63,7 +63,7 @@ def build(which: str, madi: str | Path, normalized_dir: str | Path) -> pd.DataFr
     return complete(raw, load_normalized(normalized_dir)["record_id"])
 
 
-def cli(argv=None) -> None:
+def cli(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--from", dest="which", choices=sorted(STORED), required=True)
     ap.add_argument("--madi", required=True, help="full MaDI-Bench clone (stored outputs)")

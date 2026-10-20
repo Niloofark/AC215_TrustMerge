@@ -1,8 +1,9 @@
 import json
 
 import pandas as pd
+import pytest
 
-from trustmerge_eval.fusion_eval import evaluate_run
+from trustmerge_eval.fusion_eval import SplitMismatch, evaluate_run, gold_version
 
 GOLD_CSV = "use cases/companies/base/input/fusion/validation_set_better_readability.csv"
 
@@ -46,8 +47,6 @@ def test_reports_whether_the_runs_own_scores_agree(bench, tmp_path):
 
 
 def test_a_run_is_graded_only_on_its_own_split(bench, tmp_path):
-    import pytest
-    from trustmerge_eval.fusion_eval import SplitMismatch
     run, _ = _run_from_gold(bench, tmp_path)
     (run / "run.json").write_text(json.dumps({"split": "test"}))
     with pytest.raises(SplitMismatch):
@@ -57,5 +56,14 @@ def test_a_run_is_graded_only_on_its_own_split(bench, tmp_path):
 
 
 def test_gold_version_is_read(bench):
-    from trustmerge_eval.fusion_eval import gold_version
     assert gold_version(bench) == "v2"
+
+
+def test_a_run_without_gold_or_with_a_broken_run_json_is_refused(bench, tmp_path):
+    run, _ = _run_from_gold(bench, tmp_path)
+    (run / "run.json").write_text(json.dumps({"split": "none"}))
+    with pytest.raises(SplitMismatch, match="nothing to grade"):
+        evaluate_run(run, bench, "validation")
+    (run / "run.json").write_text("{not json")
+    with pytest.raises(SplitMismatch, match="not a readable run.json"):
+        evaluate_run(run, bench, "validation")

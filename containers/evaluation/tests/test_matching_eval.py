@@ -1,4 +1,5 @@
 import pandas as pd
+import pytest
 
 from trustmerge_eval.matching_eval import evaluate_membership, load_pairs
 
@@ -54,7 +55,6 @@ def test_empty_cluster_ids_do_not_become_one_shared_cluster(bench):
 
 
 def test_a_record_listed_twice_is_an_error(bench):
-    import pytest
     task = bench / "use cases/companies/base"
     twice = pd.DataFrame({"record_id": ["a", "a"], "source": "x", "cluster_id": ["1", "2"]})
     with pytest.raises(ValueError, match="more than once"):

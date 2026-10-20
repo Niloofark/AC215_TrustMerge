@@ -21,8 +21,9 @@ One JSON file per evaluation in `data/eval/`:
 | `<run_id>_<split>.json` | fusion accuracy on all gold values, coverage, per-attribute accuracy, and whether the run's own `scores.json` agrees |
 | `matching_<name>_<split>.json` | pair precision, recall and F1, overall and per source pair (Forbes-DBpedia, Forbes-FullContact), and the share of labelled records the membership covers |
 
-Each file also records the evaluation version, the MaDI-Bench commit, the gold version (from `GOLD_VERSION`, e.g. v2),
-the git commit (`just eval-run` and `docker-shell.sh` pass it) and the sha256 of every input. Grading the same run
+Each file also records the evaluation version, the MaDI-Bench commit, for fusion the gold version (v2, read with the
+benchmark's own check), the git commit (`just eval-run` and `docker-shell.sh` pass it; `-dirty` when the code has
+uncommitted changes, as in `just run`) and the sha256 of every input. Grading the same run
 and split again overwrites the earlier file.
 
 ## Usage
@@ -43,8 +44,8 @@ Without Docker, from this folder: `uv run tm-eval fusion --run ../../data/runs/<
 | `--out-root` | where the JSON is written | `/data/eval` |
 | `--name` | matching only: the result's name | the membership's folder (e.g. `v0_p1`) |
 
-A fusion run is graded on the split it was fused on: if its `run.json` names another split, `tm-eval` stops with an
-error instead of grading it against the wrong gold.
+A fusion run is graded on the split it was fused on: if its `run.json` names another split, was fused without gold
+(`--split none`), or cannot be read, `tm-eval` stops with an error instead of grading it against the wrong gold.
 
 A labelled pair counts as a predicted match when both records are in the same cluster; a record missing from the
 membership, or with an empty `cluster_id`, is predicted "no match". A `record_id` listed twice is an error.

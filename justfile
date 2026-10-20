@@ -282,7 +282,15 @@ eval-test:
 # Grade in Docker and write data/eval/<name>_<split>.json, e.g. `just eval-run fusion --run /data/runs/<run_id>`
 [positional-arguments]
 eval-run +args:
-    GIT_SHA="$(git rev-parse HEAD 2>/dev/null || true)" docker compose --profile pipeline run --rm --no-deps evaluation tm-eval "$@"
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # Same provenance as `just run`: the commit, marked -dirty when the code differs from it.
+    GIT_SHA="$(git rev-parse HEAD 2>/dev/null || true)"
+    if [ -n "$GIT_SHA" ] && [ -n "$(git status --porcelain -- . ':(exclude)data/runs.dvc' 2>/dev/null)" ]; then
+        GIT_SHA="$GIT_SHA-dirty"
+    fi
+    export GIT_SHA
+    docker compose --profile pipeline run --rm --no-deps evaluation tm-eval "$@"
 
 # Install the locked development dependencies for all components.
 setup: ingestion-install fusion-install eval-install api-install frontend-install

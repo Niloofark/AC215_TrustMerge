@@ -25,7 +25,7 @@ def test_fusion_writes_one_json(bench, tmp_path):
     assert out.name == "20261020-0900_tuned_validation_gold_validation.json"
     assert result["scores"]["overall_accuracy_all_gold"] == 1.0
     assert result["madi_commit"] and str(run / "fused.csv") in result["inputs"]
-    assert result["gold_version"] == "v2"
+    assert result["fusion_gold_version"] == "v2"
 
 
 def test_matching_result_is_named_after_its_folder(bench, tmp_path):
@@ -37,3 +37,12 @@ def test_matching_result_is_named_after_its_folder(bench, tmp_path):
         argv = ["matching", "--membership", str(d / "membership.csv"), "--bench", str(bench), "--out-root", str(tmp_path / "eval")]
         out = main(argv + (["--name", name] if name else []))
         assert out.name == f"{expected}_validation.json"
+
+
+def test_matching_results_do_not_claim_a_gold_version(bench, tmp_path):
+    d = tmp_path / "v0_x"
+    d.mkdir()
+    pd.DataFrame({"record_id": ["a"], "source": ["x"], "cluster_id": ["1"]}).to_csv(d / "membership.csv", index=False)
+    out = main(["matching", "--membership", str(d / "membership.csv"), "--bench", str(bench),
+                "--out-root", str(tmp_path / "eval")])
+    assert "fusion_gold_version" not in json.loads(out.read_text())

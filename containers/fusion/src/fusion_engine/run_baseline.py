@@ -69,7 +69,7 @@ def git_sha() -> str | None:
         return None
 
 
-def parse_args(argv=None) -> argparse.Namespace:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--method", choices=["naive", "tuned"], default="tuned")
     ap.add_argument("--split", choices=["validation", "test", "none"], default="validation")
@@ -121,7 +121,7 @@ def new_run_dir(root: Path, base: str) -> Path:
             name, n = f"{base}-{n}", n + 1
 
 
-def main(argv=None) -> Path:
+def main(argv: list[str] | None = None) -> Path:
     args = parse_args(argv)
     if args.run_id:
         out = Path(args.out_root) / args.run_id

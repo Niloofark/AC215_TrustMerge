@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from ._madi.fusion_gold import gold_version as _madi_gold_version
 from ._madi.fusion_score import load_table, score_fusion
 from .config import TASK_SUBDIR
 
@@ -24,19 +25,23 @@ def task_dir(bench: str | Path) -> Path:
 
 
 class SplitMismatch(ValueError):
-    """The run was fused on another split than the one asked for."""
+    """The run cannot be graded on the split asked for (another split, no gold, or an unreadable run.json)."""
 
 
 def gold_version(bench: str | Path) -> str:
-    """The fusion gold version committed with the benchmark inputs (e.g. "v2")."""
-    path = task_dir(bench) / "input" / "fusion" / "GOLD_VERSION"
-    return path.read_text(encoding="utf-8").strip() if path.is_file() else "unknown"
+    """The fusion gold version, read and checked by the benchmark's own code (e.g. "v2"), as fusion records it."""
+    return _madi_gold_version(task_dir(bench))
 
 
 def run_split(run_dir: str | Path) -> str | None:
-    """The split a run was fused on, from its run.json (None when the run does not say)."""
+    """The split a run was fused on, from its run.json (None when the run has no run.json or does not say)."""
     info = Path(run_dir) / "run.json"
-    return json.loads(info.read_text(encoding="utf-8")).get("split") if info.is_file() else None
+    if not info.is_file():
+        return None
+    try:
+        return json.loads(info.read_text(encoding="utf-8")).get("split")
+    except (json.JSONDecodeError, AttributeError) as err:
+        raise SplitMismatch(f"{info} is not a readable run.json ({err})") from None
 
 
 def evaluate_run(run_dir: str | Path, bench: str | Path, split: str) -> dict:
@@ -45,6 +50,8 @@ def evaluate_run(run_dir: str | Path, bench: str | Path, split: str) -> dict:
     Refuses a run fused on another split: grading it against this split's gold would give a misleading number."""
     run_dir = Path(run_dir)
     fused_on = run_split(run_dir)
+    if fused_on == "none":
+        raise SplitMismatch(f"{run_dir.name} was fused without gold (--split none); there is nothing to grade")
     if fused_on is not None and fused_on != split:
         raise SplitMismatch(f"{run_dir.name} was fused on the {fused_on!r} split; grade it with --split {fused_on}")
     fused = load_table(run_dir / "fused.csv")
