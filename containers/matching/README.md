@@ -26,7 +26,7 @@ Options (each has a default that works inside the container):
 |---|---|---|
 | `--normalized-dir` | `/data/normalized` | Folder of normalized CSVs; each one is a source |
 | `--schema` | `/data/raw/madi/use cases/companies/base/input/schemamatching/target_schema.json` | Gives each column's type |
-| `--cutoff` | `0.01` | Link pairs whose match probability is at or above this |
+| `--cutoff` | `0.01` | Link pairs whose match probability is at or above this. Values below 0.01 behave like 0.01, because pairs under 0.01 are never scored (step 4) |
 | `--out-dir` | `/data/matching` | Where the outputs go |
 
 ## Steps
@@ -62,8 +62,11 @@ fullcontact_1541,fullcontact,c00588
 
 ## Performance (Companies, base)
 
-The cutoff was chosen on MaDI-Bench's validation pairs only: 0.01 gave the best mean F1 of the cutoffs tried
-(0.01 to 0.9). Test pairs were then scored once at that frozen value. Pair F1, after the one-to-one step:
+The 0.01 cutoff is a floor, not a tuned optimum. It is the same value below which pairs are never scored
+(`MIN_PAIR_PROBABILITY`, step 4), so at this cutoff every scored pair passes and the one-to-one step alone decides
+the links. Of the cutoffs tried on MaDI-Bench's validation pairs (0.01 to 0.9), 0.01 gave the best mean F1; lower
+values were not tried. Test pairs were then scored once at 0.01. An earlier version of this container chose a
+0.2 cutoff by looking at test F1, so the test pairs have been seen before. Pair F1, after the one-to-one step:
 
 | Pair | Validation | Test | P1 test (rerun on the same data) |
 |---|---|---|---|
@@ -71,20 +74,22 @@ The cutoff was chosen on MaDI-Bench's validation pairs only: 0.01 gave the best 
 | Forbes↔FullContact | 0.869 | 0.834 | 0.850 |
 
 - 14,016 records in 11,175 clusters, 1,974 of them with more than one record.
-- At 0.01, almost every scored pair can become a link, so the one-to-one step does most of the filtering.
-  MaDI's labels only cover a sample of pairs, so wrong links outside it aren't counted here; fusion's
+- MaDI's labels only cover a sample of pairs, so wrong links outside it aren't counted here; fusion's
   evaluation shows their effect.
 - MaDI has no labelled pairs for DBpedia↔FullContact, so that pair isn't scored.
 
 ## Choosing the cutoff on new data
 
-Without labels, Splink's probabilities run low: true matches often score well under 0.5. 0.01 worked for
-Companies, but the right cutoff depends on the data. After a run, look at about 30 pairs in `pairs.csv` near the
-cutoff. Raise it if most pairs just above it are wrong, and lower it if clear matches sit just below it.
+Without labels, Splink's probabilities run low: true matches often score well under 0.5. The right cutoff depends
+on the data. After a run, look at about 30 pairs in `pairs.csv` near the cutoff. Raise it if most pairs just above
+it are wrong, and lower it if clear matches sit just below it. It cannot go below 0.01: `pairs.csv` holds nothing
+under 0.01, so at the default there is nothing below the cutoff to look at, and only raising it can be checked.
 
 ## Known gaps / next steps
 
 - No automated tests yet.
+- `--cutoff` below 0.01 has no effect, yet `metrics.json` and `manifest.json` record the value given. Scoring
+  down to a lower cutoff, or rejecting one below 0.01, is still to do.
 - No `matching` service in `docker-compose.yml` and no `just match` recipe yet.
 - Fusion only loads `forbes`, `dbpedia` and `fullcontact` (`SOURCES` in fusion's `config.py`), so records from
   other sources are matched but ignored by fusion.
