@@ -374,19 +374,21 @@ The recipe runs these stages in order, stopping if any command fails:
 1. Ingestion rewrites `data/normalized/` from the pinned MaDI-Bench inputs ([Run ingestion](#run-ingestion)).
 2. Matching trains one Splink model per pair of sources and writes clusters to `data/matching/` ([matching README](containers/matching/README.md)). It peaks at about 8 GiB of memory, so give Docker Desktop 12 GB or more.
 3. Fusion uses matching's clusters (`--clusters pipeline`) and the tuned rules on the 100 validation companies, writing `data/runs/<run_id>/` ([fusion README](containers/fusion/README.md)). Fusion chooses a unique run ID, so repeated runs can start in the same minute.
-4. The API and web server start without rerunning batch dependencies. The command waits for the API to be healthy and the web server to be running, then prints their URLs. Open http://localhost:3000 and select the newly generated run in the run selector; API docs are at http://localhost:9000/docs.
+4. The API and web server start without rerunning batch dependencies. The command waits for the API to be healthy and the web server to be running, then prints their URLs. Open http://localhost:3000 and select the newly generated run in the run selector; API docs are at http://localhost:9000/docs. Fusion prints its exact `run_id=` in the terminal and saves it in the run folder's `run.log`. Selection stays in the app so the launcher does not guess which concurrent run is yours from the newest folder.
 
 The launcher enables the `pipeline` and `matching` profiles so Compose can resolve the service definitions, while `--no-deps` keeps each stage explicit. Stage logs appear in the terminal. Fusion saves its own `run.log` and `manifest.json` in the run folder, and matching saves its manifest in `data/matching/`. The Git commit is passed to matching and fusion, with `-dirty` appended when the working tree differs. DVC recording is a separate step.
 
 Record generated runs explicitly. If you need the shared runs, restore them with `just data-pull` **before** running the pipeline. Review `dvc status data/runs.dvc` before and after the run so that recording your local folder does not omit shared runs, then:
 
 ```bash
-dvc add data/runs
+just data-record              # check fusion runs are complete, then update data/runs.dvc
 just data-push                 # needs the team key; upload before pushing the Git pointer
 git add data/runs.dvc          # commit this pointer with the corresponding changes
 ```
 
-See [Data versioning](#data-versioning) for setup. To measure fusion alone, use `just fusion-run`, which defaults to the benchmark's gold clusters. The gold clusters are not a perfect oracle: some also hold records of other companies ([evidence](docs/evidence/ms2-run/README.md#gold-clusters-are-not-clean)). Matching's output, `data/matching/`, is not versioned with DVC yet, so a pipeline run's `manifest.json` records the sha256 of the `membership.csv` it read. `just match` reruns matching alone on the committed `data/normalized/`, and `just eval-run matching --membership /data/matching/membership.csv` grades its clusters.
+`just data-record` refuses to record a fusion folder containing `run.log` without its completion manifest, `manifest.json`; imported runs without `run.log` are allowed. After a failed fusion run, inspect the incomplete folder and manually remove it or move it outside `data/runs/` before recording. Cleanup is manual. See [Data versioning](#data-versioning) for setup.
+
+`just run` is the full MS2 pipeline. The oracle comparison is intentionally separate: run `just ingest` to refresh normalized inputs, `just fusion-run` to measure fusion alone with the benchmark's gold clusters, and `just app` when you need the review app. The gold clusters are not a perfect oracle: some also hold records of other companies ([evidence](docs/evidence/ms2-run/README.md#gold-clusters-are-not-clean)). Matching's output, `data/matching/`, is not versioned with DVC yet, so a pipeline run's `manifest.json` records the sha256 of the `membership.csv` it read. `just match` reruns matching alone on the committed `data/normalized/`, and `just eval-run matching --membership /data/matching/membership.csv` grades its clusters.
 
 The equivalent commands without just, stopping at the first failure:
 
@@ -407,7 +409,7 @@ docker compose up --build -d --no-deps --wait api frontend
 
 Without active batch profiles, a plain `docker compose up` starts only the API and web server, like `just app`. Compose still supports its optional batch profiles, but the sequential commands above enforce stage success before app startup.
 
-The simplified `just run` was verified on 2026-10-20, producing `20261020-2313_tuned_validation_pipeline`. Its [console output](docs/evidence/ms2-docker/simple-run/console.log) records the sequential batch jobs and healthy app startup; the [run manifest](docs/evidence/ms2-docker/simple-run/manifest.json) records pipeline clusters, input hashes, and Git provenance. The API served the new run, the frontend responded, and `data/runs.dvc` stayed unchanged.
+The simplified `just run` was verified on 2026-10-20, producing `20261020-2313_tuned_validation_pipeline`. This run used base commit `652b07d` plus the uncommitted PR working-tree changes before they were committed; its manifest therefore records `652b07dfd7804a009d51e3706d990dcd781982d3-dirty`. Its [console output](docs/evidence/ms2-docker/simple-run/console.log) records the sequential batch jobs and healthy app startup; the [run manifest](docs/evidence/ms2-docker/simple-run/manifest.json) records pipeline clusters, input hashes, and Git provenance. The API served the new run, the frontend responded, and `data/runs.dvc` stayed unchanged.
 
 The historical evidence uses the earlier launcher: it accepted `just run pipeline` or `just run` for gold clusters, collected stage logs and timings, and attempted automatic DVC recording. [docs/evidence/ms2-run](docs/evidence/ms2-run/README.md) records two real gold-cluster runs from 10/19 and a failure check. [docs/evidence/ms2-matching](docs/evidence/ms2-matching/README.md) adds matching, fusion on matching's clusters, and `tm-eval` run natively with each container's locked environment. The earlier Docker evidence below also predates this simplification; its commands, logs, and screenshots describe that earlier launcher.
 
@@ -495,7 +497,7 @@ Git versions the inputs and the normalized tables, which are small and needed fr
 | `data/normalized/*.csv` | Git | The normalized source tables and the cached `schema_mapping.csv`, rewritten by `just ingest` |
 | `data/normalized/manifest.json` | Git | Written by ingestion: the container, `code_version` from its `pyproject.toml`, the MaDI-Bench and PyDI commits, whether the schema mapping was `cached` or `generated` (with the Gemini model set in `cli.py`), and the path and sha256 of every file ingestion read and wrote |
 | `data/normalized/sources.json` | Git | Per-source `date_published`, `coverage_start`, and `coverage_end`, in the format fusion reads ([team guide](docs/TrustMerge_Team_Guide.pdf), section 5.2) |
-| `data/runs/` | DVC (`data/runs.dvc`) | Fusion runs from `just run` and the imported `p1_stored` from `just import-p1`. Record runs explicitly with `dvc add data/runs`, upload with `just data-push`, then commit the pointer. `just data-pull` restores the runs without rerunning the pipeline or cloning MaDI-Bench |
+| `data/runs/` | DVC (`data/runs.dvc`) | Fusion runs from `just run` and the imported `p1_stored` from `just import-p1`. Record complete runs explicitly with `just data-record`, upload with `just data-push`, then commit the pointer. `just data-pull` restores the runs without rerunning the pipeline or cloning MaDI-Bench |
 | `data/matching/`, `data/eval/`, and the reviewer decision logs | Not yet (DVC next) | Matching and evaluation write them now; each output records its own version (below). Track each top-level folder with `dvc add data/<name>`. Snapshot the decision logs before a milestone or retraining, since the app appends to them continuously |
 
 `manifest.json` and `sources.json` have no timestamps and sorted keys, so rerunning `just ingest` on the same inputs writes byte-identical files and `git diff data/normalized` shows only real changes. `just ingestion-test` fails when the committed manifest no longer matches the committed files. Commit `data/normalized` after `just ingest`.
@@ -546,7 +548,7 @@ This writes `data/runs/p1_stored/`, which the app can load. The import requires 
 Relative import paths are resolved from the repository root. Quote paths that contain spaces,
 for example `just import-p1 "/path/to/MaDI Bench"`.
 
-The imported run is versioned with DVC, so teammates with the service-account key can run `just data-pull` instead. After a reimport changes it, run `dvc add data/runs` and `just data-push`, then commit `data/runs.dvc`. Fusion runs share the folder and the pointer, so the same `dvc add data/runs` records both. `just data-pull` restores `data/runs/` to the pushed version and can replace run folders that were never added, so add and push the runs you want to keep first.
+The imported run is versioned with DVC, so teammates with the service-account key can run `just data-pull` instead. After a reimport changes it, run `just data-record` and `just data-push`, then commit `data/runs.dvc`. Fusion runs share the folder and the pointer, so `just data-record` records both. `just data-pull` restores `data/runs/` to the pushed version and can replace run folders that were never added, so record and push the runs you want to keep first.
 
 ## Development and checks
 
@@ -577,6 +579,7 @@ The root `justfile` defines the checks shared by GitHub Actions and the hooks:
 | `just openapi` | Refresh the OpenAPI snapshot and frontend types after API contract changes; requires frontend dependencies |
 | `just dvc-install` | Install the pinned DVC release as a uv tool |
 | `just dvc-setup [remote]` | Install DVC, run `dvc init` if needed, and optionally set the default remote |
+| `just data-record` | Refuse incomplete fusion runs, then update `data/runs.dvc` for the local runs; upload separately with `just data-push` |
 | `just data-push` / `just data-pull` / `just data-status` | Upload, download, or compare DVC-tracked data with the default remote; fail with a hint when none is set |
 | `just ingest` | Build the ingestion image and rewrite `data/normalized` through the Compose `ingestion` service |
 | `just run` | Run ingestion, matching, and fusion sequentially with matching's clusters, then start the API and app; record DVC outputs separately |

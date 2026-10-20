@@ -71,6 +71,18 @@ dvc-setup remote="": dvc-install
     fi
     echo "DVC $("$dvc" --version) is set up. Commit any changes to .dvc/ and .dvcignore."
 
+# Record completed fusion and imported runs in DVC.
+data-record:
+    #!/usr/bin/env sh
+    set -eu
+    for run in data/runs/*/; do
+        if [ -f "${run}run.log" ] && [ ! -f "${run}manifest.json" ]; then
+            echo "Incomplete fusion run: $run. Inspect and remove it before recording data/runs." >&2
+            exit 1
+        fi
+    done
+    "$(uv tool dir --bin)/dvc" add data/runs
+
 # Upload DVC-tracked data (the data/*.dvc pointers) to the default remote
 data-push: (_dvc-remote "push")
 

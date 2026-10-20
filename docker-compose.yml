@@ -45,15 +45,16 @@ services:
   # Reads data/normalized and, from data/raw (read-only), the MaDI-Bench gold, the GICS
   # taxonomy and the raw source tables; writes data/runs/$RUN_ID/, then exits (nonzero on
   # failure, including when that folder exists).
-  # RUN_ID optionally names a run for this service's default command. `just run` overrides
-  # the command and lets fusion generate a new run ID, with a suffix when needed.
+  # RUN_ID optionally names a run for this service's default command.
   # Compose interpolates every service, even outside the active profiles, so a required
   # ${RUN_ID:?} would break `just app`.
   # This service's default command uses CLUSTERS=gold: the benchmark's clusters, which measure
-  # fusion alone. `just run` explicitly passes --clusters pipeline instead.
+  # fusion alone.
   # CLUSTERS=pipeline reads matching's data/matching/membership.csv; with the matching
   # profile active, fusion waits for matching to exit, and without it the dependency is skipped.
-  # `just run` runs each stage with --no-deps and stops before fusion if matching fails.
+  # `just run` overrides the command, explicitly passes --clusters pipeline, and lets fusion
+  # generate a new run ID, with a suffix when needed. It runs each stage with --no-deps and
+  # stops before fusion if matching fails.
   # `just fusion-run` runs this service alone (--no-deps) with its own options.
   fusion:
     build: ./containers/fusion
