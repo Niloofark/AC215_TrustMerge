@@ -38,16 +38,20 @@ def _prf(df: pd.DataFrame) -> dict[str, float | int]:
             "pairs": int(len(df)), "matches_in_gold": int(df["label"].sum())}
 
 
+class MembershipError(ValueError):
+    """The membership file cannot be graded (a missing column, or a record without an id or listed twice)."""
+
+
 def evaluate_membership(membership: pd.DataFrame, task_dir: Path, split: str) -> dict[str, Any]:
     """Pair-level scores, overall and per pair file, plus how many labelled records the membership covers."""
     missing = {"record_id", "cluster_id"} - set(membership.columns)
     if missing:
-        raise ValueError(f"membership lacks the column(s) {sorted(missing)}")
+        raise MembershipError(f"membership lacks the column(s) {sorted(missing)}")
     if membership["record_id"].isna().any():
-        raise ValueError("membership has rows without a record_id")
+        raise MembershipError("membership has rows without a record_id")
     duplicated = membership["record_id"].astype(str).duplicated()
     if duplicated.any():
-        raise ValueError(f"membership lists {int(duplicated.sum())} record_id(s) more than once; "
+        raise MembershipError(f"membership lists {int(duplicated.sum())} record_id(s) more than once; "
                          "each record needs one cluster")
     # a record without a cluster_id is treated as unmatched (not as one shared "nan" cluster)
     known = membership.dropna(subset=["cluster_id"])

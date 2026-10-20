@@ -69,3 +69,10 @@ def test_reasons_name_the_right_cause():
            CandidateView(value="101.5", sources=["dbpedia"], record_ids=["d1"])]
     assert explain(two, "100", 0.75, agreeing=2, total_sources=2, attribute="assets") == \
         "All 2 sources agree (within tolerance). Confidence 0.75."
+
+
+def test_two_values_without_words_agree_as_in_the_app():
+    # the app's _same_words compares word sets, so two punctuation-only values agree
+    assert values_agree("name", "—", "...")
+    assert values_agree("city", "!!", "?")
+    assert not values_agree("name", "—", "Acme")

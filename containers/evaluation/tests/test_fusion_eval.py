@@ -80,4 +80,13 @@ def test_a_broken_scores_json_does_not_stop_grading(bench, tmp_path) -> None:
     run, _ = _run_from_gold(bench, tmp_path)
     (run / "scores.json").write_text("[1, 2]")
     scores = evaluate_run(run, bench, "validation")
-    assert scores["overall_accuracy_all_gold"] == 1.0 and "run_scores_json_agrees" not in scores
+    assert scores["overall_accuracy_all_gold"] == 1.0
+    assert scores["run_scores_json_agrees"] is None and "could not be read" in scores["run_scores_json_note"]
+    (run / "scores.json").write_text(json.dumps({"test": {"overall_accuracy_all_gold": 0.8}}))
+    scores = evaluate_run(run, bench, "validation")
+    assert scores["run_scores_json_agrees"] is None and "no overall_accuracy_all_gold" in scores["run_scores_json_note"]
+
+
+def test_a_run_without_scores_json_has_no_agreement_key(bench, tmp_path) -> None:
+    run, _ = _run_from_gold(bench, tmp_path)
+    assert "run_scores_json_agrees" not in evaluate_run(run, bench, "validation")

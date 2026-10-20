@@ -17,10 +17,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import __version__
-from ._madi.fusion_score import load_table
+from ._madi.fusion_score import SubmissionError, load_table
 from .config import DEFAULT_BENCH, DEFAULT_OUT, MADI_COMMIT
-from .fusion_eval import evaluate_run, gold_version, task_dir
-from .matching_eval import evaluate_membership
+from .fusion_eval import SplitMismatch, evaluate_run, gold_version, task_dir
+from .matching_eval import MembershipError, evaluate_membership
+
+# Problems with the input, shown as one line. Anything else (a bug) keeps its full traceback.
+INPUT_ERRORS = (SplitMismatch, SubmissionError, MembershipError, OSError)
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -40,6 +43,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         p.add_argument("--bench", default=DEFAULT_BENCH, help="benchmark folder with the gold (pinned commit)")
         p.add_argument("--out-root", default=DEFAULT_OUT, help="where the JSON result is written")
     args = ap.parse_args(argv)
+    if getattr(args, "name", None) and (Path(args.name).name != args.name or args.name in (".", "..")):
+        ap.error("--name is a file name, not a path (the result is always written inside --out-root)")
     if args.split == "test" and not args.final:
         ap.error("--split test needs --final: tune on validation; the test set is scored once, at the end.")
     return args
@@ -58,7 +63,9 @@ def main(argv: list[str] | None = None) -> Path:
         else:
             source = Path(args.membership)
             scores = evaluate_membership(load_table(source), task_dir(args.bench), args.split)
-    except (ValueError, OSError) as err:  # wrong split, missing or malformed input: a clear message, not a traceback
+    except INPUT_ERRORS as err:  # wrong split, missing or malformed input: a clear message, not a traceback
+        if os.environ.get("TM_EVAL_DEBUG"):  # TM_EVAL_DEBUG=1 shows the full traceback instead
+            raise
         raise SystemExit(f"tm-eval: {err}") from err
     if args.what == "fusion":
         name = source.name

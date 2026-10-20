@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from trustmerge_eval.matching_eval import evaluate_membership, load_pairs
+from trustmerge_eval.matching_eval import MembershipError, evaluate_membership, load_pairs
 
 
 def _membership_from_true_pairs(pairs: pd.DataFrame) -> pd.DataFrame:
@@ -30,9 +30,11 @@ def test_perfect_clusters_score_one(bench) -> None:
     task = bench / "use cases/companies/base"
     pairs = load_pairs(task, "validation")
     scores = evaluate_membership(_membership_from_true_pairs(pairs), task, "validation")
-    assert scores["overall"]["recall"] == 1.0
-    # linking all true pairs can also join a few labelled non-matches (one record matched to two others)
-    assert scores["overall"]["precision"] >= 0.95
+    overall = scores["overall"]
+    # the validation pairs have 335 true matches; linking them joins no labelled non-match, so the score is exact
+    assert overall["tp"] == overall["matches_in_gold"] == 335
+    assert overall["fp"] == 0 and overall["fn"] == 0
+    assert overall["precision"] == overall["recall"] == overall["f1"] == 1.0
 
 
 def test_every_record_alone_finds_no_matches(bench) -> None:
@@ -57,11 +59,11 @@ def test_empty_cluster_ids_do_not_become_one_shared_cluster(bench) -> None:
 def test_a_record_listed_twice_is_an_error(bench) -> None:
     task = bench / "use cases/companies/base"
     twice = pd.DataFrame({"record_id": ["a", "a"], "source": "x", "cluster_id": ["1", "2"]})
-    with pytest.raises(ValueError, match="more than once"):
+    with pytest.raises(MembershipError, match="more than once"):
         evaluate_membership(twice, task, "validation")
 
 
 def test_a_membership_without_cluster_ids_is_an_error(bench) -> None:
     task = bench / "use cases/companies/base"
-    with pytest.raises(ValueError, match="lacks the column"):
+    with pytest.raises(MembershipError, match="lacks the column"):
         evaluate_membership(pd.DataFrame({"record_id": ["a"], "source": ["x"]}), task, "validation")

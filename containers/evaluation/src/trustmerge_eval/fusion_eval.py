@@ -62,18 +62,27 @@ def evaluate_run(run_dir: str | Path, bench: str | Path, split: str) -> dict[str
     result = {k: official[k] for k in KEYS if k in official}
 
     # The run may carry its own scores.json (fusion scores itself); report whether it agrees with this grader.
-    reported = _reported_accuracy(run_dir / "scores.json", split)
-    if reported is not None:
-        result["run_scores_json_agrees"] = abs(reported - result["overall_accuracy_all_gold"]) < 1e-12
+    # No scores.json: no key. A scores.json that cannot be compared: None, with a note saying why.
+    own = run_dir / "scores.json"
+    if own.is_file():
+        reported, problem = _reported_accuracy(own, split)
+        if reported is None:
+            result["run_scores_json_agrees"] = None
+            result["run_scores_json_note"] = problem
+        else:
+            result["run_scores_json_agrees"] = abs(reported - result["overall_accuracy_all_gold"]) < 1e-12
     return result
 
 
-def _reported_accuracy(path: Path, split: str) -> float | None:
-    """The accuracy a run reports for itself in scores.json, or None when there is none or it cannot be read."""
-    if not path.is_file():
-        return None
+def _reported_accuracy(path: Path, split: str) -> tuple[float | None, str | None]:
+    """(accuracy, None) from a run's scores.json, or (None, reason) when it cannot be compared."""
     try:
         value = json.loads(path.read_text(encoding="utf-8")).get(split, {}).get("overall_accuracy_all_gold")
-        return float(value) if value is not None else None
-    except (ValueError, TypeError, AttributeError):  # unreadable or unexpected content: nothing to compare
-        return None
+    except (ValueError, AttributeError) as err:  # bad JSON or UTF-8, or not a JSON object per split
+        return None, f"scores.json could not be read ({err})"
+    if value is None:
+        return None, f"scores.json has no overall_accuracy_all_gold for the {split} split"
+    try:
+        return float(value), None
+    except (TypeError, ValueError):
+        return None, f"scores.json has a non-numeric accuracy ({value!r})"

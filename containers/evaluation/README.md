@@ -47,6 +47,10 @@ Without Docker, from this folder: `uv run tm-eval fusion --run ../../data/runs/<
 A fusion run is graded on the split it was fused on: if its `run.json` names another split, was fused without gold
 (`--split none`), or cannot be read, `tm-eval` stops with an error instead of grading it against the wrong gold.
 
+Input problems (a missing file, the wrong split, a malformed membership) stop with a one-line `tm-eval:` message;
+set `TM_EVAL_DEBUG=1` to see the full traceback. Any other error keeps its traceback. If a run's `scores.json` exists
+but cannot be compared, the result has `"run_scores_json_agrees": null` and a `run_scores_json_note` saying why.
+
 A labelled pair counts as a predicted match when both records are in the same cluster; a record missing from the
 membership, or with an empty `cluster_id`, is predicted "no match". A `record_id` listed twice is an error.
 
