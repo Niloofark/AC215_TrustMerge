@@ -378,15 +378,17 @@ The recipe runs these stages in order, stopping if any command fails:
 
 The launcher enables the `pipeline` and `matching` profiles so Compose can resolve the service definitions, while `--no-deps` keeps each stage explicit. Stage logs appear in the terminal. Fusion saves its own `run.log` and `manifest.json` in the run folder, and matching saves its manifest in `data/matching/`. The Git commit is passed to matching and fusion, with `-dirty` appended when the working tree differs. DVC recording is a separate step.
 
-Record generated runs explicitly. If you need the shared runs, restore them with `just data-pull` **before** running the pipeline. Review `dvc status data/runs.dvc` before and after the run so that recording your local folder does not omit shared runs, then:
+Record generated runs explicitly. If you need the shared runs, restore them with `just data-pull` **before** running the pipeline. Then:
 
 ```bash
-just data-record              # check fusion runs are complete, then update data/runs.dvc
+just data-record              # check shared data and run completeness, then update the pointer
 just data-push                 # needs the team key; upload before pushing the Git pointer
 git add data/runs.dvc          # commit this pointer with the corresponding changes
 ```
 
-`just data-record` refuses to record a fusion folder containing `run.log` without its completion manifest, `manifest.json`; imported runs without `run.log` are allowed. After a failed fusion run, inspect the incomplete folder and manually remove it or move it outside `data/runs/` before recording. Cleanup is manual. See [Data versioning](#data-versioning) for setup.
+`just data-record` requires installed DVC (`just dvc-setup`) and checks individual DVC entries before updating the pointer. It allows added or modified outputs, but stops for missing cache entries or deleted, renamed, or unknown entries in either committed or uncommitted changes. If shared data is missing, back up new local run folders **outside `data/runs/`**, run `just data-pull`, restore the backed-up complete run folders, and retry `just data-record`.
+
+It also refuses a fusion folder containing `run.log` without its completion manifest, `manifest.json`; imported runs without `run.log` are allowed. After a failed fusion run, inspect the incomplete folder and manually remove it or move it outside `data/runs/` before recording. Cleanup is manual. See [Data versioning](#data-versioning) for setup.
 
 `just run` is the full MS2 pipeline. The oracle comparison is intentionally separate: run `just ingest` to refresh normalized inputs, `just fusion-run` to measure fusion alone with the benchmark's gold clusters, and `just app` when you need the review app. The gold clusters are not a perfect oracle: some also hold records of other companies ([evidence](docs/evidence/ms2-run/README.md#gold-clusters-are-not-clean)). Matching's output, `data/matching/`, is not versioned with DVC yet, so a pipeline run's `manifest.json` records the sha256 of the `membership.csv` it read. `just match` reruns matching alone on the committed `data/normalized/`, and `just eval-run matching --membership /data/matching/membership.csv` grades its clusters.
 
@@ -579,7 +581,7 @@ The root `justfile` defines the checks shared by GitHub Actions and the hooks:
 | `just openapi` | Refresh the OpenAPI snapshot and frontend types after API contract changes; requires frontend dependencies |
 | `just dvc-install` | Install the pinned DVC release as a uv tool |
 | `just dvc-setup [remote]` | Install DVC, run `dvc init` if needed, and optionally set the default remote |
-| `just data-record` | Refuse incomplete fusion runs, then update `data/runs.dvc` for the local runs; upload separately with `just data-push` |
+| `just data-record` | Check for missing shared data and incomplete fusion runs, then update `data/runs.dvc`; upload separately with `just data-push` |
 | `just data-push` / `just data-pull` / `just data-status` | Upload, download, or compare DVC-tracked data with the default remote; fail with a hint when none is set |
 | `just ingest` | Build the ingestion image and rewrite `data/normalized` through the Compose `ingestion` service |
 | `just run` | Run ingestion, matching, and fusion sequentially with matching's clusters, then start the API and app; record DVC outputs separately |

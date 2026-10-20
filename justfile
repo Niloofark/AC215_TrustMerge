@@ -73,15 +73,31 @@ dvc-setup remote="": dvc-install
 
 # Record completed fusion and imported runs in DVC.
 data-record:
-    #!/usr/bin/env sh
-    set -eu
+    #!/usr/bin/env bash
+    set -euo pipefail
+    dvc="$(uv tool dir --bin)/dvc"
+    if [ ! -x "$dvc" ]; then
+        echo "DVC is not installed. Run: just dvc-setup" >&2
+        exit 1
+    fi
     for run in data/runs/*/; do
         if [ -f "${run}run.log" ] && [ ! -f "${run}manifest.json" ]; then
             echo "Incomplete fusion run: $run. Inspect and remove it before recording data/runs." >&2
             exit 1
         fi
     done
-    "$(uv tool dir --bin)/dvc" add data/runs
+    "$dvc" data status --granular --json data/runs | uv run --quiet --python 3.12 python -c '
+    import json, sys
+    status = json.load(sys.stdin)
+    unsafe = status.get("not_in_cache") or any(
+        status.get(part, {}).get(kind)
+        for part in ("committed", "uncommitted")
+        for kind in ("deleted", "unknown", "renamed")
+    )
+    if unsafe:
+        sys.exit("Cannot record missing or unverifiable shared runs. Back up new local runs, restore shared runs with just data-pull, then retry.")
+    '
+    "$dvc" add data/runs
 
 # Upload DVC-tracked data (the data/*.dvc pointers) to the default remote
 data-push: (_dvc-remote "push")
@@ -147,6 +163,7 @@ run:
     set -euo pipefail
     export COMPOSE_PROFILES=pipeline,matching
     GIT_SHA="$(git rev-parse HEAD)"
+    # Re-recording the run pointer does not change the code in the images.
     if [ -n "$(git status --porcelain -- . ':(exclude)data/runs.dvc')" ]; then
         GIT_SHA="$GIT_SHA-dirty"
     fi
