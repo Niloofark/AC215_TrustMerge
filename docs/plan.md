@@ -24,7 +24,7 @@ Sources: MS1 proposal, the AC215 Milestone 2 page, the MaDI-Bench README, and th
 | Owner | Part | Produces | Consumes |
 |---|---|---|---|
 | Andrew | `ingestion`, `preprocessing` (PyDI normalization), DVC | `data/raw/madi/` (MaDI-Bench `use cases/companies/base`, pinned SHA), normalized source tables, DVC remote on GCS | nothing |
-| Andrew (matching), Niloofar (evaluation), from 20 Oct | `matching` + `evaluation` | correspondences **with match scores**, `membership.csv` (record_id, source, cluster_id), `tm-eval` wrapper around `madi-score-fusion` writing `data/eval/<run>.json` | normalized tables |
+| Andrew (matching, to confirm), Niloofar (evaluation), from 20 Oct | `matching` + `evaluation` | correspondences **with match scores**, `membership.csv` (record_id, source, cluster_id), `tm-eval` wrapper around `madi-score-fusion` writing `data/eval/<run>.json` | normalized tables |
 | Niloofar | `fusion` (rules) + error analysis | `fused.csv` (`_id` + 9 target attributes) from Forbes > DBpedia > FullContact priority, candidate table, error-analysis notebook | membership + normalized tables |
 | Farzin | `api` + `frontend` | FastAPI service, UI with the three wireframe screens | `fused.csv`, `membership.csv`, `data/eval/*.json` |
 

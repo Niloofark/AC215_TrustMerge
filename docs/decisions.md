@@ -18,7 +18,7 @@ What we have agreed on, newest first. "Proposed" means we still talk it through 
 
 | # | Decision | Why |
 |---|---|---|
-| 1 | Who leads what: Andrew data preparation and DVC; Niloofar fusion and the decision harness (confidence, curves, thresholds, bootstrap, error analysis); Farzin API, frontend, `docker-compose.yml`, `Makefile`, VM; blocking, matching and benchmark scoring (`tm-eval`) as in #18. Everyone reviews and understands all parts | Clear lead for each part, and no duplicated curve/bootstrap code |
+| 1 | Who leads what: Andrew data preparation and DVC; Niloofar fusion and the decision harness (confidence, curves, thresholds, bootstrap, error analysis); Farzin API, frontend, `docker-compose.yml`, `Makefile`, VM; blocking, matching and benchmark scoring (`tm-eval`) as in decision 18. Everyone reviews and understands all parts | Clear lead for each part, and no duplicated curve/bootstrap code |
 | 2 | `tm-eval` (evaluation) reports the official benchmark scores; fusion computes accept/review metrics. Both use the pinned MaDI-Bench comparator; a test checks they agree | One scorer, no drift |
 | 3 | 8 target attributes (`name, founded, country, city, industry, assets, revenue, keypeople`) | MaDI-Bench target schema; `id` is the identifier, not an attribute |
 | 4 | `fused.csv` comes from the **tuned** rules; naive is reported as a comparison | Tuned rules are the MS2 fusion baseline |
