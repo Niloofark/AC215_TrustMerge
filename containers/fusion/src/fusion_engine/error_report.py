@@ -213,7 +213,7 @@ def run(madi_full: Path, bench: Path, ours: list[tuple[str, Path]], out: Path) -
     return cells
 
 
-def cli(argv=None) -> None:
+def cli(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--madi-full", required=True, help="full MaDI-Bench clone (stored outputs of P1, P3, P4)")
     ap.add_argument("--bench", default="/data/raw/madi", help="MaDI-Bench inputs (gold, raw sources)")

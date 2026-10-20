@@ -86,3 +86,15 @@ services:
     depends_on:
       api:
         condition: service_healthy
+
+  # Evaluation (pipeline stage, the grader). Opt-in: `just eval-run fusion --run /data/runs/<run_id>`.
+  # Reads a run folder or a membership.csv and the gold in data/raw/madi, writes data/eval/<name>_<split>.json.
+  evaluation:
+    build: ./containers/evaluation
+    image: trustmerge-evaluation
+    profiles: ["pipeline"]
+    environment:
+      GIT_SHA: ${GIT_SHA:-}
+    volumes:
+      - ./data:/data
+      - ./data/raw:/data/raw:ro

@@ -1,10 +1,10 @@
 # TrustMerge: Knowing When to Trust the Merge
 
-AC215 Fall 2026 project by Niloofar Karimi, Lily Nguyen, Farzin Golkhosh, and Andrew Russo.
+AC215 Fall 2026 project by Niloofar Karimi, Farzin Golkhosh, and Andrew Russo.
 
 Organizations hold the same company under different names across systems, and the copies disagree. TrustMerge fuses company records from Forbes, DBpedia, and FullContact (the Companies task of [MaDI-Bench](https://github.com/wbsg-uni-mannheim/MaDI-Bench)) and gives every fused value a confidence. Values above a threshold are accepted automatically. The rest go to a reviewer with the candidate values and their sources. The goal is to raise the share of values accepted automatically while keeping the error rate of accepted values below a chosen tolerance.
 
-Ingestion (which also normalizes the source tables), fusion, the API, and the review app are implemented, and `just run` runs them end to end ([Run the whole pipeline](#run-the-whole-pipeline)). Matching and evaluation are scaffolds; until matching exists, fusion uses the benchmark's gold clusters as a stand-in. The API scores each value's confidence from source agreement, with the same formula as fusion; see the [API README](containers/api/README.md) for the scoring rules.
+Ingestion (which also normalizes the source tables), fusion, the API, and the review app are implemented, and `just run` runs them end to end ([Run the whole pipeline](#run-the-whole-pipeline)). Evaluation grades runs and matching output with the benchmark's own scorer (`just eval-run`). Matching is a scaffold; until it exists, fusion uses the benchmark's gold clusters as a stand-in. The API scores each value's confidence from source agreement, with the same formula as fusion; see the [API README](containers/api/README.md) for the scoring rules.
 
 ## Milestone 2 deliverables
 
@@ -14,7 +14,7 @@ TrustMerge works on tables, not text or images, so the course's track for vision
 |---|---|
 | Screenshot of running instances | [running-containers.png](docs/screenshots/running-containers.png): the four containers on local Docker after `just run` ([Run the whole pipeline](#run-the-whole-pipeline)) |
 | Dockerfiles and build instructions | A `Dockerfile` in each `containers/<name>/`. `just run` builds the four images; without just, `docker compose --profile pipeline build` |
-| `pyproject.toml` with uv for each container | `containers/ingestion`, `containers/fusion`, and `containers/api`, each with a `uv.lock`. The frontend is TypeScript (`package.json` and `package-lock.json`). `containers/matching` and `containers/evaluation` are scaffolds with only a Dockerfile |
+| `pyproject.toml` with uv for each container | `containers/ingestion`, `containers/fusion`, `containers/evaluation`, and `containers/api`, each with a `uv.lock`. The frontend is TypeScript (`package.json` and `package-lock.json`). `containers/matching` is a scaffold with only a Dockerfile |
 | `docker-compose.yml` and scripts | [docker-compose.yml](docker-compose.yml), with the batch stages in the `pipeline` profile, and the [justfile](justfile) |
 | Pipeline that runs with one command | `just run`: ingestion, then fusion, then the API and the review app on the new run |
 | Pipeline documentation and exact run instructions | [Architecture](#architecture), [Data flow](#data-flow), and [Run the whole pipeline](#run-the-whole-pipeline) |
@@ -32,7 +32,8 @@ TrustMerge works on tables, not text or images, so the course's track for vision
 | `justfile` | Project commands for running the pipeline and the app, tests, API generation, and P1 imports (`just --list`) |
 | `containers/ingestion` | Schema matching, PyDI normalization, and one cleaned CSV per source; ingestion and normalization share this one container ([README](containers/ingestion/README.md)) |
 | `containers/fusion` | Fusion baselines, per-value confidence, accept/review decisions, thresholds, and error analysis ([README](containers/fusion/README.md)) |
-| `containers/matching`, `containers/evaluation` | Scaffolds for the remaining pipeline stages |
+| `containers/evaluation` | The grader: scores fusion runs and matching output against the MaDI-Bench gold with the benchmark's own scorer ([README](containers/evaluation/README.md)) |
+| `containers/matching` | Scaffold for entity matching |
 | `containers/api` | FastAPI service: runs, review queue, decisions, provenance export ([README](containers/api/README.md)) |
 | `containers/frontend` | React review app ([README](containers/frontend/README.md)) |
 | `data/raw/madi/` | Committed MaDI-Bench inputs at the team-pinned revision ([provenance](data/raw/madi/SOURCE.md)) |
@@ -170,7 +171,7 @@ flowchart TB
 
 Ingestion, fusion, and the P1 importer are batch jobs that a team member starts by hand. `just run` runs ingestion and then fusion as one-shot Compose services in the `pipeline` profile, then starts the API and the web server on the new run ([Run the whole pipeline](#run-the-whole-pipeline)). Ingestion also runs alone through `just ingest`, or interactively through `containers/ingestion/docker-shell.sh` ([Run ingestion](#run-ingestion)), and fusion alone through `just fusion-run`. The importer runs through `just import-p1`, which starts `tm-import-pydi` in a one-off container of the API image ([Import the stored P1 fusion run](#import-the-stored-p1-fusion-run)). For frontend development, `just frontend-dev` serves the app with Vite on :5173 and proxies `/api` to the API on :9000.
 
-The matching and evaluation containers are scaffolds, and Compose does not start them. Until matching exists, fusion reads the benchmark's gold clusters (`--clusters gold`) as an oracle stand-in for matching's output. There is no separate preprocessing container: its planned role in [docs/plan.md](docs/plan.md), PyDI normalization, is done by ingestion in the same container.
+The matching container is a scaffold, and Compose does not start it. Evaluation runs on demand with `just eval-run` (Compose profile `pipeline`). Until matching exists, fusion reads the benchmark's gold clusters (`--clusters gold`) as an oracle stand-in for matching's output. There is no separate preprocessing container: its planned role in [docs/plan.md](docs/plan.md), PyDI normalization, is done by ingestion in the same container.
 
 ## Data flow
 
@@ -420,7 +421,7 @@ Confidence is the smoothed share of sources that agree with the fused value. It 
 
 Next, for MS3, following the [project plan](docs/plan.md#7-roadmap-after-ms2) and the [decision log](docs/decisions.md):
 
-- **Matching** (Lily, with Splink) replaces the gold clusters, so the pipeline runs without the oracle and cluster errors become measurable.
+- **Matching** (with Splink) replaces the gold clusters, so the pipeline runs without the oracle and cluster errors become measurable.
 - **Calibrated confidence**: a logistic regression on candidate features (agreement, source, recency, value validity, match probability), calibrated out-of-fold on validation, replaces the agreement share. The API already uses a candidate `score` column as the confidence when a run supplies one.
 - **Evaluation** moves the benchmark scoring into its own container (`tm-eval`), checked against fusion's scorer.
 - **Known gaps** to close: the engine and the API group equal values differently in one case (the [evidence](docs/evidence/ms2-run/README.md#confidence-and-the-auto-accept-threshold) explains it), and the review decisions in `data/reviews/` are not yet versioned with DVC.
@@ -479,7 +480,7 @@ just data-push                          # upload before pushing the commit, so t
 | ingestion | `data/raw/madi/use cases/companies/base/input/` and the cached `data/normalized/schema_mapping.csv` | `data/raw/madi/SOURCE.md` and `data/normalized/manifest.json` |
 | matching | `data/normalized/*.csv` (planned) | Planned |
 | fusion | `data/normalized/*.csv`, `sources.json`, and, from `data/raw/madi/`, the gold clusters, the gold labels, the GICS taxonomy, and the raw source tables (only to classify errors); with `CLUSTERS=pipeline`, matching's `data/matching/membership.csv` replaces the gold clusters | A `manifest.json` in each run folder ([team guide](docs/team_guide.md), section 5.6): code version, Git commit, MaDI-Bench commit and gold version, split, method, clusters, parameters, and the sha256 of every normalized input. The run folders are versioned through `data/runs.dvc` |
-| evaluation | Fusion runs and MaDI-Bench gold labels (planned) | Planned |
+| evaluation | A run folder (`fused.csv`, `membership.csv`) or a `membership.csv`, and the MaDI-Bench gold in `data/raw/madi/` | Each result in `data/eval/` records the evaluation version, the MaDI-Bench commit, the Git commit, and the sha256 of every input |
 | api | Stored fusion runs and its own reviewer decisions under `data/`, plus a bundled P1 sample run committed with its code; the [API README](containers/api/README.md) has the layout | Not recorded by the API itself: it serves whichever run folders exist. `data/runs/`, which holds the fusion and imported runs, is tracked by DVC; the decision logs are not yet. Its code, the sample, and its dependencies are fixed by the Git commit and `containers/api/uv.lock` |
 | frontend | Nothing from `data/`; it calls the API | The Git commit, `package-lock.json`, and the API contract snapshot `containers/frontend/openapi.json` |
 
@@ -498,7 +499,7 @@ This writes `data/runs/p1_stored/`, which the app can load. The import requires 
 Relative import paths are resolved from the repository root. Quote paths that contain spaces,
 for example `just import-p1 "/path/to/MaDI Bench"`.
 
-The imported run is versioned with DVC, so teammates with the service-account key can run `just data-pull` instead. After a reimport changes it, run `dvc add data/runs` and `just data-push`, then commit `data/runs.dvc`. Fusion runs share the folder and the pointer, so the same `dvc add data/runs` records both.
+The imported run is versioned with DVC, so teammates with the service-account key can run `just data-pull` instead. After a reimport changes it, run `dvc add data/runs` and `just data-push`, then commit `data/runs.dvc`. Fusion runs share the folder and the pointer, so the same `dvc add data/runs` records both. `just data-pull` restores `data/runs/` to the pushed version and can replace run folders that were never added, so add and push the runs you want to keep first.
 
 ## Development and checks
 
@@ -519,6 +520,8 @@ The root `justfile` defines the checks shared by GitHub Actions and the hooks:
 | `just api-lint` / `just api-format-check` | API Ruff lint and formatting checks |
 | `just api-shell` | Open the API container's development shell; run `uvicorn_server` inside for hot reload |
 | `just fusion-test` | Fusion tests (benchmark-equivalence tests run when a full MaDI-Bench clone is present) |
+| `just eval-test` | Evaluation tests (use the committed benchmark gold) |
+| `just eval-run fusion --run /data/runs/<run_id>` | Grade a run in Docker; writes `data/eval/<run_id>_validation.json` (`just eval-run matching --membership ...` grades matching) |
 | `just fusion-run` | Run fusion in Docker into `data/runs/`; pass options after the command, e.g. `just fusion-run --method naive --split validation --clusters gold` (see the [fusion README](containers/fusion/README.md)) |
 | `just frontend-dev` | Install frontend dependencies and start Vite on :5173; requires the API on :9000 |
 | `just frontend-test` / `just frontend-build` | Frontend tests, TypeScript checks, and production build |

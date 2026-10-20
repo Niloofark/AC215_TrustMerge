@@ -1,0 +1,7 @@
+# Files kept out of the Docker build context (local env, caches)
+.venv
+.pytest_cache
+__pycache__
+**/__pycache__
+tests
+.DS_Store

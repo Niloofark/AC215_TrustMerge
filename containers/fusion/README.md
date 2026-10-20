@@ -16,7 +16,7 @@ accuracy-coverage curve, tolerance thresholds and error analysis on the MaDI-Ben
 
 ## Outputs
 
-One folder per run, `/data/runs/<run_id>/`, with `run_id = <YYYYMMDD-HHMM>_<method>_<split>_<clusters>` (`-2`, `-3`, ... is added if that folder already exists). The first five files are the API's run-folder format ([API README](../api/README.md)); the app ignores the rest.
+One folder per run, `/data/runs/<run_id>/` (versioned with DVC as part of `data/runs`; see the root README, Data versioning), with `run_id = <YYYYMMDD-HHMM>_<method>_<split>_<clusters>` (`-2`, `-3`, ... is added if that folder already exists). The first five files are the API's run-folder format ([API README](../api/README.md)); the app ignores the rest.
 
 | File | Description |
 |---|---|

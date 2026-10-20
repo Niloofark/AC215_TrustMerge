@@ -18,7 +18,8 @@ Each of us leads one part, and everyone helps, reviews and understands the whole
 | Part | Led by | Main pieces |
 |---|---|---|
 | Data ingestion and preparation (PyDI normalization), data versioning (DVC) | Andrew | `containers/ingestion`, `containers/preprocessing`, `data/raw/`, `data/normalized/` |
-| Blocking, matching (Splink) and benchmark scoring (`tm-eval`) | Lily | `containers/matching`, `containers/evaluation`, `data/matching/`, `data/eval/` |
+| Blocking and matching (Splink or PyDI) | Andrew (asked, 20 Oct; Lily left the course) | `containers/matching`, `data/matching/` |
+| Benchmark scoring (`tm-eval`) | Niloofar (from 20 Oct) | `containers/evaluation`, `data/eval/` |
 | Fusion and the decision harness: rules, confidence, accuracy-coverage curves, thresholds, bootstrap, error analysis | Niloofar | `containers/fusion`, `data/runs/` |
 | API, frontend, `docker-compose.yml`, `justfile`, VM setup | Farzin | `containers/api`, `containers/frontend`, `data/reviews/` |
 
@@ -78,8 +79,7 @@ data/
   matching/pairs.csv           match probabilities for compared record pairs
   matching/membership.csv      which cluster each record belongs to
   runs/<run_id>/               one folder per fusion run, read by the app (files listed in 5.5)
-  eval/<run_id>.json           benchmark scores for a fusion run
-  eval/<run_id>_cells.parquet  per-cell results for a fusion run
+  eval/<name>_<split>.json     benchmark scores for a fusion run or a membership file (tm-eval)
   reviews/<run_id>.jsonl       reviewer actions from the app
 ```
 
@@ -133,9 +133,9 @@ Columns `record_id`, `source`, `cluster_id`. Every source record appears exactly
 
 `run_id`, `created_utc`, `container`, `code_version`, `git_sha`, `madi_commit`, `gold_version`, `split`, `method`, `clusters`, `inputs` (file path with its sha256), `params`.
 
-### 5.7 Benchmark scores: `eval/<run_id>.json` and `eval/<run_id>_cells.parquet` (from evaluation)
+### 5.7 Benchmark scores: `eval/<name>_<split>.json` (from evaluation, `tm-eval`)
 
-The JSON file holds the run details plus the scores from MaDI-Bench's `score_fusion` (`overall_accuracy_all_gold`, `overall_accuracy_evaluated`, `gold_coverage`, `attribute_cell_coverage`, `gold_cells_total`, `gold_cells_gradeable`, per-attribute accuracy). The parquet file has `anchor_id`, `attribute`, `fused_value`, `gold_value`, `correct`.
+`tm-eval fusion --run <run folder>` writes `eval/<run_id>_<split>.json`: the run details (evaluation version, MaDI-Bench commit, fusion gold version, git commit, sha256 of the inputs) plus the scores from MaDI-Bench's `score_fusion` (`overall_accuracy_all_gold`, `overall_accuracy_evaluated`, `gold_coverage`, `attribute_cell_coverage`, `gold_cells_total`, `gold_cells_gradeable`, per-attribute accuracy) and whether the run's own `scores.json` agrees. `tm-eval matching --membership <file>` writes `eval/matching_<folder>_<split>.json` with pair precision, recall and F1 on the benchmark's labelled pairs, overall and per source pair. The test split needs `--final`, and a run is only graded on the split it was fused on (its `run.json`). Per-cell results stay in fusion's `cells.csv`.
 
 From MS3, the JSON file also has a `cost` block for methods that call a model (Jev or an LLM): input and output tokens, cost in USD, and p50/p95 latency per 1,000 decisions, so we can compare methods on cost as well as accuracy.
 

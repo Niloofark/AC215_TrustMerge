@@ -1,0 +1,30 @@
+# Package definition for the evaluation container (managed with uv; versions locked in uv.lock).
+[project]
+name = "trustmerge-eval"
+version = "0.1.0"
+description = "TrustMerge evaluation: grades fusion runs and matching output against the MaDI-Bench gold"
+requires-python = ">=3.12,<3.13"  # team standard: Python 3.12 only
+dependencies = [
+    # same pandas/numpy bounds as MaDI-Bench (pinned commit), so the vendored scorer behaves identically
+    "pandas>=2.2,<3.0",
+    "numpy>=2.1,<2.2",
+]
+
+# Dev-only tools (not installed in the Docker image).
+[dependency-groups]
+dev = ["pytest>=8.0"]
+
+# Creates the `tm-eval` command.
+[project.scripts]
+tm-eval = "trustmerge_eval.cli:cli"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/trustmerge_eval"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
