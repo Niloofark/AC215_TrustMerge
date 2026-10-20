@@ -93,10 +93,11 @@ With no arguments the container runs `fusion-run --method tuned --split validati
 ## Tests
 
 ```bash
-MADI_BENCH=../../data/raw/madi uv run pytest
+uv run pytest                                          # 2 benchmark tests skip
+MADI_BENCH=/path/to/full/MaDI-Bench uv run pytest      # runs them too
 ```
 
-Benchmark tests are skipped when `MADI_BENCH` is not set.
+The two benchmark tests need a full MaDI-Bench clone, with `madi_bench/evaluation` and `results/`; `data/raw/madi` holds only the input files, so it does not qualify. They look at `MADI_BENCH`, then `data/upstream/madi`, then `data/raw/MaDI-Bench`, and skip when none is a full clone (`tests/conftest.py`).
 
 ## Code
 

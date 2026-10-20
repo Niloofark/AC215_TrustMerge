@@ -1,0 +1,25 @@
+# Checks against the running stack, 2026-10-19T17:45:25Z, after the second `just run`
+
+$ curl -fsS http://localhost:9000/api/health
+{"status":"ok","version":"0.1.0","runs":4}
+
+$ curl -fsS http://localhost:9000/api/runs | jq -c ".[] | {run_id, method, n_entities, n_cells, threshold}"
+{"run_id":"p1_sample","method":"P1 sample (39 entities)","n_entities":39,"n_cells":312,"threshold":0.75}
+{"run_id":"20261019-1741_tuned_validation_gold","method":"Fusion tuned rules","n_entities":100,"n_cells":800,"threshold":0.75}
+{"run_id":"20261019-1742_tuned_validation_gold","method":"Fusion tuned rules","n_entities":100,"n_cells":800,"threshold":0.75}
+{"run_id":"p1_stored","method":"P1 (MaDI-Bench stored output)","n_entities":1738,"n_cells":13904,"threshold":0.75}
+
+$ curl -fsS http://localhost:9000/api/runs/20261019-1742_tuned_validation_gold | jq -c .counts
+{"total":800,"auto_accepted":118,"needs_review":581,"unresolved":101,"reviewed":0,"pending_review":581}
+
+$ curl -fsS 'http://localhost:9000/api/runs/20261019-1742_tuned_validation_gold/cells?limit=3' | jq -c '{total, first: [.items[] | {cell_id, entity_name, attribute, fused_value, confidence, auto_status}]}'
+{"total":581,"first":[{"cell_id":"aa838cc231.industry","entity_name":"Amphenol","attribute":"industry","fused_value":"Electronic Equipment Instruments & Components","confidence":0.25,"auto_status":"needs_review"},{"cell_id":"a9028b3990.industry","entity_name":"China Communications Services","attribute":"industry","fused_value":"Diversified Telecommunication Services","confidence":0.25,"auto_status":"needs_review"},{"cell_id":"471085e029.industry","entity_name":"China Mobile","attribute":"industry","fused_value":"Diversified Telecommunication Services","confidence":0.25,"auto_status":"needs_review"}]}
+
+$ curl -fsS -o /dev/null -w "%{http_code} %{content_type}\n" http://localhost:3000/
+200 text/html
+
+$ curl -fsS http://localhost:3000/ | grep -o "<title>[^<]*</title>"
+<title>TrustMerge</title>
+
+$ curl -fsS -o /dev/null -w "%{http_code}\n" http://localhost:3000/api/health    # through the nginx proxy
+200

@@ -58,7 +58,7 @@ containers/<name>/
 docs/                    team_guide.md, decisions.md, shared_formats/
 data/                    not in git; versioned with DVC; mounted at /data
 docker-compose.yml       with the justfile: one command runs everything
-justfile                 (`just app`, `just fusion-run`, or `docker compose up`)
+justfile                 (`just run` for the whole pipeline, `just app` for the app alone)
 ```
 
 A few habits that keep the parts independent:

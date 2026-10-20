@@ -1,0 +1,14 @@
+trustmerge-fusion  | fusion container | python Python 3.12.15 | data at /data
+trustmerge-fusion  | 2026-10-19 17:41:30,807 INFO fusion fusion-engine 0.2.0 | run_id=20261019-1741_tuned_validation_gold
+trustmerge-fusion  | 2026-10-19 17:41:30,854 INFO fusion membership: 265 records in 100 clusters (gold) | normalized: 14016 records | pairs: none
+trustmerge-fusion  | 2026-10-19 17:41:30,858 WARNING fusion_engine.candidates 1 membership records have no normalized row
+trustmerge-fusion  | 2026-10-19 17:41:30,864 INFO fusion industry mapped to GICS (flagged): 135 candidate values changed, 28 ambiguous (taxonomy: /data/raw/madi/use cases/companies/base/input/schemamatching/GICS_Industry_Taxonomy.csv)
+trustmerge-fusion  | 2026-10-19 17:41:30,871 INFO fusion candidates: 1258 rows, 699 (cluster, attribute) groups
+trustmerge-fusion  | 2026-10-19 17:41:30,881 INFO fusion gold (validation, v2): 614 graded cells in 100 records; 100 records have a cluster
+trustmerge-fusion  | 2026-10-19 17:41:32,526 INFO fusion rules: {'assets': 'rule:favour_sources[forbes>dbpedia>fullcontact]', 'city': 'rule:favour_sources[fullcontact>dbpedia>forbes]', 'country': 'rule:voting', 'founded': 'rule:earliest', 'industry': 'rule:voting', 'keypeople': 'rule:union', 'name': 'rule:voting', 'revenue': 'rule:favour_sources[forbes>dbpedia>fullcontact]'}
+trustmerge-fusion  | 2026-10-19 17:41:32,830 WARNING fusion_engine.candidates 1 membership records have no normalized row
+trustmerge-fusion  | 2026-10-19 17:41:32,908 INFO fusion accuracy (cells) 0.8730 | official all-gold 0.8730 | oracle ceiling 0.9039
+trustmerge-fusion  | 2026-10-19 17:41:32,908 INFO fusion at the app threshold 0.75: {'automation_rate': 0.19055374592833876, 'accepted': 117, 'error_rate': 0.017094017094017144, 'threshold': 0.75, 'errors': 2, 'error_ucb': 0.05283081097873662}
+trustmerge-fusion  | 2026-10-19 17:41:32,908 INFO fusion auto-accept at 1% (UCB): {'tolerance': 0.01, 'method': 'ucb', 'threshold': None, 'coverage': 0.0, 'accepted': 0, 'error_rate': None, 'error_ucb': None}
+trustmerge-fusion  | 2026-10-19 17:41:32,918 INFO fusion app view: {'threshold': 0.75, 'values': 800, 'auto_accepted': 117, 'needs_review': 582, 'unresolved': 101}
+trustmerge-fusion  | 2026-10-19 17:41:32,918 INFO fusion decisions: {'accept': 0, 'review': 699, 'unresolved': 0} | artifacts written to /data/runs/20261019-1741_tuned_validation_gold
