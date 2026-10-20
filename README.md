@@ -386,7 +386,7 @@ just data-push                 # needs the team key; upload before pushing the G
 git add data/runs.dvc          # commit this pointer with the corresponding changes
 ```
 
-`just data-record` requires installed DVC (`just dvc-setup`) and checks individual DVC entries before updating the pointer. It allows added or modified outputs, but stops for missing cache entries or deleted, renamed, or unknown entries in either committed or uncommitted changes. If shared data is missing, back up new local run folders **outside `data/runs/`**, run `just data-pull`, restore the backed-up complete run folders, and retry `just data-record`.
+`just data-record` requires installed DVC (`just dvc-setup`) and checks individual DVC entries before updating the pointer. It allows added or modified outputs, but stops for missing cache entries or deleted, renamed, or unknown entries in either committed or uncommitted changes. If shared data is missing, back up new local run folders **outside `data/runs/`**, run `just data-pull`, restore the backed-up complete run folders, and retry `just data-record`. If the local `data/runs.dvc` was already rewritten to omit shared runs, restore that pointer from a trusted Git commit before pulling.
 
 It also refuses a fusion folder containing `run.log` without its completion manifest, `manifest.json`; imported runs without `run.log` are allowed. After a failed fusion run, inspect the incomplete folder and manually remove it or move it outside `data/runs/` before recording. Cleanup is manual. See [Data versioning](#data-versioning) for setup.
 
