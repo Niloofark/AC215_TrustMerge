@@ -24,11 +24,11 @@ Sources: MS1 proposal, the AC215 Milestone 2 page, the MaDI-Bench README, and th
 | Owner | Part | Produces | Consumes |
 |---|---|---|---|
 | Andrew | `ingestion`, `preprocessing` (PyDI normalization), DVC | `data/raw/madi/` (MaDI-Bench `use cases/companies/base`, pinned SHA), normalized source tables, DVC remote on GCS | nothing |
-| Lily | `matching` + `evaluation` | correspondences **with match scores**, `membership.csv` (record_id, source, cluster_id), `tm-eval` wrapper around `madi-score-fusion` writing `data/eval/<run>.json` | normalized tables |
+| Andrew (matching), Niloofar (evaluation), from 20 Oct | `matching` + `evaluation` | correspondences **with match scores**, `membership.csv` (record_id, source, cluster_id), `tm-eval` wrapper around `madi-score-fusion` writing `data/eval/<run>.json` | normalized tables |
 | Niloofar | `fusion` (rules) + error analysis | `fused.csv` (`_id` + 9 target attributes) from Forbes > DBpedia > FullContact priority, candidate table, error-analysis notebook | membership + normalized tables |
 | Farzin | `api` + `frontend` | FastAPI service, UI with the three wireframe screens | `fused.csv`, `membership.csv`, `data/eval/*.json` |
 
-**Recommended upstream approach (for Andrew/Lily):** adapt the P1 `companies_workflow.ipynb` into a staged script rather than building from scratch. Commit the LLM-produced schema mapping as `mapping.json` so reruns need no OpenAI key. Day-1 fallback: DVC-track P1's stored `output/` as clusters `v0` so downstream work never waits.
+**Recommended upstream approach (for Andrew):** adapt the P1 `companies_workflow.ipynb` into a staged script rather than building from scratch. Commit the LLM-produced schema mapping as `mapping.json` so reruns need no OpenAI key. Day-1 fallback: DVC-track P1's stored `output/` as clusters `v0` so downstream work never waits.
 
 **TF suggestion (Shivas, relayed 10/12): Splink for matching.** It replaces only the matcher: tables already in the shared schema go in, and pairwise match probabilities plus clusters come out. Schema mapping and fusion stay as planned. Its clusters write directly to `membership.csv`. The pair probabilities need a new contract file (e.g. `pairs.csv`: `record_id_l, record_id_r, match_probability`) and feed the confidence model.
 
@@ -59,7 +59,7 @@ Decision to raise Monday: Streamlit (fast, Python only, fine for MS2–MS3) vers
 - Sun 19: slides; dry-run the 15-minute presentation; each member reads the other three parts.
 - Mon 20: open `milestone2` branch from main, submit commit hash before 10 PM ET.
 
-## 5. Evaluation harness (Lily, but everyone depends on it)
+## 5. Evaluation harness (Niloofar, but everyone depends on it)
 
 `tm-eval score --method <name> --split validation|test --fused … --membership … [--confidence col]` writes `data/eval/<run_id>.json`:
 
@@ -102,4 +102,4 @@ Classify each wrong validation cell, in this order: cluster error → value in n
 6. Streamlit or React for the frontend?
 7. Headline metric: coverage at 5% error using the upper confidence bound, or the point estimate?
 8. Who makes the slides and who presents which part?
-9. Splink (TF suggestion) as Lily's MS2 baseline matcher, or the PyDI matcher now and Splink in MS3? If Splink, what do we call the pairs file?
+9. Splink (TF suggestion) as the MS2 baseline matcher, or the PyDI matcher now and Splink in MS3? If Splink, what do we call the pairs file?

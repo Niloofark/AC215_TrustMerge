@@ -2,7 +2,7 @@
 
 What we have agreed on, newest first. "Proposed" means we still talk it through at the next meeting.
 
-## 2026-10-20 (Lily left the course)
+## 2026-10-20 (matching and evaluation reassigned)
 
 | # | Decision | Why |
 |---|---|---|
@@ -18,8 +18,8 @@ What we have agreed on, newest first. "Proposed" means we still talk it through 
 
 | # | Decision | Why |
 |---|---|---|
-| 1 | Who leads what: Andrew data preparation and DVC; Lily blocking, matching (Splink) and benchmark scoring (`tm-eval`); Niloofar fusion and the decision harness (confidence, curves, thresholds, bootstrap, error analysis); Farzin API, frontend, `docker-compose.yml`, `Makefile`, VM. Everyone reviews and understands all parts | Clear lead for each part, and no duplicated curve/bootstrap code |
-| 2 | Lily's `tm-eval` reports the official benchmark scores; fusion computes accept/review metrics. Both use the pinned MaDI-Bench comparator; a test checks they agree | One scorer, no drift |
+| 1 | Who leads what: Andrew data preparation and DVC; Niloofar fusion and the decision harness (confidence, curves, thresholds, bootstrap, error analysis); Farzin API, frontend, `docker-compose.yml`, `Makefile`, VM; blocking, matching and benchmark scoring (`tm-eval`) as in #18. Everyone reviews and understands all parts | Clear lead for each part, and no duplicated curve/bootstrap code |
+| 2 | `tm-eval` (evaluation) reports the official benchmark scores; fusion computes accept/review metrics. Both use the pinned MaDI-Bench comparator; a test checks they agree | One scorer, no drift |
 | 3 | 8 target attributes (`name, founded, country, city, industry, assets, revenue, keypeople`) | MaDI-Bench target schema; `id` is the identifier, not an attribute |
 | 4 | `fused.csv` comes from the **tuned** rules; naive is reported as a comparison | Tuned rules are the MS2 fusion baseline |
 | 5 | Fusion writes `fused.csv`, `candidates.csv`, `fusion_decisions.jsonl` per run in `data/runs/<run_id>/` (the app's run format) | The app reads fused.csv and candidates.csv and recomputes confidence itself; fusion_decisions.jsonl is kept for evaluation and audit |
