@@ -148,5 +148,5 @@ The new dirty check was tested on a clean tree, with only `data/runs.dvc` change
 
 ## Screenshots
 
-- [running-containers.png](../../screenshots/running-containers.png): the current terminal screenshot shows matching and fusion evaluation in Docker on 10/20, documented in the [verified Docker run](../../../README.md#verified-docker-run-and-evaluation). The original 10/19 container and image details remain in [compose-ps.txt](compose-ps.txt) and [docker-images.txt](docker-images.txt).
+- [running-containers.png](../../screenshots/running-containers.png): the current terminal screenshot shows the successful full Docker pipeline rerun `20261020-2254_tuned_validation_pipeline`, with ingestion, matching, and fusion exiting 0 and the API and frontend running; see the [verified Docker run](../../../README.md#verified-docker-run-and-evaluation). The original 10/19 container and image details remain in [compose-ps.txt](compose-ps.txt) and [docker-images.txt](docker-images.txt).
 - [review-fusion-run.png](../../screenshots/review-fusion-run.png): the Review screen of run `20261019-1742_tuned_validation_gold` at http://localhost:3000/runs/20261019-1742_tuned_validation_gold/review, with the queue searched for Qualcomm and its city value open, captured in a 1440 px wide headless Chromium window with no saved review decisions.

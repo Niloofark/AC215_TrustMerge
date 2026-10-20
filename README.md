@@ -12,7 +12,7 @@ TrustMerge works on tables, not text or images, so the course's track for vision
 
 | Deliverable | Where |
 |---|---|
-| Screenshot of running instances | [running-containers.png](docs/screenshots/running-containers.png): terminal screenshot of matching and fusion evaluation in Docker on 10/20. The full pipeline's [Compose status](docs/evidence/ms2-docker/logs/compose-ps.txt) records ingestion, matching, and fusion exiting 0, the healthy API, and the running web server |
+| Screenshot of running instances | [running-containers.png](docs/screenshots/running-containers.png): terminal screenshot of a successful `just run pipeline` on 10/20, showing ingestion, matching, and fusion exiting 0, the healthy API, and the running web server. The earlier run's [Compose status](docs/evidence/ms2-docker/logs/compose-ps.txt) records the same successful stage states |
 | Dockerfiles and build instructions | A `Dockerfile` in each of the six `containers/<name>/`. `just run pipeline` builds the five pipeline and app images (`just run` skips matching); `just eval-run` builds evaluation. Without just: `docker compose --profile pipeline --profile matching --profile eval build` |
 | `pyproject.toml` with uv for each container | `containers/ingestion`, `containers/matching`, `containers/fusion`, `containers/evaluation`, and `containers/api`, each with a `uv.lock`. The frontend is TypeScript (`package.json` and `package-lock.json`, installed with `npm ci`) |
 | `docker-compose.yml` and scripts | [docker-compose.yml](docker-compose.yml), with the batch stages in the `pipeline` profile (matching in `matching`, evaluation in `eval`), and the [justfile](justfile) |
@@ -415,9 +415,9 @@ just eval-run fusion --run /data/runs/20261020-2237_tuned_validation_pipeline
 
 Matching achieved **precision 0.9677, recall 0.8060, and pair F1 0.8795** over **948 labelled pairs** ([evaluation JSON](docs/evidence/ms2-docker/eval/matching_membership_validation.json)). Fusion achieved **0.7748 accuracy over all gold values**, covering **96 of 100 validation companies**; the evaluator agrees with the run's own scores ([evaluation JSON](docs/evidence/ms2-docker/eval/20261020-2237_tuned_validation_pipeline_validation.json)). These reproduce the earlier native-run results.
 
-![Terminal screenshot of Docker evaluation: matching pair F1 0.8795, precision 0.9677, recall 0.8060 over 948 labelled pairs, and fusion accuracy 0.7748 over 614 graded values](docs/screenshots/running-containers.png)
+![Terminal screenshot of just run pipeline: ingestion, matching, and fusion exited 0, the API is healthy, and the frontend is running](docs/screenshots/running-containers.png)
 
-*Matching and fusion evaluation in Docker for run `20261020-2237_tuned_validation_pipeline`.*
+*A later successful Docker rerun, `20261020-2254_tuned_validation_pipeline`, on commit `37a3858`: ingestion, matching, and fusion exited 0, and the API and frontend are running. The logs and evaluation results linked above are from run `20261020-2237_tuned_validation_pipeline`.*
 
 The [run manifest](docs/evidence/ms2-docker/results/manifest.json) records the code commit, data versions, parameters, and input hashes; [metrics.json](docs/evidence/ms2-docker/results/metrics.json) preserves the fusion results. The evaluation JSONs record the same base commit with a `-dirty` suffix for the working tree at grading time. Evidence files are copied from `data/logs/`, `data/eval/`, and the run folder, with only trailing whitespace removed from text logs, so they remain inspectable in GitHub without a DVC pull.
 
