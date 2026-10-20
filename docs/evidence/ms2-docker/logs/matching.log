@@ -1,0 +1,24 @@
+trustmerge-matching  | Architecture: x86_64
+trustmerge-matching  | Python version: Python 3.12.15
+trustmerge-matching  | UV version: uv 0.13.1 (x86_64-unknown-linux-gnu)
+trustmerge-matching  | cli.py
+trustmerge-matching  | 2026-10-20 22:39:07,555 INFO matching Step 1: read attribute types from /data/raw/madi/use cases/companies/base/input/schemamatching/target_schema.json
+trustmerge-matching  | 2026-10-20 22:39:07,555 INFO matching   {'name': 'text', 'founded': 'date', 'country': 'category', 'city': 'text', 'industry': 'category', 'assets': 'number', 'revenue': 'number', 'keypeople': 'list'}
+trustmerge-matching  | 2026-10-20 22:39:07,555 INFO matching Step 2: load normalized sources from /data/normalized
+trustmerge-matching  | 2026-10-20 22:39:07,698 INFO matching   dbpedia: 10085 records, attributes ['name', 'founded', 'country', 'city', 'industry', 'assets', 'revenue', 'keypeople']
+trustmerge-matching  | 2026-10-20 22:39:07,714 INFO matching   forbes: 2000 records, attributes ['name', 'country', 'industry', 'assets', 'revenue']
+trustmerge-matching  | 2026-10-20 22:39:07,730 INFO matching   fullcontact: 1931 records, attributes ['name', 'founded', 'country', 'city', 'keypeople']
+trustmerge-matching  | 2026-10-20 22:39:07,735 INFO matching Step 3: dbpedia-forbes compares ['name', 'country', 'industry', 'assets', 'revenue'], blocks on shared name words
+trustmerge-matching  | 2026-10-20 22:39:07,859 INFO matching Step 4: train dbpedia-forbes
+trustmerge-matching  | 2026-10-20 22:39:22,769 INFO matching   16987 pairs scored >= 0.01
+trustmerge-matching  | 2026-10-20 22:39:22,782 INFO matching Step 3: dbpedia-fullcontact compares ['name', 'founded', 'country', 'city', 'keypeople'], blocks on shared name words
+trustmerge-matching  | 2026-10-20 22:39:22,931 INFO matching Step 4: train dbpedia-fullcontact
+trustmerge-matching  | 2026-10-20 22:39:37,529 INFO matching   10109 pairs scored >= 0.01
+trustmerge-matching  | 2026-10-20 22:39:37,537 INFO matching Step 3: forbes-fullcontact compares ['name', 'country'], blocks on shared name words
+trustmerge-matching  | 2026-10-20 22:39:37,598 INFO matching Step 4: train forbes-fullcontact
+trustmerge-matching  | 2026-10-20 22:39:39,815 INFO matching   3332 pairs scored >= 0.01
+trustmerge-matching  | 2026-10-20 22:39:40,322 INFO matching Step 5: dbpedia-forbes keeps 1103 links at cutoff 0.01
+trustmerge-matching  | 2026-10-20 22:39:40,449 INFO matching Step 5: dbpedia-fullcontact keeps 1101 links at cutoff 0.01
+trustmerge-matching  | 2026-10-20 22:39:40,494 INFO matching Step 5: forbes-fullcontact keeps 834 links at cutoff 0.01
+trustmerge-matching  | 2026-10-20 22:39:40,518 INFO matching Step 6: 14016 records in 11166 clusters (1970 multi-record)
+trustmerge-matching  | 2026-10-20 22:39:40,621 INFO matching Step 7: wrote pairs.csv, membership.csv, metrics.json, manifest.json

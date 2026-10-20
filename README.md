@@ -18,7 +18,7 @@ TrustMerge works on tables, not text or images, so the course's track for vision
 | `docker-compose.yml` and scripts | [docker-compose.yml](docker-compose.yml), with the batch stages in the `pipeline` profile (matching in `matching`, evaluation in `eval`), and the [justfile](justfile) |
 | Pipeline that runs with one command | `just run pipeline`: ingestion, matching, fusion, then the API and the review app on the new run. `just run` swaps matching for the benchmark's gold clusters |
 | Pipeline documentation and exact run instructions | [Architecture](#architecture), [Data flow](#data-flow), and [Run the whole pipeline](#run-the-whole-pipeline) |
-| Evidence that it works end to end | [docs/evidence/ms2-run](docs/evidence/ms2-run/README.md): logs and timings of two runs and of a failure check. [trace-qualcomm.md](docs/evidence/ms2-run/trace-qualcomm.md) follows one company from its raw source rows to the API |
+| Evidence that it works end to end | [Verified Docker run and evaluation](#verified-docker-run-and-evaluation): ingestion, matching, fusion, the API, and the app, with stage logs and matching/fusion evaluation results. [docs/evidence/ms2-run](docs/evidence/ms2-run/README.md) preserves the earlier gold-cluster runs and failure check; [trace-qualcomm.md](docs/evidence/ms2-run/trace-qualcomm.md) follows one company from its raw source rows to the API |
 | Data versioning | Git for the inputs and normalized tables, DVC for the runs ([Data versioning](#data-versioning)). Ingestion and fusion each write a `manifest.json` with the code version, the MaDI-Bench commit, and the sha256 of the normalized tables |
 | Ingestion and preprocessing pipeline | [containers/ingestion](containers/ingestion/README.md): schema matching with Gemini (cached in Git) and PyDI normalization |
 | Baseline model, with datasets, hyperparameters, and versions | [containers/matching](containers/matching/README.md): an unsupervised Splink matcher, one model per pair of sources, with its blocking, comparison levels, and cutoff documented and each trained model saved in `data/matching/models/`. [containers/fusion](containers/fusion/README.md): rule-based fusion that picks one rule per attribute on the validation split. The chosen rules are in [tuned_rules.json](docs/evidence/ms2-run/results/tuned_rules.json); the parameters (tolerance, bootstrap samples, seed) and the code and data versions are in each run's [manifest.json](docs/evidence/ms2-run/results/manifest.json) |
@@ -377,7 +377,7 @@ just run            # the same without matching: fusion on the benchmark's gold 
 3. The one-shot `fusion` service starts once ingestion exits 0 and, with `pipeline`, once matching exits. Compose starts fusion even when matching fails, so the recipe then removes the run. It fuses the 100 validation companies with the tuned rules and writes `data/runs/<run_id>/` ([fusion README](containers/fusion/README.md)).
 4. The API starts after fusion, and the web server once the API is healthy.
 
-The recipe then checks that every one-shot stage exited 0 and that the API serves the new run, saves each stage's log and timing in `data/logs/<run_id>/` (ignored by Git), and prints the URLs. A clean `just run` takes about 35 seconds once the images are built; matching added about 35 seconds when run natively, outside Docker ( [matching evidence](docs/evidence/ms2-matching/README.md)). When a stage fails, it stops with an error, removes the run folder if fusion did not finish it or if ingestion or matching failed, and starts the API and the web server again on the existing runs. Run ids have minute resolution, so a second `just run` in the same minute stops with a message.
+The recipe then checks that every one-shot stage exited 0 and that the API serves the new run, saves each stage's log and timing in `data/logs/<run_id>/` (ignored by Git), and prints the URLs. The earlier gold-cluster `just run` took about 35 seconds once the images were built. The full Docker `just run pipeline` on 10/20 took 70 seconds to build the images and 85 seconds for pipeline and app startup; matching itself took 36.6 seconds ([verified run](#verified-docker-run-and-evaluation)). When a stage fails, it stops with an error, removes the run folder if fusion did not finish it or if ingestion or matching failed, and starts the API and the web server again on the existing runs. Run ids have minute resolution, so a second `just run` in the same minute stops with a message.
 
 Finally it records the new data version with `dvc add data/runs`. Commit the updated `data/runs.dvc`, then upload the runs with `just data-push`, which needs the team key ([Data versioning](#data-versioning)). `dvc add` records only the runs on your machine, so the recipe skips it, and says why, when `data/runs` did not match `data/runs.dvc` before the run (for example, when the committed runs were never pulled with `just data-pull`) or when a fusion run folder is unfinished.
 
@@ -393,6 +393,35 @@ docker compose --profile pipeline --profile matching up --build -d
 Leave out `CLUSTERS=pipeline` and `--profile matching` (and name the run `..._gold`) for the gold-cluster run. Repeat the `export` before each run, because fusion refuses an existing run folder. Without `RUN_ID`, fusion names the run itself in the same format. Compose only warns when fusion fails, because fusion is an optional dependency of the API, and starts the API anyway; check that `docker compose --profile pipeline --profile matching ps -a` shows `Exited (0)` for `trustmerge-ingestion`, `trustmerge-matching`, and `trustmerge-fusion`. `just run` makes that check itself. A plain `docker compose up` starts only the API and the web server, like `just app`. `just app` still starts only the API and the web server, so it needs no `RUN_ID`.
 
 [docs/evidence/ms2-run](docs/evidence/ms2-run/README.md) records two real `just run` runs from 10/19 and a failure check: the commands, run ids, per-stage timings and logs, a trace of one company from the raw source rows to the API, the results, and the fusion test results. They predate the matching and evaluation containers. [docs/evidence/ms2-matching](docs/evidence/ms2-matching/README.md) adds matching, fusion on matching's clusters, and `tm-eval` on main after they merged, run natively with each container's locked environment.
+
+### Verified Docker run and evaluation
+
+On 2026-10-20, `just run pipeline` completed run `20261020-2237_tuned_validation_pipeline` on commit `56943031e260f98c7f22656d635098c8e28ece00`. It ran ingestion, matching, and fusion in Docker, then started the API and review app. The images built in 70 seconds; pipeline and app startup took another 85 seconds. The saved [stage timings](docs/evidence/ms2-docker/logs/stages.txt), [Compose status](docs/evidence/ms2-docker/logs/compose-ps.txt), and [container logs](docs/evidence/ms2-docker/logs/) record the run:
+
+| Stage | Result | Duration |
+|---|---|---|
+| Ingestion | Exited 0 | 16.8 s |
+| Matching | Exited 0 | 36.6 s |
+| Fusion | Exited 0 | 11.8 s |
+| API | Running and healthy | |
+| Frontend | Running | |
+
+Both outputs were then graded in Docker on the validation split:
+
+```bash
+just eval-run matching --membership /data/matching/membership.csv
+just eval-run fusion --run /data/runs/20261020-2237_tuned_validation_pipeline
+```
+
+Matching achieved **precision 0.9677, recall 0.8060, and pair F1 0.8795** over **948 labelled pairs** ([evaluation JSON](docs/evidence/ms2-docker/eval/matching_membership_validation.json)). Fusion achieved **0.7748 accuracy over all gold values**, covering **96 of 100 validation companies**; the evaluator agrees with the run's own scores ([evaluation JSON](docs/evidence/ms2-docker/eval/20261020-2237_tuned_validation_pipeline_validation.json)). These reproduce the earlier native-run results.
+
+![Terminal screenshot of Docker evaluation: matching pair F1 0.8795, precision 0.9677, recall 0.8060 over 948 labelled pairs, and fusion accuracy 0.7748 over 614 graded values](docs/screenshot1.png)
+
+*Matching and fusion evaluation in Docker for run `20261020-2237_tuned_validation_pipeline`.*
+
+The [run manifest](docs/evidence/ms2-docker/results/manifest.json) records the code commit, data versions, parameters, and input hashes; [metrics.json](docs/evidence/ms2-docker/results/metrics.json) preserves the fusion results. The evaluation JSONs record the same base commit with a `-dirty` suffix for the working tree at grading time. Evidence files are copied from `data/logs/`, `data/eval/`, and the run folder, with only trailing whitespace removed from text logs, so they remain inspectable in GitHub without a DVC pull.
+
+### Earlier gold-cluster run captures
 
 ![Rendered capture of docker compose ps -a and the trustmerge images after just run: ingestion and fusion exited 0, the API is up and healthy, the web server is up](docs/screenshots/running-containers.png)
 
