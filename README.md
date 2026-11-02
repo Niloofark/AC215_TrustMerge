@@ -6,6 +6,31 @@ Organizations hold the same company under different names across systems, and th
 
 Ingestion (which also normalizes the source tables), matching, fusion, evaluation, the API, and the review app are implemented. `just run` runs ingestion, matching, fusion, the API, and the app end to end; `just fusion-run` measures fusion alone with the benchmark's gold clusters ([Run the whole pipeline](#run-the-whole-pipeline)). Evaluation grades runs and matching output with the benchmark's own scorer (`just eval-run`). The API scores each value's confidence from source agreement, with the same formula as fusion; see the [API README](containers/api/README.md) for the scoring rules.
 
+## Milestone 3 deliverables
+
+The [Milestone 3 page](https://harvard-iacs.github.io/2026-AC215/milestone3/) asks for the model integrated into a running system: training, deployment, an API, and monitoring. It is due on 12 November as the `milestone3` branch. Each requirement, its status on 2 November, and where to find it:
+
+| Requirement | Status | Where |
+|---|---|---|
+| Experiment tracking with W&B or an equivalent | Not started | |
+| A serverless training run on Vertex AI, logged and reproducible | Not started. Matching trains its Splink models and fusion tunes its rules on the local machine only | [Run the whole pipeline](#run-the-whole-pipeline) |
+| Multi-GPU or distributed training, if applicable | Not planned: Splink runs on DuckDB on the CPU, and the planned confidence model is a logistic regression on about 2,000 candidate rows ([plan](docs/plan.md#7-roadmap-after-ms2)) | |
+| An automated ML pipeline on Vertex AI Pipelines or an equivalent, covering preprocessing, training, or evaluation | Not started. `just run` chains ingestion, matching, and fusion with Docker Compose on the local machine | [Run the whole pipeline](#run-the-whole-pipeline) |
+| The model or API deployed on Cloud Run or Cloud Functions, reachable by the teaching staff, with how to redeploy | Not started. The API and the app run locally with `just app`; the API image already listens on `$PORT`, as Cloud Run expects | [Run the application](#run-the-application) |
+| Monitoring: at least logging with Cloud Logging, what is monitored, and how to see the logs | Not started on Google Cloud. Locally, the API logs every request, and any run folder it cannot read, to standard output (`just app-logs`) | |
+| A working API that exposes the model's predictions | Done: every fused value with its confidence, its status (auto-accepted, needs review, or unresolved), and its candidate values with their sources | [Call the API](#call-the-api) |
+| API documentation: endpoints, input and output format, example requests | Done | [Call the API](#call-the-api) and the [endpoint table](containers/api/README.md#endpoints) |
+| API tests | Done: the API test suite (`just api-test`), which CI runs on every pull request and on `main` | [containers/api/tests](containers/api/tests) |
+| README: changes since MS2; how to reproduce training, deploy the service, run the ML pipeline, and call the API | Changes and calling the API are written; training, deployment, and the pipeline follow once they exist | [Changes since Milestone 2](#changes-since-milestone-2) |
+| Screenshots under `docs/`: a training run tracked in W&B, and the deployed service answering a request (for example a `curl` call) | Not started | |
+
+### Changes since Milestone 2
+
+The `milestone2` branch is at `46cb7fd`. Since then:
+
+- Every part can be developed inside its own container with only Docker, Git, and Bash on the computer: `containers/<part>/docker-shell.sh` opens a shell with the code mounted, and an editor can attach to it ([Develop inside a container](#develop-inside-a-container)).
+- [Call the API](#call-the-api) documents the endpoints with example requests and responses.
+
 ## Milestone 2 deliverables
 
 TrustMerge works on tables, not text or images, so the course's track for vision and other modalities applies: an ingestion and preprocessing pipeline and a baseline model, with no RAG pipeline. Each deliverable on the [Milestone 2 page](https://harvard-iacs.github.io/2026-AC215/milestone2/) and where to find it:
@@ -364,6 +389,69 @@ Running `just` or `just help` also lists the recipes.
 
 Open http://localhost:3000 for the app and http://localhost:9000/docs for the API. A 39-entity sample of the MaDI-Bench P1 output ships with the API, so the app works from a clean clone. `just app` starts only the API and frontend; `just run` runs the pipeline first ([Run the whole pipeline](#run-the-whole-pipeline)).
 
+## Call the API
+
+The API is a FastAPI service. With the app running (`just app`), its base URL is http://localhost:9000, its interactive documentation is at http://localhost:9000/docs, and its OpenAPI schema is at http://localhost:9000/openapi.json. The [API README](containers/api/README.md#endpoints) lists every endpoint and its parameters. Requests and responses are JSON, except the CSV upload and the two downloads (CSV and JSON Lines). The endpoints that sort values into auto-accepted, needs review, and unresolved take an optional `threshold` between 0 and 1; the default is 0.75.
+
+The examples use `p1_sample`, the 39-company sample run that ships with the API, so they work from a clean clone. The responses below were recorded on 2 November and are shortened where marked.
+
+```bash
+curl -s localhost:9000/api/health
+# {"status":"ok","version":"0.1.0","runs":1}      runs counts the runs found, 1 on a clean clone
+
+curl -s localhost:9000/api/runs                 # the runs found, with their entity and value counts
+curl -s localhost:9000/api/runs/p1_sample       # counts per status and attribute, sources, benchmark scores
+```
+
+The model's predictions are the fused values with their confidence. The review queue returns the values below the threshold, least confident first:
+
+```bash
+curl -s "localhost:9000/api/runs/p1_sample/cells?status=needs_review&limit=1"
+```
+
+```json
+{
+  "total": 230,
+  "offset": 0,
+  "limit": 1,
+  "items": [
+    {
+      "cell_id": "4bc660e7b4.name",
+      "entity_name": "Air Canada",
+      "attribute": "name",
+      "fused_value": "Air Canada",
+      "confidence": 0.4,
+      "auto_status": "needs_review",
+      "evidence": "1 of 3 sources agree with the selected value. Sources give 3 different values.",
+      "options": [
+        {"value": "Air Canada", "sources": ["forbes"], "support": 1, "is_selected": true},
+        {"value": "Pixar Canada", "sources": ["dbpedia"], "support": 1, "is_selected": false},
+        {"value": "Bell Canada", "sources": ["fullcontact"], "support": 1, "is_selected": false}
+      ]
+    }
+  ]
+}
+```
+
+(Shortened: each item and option has more fields; `/docs` shows them all.) A reviewer's decision is recorded with a POST, which appends it to `data/reviews/p1_sample.jsonl`:
+
+```bash
+curl -s -X POST localhost:9000/api/runs/p1_sample/decisions \
+  -H 'Content-Type: application/json' \
+  -d '{"cell_id": "4bc660e7b4.name", "action": "accept", "reviewer": "demo"}'
+# 201 Created: {"decision_id":"1","cell_id":"4bc660e7b4.name","action":"accept","value":"Air Canada",
+#               "previous_value":"Air Canada","fusion_decision":"review","reviewer":"demo",...}   (shortened)
+```
+
+The log is append-only, so this demo decision stays: the app and the exports show it from then on. `data/reviews/` is ignored by Git; to remove the decision, delete `data/reviews/p1_sample.jsonl`, if it holds no decisions you want to keep.
+
+`action` is `accept`, `edit`, or `unresolved`. Accept takes the fused value or a value some source gives; any other value needs `edit`, and the API answers 422 otherwise. The consolidated records and the decision log download as files:
+
+```bash
+curl -s -o p1_sample.csv localhost:9000/api/runs/p1_sample/export.csv   # status, confidence, and sources per value
+curl -s localhost:9000/api/runs/p1_sample/decisions.jsonl               # the decision log
+```
+
 ## Run the whole pipeline
 
 From the root of a Git clone, with Git available and Docker running:
@@ -471,10 +559,11 @@ Matching alone, graded by `tm-eval` on MaDI-Bench's 948 labelled validation pair
 
 Confidence is the smoothed share of sources that agree with the fused value. On the gold clusters it already separates good values from doubtful ones: values on which all sources agree (two or three of them) are 97 to 100 % correct, and values that only one source gives are 85 % correct. Matching costs about 10 points of accuracy, mostly on the attributes only some sources give (city, founded, key people), where a missing or wrong link removes or replaces the right value. But 100 validation companies are too few to prove a 1 % error rate: even 46 accepted values with no mistakes leave an upper bound of 6.3 %. Most remaining errors are values no source gets right (51 of 78) and choices among the candidates (22).
 
-Next, for MS3, following the [project plan](docs/plan.md#7-roadmap-after-ms2) and the [decision log](docs/decisions.md):
+Next, for MS3, besides the [deliverables above](#milestone-3-deliverables), the modeling work in the [project plan](docs/plan.md#7-roadmap-after-ms2) and the [decision log](docs/decisions.md):
 
 - **Matching recall**: the Splink matcher misses about one in five labelled matches (recall 0.806), and four validation companies get no cluster. Tune its blocking and cutoff on the validation pairs, and pass its match probabilities to fusion, which reads `pairs.csv` but does not use them yet.
 - **Calibrated confidence**: a logistic regression on candidate features (agreement, source, recency, value validity, match probability), calibrated out-of-fold on validation, replaces the agreement share. The API already uses a candidate `score` column as the confidence when a run supplies one.
+- **Jev comparison** (being considered, [decision 13](docs/decisions.md)): fuse the validation companies with Jev, pinned to OpenRouter's `typesafe/jev-1.13-20260917` ([team guide](docs/team_guide.md)), graded by `tm-eval` like every other method, with its cost and latency recorded.
 - **Versioning**: track `data/matching/`, `data/eval/`, and the review decisions in `data/reviews/` with DVC, as `data/runs/` already is.
 - Done since the 10/19 run: the matching container (PR #16) and the evaluation container `tm-eval` (PR #17), whose scorer gives the same accuracy as fusion's; and the engine and the API now group equal values the same way.
 
