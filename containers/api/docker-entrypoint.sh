@@ -3,7 +3,7 @@
 # Any arguments are run as a command, e.g. `docker run trustmerge-api tm-import-pydi --help`.
 set -e
 
-# On stderr, so a command's output can be redirected to a file (README: just openapi without just).
+# On stderr, so a command's output can be redirected to a file (scripts/openapi.sh relies on this).
 echo "TrustMerge API container | $(python --version) | uv $(uv --version | cut -d' ' -f2)" >&2
 source /.venv/bin/activate
 

@@ -2,15 +2,15 @@
 # Build the ingestion dev image and run it with the repo mounted at /repo, starting in /repo/containers/ingestion.
 # This folder is also at /app (the image's code path) and the repo's data/ folder at /data.
 # data/raw and the repo's .git and .githooks are read-only in the container.
-# No arguments: open a shell. Arguments go to Python as a one-off command, e.g.
-#   ./docker-shell.sh cli.py  |  ./docker-shell.sh -m pytest -q
+# No arguments: open a shell. Arguments run as a one-off command; a `.py` file or a Python option goes to
+# Python, e.g.  ./docker-shell.sh cli.py  |  ./docker-shell.sh -m pytest -q  |  ./docker-shell.sh pytest -q
 # Set GOOGLE_APPLICATION_CREDENTIALS to a GCP key file to mount it for Gemini schema matching.
 # Works from any folder. PLATFORM=linux/amd64 builds for Intel on an ARM machine (emulated, so slower).
 # To connect an editor to the shell, see "Develop inside a container" in the root README.
 if [ -z "$BASH_VERSION" ]; then exec bash "$0" "$@"; fi  # started as `sh docker-shell.sh`
 set -eo pipefail
 
-BASE_DIR="$(cd "$(dirname "$0")" && pwd)"               # this folder (containers/ingestion)
+BASE_DIR="$(CDPATH='' cd -- "$(dirname "$0")" && pwd)"               # this folder (containers/ingestion)
 REPO_DIR="$(cd "$BASE_DIR/../.." && pwd)"
 IMAGE_NAME="trustmerge-ingestion:dev"
 NETWORK="trustmerge-dev"
@@ -45,7 +45,7 @@ if [ -n "$GOOGLE_APPLICATION_CREDENTIALS" ]; then
         echo "GOOGLE_APPLICATION_CREDENTIALS is not a file: $GOOGLE_APPLICATION_CREDENTIALS" >&2
         exit 1
     fi
-    KEY_FILE="$(cd "$(dirname "$GOOGLE_APPLICATION_CREDENTIALS")" && pwd)/$(basename "$GOOGLE_APPLICATION_CREDENTIALS")"
+    KEY_FILE="$(CDPATH='' cd -- "$(dirname "$GOOGLE_APPLICATION_CREDENTIALS")" && pwd)/$(basename "$GOOGLE_APPLICATION_CREDENTIALS")"
     RUN_ARGS+=(-v "$KEY_FILE":/secrets/gcp-key.json:ro -e GOOGLE_APPLICATION_CREDENTIALS=/secrets/gcp-key.json)
 fi
 if [ -t 0 ] && [ -t 1 ]; then RUN_ARGS+=(-it); fi  # no terminal in CI or when output is redirected

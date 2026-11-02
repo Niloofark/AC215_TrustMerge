@@ -15,169 +15,34 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  ingestion:
-    name: Ingestion (pytest)
+  # Each job runs scripts/check.sh for one part: the same checks developers and the pre-push hook run,
+  # inside the part's development container (containers/<part>/docker-shell.sh).
+  #   Python parts: uv.lock is current, then pytest (the API also runs Ruff lint and format checks and a
+  #   test that containers/frontend/openapi.json still matches the API; fix it with scripts/openapi.sh).
+  #   Fusion tests that need a full MaDI-Bench clone skip themselves here.
+  #   frontend: vitest, then `npm run build` (which type-checks first), then generated API types match openapi.json.
+  #   compose: docker-compose.yml parses with no profile (scripts/app.sh up) and with the batch profiles,
+  #   catching changes such as a required ${RUN_ID:?} that Compose interpolates in every service.
+  check:
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: ${{ matrix.timeout }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: ingestion, name: 'Ingestion (pytest)', timeout: 15 }
+          - { part: matching, name: 'Matching (pytest)', timeout: 15 }
+          - { part: fusion, name: 'Fusion (pytest)', timeout: 15 }
+          - { part: evaluation, name: 'Evaluation (pytest)', timeout: 15 }
+          - { part: api, name: 'API (pytest, ruff)', timeout: 10 }
+          - { part: frontend, name: 'Frontend (vitest, build)', timeout: 10 }
+          - { part: compose, name: 'Compose (config)', timeout: 5 }
     steps:
       - uses: actions/checkout@v4
-
-      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
         with:
-          just-version: '1.59.0'
+          # The repository is mounted into the containers, so keep the token out of .git/config.
+          persist-credentials: false
 
-      - uses: astral-sh/setup-uv@v5
-        with:
-          enable-cache: true
-          cache-dependency-glob: containers/ingestion/uv.lock
-
-      - name: Install
-        run: just ingestion-install
-
-      - name: Test
-        run: just ingestion-test
-
-  matching:
-    name: Matching (pytest)
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
-        with:
-          just-version: '1.59.0'
-
-      - uses: astral-sh/setup-uv@v5
-        with:
-          enable-cache: true
-          cache-dependency-glob: containers/matching/uv.lock
-
-      - name: Install
-        run: just matching-install
-
-      - name: Test
-        run: just matching-test
-
-  fusion:
-    name: Fusion (pytest)
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
-        with:
-          just-version: '1.59.0'
-
-      - uses: astral-sh/setup-uv@v5
-        with:
-          enable-cache: true
-          cache-dependency-glob: containers/fusion/uv.lock
-
-      - name: Install
-        run: just fusion-install
-
-      # Tests that need a full MaDI-Bench clone skip themselves here.
-      - name: Test
-        run: just fusion-test
-
-  evaluation:
-    name: Evaluation (pytest)
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
-        with:
-          just-version: '1.59.0'
-
-      - uses: astral-sh/setup-uv@v5
-        with:
-          enable-cache: true
-          cache-dependency-glob: containers/evaluation/uv.lock
-
-      - name: Install
-        run: just eval-install
-
-      - name: Test
-        run: just eval-test
-
-  api:
-    name: API (pytest, ruff)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
-        with:
-          just-version: '1.59.0'
-
-      - uses: astral-sh/setup-uv@v5
-        with:
-          enable-cache: true
-          cache-dependency-glob: containers/api/uv.lock
-
-      # --locked fails when pyproject.toml changed without regenerating uv.lock.
-      # Python comes from containers/api/.python-version.
-      - name: Install
-        run: just api-install
-
-      - name: Lint
-        run: just api-lint
-
-      - name: Format
-        run: just api-format-check
-
-      # Includes a test that fails when containers/frontend/openapi.json no
-      # longer matches the API (fix with `just openapi`).
-      - name: Test
-        run: just api-test
-
-  frontend:
-    name: Frontend (vitest, build)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
-        with:
-          just-version: '1.59.0'
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: containers/frontend/package-lock.json
-
-      - name: Install
-        run: just frontend-install
-
-      - name: Test
-        run: just frontend-test
-
-      # vitest does not type-check; `build` runs `tsc --noEmit` first.
-      - name: Type check and build
-        run: just frontend-build
-
-      - name: API types match openapi.json
-        run: just frontend-contract-check
-
-  compose:
-    name: Compose (config)
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
-        with:
-          just-version: '1.59.0'
-
-      # Catches a change that breaks `just app` (no profile) or the optional batch profiles,
-      # such as a required ${RUN_ID:?} that Compose interpolates in every service.
-      - name: Parse docker-compose.yml
-        run: just compose-check
+      - name: Check
+        run: scripts/check.sh ${{ matrix.part }}

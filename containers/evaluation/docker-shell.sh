@@ -9,7 +9,7 @@
 if [ -z "$BASH_VERSION" ]; then exec bash "$0" "$@"; fi  # started as `sh docker-shell.sh`
 set -eo pipefail
 
-BASE_DIR="$(cd "$(dirname "$0")" && pwd)"               # this folder (containers/evaluation)
+BASE_DIR="$(CDPATH='' cd -- "$(dirname "$0")" && pwd)"               # this folder (containers/evaluation)
 REPO_DIR="$(cd "$BASE_DIR/../.." && pwd)"
 IMAGE_NAME="trustmerge-evaluation:dev"
 NETWORK="trustmerge-dev"
@@ -26,7 +26,7 @@ docker build "${PLATFORM_ARGS[@]}" "${BUILD_ARGS[@]}" -t "$IMAGE_NAME" "$BASE_DI
 # Dev containers share this network, so the frontend's dev server reaches the API shell by name.
 docker network create "$NETWORK" >/dev/null 2>&1 || docker network inspect "$NETWORK" >/dev/null
 
-# The commit recorded in run manifests, marked -dirty when the code differs from it, as in `just run`.
+# The commit recorded in run manifests, marked -dirty when the code differs from it, as in `scripts/pipeline.sh run`.
 # It is read when the script starts, so a long-open shell keeps the value from that moment.
 GIT_SHA="$(git -C "$REPO_DIR" rev-parse HEAD 2>/dev/null || echo unknown)"
 if [ "$GIT_SHA" != unknown ] && [ -n "$(git -C "$REPO_DIR" status --porcelain -- . ':(exclude)data/runs.dvc' 2>/dev/null)" ]; then

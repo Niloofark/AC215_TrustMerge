@@ -2,6 +2,12 @@
 
 What we have agreed on, newest first. "Proposed" means we still talk it through at the next meeting.
 
+## 2026-11-02 (proposed by Farzin)
+
+| # | Decision | Why |
+|---|---|---|
+| 19 | Replace just with Bash scripts in `scripts/`: `app.sh`, `pipeline.sh`, `check.sh` (the CI checks, run in each part's development container), `openapi.sh`, `data.sh` and `hooks-install.sh`. Each part's `docker-shell.sh` opens its development container | Teammates need only Docker, Git and Bash; CI, the Git hooks and developers run the same checks |
+
 ## 2026-10-20 (matching and evaluation reassigned)
 
 | # | Decision | Why |

@@ -21,7 +21,7 @@ Each of us leads one part, and everyone helps, reviews and understands the whole
 | Blocking and matching (Splink or PyDI) | Andrew (asked, 20 Oct) | `containers/matching`, `data/matching/` |
 | Benchmark scoring (`tm-eval`) | Niloofar (from 20 Oct) | `containers/evaluation`, `data/eval/` |
 | Fusion and the decision harness: rules, confidence, accuracy-coverage curves, thresholds, bootstrap, error analysis | Niloofar | `containers/fusion`, `data/runs/` |
-| API, frontend, `docker-compose.yml`, `justfile`, VM setup | Farzin | `containers/api`, `containers/frontend`, `data/reviews/` |
+| API, frontend, `docker-compose.yml`, `scripts/`, VM setup | Farzin | `containers/api`, `containers/frontend`, `data/reviews/` |
 
 For our own container, each of us looks after its `Dockerfile`, `pyproject.toml`, `uv.lock`, `docker-shell.sh`, tests and README section.
 
@@ -57,8 +57,8 @@ containers/<name>/
   tests/                 pytest and small fixtures
 docs/                    team_guide.md, decisions.md, shared_formats/
 data/                    not in git; versioned with DVC; mounted at /data
-docker-compose.yml       with the justfile: one command runs everything
-justfile                 (`just run` for the whole pipeline, `just app` for the app alone)
+docker-compose.yml       with scripts/: one command runs everything
+scripts/                 (`scripts/pipeline.sh run` for the whole pipeline, `scripts/app.sh up` for the app alone)
 ```
 
 A few habits that keep the parts independent:

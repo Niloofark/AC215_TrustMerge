@@ -7,5 +7,4 @@ data/normalized/** -text
 # (Git on Windows otherwise converts them to CRLF, which bash in the containers cannot run).
 *.sh text eol=lf
 Dockerfile text eol=lf
-justfile text eol=lf
 .githooks/* text eol=lf

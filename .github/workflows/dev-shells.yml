@@ -1,9 +1,8 @@
 name: Dev shells
 
-# Builds each container's development image through its docker-shell.sh and runs that part's checks
-# inside it, on Intel and ARM runners, so the shells work on every teammate's machine, and builds the
-# images Compose runs. The Tests workflow already checks the code on every PR, so this one runs only
-# when the container setup changes.
+# The Tests workflow runs scripts/check.sh for every part in its development container on Intel runners.
+# This one runs the same checks on ARM runners (Apple-silicon Macs and ARM laptops) and builds the images
+# Compose runs, whose Dockerfiles also hold the dev stages. It runs only when the container setup changes.
 on:
   pull_request:
     paths: &setup-files
@@ -16,6 +15,7 @@ on:
       - 'containers/*/.python-version'
       - 'containers/frontend/package.json'
       - 'containers/frontend/package-lock.json'
+      - 'scripts/check.sh'
       - '.gitattributes'
       - '.github/workflows/dev-shells.yml'
   push:
@@ -31,29 +31,14 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  shell:
-    name: ${{ matrix.part }} (${{ matrix.arch }})
-    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+  arm:
+    name: ${{ matrix.part }} (arm64)
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        arch: [amd64, arm64]
-        part: [api, frontend, ingestion, matching, fusion, evaluation]
-        include:
-          - part: api
-            check: bash -c "pytest -q && ruff check . && ruff format --check ."
-          - part: frontend
-            check: bash -c "npm test && npm run build"
-          # The ingestion and matching entrypoints pass their arguments to Python.
-          - part: ingestion
-            check: -m pytest -q
-          - part: matching
-            check: -m pytest -q
-          - part: fusion
-            check: pytest -q
-          - part: evaluation
-            check: pytest -q
+        part: [ingestion, matching, fusion, evaluation, api, frontend]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -61,7 +46,7 @@ jobs:
           persist-credentials: false
 
       - name: Build the dev image and run the checks in it
-        run: containers/${{ matrix.part }}/docker-shell.sh ${{ matrix.check }}
+        run: scripts/check.sh ${{ matrix.part }}
 
   compose:
     name: Compose images

@@ -1,13 +1,13 @@
-# TrustMerge services. `just app` starts the API and the review app. `just run` executes
+# TrustMerge services. `scripts/app.sh up` starts the API and the review app. `scripts/pipeline.sh run` executes
 # ingestion, matching, and fusion sequentially as one-off jobs, then starts the app and
 # waits for the API to be healthy. The profiles also allow running batch services with Compose up.
 # Ports are bound to localhost: the API has no authentication yet.
 # Fusion and the P1 importer write runs to ./data/runs, which the API reads; the API appends
-# reviewer actions to ./data/reviews. Evaluation grades on demand (`just eval-run`).
+# reviewer actions to ./data/reviews. Evaluation grades on demand (`scripts/pipeline.sh eval`).
 name: trustmerge
 
 services:
-  # One-shot pipeline step, not started by `just app`; `just ingest` builds and runs it.
+  # One-shot pipeline step, not started by `scripts/app.sh up`; `scripts/pipeline.sh ingest` builds and runs it.
   # Reads data/raw (read-only), writes data/normalized, then exits (nonzero on failure).
   # It uses the committed data/normalized/schema_mapping.csv, so Gemini is not called and
   # no credentials are passed; regenerate the mapping with containers/ingestion/docker-shell.sh.
@@ -22,7 +22,7 @@ services:
       - ./data/raw:/data/raw:ro
 
   # One-shot pipeline step after ingestion, in its own `matching` profile for Compose up.
-  # `just run` and `just match` target it directly. Reads
+  # `scripts/pipeline.sh run` and `scripts/pipeline.sh match` target it directly. Reads
   # data/normalized and the target schema, writes data/matching (membership.csv, pairs.csv,
   # metrics.json, models/, manifest.json), then exits (nonzero on failure). It peaks at about
   # 8 GiB of memory (half a minute natively), so give Docker Desktop 12 GB or more.
@@ -41,21 +41,21 @@ services:
       ingestion:
         condition: service_completed_successfully
 
-  # One-shot pipeline step after ingestion, not started by `just app`; `just run` runs it.
+  # One-shot pipeline step after ingestion, not started by `scripts/app.sh up`; `scripts/pipeline.sh run` runs it.
   # Reads data/normalized and, from data/raw (read-only), the MaDI-Bench gold, the GICS
   # taxonomy and the raw source tables; writes data/runs/$RUN_ID/, then exits (nonzero on
   # failure, including when that folder exists).
   # RUN_ID optionally names a run for this service's default command.
   # Compose interpolates every service, even outside the active profiles, so a required
-  # ${RUN_ID:?} would break `just app`.
+  # ${RUN_ID:?} would break `scripts/app.sh up`.
   # This service's default command uses CLUSTERS=gold: the benchmark's clusters, which measure
   # fusion alone.
   # CLUSTERS=pipeline reads matching's data/matching/membership.csv; with the matching
   # profile active, fusion waits for matching to exit, and without it the dependency is skipped.
-  # `just run` overrides the command, explicitly passes --clusters pipeline, and lets fusion
+  # `scripts/pipeline.sh run` overrides the command, explicitly passes --clusters pipeline, and lets fusion
   # generate a new run ID, with a suffix when needed. It runs each stage with --no-deps and
   # stops before fusion if matching fails.
-  # `just fusion-run` runs this service alone (--no-deps) with its own options.
+  # `scripts/pipeline.sh fusion` runs this service alone (--no-deps) with its own options.
   fusion:
     build: ./containers/fusion
     image: trustmerge-fusion
@@ -96,9 +96,9 @@ services:
       interval: 10s
       timeout: 3s
       retries: 5
-    # With the pipeline profile, start after fusion; without it (`just app`), fusion is not part
+    # With the pipeline profile, start after fusion; without it (`scripts/app.sh up`), fusion is not part
     # of the project and this dependency is skipped (`required` needs Compose 2.20.0 or newer). Compose only
-    # warns when an optional dependency fails and still starts the API. `just run` executes
+    # warns when an optional dependency fails and still starts the API. `scripts/pipeline.sh run` executes
     # each batch stage first, stops on failure, then starts only the app with --no-deps --wait.
     depends_on:
       fusion:
@@ -115,7 +115,7 @@ services:
       api:
         condition: service_healthy
 
-  # Evaluation (the grader). Opt-in: `just eval-run fusion --run /data/runs/<run_id>`.
+  # Evaluation (the grader). Opt-in: `scripts/pipeline.sh eval fusion --run /data/runs/<run_id>`.
   # Reads a run folder or a membership.csv and the gold in data/raw/madi, writes data/eval/<name>_<split>.json.
   # Its own `eval` profile keeps `docker compose --profile pipeline up` from starting it with no
   # command, which only printed tm-eval's help.
