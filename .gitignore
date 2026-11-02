@@ -262,3 +262,6 @@ data/raw/MaDI-Bench/
 
 # Fusion runs go to data/runs/, not into the container folder
 containers/fusion/outputs/
+
+# Tools downloaded by ./just
+.tools/

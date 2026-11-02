@@ -6,8 +6,8 @@ and unresolved, records reviewer decisions, and exports the consolidated data wi
 
 ## Run it
 
-Install just using the [root README setup instructions](../../README.md#run-the-application)
-and start Docker with Compose. Run the following recipes from the repository root:
+Start Docker with Compose. Run the following recipes from the repository root with just, or with `./just`
+in its place if just is not installed (see the [root README](../../README.md#run-the-application)):
 
 | How | Command | URL |
 |---|---|---|
@@ -38,7 +38,7 @@ assume the working directory is `containers/api`.
 
 ## Tests
 
-Requires just, uv, and Python 3.12 on the host. From the repository root:
+Requires uv and Python 3.12 on the host, and just or `./just`. From the repository root:
 
 ```bash
 just api-test

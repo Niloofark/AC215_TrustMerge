@@ -27,9 +27,9 @@ from `openapi.json`; the client is in `src/api/client.ts`.
 
 ## Run it locally
 
-Needs Node 22, npm, [just](../../README.md#run-the-application), and the API
+Needs Node 22, npm, [just or `./just`](../../README.md#run-the-application), and the API
 running on port 9000 (see the [API README](../api/README.md#run-it)). From the
-repository root or this directory:
+repository root or this directory (with `../../just` in place of `./just`):
 
 ```bash
 just frontend-dev      # install dependencies and start Vite at http://localhost:5173

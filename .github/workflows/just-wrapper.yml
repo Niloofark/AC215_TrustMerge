@@ -1,0 +1,66 @@
+name: just wrapper
+
+# Checks that ./just downloads the pinned just release, verifies its checksum and runs the justfile
+# on Linux (Intel and ARM) and macOS, from a clean checkout, and that it pins the version the other
+# workflows install. It runs only when the wrapper or those workflows change.
+on:
+  pull_request:
+    paths: &wrapper-files
+      - 'just'
+      - '.github/workflows/just-wrapper.yml'
+      - '.github/workflows/tests.yml'
+  push:
+    branches: [main]
+    paths: *wrapper-files
+
+permissions:
+  contents: read
+
+# One run per PR: a new push cancels the run it replaces.
+concurrency:
+  group: just-wrapper-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  wrapper:
+    name: ./just (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: First run downloads and verifies just
+        run: ./just --version | grep -Fx 'just 1.59.0'
+
+      - name: Later runs reuse the download and read the justfile
+        run: |
+          ./just --list > recipes.txt 2> stderr.txt
+          grep -q 'app' recipes.txt
+          if grep -q Downloading stderr.txt; then echo "downloaded again" >&2; exit 1; fi
+
+      - name: A Docker-only recipe runs (Linux runners have Docker)
+        if: runner.os == 'Linux'
+        run: ./just compose-check
+
+      - name: A download with the wrong checksum is refused and not kept
+        run: |
+          d="$(mktemp -d)"
+          cp just justfile "$d/"
+          sed -i.bak 's/SHA256=[0-9a-f]*/SHA256=0000/' "$d/just"
+          if "$d/just" --version; then echo "a tampered checksum was accepted" >&2; exit 1; fi
+          if [ -n "$(find "$d/.tools" -mindepth 1 2>/dev/null)" ]; then echo "something was kept in .tools" >&2; exit 1; fi
+
+      - name: The pinned version matches the one the other workflows install
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          want="$(sed -n 's/^JUST_VERSION="\(.*\)"$/\1/p' just)"
+          # Only real version numbers, so this step's own text does not match.
+          found="$(grep -hoE "just-version: '[0-9][0-9.]*'" .github/workflows/*.yml | sort -u)"
+          echo "./just pins $want; workflows install: $found"
+          [ "$found" = "just-version: '$want'" ]

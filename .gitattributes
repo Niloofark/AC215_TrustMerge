@@ -8,4 +8,5 @@ data/normalized/** -text
 *.sh text eol=lf
 Dockerfile text eol=lf
 justfile text eol=lf
+/just text eol=lf
 .githooks/* text eol=lf
