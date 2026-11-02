@@ -20,7 +20,7 @@ The [Milestone 3 page](https://harvard-iacs.github.io/2026-AC215/milestone3/) as
 | Monitoring: at least logging with Cloud Logging, what is monitored, and how to see the logs | Not started on Google Cloud. Locally, the API logs every request, and any run folder it cannot read, to standard output (`just app-logs`) | |
 | A working API that exposes the model's predictions | Done: every fused value with its confidence, its status (auto-accepted, needs review, or unresolved), and its candidate values with their sources | [Call the API](#call-the-api) |
 | API documentation: endpoints, input and output format, example requests | Done | [Call the API](#call-the-api) and the [endpoint table](containers/api/README.md#endpoints) |
-| API tests | Done: 125 tests (`just api-test`), which CI runs on every pull request and on `main` | [containers/api/tests](containers/api/tests) |
+| API tests | Done: the API test suite (`just api-test`), which CI runs on every pull request and on `main` | [containers/api/tests](containers/api/tests) |
 | README: changes since MS2; how to reproduce training, deploy the service, run the ML pipeline, and call the API | Changes and calling the API are written; training, deployment, and the pipeline follow once they exist | [Changes since Milestone 2](#changes-since-milestone-2) |
 | Screenshots under `docs/`: a training run tracked in W&B, and the deployed service answering a request (for example a `curl` call) | Not started | |
 
@@ -440,6 +440,8 @@ curl -s -X POST localhost:9000/api/runs/p1_sample/decisions \
 # 201 Created: {"decision_id":"1","cell_id":"4bc660e7b4.name","action":"accept","value":"Air Canada",
 #               "previous_value":"Air Canada","fusion_decision":"review","reviewer":"demo",...}   (shortened)
 ```
+
+The log is append-only, so this demo decision stays: the app and the exports show it from then on. `data/reviews/` is ignored by Git; to remove the decision, delete `data/reviews/p1_sample.jsonl`, if it holds no decisions you want to keep.
 
 `action` is `accept`, `edit`, or `unresolved`. Accept takes the fused value or a value some source gives; any other value needs `edit`, and the API answers 422 otherwise. The consolidated records and the decision log download as files:
 
