@@ -61,7 +61,7 @@ config:
 ---
 flowchart TB
     accTitle: TrustMerge pipeline
-    accDescr: Ingestion reads the source tables from the pinned MaDI-Bench copy and maps their columns with a schema mapping that Gemini on Vertex AI proposed once and that is saved in Git. It writes normalized tables. Matching reads them, groups each company's records, and writes clusters. Fusion reads the clusters, the normalized values, and the gold labels, picks one value per company and attribute with a confidence, and writes a run. The P1 importer writes a run from MaDI-Bench's stored P1 output in a separate clone. Evaluation grades a run against the gold labels and writes its results. The API reads the runs.
+    accDescr: Ingestion reads the source tables and the target schema from the pinned MaDI-Bench copy and maps their columns with a schema mapping that Gemini on Vertex AI proposed once and that is saved in Git. It writes normalized tables. Matching reads them, groups each company's records, and writes clusters. Fusion reads the clusters, the normalized values, and the gold labels, picks one value per company and attribute with a confidence, and writes a run. The P1 importer writes a run from MaDI-Bench's stored P1 output in a separate clone. Evaluation grades a run against the gold labels and writes its results. The API reads the runs.
 
     madi[("<b>MaDI-Bench copy</b><br/><small>data/raw/madi</small>")]
     gemini(["<b>Gemini</b><br/><small>on Vertex AI</small>"])
@@ -79,7 +79,7 @@ flowchart TB
     evalc["<b>Evaluation</b><br/><small>just eval-run</small>"]
     results[("<b>Evaluation results</b><br/><small>data/eval</small>")]
 
-    madi -- "source tables" --> ingest
+    madi -- "source tables,<br/>target schema" --> ingest
     gemini -. "schema mapping,<br/>one-time, saved in Git" .-> ingest
     ingest --> norm
     norm --> match
@@ -100,9 +100,9 @@ flowchart TB
 - The MaDI-Bench copy holds the benchmark's source tables, target schema, taxonomies, and gold labels. It is an unchanged copy pinned to one upstream revision and committed in `data/raw/madi/` ([provenance](data/raw/madi/SOURCE.md)), so nothing is fetched at run time.
 - Ingestion maps each source's columns to the target schema and normalizes the values with PyDI, so there is no separate preprocessing container. The mapping was proposed once by Gemini and is committed as `data/normalized/schema_mapping.csv`, so `just run` and `just ingest` never call Gemini and pass no credentials. Only the ingestion dev shell, with a GCP key, calls Gemini, and only when that file is missing ([ingestion README](containers/ingestion/README.md)).
 - Matching writes its clusters to `data/matching/` ([matching README](containers/matching/README.md)).
-- Fusion picks one rule per attribute on the validation split using the gold labels, gives each value a confidence from source agreement, and scores each run against the gold labels. It also reads the GICS taxonomy to map industries, and the raw source tables to tell normalization errors from values that no source gets right. `just fusion-run` reads the benchmark's gold clusters in place of matching's: an oracle that measures fusion alone.
+- Fusion picks one rule per attribute on the validation split using the gold labels, gives each value a confidence from source agreement, and scores the run on its own split. That is validation by default, so the score is in-sample; a test-split run reuses a validation run's rules and is run once (`--split test --final --from-run`, [fusion README](containers/fusion/README.md)). It also reads the GICS taxonomy to map industries, and the raw source tables to tell normalization errors from values that no source gets right. `just fusion-run` reads the benchmark's gold clusters in place of matching's: an oracle that measures fusion alone.
 - The P1 importer turns the stored output of P1, MaDI-Bench's human-designed PyDI pipeline, into the run `p1_stored`. It runs on the API image and reads that output from a separate sparse clone of the MaDI-Bench repository ([Import the stored P1 fusion run](#import-the-stored-p1-fusion-run)).
-- Evaluation grades a run, or matching's clusters, with the benchmark's own scorer and writes the result to `data/eval/` without changing the run ([evaluation README](containers/evaluation/README.md)).
+- Evaluation grades a run with the benchmark's own scorer and writes the result to `data/eval/` without changing the run. It can also grade matching's clusters on their own, straight from `data/matching/` (`just eval-run matching --membership /data/matching/membership.csv`; [evaluation README](containers/evaluation/README.md)).
 
 ### Review app
 
