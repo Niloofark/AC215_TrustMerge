@@ -7,12 +7,13 @@ there is no separate preprocessing step.
 
 ## Run it
 
-Requires Docker Desktop (running), git, and [just](../../README.md#run-the-application). For a new checkout:
+Requires Docker Desktop (running) and git. `./just` runs the recipes without installing just; an installed
+just works too ([root README](../../README.md#run-the-application)). For a new checkout:
 
 ```bash
 git clone https://github.com/Niloofark/ac215-trust-the-merge.git
 cd ac215-trust-the-merge
-just ingest                # build the image, run all 8 steps, exit nonzero if one fails
+./just ingest              # build the image, run all 8 steps, exit nonzero if one fails
 ```
 
 `just ingest` runs the one-shot `ingestion` service in the root `docker-compose.yml` (profile `pipeline`), with
@@ -45,8 +46,8 @@ tables. Supply a mapping for that input, or remove the old cache to rerun Gemini
 
 ## Tests
 
-For host-side tests, install just using the
-[root README setup instructions](../../README.md#run-the-application), plus uv and
+For host-side tests, use just or `./just` (see the
+[root README](../../README.md#run-the-application)), plus uv and
 Python 3.12. Run from the repository root:
 
 ```bash

@@ -340,10 +340,12 @@ To refresh the screenshots, follow the [local API instructions](containers/api/R
 
 ## Run the application
 
-Requires Docker with Compose 2.20.0 or newer (the optional dependency in `docker-compose.yml` uses `required`, [added in 2.20.0](https://docs.docker.com/reference/compose-file/services/#long-syntax-1); tested with v5.0.2), Bash, and [just](https://just.systems/man/en/packages.html) 1.59.0, matching CI.
-Project commands are defined in the root [justfile](justfile). Without just, use the plain Docker commands in
-[Commands without just](#commands-without-just). If you already have uv, install just and list the
-available recipes with:
+Requires Docker with Compose 2.20.0 or newer (the optional dependency in `docker-compose.yml` uses `required`, [added in 2.20.0](https://docs.docker.com/reference/compose-file/services/#long-syntax-1); tested with v5.0.2) and Bash.
+Project commands are defined in the root [justfile](justfile) and run with [just](https://just.systems/man/en/packages.html) 1.59.0, the version CI uses. You
+do not need to install it: `./just` in the repository root downloads that version on first use, checks its
+SHA-256, keeps it in the ignored `.tools/` folder, and runs it, so `./just app` works like `just app`. This README
+writes commands as `just <recipe>`; without just installed, type `./just <recipe>` from the repository root
+(`../../just <recipe>` from a container folder). To install just yourself instead, for example with uv:
 
 ```bash
 uv tool install rust-just==1.59.0
@@ -393,7 +395,7 @@ It also refuses a fusion folder containing `run.log` without its completion mani
 
 `just run` is the full MS2 pipeline. The oracle comparison is intentionally separate: run `just ingest` to refresh normalized inputs, `just fusion-run` to measure fusion alone with the benchmark's gold clusters, and `just app` when you need the review app. The gold clusters are not a perfect oracle: some also hold records of other companies ([evidence](docs/evidence/ms2-run/README.md#gold-clusters-are-not-clean)). Matching's output, `data/matching/`, is not versioned with DVC yet, so a pipeline run's `manifest.json` records the sha256 of the `membership.csv` it read. `just match` reruns matching alone on the committed `data/normalized/`, and `just eval-run matching --membership /data/matching/membership.csv` grades its clusters.
 
-The equivalent commands without just, stopping at the first failure:
+Without just installed, `./just run` runs the same recipe. The equivalent plain Docker commands, stopping at the first failure:
 
 ```bash
 (
@@ -576,7 +578,7 @@ The shell starts in `/repo/containers/<part>`. The whole repository is mounted a
 
 Code changes need no rebuild. Save a file and rerun the command in the open shell; `uvicorn_server` and `npm run dev` reload on their own. From another terminal on your computer, or from a coding agent such as Claude Code, run a command in the open shell with `docker exec`, for example `docker exec trustmerge-fusion-dev pytest -q`. The script itself rebuilds the image only when the Dockerfile or the dependencies change. The Compose app (`just app`) is different: it runs the code copied into its images, so it picks up code changes only when you run `just app` again.
 
-To work on the API and the frontend together, start `uvicorn_server` in the API shell and `npm run dev -- --host` in the frontend shell, then open http://localhost:5173. The frontend's dev server forwards `/api` to the API shell. The API shell uses port 9000, so stop the Compose app (`just app-down`, or the command below) before opening it. Several parts can be open at once, each in its own terminal and attached window; only one container at a time can use port 9000 or 5173.
+To work on the API and the frontend together, start `uvicorn_server` in the API shell and `npm run dev -- --host` in the frontend shell, then open http://localhost:5173. The frontend's dev server forwards `/api` to the API shell. The API shell uses port 9000, so stop the Compose app (`just app-down`) before opening it. Several parts can be open at once, each in its own terminal and attached window; only one container at a time can use port 9000 or 5173.
 
 ### Connect an editor
 
@@ -603,33 +605,16 @@ The window works inside the container, as over SSH but without an SSH server: it
 
 Commit from a window on your computer, not the attached one: `.git` is read-only in the container, and most images do not include Git. Leaving the shell with `exit`, or closing its terminal, stops the container and disconnects the window.
 
-### Commands without just
+### Without just installed
 
-The `just` recipes run on your computer. Without just, use these commands from the repository root. Where the recipes mark `GIT_SHA` with `-dirty` because the working tree has uncommitted changes, these commands record the plain commit. The DVC recipes (`just dvc-setup`, `just data-*`), `just import-p1` and the Git hooks still need just and uv on your computer.
+`./just` runs every recipe without installing just. The recipes that only use Docker need nothing else: `app`, `app-logs`, `app-down`, `run`, `ingest`, `match`, `fusion-run`, `eval-run`, `import-p1`, `api-shell` and `compose-check`. The other recipes, and the Git hooks, run uv or npm on your computer: `setup`, `check`, the `*-install` and `*-test` recipes, `api-lint`, `api-format-check`, `frontend-dev`, `frontend-build`, `openapi`, and the DVC recipes `dvc-*` and `data-*`. Without those tools, run the checks in the dev shells:
 
-| Recipe | Command |
+| Recipe | In the dev shells |
 |---|---|
-| `just app` | `docker compose up --build -d api frontend` |
-| `just app-logs` | `docker compose logs -f api frontend` |
-| `just app-down` | `docker compose --profile pipeline --profile matching down` |
-| `just ingest` | `docker compose run --rm --build -T ingestion` |
-| `just match` | `GIT_SHA="$(git rev-parse HEAD)" docker compose --profile pipeline run --rm --build --no-deps -T matching` |
-| `just fusion-run` | `docker compose --profile pipeline run --rm --no-deps fusion fusion-run --method tuned --split validation --clusters gold` |
-| `just eval-run fusion --run /data/runs/<run_id>` | `GIT_SHA="$(git rev-parse HEAD)" docker compose --profile eval run --rm --build --no-deps evaluation tm-eval fusion --run /data/runs/<run_id>` |
 | `just api-check`, `just fusion-test`, ... | The part's script with its checks, as in `containers/api/docker-shell.sh bash -c "pytest && ruff check . && ruff format --check ."` |
 | `just frontend-check` | `containers/frontend/docker-shell.sh bash -c 'npm test && npm run build && g=$(mktemp) && npx --no openapi-typescript openapi.json --output "$g" && diff -u src/api/schema.d.ts "$g"'` |
 
-`just run` runs the pipeline and then starts the app:
-
-```bash
-export COMPOSE_PROFILES=pipeline,matching GIT_SHA="$(git rev-parse HEAD)"
-docker compose run --rm --build --no-deps -T ingestion
-docker compose run --rm --build --no-deps -T matching
-docker compose run --rm --build --no-deps -T fusion fusion-run --method tuned --split validation --clusters pipeline
-docker compose up --build -d --no-deps --wait api frontend
-```
-
-`just openapi` refreshes the frontend's copy of the API contract and its TypeScript types:
+Without uv and npm, refresh the frontend's copy of the API contract and its TypeScript types (`just openapi`) through the dev shells:
 
 ```bash
 containers/api/docker-shell.sh python -c "import json; from trustmerge_api.config import load_settings; from trustmerge_api.main import create_app; print(json.dumps(create_app(load_settings()).openapi(), indent=4))" > containers/frontend/openapi.json

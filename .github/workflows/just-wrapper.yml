@@ -1,0 +1,47 @@
+name: just wrapper
+
+# Checks that ./just downloads the pinned just release, verifies its checksum and runs the justfile
+# on Linux (Intel and ARM) and macOS, from a clean checkout. It runs only when the wrapper changes.
+on:
+  pull_request:
+    paths: &wrapper-files
+      - 'just'
+      - '.github/workflows/just-wrapper.yml'
+  push:
+    branches: [main]
+    paths: *wrapper-files
+
+permissions:
+  contents: read
+
+# One run per PR: a new push cancels the run it replaces.
+concurrency:
+  group: just-wrapper-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  wrapper:
+    name: ./just (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: First run downloads and verifies just
+        run: ./just --version | grep -Fx 'just 1.59.0'
+
+      - name: Later runs reuse the download and read the justfile
+        run: |
+          ./just --list > recipes.txt 2> stderr.txt
+          grep -q 'app' recipes.txt
+          if grep -q Downloading stderr.txt; then echo "downloaded again" >&2; exit 1; fi
+
+      - name: A Docker-only recipe runs (Linux runners have Docker)
+        if: runner.os == 'Linux'
+        run: ./just compose-check
