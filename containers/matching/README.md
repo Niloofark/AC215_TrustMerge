@@ -10,14 +10,13 @@ only fixed column is `name`, which it blocks on.
 
 Requires Docker Desktop (running, with 12 GB of memory or more: matching peaks at about 8 GiB) and ingestion's output in
 `data/normalized/`. From the repo root, `just match` builds the image and runs all 7 steps as the one-shot Compose
-service `matching`, and `just run` runs it between ingestion and fusion. For development, open a shell with
-the code mounted at `/app`:
+service `matching`, and `just run` runs it between ingestion and fusion. For development, open a shell in
+`/repo/containers/matching`, with the repository mounted at `/repo`:
 
 ```bash
-cd containers/matching
-sh docker-shell.sh         # build the image, open a shell in the container
-python cli.py              # inside the container: run all 7 steps
-exit                       # return to the host shell
+containers/matching/docker-shell.sh   # build the image, open a shell in the container
+python cli.py                         # inside the container: run all 7 steps
+exit                                  # return to the host shell
 ```
 
 Results land in `data/matching/` at the repo root. Fusion reads them with `--clusters pipeline`.

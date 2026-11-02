@@ -42,6 +42,14 @@ The app calls relative `/api/...` URLs. In development Vite forwards them to
 VITE_API_PROXY=http://localhost:9100 just frontend-dev
 ```
 
+### Without installing Node
+
+`containers/frontend/docker-shell.sh` opens a shell with Node 22 and the locked dependencies, starting in
+`/repo/containers/frontend`. Run the npm commands below there, or start the dev server with
+`npm run dev -- --host` (http://localhost:5173). It forwards `/api` to the API dev shell
+(`containers/api/docker-shell.sh`, then `uvicorn_server`). See
+[Develop inside a container](../../README.md#develop-inside-a-container).
+
 ## Other scripts
 
 Run these npm commands from `containers/frontend`:

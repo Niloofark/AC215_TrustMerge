@@ -16,16 +16,16 @@ just ingest                # build the image, run all 8 steps, exit nonzero if o
 ```
 
 `just ingest` runs the one-shot `ingestion` service in the root `docker-compose.yml` (profile `pipeline`), with
-the same `data/` mounts as `docker-shell.sh`, but with the code baked into the image and no GCP key. Both run
-as the image's `app` user (uid 1000). On a Linux host, `data/normalized/` must be writable by uid 1000, which it
-is when your own uid is 1000 (`id -u`); Docker Desktop on macOS and Windows handles ownership itself. For
-development, open a shell with the code mounted at `/app` instead:
+the same `data/` mounts as `docker-shell.sh`, but with the code baked into the image and no GCP key. It runs
+as the image's `app` user (uid 1000), so on a Linux host `data/normalized/` must be writable by uid 1000, which it
+is when your own uid is 1000 (`id -u`); Docker Desktop on macOS and Windows handles ownership itself.
+`docker-shell.sh` builds its image with your own uid on Linux. For development, open a shell in
+`/repo/containers/ingestion`, with the repository mounted at `/repo`, instead:
 
 ```bash
-cd containers/ingestion
-sh docker-shell.sh         # build the image, open a shell in the container
-python cli.py              # inside the container: run all 8 steps
-exit                      # return to the host shell
+containers/ingestion/docker-shell.sh   # build the image, open a shell in the container
+python cli.py                          # inside the container: run all 8 steps
+exit                                   # return to the host shell
 ```
 
 Results land in `data/normalized/` at the repo root.
@@ -36,7 +36,7 @@ tracked with DVC.
 
 Gemini is only called when `data/normalized/schema_mapping.csv` doesn't exist. `just ingest` passes no
 credentials, so it fails at step 3 without that file. To re-run matching, delete that
-file and export the path to a GCP service-account key before `sh docker-shell.sh`:
+file and export the path to a GCP service-account key before running `docker-shell.sh`:
 `export GOOGLE_APPLICATION_CREDENTIALS=/path/to/key.json`. Keep the key outside the repo.
 Before using a cached mapping, ingestion checks that its datasets and columns match the loaded input,
 that each source has an ID mapping, and that mappings are unambiguous. Switching to an incompatible input
@@ -55,7 +55,7 @@ just ingestion-test
 
 The recipe changes into `containers/ingestion`, uses the committed lockfile, and
 selects Python 3.12. Alternatively, in the ingestion container shell opened above
-(working directory `/app`), run:
+(working directory `/repo/containers/ingestion`), run:
 
 ```bash
 uv run --frozen pytest -q
@@ -95,17 +95,18 @@ committed files; run `just ingest` and commit `data/normalized` to fix that.
 
 ## How the data is mounted
 
-The image holds only the code and Python packages. `docker-shell.sh` mounts folders from your Mac into the
+The image holds only the code and Python packages. `docker-shell.sh` mounts folders from your computer into the
 container when it starts, so the container reads and writes your real files:
 
-| On your Mac | In the container | Access | Used for |
+| On your computer | In the container | Access | Used for |
 |---|---|---|---|
-| `containers/ingestion/` | `/app` | read/write | the code; edits on your Mac show up right away, and PyDI's scratch files go to `/app/output` |
+| the repository | `/repo` | read/write (`.git` and `.githooks` read-only) | the code; the shell starts in `/repo/containers/ingestion`, edits on your computer show up right away, and PyDI's scratch files go to its `output/` folder |
+| `containers/ingestion/` | `/app` | read/write | the same folder at the image's code path |
 | `data/` (repo root) | `/data` | read/write | `cli.py` writes its results to `/data/normalized` |
-| `data/raw/` | `/data/raw` | read-only | the source data, so the pipeline can't change it |
+| `data/raw/` | `/data/raw` and `/repo/data/raw` | read-only | the source data, so the pipeline can't change it |
 | your GCP key (only if `GOOGLE_APPLICATION_CREDENTIALS` is set) | `/secrets/gcp-key.json` | read-only | Gemini login for schema matching |
 
-Because these are mounts, not copies, results appear in `data/normalized/` on your Mac as soon as the run finishes,
+Because these are mounts, not copies, results appear in `data/normalized/` on your computer as soon as the run finishes,
 and nothing is lost when the container exits. The data is never baked into the image.
 
 ## Performance (Companies, base)

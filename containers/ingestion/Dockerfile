@@ -18,6 +18,11 @@ ENV PYTHONUNBUFFERED=1
 # Tell uv to copy packages from the wheel into the site-packages
 ENV UV_LINK_MODE=copy
 ENV UV_PROJECT_ENVIRONMENT=/home/app/.venv
+# On PATH as well, so `docker exec` and editor terminals, which skip the entrypoint, find the venv too.
+ENV PATH="/home/app/.venv/bin:$PATH"
+
+# User ID of the app user. docker-shell.sh passes yours, so files created in the mounted /app belong to you.
+ARG APP_UID=1000
 
 # Ensure we have an up to date baseline, install dependencies and
 # create a user so we don't run the app as root
@@ -30,7 +35,7 @@ RUN set -ex; \
     rm -rf /var/lib/apt/lists/* && \
     pip install --no-cache-dir --upgrade pip && \
     pip install --no-cache-dir uv && \
-    useradd -ms /bin/bash app -d /home/app -u 1000 && \
+    useradd -ms /bin/bash app -d /home/app -u "$APP_UID" && \
     mkdir -p /app /data && \
     chown app:app /app /data
 

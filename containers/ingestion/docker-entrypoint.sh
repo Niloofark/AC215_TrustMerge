@@ -4,16 +4,15 @@ echo "Architecture: $(uname -m)"
 echo "Python version: $(python --version)"
 echo "UV version: $(uv --version)"
 
-args="$@"
-echo $args
+echo "$@"
 
 # Activate virtual environment
 source /home/app/.venv/bin/activate
 
-if [[ -z ${args} ]]; 
+if [ "$#" -eq 0 ];
 then
     # Keep a shell open
     exec /bin/bash
 else
-  uv run python $args
+  uv run python "$@"  # quoted, so arguments with spaces stay whole
 fi

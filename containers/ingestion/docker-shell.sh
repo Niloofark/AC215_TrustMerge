@@ -1,30 +1,58 @@
 #!/bin/bash
+# Build the ingestion dev image and run it with the repo mounted at /repo, starting in /repo/containers/ingestion.
+# This folder is also at /app (the image's code path) and the repo's data/ folder at /data.
+# data/raw and the repo's .git and .githooks are read-only in the container.
+# No arguments: open a shell. Arguments go to Python as a one-off command, e.g.
+#   ./docker-shell.sh cli.py  |  ./docker-shell.sh -m pytest -q
+# Set GOOGLE_APPLICATION_CREDENTIALS to a GCP key file to mount it for Gemini schema matching.
+# Works from any folder. PLATFORM=linux/amd64 builds for Intel on an ARM machine (emulated, so slower).
+# To connect an editor to the shell, see "Develop inside a container" in the root README.
+if [ -z "$BASH_VERSION" ]; then exec bash "$0" "$@"; fi  # started as `sh docker-shell.sh`
+set -eo pipefail
 
-# exit immediately if a command exits with a non-zero status
-set -e
+BASE_DIR="$(cd "$(dirname "$0")" && pwd)"               # this folder (containers/ingestion)
+REPO_DIR="$(cd "$BASE_DIR/../.." && pwd)"
+IMAGE_NAME="trustmerge-ingestion:dev"
+NETWORK="trustmerge-dev"
 
-# Define some environment variables
-export IMAGE_NAME="trustmerge-ingestion"
-export BASE_DIR=$(pwd)
-# The repo's data/ folder (two levels up from containers/ingestion)
-export DATA_DIR=$(cd "$BASE_DIR/../.." && pwd)/data
+BUILD_ARGS=()
+# On Linux, build with your user ID so files created in the container belong to you (Docker Desktop on
+# macOS maps ownership itself; as root, the image default is kept).
+if [ "$(uname -s)" = Linux ] && [ "$(id -u)" != 0 ]; then BUILD_ARGS+=(--build-arg APP_UID="$(id -u)"); fi
+PLATFORM_ARGS=()
+if [ -n "$PLATFORM" ]; then PLATFORM_ARGS=(--platform "$PLATFORM"); fi
 
-# Build the image based on the Dockerfile
-docker build -t $IMAGE_NAME -f Dockerfile .
+# Build output goes to stderr, so only the container's output reaches stdout.
+docker build "${PLATFORM_ARGS[@]}" "${BUILD_ARGS[@]}" -t "$IMAGE_NAME" "$BASE_DIR" >&2
+# Dev containers share this network, so the frontend's dev server reaches the API shell by name.
+docker network create "$NETWORK" >/dev/null 2>&1 || docker network inspect "$NETWORK" >/dev/null
 
-# Run Container
-# data/ is mounted at /data (the data is never copied into the image); data/raw is read-only inside it
-# GCP key for Gemini (team guide section 9): set GOOGLE_APPLICATION_CREDENTIALS on your machine to the key's path
-# (kept outside the repo); it's mounted read-only and only needed when test_cli.py calls Gemini
-# (works with sh as well as bash; the key's path must not contain spaces)
-GCP_KEY_ARGS=""
+# The whole repo is mounted because tests read data/raw and data/normalized through their repo paths.
+RUN_ARGS=(--rm "${PLATFORM_ARGS[@]}" --network "$NETWORK"
+    -v "$REPO_DIR":/repo
+    -v "$BASE_DIR":/app
+    -v "$REPO_DIR/data":/data
+    -v "$REPO_DIR/data/raw":/data/raw:ro
+    -w /repo/containers/ingestion)
+# Read-only in the container: the source data, and Git's settings and hooks, which run on your computer.
+for path in data/raw .git .githooks; do
+    if [ -e "$REPO_DIR/$path" ]; then RUN_ARGS+=(-v "$REPO_DIR/$path:/repo/$path:ro"); fi
+done
+# Gemini schema matching: mount the GCP key read-only. Checking first avoids Docker creating a folder at a
+# missing path; the absolute path keeps a relative one from being read as a named volume.
 if [ -n "$GOOGLE_APPLICATION_CREDENTIALS" ]; then
-  GCP_KEY_ARGS="-v $GOOGLE_APPLICATION_CREDENTIALS:/secrets/gcp-key.json:ro -e GOOGLE_APPLICATION_CREDENTIALS=/secrets/gcp-key.json"
+    if [ ! -f "$GOOGLE_APPLICATION_CREDENTIALS" ]; then
+        echo "GOOGLE_APPLICATION_CREDENTIALS is not a file: $GOOGLE_APPLICATION_CREDENTIALS" >&2
+        exit 1
+    fi
+    KEY_FILE="$(cd "$(dirname "$GOOGLE_APPLICATION_CREDENTIALS")" && pwd)/$(basename "$GOOGLE_APPLICATION_CREDENTIALS")"
+    RUN_ARGS+=(-v "$KEY_FILE":/secrets/gcp-key.json:ro -e GOOGLE_APPLICATION_CREDENTIALS=/secrets/gcp-key.json)
+fi
+if [ -t 0 ] && [ -t 1 ]; then RUN_ARGS+=(-it); fi  # no terminal in CI or when output is redirected
+# Only the shell gets the fixed name (to attach an editor), so one-off commands
+# still run while the shell is open.
+if [ "$#" -eq 0 ]; then
+    RUN_ARGS+=(--name trustmerge-ingestion-dev)
 fi
 
-docker run --rm --name $IMAGE_NAME -ti \
--v "$BASE_DIR":/app \
--v "$DATA_DIR":/data \
--v "$DATA_DIR/raw":/data/raw:ro \
-$GCP_KEY_ARGS \
-$IMAGE_NAME
+docker run "${RUN_ARGS[@]}" "$IMAGE_NAME" "$@"

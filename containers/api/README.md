@@ -12,11 +12,13 @@ and start Docker with Compose. Run the following recipes from the repository roo
 | How | Command | URL |
 |---|---|---|
 | API and frontend | `just app` | API http://localhost:9000/docs, app http://localhost:3000 |
-| API dev shell | `just api-shell`, then `uvicorn_server` inside the container | http://localhost:9000/docs |
+| API dev shell | `just api-shell` or `containers/api/docker-shell.sh`, then `uvicorn_server` inside the container | http://localhost:9000/docs |
 
 Use `just app-logs` to follow the application logs and `just app-down` to stop the
 Compose services. The dev shell starts a separate API container on port 9000, so stop
-the Compose app before using it. Exit the dev shell with `exit` when finished.
+the Compose app before using it. Exit the dev shell with `exit` when finished. The shell also runs the
+checks (`pytest`, `ruff check .`) and works without just; see
+[Develop inside a container](../../README.md#develop-inside-a-container).
 
 A 39-entity sample of the MaDI-Bench P1 output ships in `sample_data/runs/p1_sample`, so the
 API and the app work from a clean clone before any pipeline has run.

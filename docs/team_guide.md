@@ -49,7 +49,7 @@ Two words are easy to mix up: a *fusion decision* comes from the engine and a *r
 ```
 containers/<name>/
   Dockerfile             python:3.12-slim-bookworm, with uv 0.12.13
-  docker-shell.sh        builds the image, opens a shell with data/ at /data
+  docker-shell.sh        builds the dev image, opens a shell with the repo at /repo and data/ at /data
   docker-entrypoint.sh   runs the default step, or the command passed in
   pyproject.toml         requires-python ">=3.12,<3.13", managed with uv
   uv.lock                committed to git

@@ -3,3 +3,9 @@
 # Check out data files byte for byte on every platform: data/normalized/manifest.json hashes their exact bytes.
 data/raw/** -text
 data/normalized/** -text
+# Scripts and build files run inside Linux containers: check them out with LF endings on every OS
+# (Git on Windows otherwise converts them to CRLF, which bash in the containers cannot run).
+*.sh text eol=lf
+Dockerfile text eol=lf
+justfile text eol=lf
+.githooks/* text eol=lf

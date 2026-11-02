@@ -84,11 +84,13 @@ uv sync --group analysis   # then run the notebook
 ## Docker
 
 ```bash
-./docker-shell.sh                                   # shell with ../../data mounted at /data
+./docker-shell.sh                                   # shell in /repo/containers/fusion, data/ at /data
 ./docker-shell.sh fusion-run --method naive         # run one command
+./docker-shell.sh pytest -q                         # run the tests
 ```
 
-With no arguments the container runs `fusion-run --method tuned --split validation --clusters gold`.
+With no arguments the container runs `fusion-run --method tuned --split validation --clusters gold`; the
+script opens a shell instead. See [Develop inside a container](../../README.md#develop-inside-a-container).
 
 ## Tests
 

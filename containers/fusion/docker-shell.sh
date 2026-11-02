@@ -1,20 +1,56 @@
 #!/bin/bash
-# Build the fusion image and open a shell in it with the repo's data/ mounted at /data.
-#   ./docker-shell.sh                  interactive shell
-#   ./docker-shell.sh fusion-run ...   run one command
-set -e  # stop on the first error
-export IMAGE_NAME="trustmerge-fusion"
-export BASE_DIR=$(cd "$(dirname "$0")" && pwd)          # this folder (containers/fusion)
-export DATA_DIR=$(cd "$BASE_DIR/../../data" && pwd)     # repo-level data/ folder
+# Build the fusion dev image and run it with the repo mounted at /repo, starting in /repo/containers/fusion.
+# This folder is also at /app (the installed package points there) and the repo's data/ folder at /data.
+# data/raw and the repo's .git and .githooks are read-only in the container.
+# No arguments: open a shell. Arguments: run them as a one-off command, e.g.
+#   ./docker-shell.sh fusion-run --method naive  |  ./docker-shell.sh pytest -q
+# Works from any folder. PLATFORM=linux/amd64 builds for Intel, like the course VM (emulated, so slower, on ARM).
+# To connect an editor to the shell, see "Develop inside a container" in the root README.
+if [ -z "$BASH_VERSION" ]; then exec bash "$0" "$@"; fi  # started as `sh docker-shell.sh`
+set -eo pipefail
 
-# amd64 to match the course VM (emulated, so slower, on Apple Silicon)
-docker build -t "$IMAGE_NAME" --platform=linux/amd64 -f "$BASE_DIR/Dockerfile" "$BASE_DIR"
+BASE_DIR="$(cd "$(dirname "$0")" && pwd)"               # this folder (containers/fusion)
+REPO_DIR="$(cd "$BASE_DIR/../.." && pwd)"
+IMAGE_NAME="trustmerge-fusion:dev"
+NETWORK="trustmerge-dev"
 
-# No arguments -> open bash; otherwise pass the arguments to the entrypoint.
-ARGS=("$@"); [ ${#ARGS[@]} -eq 0 ] && ARGS=(bash)
-# --rm: delete the container on exit; -it: interactive terminal;
-# GIT_SHA: current commit, recorded in each run's manifest.json
-docker run --rm -it \
-  -v "$DATA_DIR":/data \
-  -e GIT_SHA="$(git -C "$BASE_DIR" rev-parse HEAD 2>/dev/null || echo unknown)" \
-  "$IMAGE_NAME" "${ARGS[@]}"
+BUILD_ARGS=(--target dev)
+# On Linux, build with your user ID so files created in the container belong to you (Docker Desktop on
+# macOS maps ownership itself; as root, the image default is kept).
+if [ "$(uname -s)" = Linux ] && [ "$(id -u)" != 0 ]; then BUILD_ARGS+=(--build-arg APP_UID="$(id -u)"); fi
+PLATFORM_ARGS=()
+if [ -n "$PLATFORM" ]; then PLATFORM_ARGS=(--platform "$PLATFORM"); fi
+
+# Build output goes to stderr, so only the container's output reaches stdout.
+docker build "${PLATFORM_ARGS[@]}" "${BUILD_ARGS[@]}" -t "$IMAGE_NAME" "$BASE_DIR" >&2
+# Dev containers share this network, so the frontend's dev server reaches the API shell by name.
+docker network create "$NETWORK" >/dev/null 2>&1 || docker network inspect "$NETWORK" >/dev/null
+
+# The commit recorded in run manifests, marked -dirty when the code differs from it, as in `just run`.
+# It is read when the script starts, so a long-open shell keeps the value from that moment.
+GIT_SHA="$(git -C "$REPO_DIR" rev-parse HEAD 2>/dev/null || echo unknown)"
+if [ "$GIT_SHA" != unknown ] && [ -n "$(git -C "$REPO_DIR" status --porcelain -- . ':(exclude)data/runs.dvc' 2>/dev/null)" ]; then
+    GIT_SHA="$GIT_SHA-dirty"
+fi
+
+# The whole repo is mounted because tests read data/raw and docs/shared_formats through their repo paths.
+RUN_ARGS=(--rm "${PLATFORM_ARGS[@]}" --network "$NETWORK"
+    -v "$REPO_DIR":/repo
+    -v "$BASE_DIR":/app
+    -v "$REPO_DIR/data":/data
+    -v "$REPO_DIR/data/raw":/data/raw:ro
+    -w /repo/containers/fusion
+    -e GIT_SHA="$GIT_SHA")
+# Read-only in the container: the source data, and Git's settings and hooks, which run on your computer.
+for path in data/raw .git .githooks; do
+    if [ -e "$REPO_DIR/$path" ]; then RUN_ARGS+=(-v "$REPO_DIR/$path:/repo/$path:ro"); fi
+done
+if [ -t 0 ] && [ -t 1 ]; then RUN_ARGS+=(-it); fi  # no terminal in CI or when output is redirected
+# Only the shell gets the fixed name (to attach an editor), so one-off commands
+# still run while the shell is open.
+if [ "$#" -eq 0 ]; then
+    RUN_ARGS+=(--name trustmerge-fusion-dev)
+    set -- bash  # with no arguments the entrypoint would run the default pipeline step
+fi
+
+docker run "${RUN_ARGS[@]}" "$IMAGE_NAME" "$@"

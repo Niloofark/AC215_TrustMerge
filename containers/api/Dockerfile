@@ -1,8 +1,10 @@
 # TrustMerge API: FastAPI service behind the review application.
 # Same base and uv setup as the course containers.
-FROM python:3.12-slim-bookworm
+FROM python:3.12-slim-bookworm AS base
 
 ARG DEBIAN_PACKAGES="curl"
+# User ID of the app user. docker-shell.sh passes yours, so files created in the mounted /app belong to you.
+ARG APP_UID=1000
 
 ENV DEBIAN_FRONTEND=noninteractive
 ENV LANG=C.UTF-8
@@ -19,7 +21,7 @@ RUN set -ex; \
     rm -rf /var/lib/apt/lists/* && \
     pip install --no-cache-dir --upgrade pip && \
     pip install --no-cache-dir uv==0.12.23 && \
-    useradd -ms /bin/bash app -d /home/app -u 1000 && \
+    useradd -ms /bin/bash app -d /home/app -u "$APP_UID" && \
     mkdir -p /app /.venv /data && \
     chown app:app /app /.venv /data
 
@@ -39,3 +41,10 @@ ENV TM_RUNS_DIR=/data/runs \
 EXPOSE 9000
 
 ENTRYPOINT ["/bin/bash", "docker-entrypoint.sh"]
+
+# Development image for docker-shell.sh: adds the dev dependency group (pytest, ruff, httpx).
+FROM base AS dev
+RUN uv sync --frozen
+
+# Runtime image. It is the last stage, so Compose builds it by default.
+FROM base AS runtime

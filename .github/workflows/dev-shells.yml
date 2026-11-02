@@ -1,0 +1,77 @@
+name: Dev shells
+
+# Builds each container's development image through its docker-shell.sh and runs that part's checks
+# inside it, on Intel and ARM runners, so the shells work on every teammate's machine, and builds the
+# images Compose runs. The Tests workflow already checks the code on every PR, so this one runs only
+# when the container setup changes.
+on:
+  pull_request:
+    paths: &setup-files
+      - 'containers/*/Dockerfile'
+      - 'containers/*/docker-shell.sh'
+      - 'containers/*/docker-entrypoint.sh'
+      - 'containers/*/.dockerignore'
+      - 'containers/*/pyproject.toml'
+      - 'containers/*/uv.lock'
+      - 'containers/*/.python-version'
+      - 'containers/frontend/package.json'
+      - 'containers/frontend/package-lock.json'
+      - '.gitattributes'
+      - '.github/workflows/dev-shells.yml'
+  push:
+    branches: [main]
+    paths: *setup-files
+
+permissions:
+  contents: read
+
+# One run per PR: a new push cancels the run it replaces.
+concurrency:
+  group: dev-shells-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  shell:
+    name: ${{ matrix.part }} (${{ matrix.arch }})
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+        part: [api, frontend, ingestion, matching, fusion, evaluation]
+        include:
+          - part: api
+            check: bash -c "pytest -q && ruff check . && ruff format --check ."
+          - part: frontend
+            check: bash -c "npm test && npm run build"
+          # The ingestion and matching entrypoints pass their arguments to Python.
+          - part: ingestion
+            check: -m pytest -q
+          - part: matching
+            check: -m pytest -q
+          - part: fusion
+            check: pytest -q
+          - part: evaluation
+            check: pytest -q
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The repository is mounted into the container, so keep the token out of .git/config.
+          persist-credentials: false
+
+      - name: Build the dev image and run the checks in it
+        run: containers/${{ matrix.part }}/docker-shell.sh ${{ matrix.check }}
+
+  compose:
+    name: Compose images
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # The Dockerfiles also hold the dev stages, so check that the images Compose runs still build.
+      - name: Build every Compose image
+        run: docker compose --profile pipeline --profile matching --profile eval build

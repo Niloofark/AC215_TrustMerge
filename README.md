@@ -341,8 +341,9 @@ To refresh the screenshots, follow the [local API instructions](containers/api/R
 ## Run the application
 
 Requires Docker with Compose 2.20.0 or newer (the optional dependency in `docker-compose.yml` uses `required`, [added in 2.20.0](https://docs.docker.com/reference/compose-file/services/#long-syntax-1); tested with v5.0.2), Bash, and [just](https://just.systems/man/en/packages.html) 1.59.0, matching CI.
-Project commands are defined in the root [justfile](justfile). If you already have uv,
-install just and list the available recipes with:
+Project commands are defined in the root [justfile](justfile). Without just, use the plain Docker commands in
+[Commands without just](#commands-without-just). If you already have uv, install just and list the
+available recipes with:
 
 ```bash
 uv tool install rust-just==1.59.0
@@ -552,9 +553,92 @@ for example `just import-p1 "/path/to/MaDI Bench"`.
 
 The imported run is versioned with DVC, so teammates with the service-account key can run `just data-pull` instead. After a reimport changes it, run `just data-record` and `just data-push`, then commit `data/runs.dvc`. Fusion runs share the folder and the pointer, so `just data-record` records both. `just data-pull` restores `data/runs/` to the pushed version and can replace run folders that were never added, so record and push the runs you want to keep first.
 
+## Develop inside a container
+
+Every part can be developed without installing Python, uv, Node or just. You need Git, a Bash terminal, and Docker:
+
+- **macOS:** Docker Desktop. Matching needs 12 GB of memory or more under *Settings → Resources*.
+- **Windows:** Docker Desktop with the WSL 2 backend, and a WSL terminal. Turn on *Settings → Resources → WSL integration* for your distribution, and clone the repository inside WSL rather than onto `C:\`, where file access from containers is slow. For matching, give WSL 12 GB of memory or more with `memory=12GB` under `[wsl2]` in `%UserProfile%\.wslconfig`, then run `wsl --shutdown`.
+- **Linux:** Docker Engine with your user in the `docker` group (not `sudo`, rootless Docker or Podman, which map file ownership differently), or Docker Desktop.
+
+Each container has a `docker-shell.sh` that builds a development image (the part's image plus its test tools) and opens a shell in it. Run it from any folder:
+
+| Part | Start the shell | Container (to attach an editor) | In the shell | Python interpreter | Port |
+|---|---|---|---|---|---|
+| API | `containers/api/docker-shell.sh` | `trustmerge-api-dev` | `uvicorn_server`, `pytest`, `ruff check .` | `/.venv/bin/python` | 9000 |
+| Frontend | `containers/frontend/docker-shell.sh` | `trustmerge-frontend-dev` | `npm run dev -- --host`, `npm test`, `npm run build` | none (Node 22) | 5173 |
+| Ingestion | `containers/ingestion/docker-shell.sh` | `trustmerge-ingestion-dev` | `python cli.py`, `pytest -q` | `/home/app/.venv/bin/python` | |
+| Matching | `containers/matching/docker-shell.sh` | `trustmerge-matching-dev` | `python cli.py`, `pytest -q` | `/home/app/.venv/bin/python` | |
+| Fusion | `containers/fusion/docker-shell.sh` | `trustmerge-fusion-dev` | `fusion-run`, `pytest -q` | `/home/app/.venv/bin/python` | |
+| Evaluation | `containers/evaluation/docker-shell.sh` | `trustmerge-evaluation-dev` | `tm-eval ...`, `pytest -q` | `/home/app/.venv/bin/python` | |
+
+The shell starts in `/repo/containers/<part>`. The whole repository is mounted at `/repo`, so edits on your computer and in the container are the same files, and the repository's `data/` folder is also at `/data`, where the pipeline steps read and write by default. `data/raw` and the repository's `.git` and `.githooks` folders are read-only in the container, so commit from your computer. Leaving the shell with `exit` stops and removes the container. Arguments run a one-off command instead of a shell, for example `containers/fusion/docker-shell.sh pytest -q`; ingestion and matching pass their arguments to Python, as in `containers/matching/docker-shell.sh -m pytest -q`. The scripts build for your machine's processor; `PLATFORM=linux/amd64 containers/fusion/docker-shell.sh` builds for Intel, like the course VM, which is emulated and slower on ARM machines.
+
+Code changes need no rebuild. Save a file and rerun the command in the open shell; `uvicorn_server` and `npm run dev` reload on their own. From another terminal on your computer, or from a coding agent such as Claude Code, run a command in the open shell with `docker exec`, for example `docker exec trustmerge-fusion-dev pytest -q`. The script itself rebuilds the image only when the Dockerfile or the dependencies change. The Compose app (`just app`) is different: it runs the code copied into its images, so it picks up code changes only when you run `just app` again.
+
+To work on the API and the frontend together, start `uvicorn_server` in the API shell and `npm run dev -- --host` in the frontend shell, then open http://localhost:5173. The frontend's dev server forwards `/api` to the API shell. The API shell uses port 9000, so stop the Compose app (`just app-down`, or the command below) before opening it. Several parts can be open at once, each in its own terminal and attached window; only one container at a time can use port 9000 or 5173.
+
+### Connect an editor
+
+Any editor works, including PyCharm: edit on your computer, where the container sees each change right away, and run commands in the shell.
+
+For autocomplete, debugging and running tests from the editor, VS Code and Cursor can connect to a running shell. Open the part's shell in a terminal first, for example `containers/api/docker-shell.sh`, and leave it open, because the container only exists while the shell runs. Then:
+
+1. Install the **Dev Containers** extension (`ms-vscode-remote.remote-containers`). This is needed once.
+2. Run **Dev Containers: Attach to Running Container...** from the command palette (`Ctrl+Shift+P`, or `Cmd+Shift+P` on macOS) and pick the part's container from the table above, such as `trustmerge-api-dev`. You can also attach from the **Remote Explorer** sidebar, under **Dev Containers**. A new window opens inside the container; the first attach to each new shell can take a minute while VS Code installs its server there.
+3. Open the part's folder, such as `/repo/containers/api` (**File → Open Folder**), so the editor's test runner uses that part's settings.
+4. Install the Python extension in that window with **Install in Container**.
+5. Run **Python: Select Interpreter**, choose **Enter interpreter path**, and enter the interpreter from the table above.
+
+For the frontend, skip steps 4 and 5: VS Code's built-in TypeScript support works in the container.
+
+The window works inside the container, as over SSH but without an SSH server: its terminal, autocomplete, debugger and test panel all use the container's tools. Edits you make there are saved to your clone, because `/repo` is your clone mounted into the container. Files saved anywhere else in the container are lost when the shell exits. To skip steps 3 and 4 next time, run **Dev Containers: Open Attached Container Configuration File** while attached and save the folder and extensions, as here for the API. VS Code keeps the file for that image:
+
+```json
+{
+  "workspaceFolder": "/repo/containers/api",
+  "extensions": ["ms-python.python"]
+}
+```
+
+Commit from a window on your computer, not the attached one: `.git` is read-only in the container, and most images do not include Git. Leaving the shell with `exit`, or closing its terminal, stops the container and disconnects the window.
+
+### Commands without just
+
+The `just` recipes run on your computer. Without just, use these commands from the repository root. Where the recipes mark `GIT_SHA` with `-dirty` because the working tree has uncommitted changes, these commands record the plain commit. The DVC recipes (`just dvc-setup`, `just data-*`), `just import-p1` and the Git hooks still need just and uv on your computer.
+
+| Recipe | Command |
+|---|---|
+| `just app` | `docker compose up --build -d api frontend` |
+| `just app-logs` | `docker compose logs -f api frontend` |
+| `just app-down` | `docker compose --profile pipeline --profile matching down` |
+| `just ingest` | `docker compose run --rm --build -T ingestion` |
+| `just match` | `GIT_SHA="$(git rev-parse HEAD)" docker compose --profile pipeline run --rm --build --no-deps -T matching` |
+| `just fusion-run` | `docker compose --profile pipeline run --rm --no-deps fusion fusion-run --method tuned --split validation --clusters gold` |
+| `just eval-run fusion --run /data/runs/<run_id>` | `GIT_SHA="$(git rev-parse HEAD)" docker compose --profile eval run --rm --build --no-deps evaluation tm-eval fusion --run /data/runs/<run_id>` |
+| `just api-check`, `just fusion-test`, ... | The part's script with its checks, as in `containers/api/docker-shell.sh bash -c "pytest && ruff check . && ruff format --check ."` |
+| `just frontend-check` | `containers/frontend/docker-shell.sh bash -c 'npm test && npm run build && g=$(mktemp) && npx --no openapi-typescript openapi.json --output "$g" && diff -u src/api/schema.d.ts "$g"'` |
+
+`just run` runs the pipeline and then starts the app:
+
+```bash
+export COMPOSE_PROFILES=pipeline,matching GIT_SHA="$(git rev-parse HEAD)"
+docker compose run --rm --build --no-deps -T ingestion
+docker compose run --rm --build --no-deps -T matching
+docker compose run --rm --build --no-deps -T fusion fusion-run --method tuned --split validation --clusters pipeline
+docker compose up --build -d --no-deps --wait api frontend
+```
+
+`just openapi` refreshes the frontend's copy of the API contract and its TypeScript types:
+
+```bash
+containers/api/docker-shell.sh python -c "import json; from trustmerge_api.config import load_settings; from trustmerge_api.main import create_app; print(json.dumps(create_app(load_settings()).openapi(), indent=4))" > containers/frontend/openapi.json
+containers/frontend/docker-shell.sh npm run gen:api
+```
+
 ## Development and checks
 
-Local Python development uses Python 3.12 and uv. Frontend development uses Node 22 and npm. Run these commands from the repo root:
+Local Python development uses Python 3.12 and uv. Frontend development uses Node 22 and npm. To skip installing them, use the container shells in [Develop inside a container](#develop-inside-a-container). Run these commands from the repo root:
 
 ```bash
 just setup          # install the dependencies of every container and the frontend
@@ -569,7 +653,7 @@ The root `justfile` defines the checks shared by GitHub Actions and the hooks:
 | `just ingestion-test` | Offline ingestion tests, including `& Co.` name handling and cached mapping validation |
 | `just api-test` | API tests with coverage |
 | `just api-lint` / `just api-format-check` | API Ruff lint and formatting checks |
-| `just api-shell` | Open the API container's development shell; run `uvicorn_server` inside for hot reload |
+| `just api-shell` | Open the API container's development shell (`containers/api/docker-shell.sh`); run `uvicorn_server` inside for hot reload |
 | `just matching-test` | Matching tests (small made-up sources and the committed benchmark schema) |
 | `just fusion-test` | Fusion tests (benchmark-equivalence tests run when a full MaDI-Bench clone is present) |
 | `just eval-test` | Evaluation tests (use the committed benchmark gold) |
