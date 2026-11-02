@@ -607,7 +607,7 @@ Commit from a window on your computer, not the attached one: `.git` is read-only
 
 ### Without just installed
 
-`./just` runs every recipe without installing just. The recipes that only use Docker need nothing else: `app`, `app-logs`, `app-down`, `run`, `ingest`, `match`, `fusion-run`, `eval-run`, `import-p1`, `api-shell` and `compose-check`. The other recipes, and the Git hooks, run uv or npm on your computer: `setup`, `check`, the `*-install` and `*-test` recipes, `api-lint`, `api-format-check`, `frontend-dev`, `frontend-build`, `openapi`, and the DVC recipes `dvc-*` and `data-*`. Without those tools, run the checks in the dev shells:
+`./just` runs every recipe without installing just. These recipes need only Docker, plus Git for `run`: `app`, `app-logs`, `app-down`, `run`, `ingest`, `match`, `fusion-run`, `eval-run`, `import-p1`, `api-shell` and `compose-check`. These recipes, and the checks the Git hooks run, use uv or npm on your computer: `setup`, `check`, the `*-install` and `*-test` recipes, `api-lint`, `api-format-check`, `frontend-dev`, `frontend-build`, `openapi`, and the DVC recipes `dvc-*` and `data-*`. Without those tools, run the checks in the dev shells:
 
 | Recipe | In the dev shells |
 |---|---|
@@ -664,7 +664,7 @@ After editing a README diagram, check GitHub's rendered preview in both light an
 The optional hooks give local feedback using these recipes. Pre-commit checks staged changes for whitespace errors and conflict markers, then runs API Ruff checks when API files are staged. Ruff checks the working tree; it does not stage or fix files. Pre-push runs the full `just check` suite against the current working tree, including uncommitted edits, rather than isolating the commits being pushed. Install all dependencies with `just setup` first. CI validates the committed code, including the API contract; Claude PR review stays in GitHub Actions.
 
 `just hooks-install` sets the repository's local `core.hooksPath` to `.githooks` and refuses to replace a different hooks path or existing custom hooks. To disable these hooks, run `git config --local --unset core.hooksPath`.
-Hooks require `just` on the PATH used by Git, including when Git runs through an IDE or GUI client.
+The hooks run `just` from the PATH used by Git, including when Git runs through an IDE or GUI client, or `./just` when just is not installed. Their checks need uv, and pre-push also needs npm.
 
 For new or changed Python functions, prefer type hints on parameters and return values, especially shared data structures. Keep DataFrame column and missing-value validation explicit. Python static type checking is not yet part of CI.
 

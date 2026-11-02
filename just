@@ -6,7 +6,8 @@
 set -eo pipefail
 
 JUST_VERSION="1.59.0"
-ROOT="$(cd "$(dirname "$0")" && pwd)"
+# CDPATH is cleared so `cd` neither prints nor jumps to a folder from the CDPATH search list.
+ROOT="$(CDPATH='' cd -- "$(dirname "$0")" && pwd)"
 
 # Checksums from the release's SHA256SUMS, matching GitHub's recorded asset digests.
 case "$(uname -s)-$(uname -m)" in
@@ -36,11 +37,12 @@ if [ ! -x "$BIN" ]; then
     TMP="$(mktemp -d "$ROOT/.tools/download.XXXXXX")"
     trap 'rm -rf "$TMP"' EXIT
     URL="https://github.com/casey/just/releases/download/$JUST_VERSION/just-$JUST_VERSION-$TARGET.tar.gz"
-    curl --proto '=https' --tlsv1.2 -fsSL --retry 3 "$URL" -o "$TMP/just.tar.gz"
+    curl --proto '=https' --tlsv1.2 -fsSL --retry 3 --connect-timeout 20 --max-time 300 "$URL" -o "$TMP/just.tar.gz"
+    # Hashed from stdin, so an unusual path cannot change the output format.
     if command -v sha256sum >/dev/null 2>&1; then
-        ACTUAL="$(sha256sum "$TMP/just.tar.gz" | cut -d ' ' -f 1)"
+        ACTUAL="$(sha256sum < "$TMP/just.tar.gz" | cut -d ' ' -f 1)"
     else
-        ACTUAL="$(shasum -a 256 "$TMP/just.tar.gz" | cut -d ' ' -f 1)"  # macOS
+        ACTUAL="$(shasum -a 256 < "$TMP/just.tar.gz" | cut -d ' ' -f 1)"  # macOS
     fi
     if [ "$ACTUAL" != "$SHA256" ]; then
         echo "Checksum mismatch for $URL (expected $SHA256, got $ACTUAL); not using it." >&2

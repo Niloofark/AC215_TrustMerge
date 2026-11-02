@@ -10,7 +10,7 @@
 if [ -z "$BASH_VERSION" ]; then exec bash "$0" "$@"; fi  # started as `sh docker-shell.sh`
 set -eo pipefail
 
-BASE_DIR="$(cd "$(dirname "$0")" && pwd)"               # this folder (containers/ingestion)
+BASE_DIR="$(CDPATH='' cd -- "$(dirname "$0")" && pwd)"               # this folder (containers/ingestion)
 REPO_DIR="$(cd "$BASE_DIR/../.." && pwd)"
 IMAGE_NAME="trustmerge-ingestion:dev"
 NETWORK="trustmerge-dev"
@@ -45,7 +45,7 @@ if [ -n "$GOOGLE_APPLICATION_CREDENTIALS" ]; then
         echo "GOOGLE_APPLICATION_CREDENTIALS is not a file: $GOOGLE_APPLICATION_CREDENTIALS" >&2
         exit 1
     fi
-    KEY_FILE="$(cd "$(dirname "$GOOGLE_APPLICATION_CREDENTIALS")" && pwd)/$(basename "$GOOGLE_APPLICATION_CREDENTIALS")"
+    KEY_FILE="$(CDPATH='' cd -- "$(dirname "$GOOGLE_APPLICATION_CREDENTIALS")" && pwd)/$(basename "$GOOGLE_APPLICATION_CREDENTIALS")"
     RUN_ARGS+=(-v "$KEY_FILE":/secrets/gcp-key.json:ro -e GOOGLE_APPLICATION_CREDENTIALS=/secrets/gcp-key.json)
 fi
 if [ -t 0 ] && [ -t 1 ]; then RUN_ARGS+=(-it); fi  # no terminal in CI or when output is redirected

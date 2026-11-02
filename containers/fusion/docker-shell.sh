@@ -9,7 +9,7 @@
 if [ -z "$BASH_VERSION" ]; then exec bash "$0" "$@"; fi  # started as `sh docker-shell.sh`
 set -eo pipefail
 
-BASE_DIR="$(cd "$(dirname "$0")" && pwd)"               # this folder (containers/fusion)
+BASE_DIR="$(CDPATH='' cd -- "$(dirname "$0")" && pwd)"               # this folder (containers/fusion)
 REPO_DIR="$(cd "$BASE_DIR/../.." && pwd)"
 IMAGE_NAME="trustmerge-fusion:dev"
 NETWORK="trustmerge-dev"

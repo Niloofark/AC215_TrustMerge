@@ -2,4 +2,8 @@
 set -eu
 
 cd "$(git rev-parse --show-toplevel)"
-exec just pre-commit
+# An installed just, or ./just, which downloads the pinned release when just is not installed.
+if command -v just >/dev/null 2>&1; then
+    exec just pre-commit
+fi
+exec ./just pre-commit
