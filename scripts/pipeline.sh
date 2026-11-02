@@ -10,7 +10,7 @@ Usage: scripts/pipeline.sh <command> [options]   (-h for this help)
   run                  ingestion, matching and fusion with matching's clusters, then start the app
   ingest               rebuild ingestion and rewrite data/normalized from data/raw (no Gemini call)
   match                rebuild matching and rewrite data/matching from data/normalized
-  fusion [options]     fusion alone into data/runs; options default to
+  fusion [options]     rebuild fusion and run it alone into data/runs; options default to
                        --method tuned --split validation --clusters gold
   eval <args>          grade into data/eval, e.g. `eval fusion --run /data/runs/<run_id>`
                        or `eval matching --membership /data/matching/membership.csv`
@@ -71,13 +71,15 @@ case "$command" in
     fusion)
         if [ "$#" -eq 0 ]; then set -- --method tuned --split validation --clusters gold; fi
         export_git_sha
-        docker compose --profile pipeline run --rm --no-deps fusion fusion-run "$@" ;;
+        # --build: the code is baked into the image, so the recorded commit must match the image it runs.
+        docker compose --profile pipeline run --rm --build --no-deps fusion fusion-run "$@" ;;
     eval)
         if [ "$#" -eq 0 ]; then usage; exit 2; fi
         export_git_sha
         # --build: the code is baked into the image, so rebuild it (cached layers make this quick) to grade with this code.
         docker compose --profile eval run --rm --build --no-deps evaluation tm-eval "$@" ;;
     import-p1)
+        case "$1" in -h | --help) usage; exit 0 ;; esac
         if [ "$#" -gt 1 ]; then usage; exit 2; fi
         # A relative path, given here or in MADI_DIR, is resolved from the repository root.
         madi_dir="${1:-${MADI_DIR:-data/raw/madi}}"

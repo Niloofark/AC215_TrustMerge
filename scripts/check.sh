@@ -37,6 +37,7 @@ check() {
                 set -e
                 npm test && npm run build && {
                     generated=$(mktemp)
+                    trap "rm -f \"$generated\"" EXIT
                     npm exec --no -- openapi-typescript openapi.json --output "$generated" >/dev/null
                     if ! diff -u src/api/schema.d.ts "$generated"; then
                         echo "API types are stale. Run scripts/openapi.sh and commit openapi.json and src/api/schema.d.ts." >&2
@@ -47,9 +48,6 @@ check() {
             docker compose config -q
             docker compose --profile pipeline config -q
             docker compose --profile pipeline --profile matching --profile eval config -q ;;
-        -h | --help)
-            usage
-            exit 0 ;;
         *)
             echo "Unknown part: $1" >&2
             usage
@@ -62,6 +60,9 @@ if [ "$#" -eq 0 ]; then
     # shellcheck disable=SC2086
     set -- $ALL_PARTS
 fi
+for part in "$@"; do
+    case "$part" in -h | --help) usage; exit 0 ;; esac
+done
 for part in "$@"; do
     check "$part"
 done
