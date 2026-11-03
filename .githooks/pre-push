@@ -1,9 +1,7 @@
 #!/bin/sh
+# Run the full checks (scripts/check.sh) against the working tree, including uncommitted edits, before pushing.
+# Enable with scripts/hooks-install.sh.
 set -eu
 
 cd "$(git rev-parse --show-toplevel)"
-# An installed just, or ./just, which downloads the pinned release when just is not installed.
-if command -v just >/dev/null 2>&1; then
-    exec just pre-push
-fi
-exec ./just pre-push
+exec scripts/check.sh

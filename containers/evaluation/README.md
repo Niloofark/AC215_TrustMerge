@@ -22,16 +22,16 @@ One JSON file per evaluation in `data/eval/`:
 | `matching_<name>_<split>.json` | pair precision, recall and F1, overall and per source pair (Forbes-DBpedia, Forbes-FullContact), and the share of labelled records the membership covers |
 
 Each file also records the evaluation version, the MaDI-Bench commit, for fusion the gold version (v2, read with the
-benchmark's own check), the git commit (`just eval-run` and `docker-shell.sh` pass it; `-dirty` when the code has
-uncommitted changes, as in `just run`) and the sha256 of every input. Grading the same run
+benchmark's own check), the git commit (`scripts/pipeline.sh eval` and `docker-shell.sh` pass it, with `-dirty` when the code has
+uncommitted changes) and the sha256 of every input. Grading the same run
 and split again overwrites the earlier file.
 
 ## Usage
 
 ```bash
-just eval-run fusion --run /data/runs/<run_id>                          # validation (default)
-just eval-run matching --membership /data/matching/v0_p1/membership.csv
-just eval-run fusion --run /data/runs/<run_id> --split test --final      # the test set, once, at the end
+scripts/pipeline.sh eval fusion --run /data/runs/<run_id>                          # validation (default)
+scripts/pipeline.sh eval matching --membership /data/matching/v0_p1/membership.csv
+scripts/pipeline.sh eval fusion --run /data/runs/<run_id> --split test --final      # the test set, once, at the end
 ```
 
 Without Docker, from this folder: `uv run tm-eval fusion --run ../../data/runs/<run_id> --bench ../../data/raw/madi --out-root ../../data/eval`.
@@ -59,14 +59,14 @@ membership, or with an empty `cluster_id`, is predicted "no match". A `record_id
 `./docker-shell.sh` builds the development image (with pytest) and opens a shell in `/repo/containers/evaluation`,
 with the repository at `/repo`, `data/` at `/data` (read-write; results go to `/data/eval`) and `data/raw` at
 `/data/raw` (read-only); `./docker-shell.sh pytest -q` runs the tests. See
-[Develop inside a container](../../README.md#develop-inside-a-container). In Compose the service is `evaluation`, profile `pipeline`; `just eval-run` rebuilds
+[Develop inside a container](../../README.md#develop-inside-a-container). In Compose the service is `evaluation`, profile `eval`; `scripts/pipeline.sh eval` rebuilds
 the image first (`--build`), so the grade always comes from the current code.
 Same pattern as the other containers: Python 3.12 slim, pinned uv, dependencies installed before the code, non-root user.
 
 ## Tests
 
 ```bash
-just eval-test
+scripts/check.sh evaluation
 ```
 
 The tests use the committed benchmark gold: the gold itself as a submission scores 100%, wrong values lower the

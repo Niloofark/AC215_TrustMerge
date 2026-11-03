@@ -7,16 +7,15 @@ there is no separate preprocessing step.
 
 ## Run it
 
-Requires Docker Desktop (running) and git. `./just` runs the recipes without installing just; an installed
-just works too ([root README](../../README.md#run-the-application)). For a new checkout:
+Requires Docker Desktop (running) and git. For a new checkout:
 
 ```bash
 git clone https://github.com/Niloofark/ac215-trust-the-merge.git
 cd ac215-trust-the-merge
-./just ingest              # build the image, run all 8 steps, exit nonzero if one fails
+scripts/pipeline.sh ingest   # build the image, run all 8 steps, exit nonzero if one fails
 ```
 
-`just ingest` runs the one-shot `ingestion` service in the root `docker-compose.yml` (profile `pipeline`), with
+`scripts/pipeline.sh ingest` runs the one-shot `ingestion` service in the root `docker-compose.yml` (profile `pipeline`), with
 the same `data/` mounts as `docker-shell.sh`, but with the code baked into the image and no GCP key. It runs
 as the image's `app` user (uid 1000), so on a Linux host `data/normalized/` must be writable by uid 1000, which it
 is when your own uid is 1000 (`id -u`); Docker Desktop on macOS and Windows handles ownership itself.
@@ -35,7 +34,7 @@ use them from a clean clone. After changing normalization, regenerate and commit
 with the code, `manifest.json` and `sources.json`. Other pipeline artifacts remain ignored unless explicitly
 tracked with DVC.
 
-Gemini is only called when `data/normalized/schema_mapping.csv` doesn't exist. `just ingest` passes no
+Gemini is only called when `data/normalized/schema_mapping.csv` doesn't exist. `scripts/pipeline.sh ingest` passes no
 credentials, so it fails at step 3 without that file. To re-run matching, delete that
 file and export the path to a GCP service-account key before running `docker-shell.sh`:
 `export GOOGLE_APPLICATION_CREDENTIALS=/path/to/key.json`. Keep the key outside the repo.
@@ -46,27 +45,20 @@ tables. Supply a mapping for that input, or remove the old cache to rerun Gemini
 
 ## Tests
 
-For host-side tests, use just or `./just` (see the
-[root README](../../README.md#run-the-application)), plus uv and
-Python 3.12. Run from the repository root:
+From the repository root, with only Docker:
 
 ```bash
-just ingestion-test
+scripts/check.sh ingestion
 ```
 
-The recipe changes into `containers/ingestion`, uses the committed lockfile, and
-selects Python 3.12. Alternatively, in the ingestion container shell opened above
-(working directory `/repo/containers/ingestion`), run:
-
-```bash
-uv run --frozen pytest -q
-```
+This runs the tests in the ingestion development container, after checking that `uv.lock` is current.
+In the container shell opened above (working directory `/repo/containers/ingestion`), run `pytest -q`.
 
 CI runs the same offline tests on every PR, including `Thomas Swan & Co. Ltd.` →
 `Thomas Swan & Co.`, cached mapping validation, and the translated CSV output
 contract. No Gemini credentials are needed. `test_versioning.py` also checks the `sources.json` and
 `manifest.json` formats, and fails when the committed `data/normalized/manifest.json` no longer matches the
-committed files; run `just ingest` and commit `data/normalized` to fix that.
+committed files; run `scripts/pipeline.sh ingest` and commit `data/normalized` to fix that.
 
 ## Steps
 

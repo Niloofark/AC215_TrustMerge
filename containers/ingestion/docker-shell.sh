@@ -2,8 +2,8 @@
 # Build the ingestion dev image and run it with the repo mounted at /repo, starting in /repo/containers/ingestion.
 # This folder is also at /app (the image's code path) and the repo's data/ folder at /data.
 # data/raw and the repo's .git and .githooks are read-only in the container.
-# No arguments: open a shell. Arguments go to Python as a one-off command, e.g.
-#   ./docker-shell.sh cli.py  |  ./docker-shell.sh -m pytest -q
+# No arguments: open a shell. Arguments run as a one-off command; a `.py` file or a Python option goes to
+# Python, e.g.  ./docker-shell.sh cli.py  |  ./docker-shell.sh -m pytest -q  |  ./docker-shell.sh pytest -q
 # Set GOOGLE_APPLICATION_CREDENTIALS to a GCP key file to mount it for Gemini schema matching.
 # Works from any folder. PLATFORM=linux/amd64 builds for Intel on an ARM machine (emulated, so slower).
 # To connect an editor to the shell, see "Develop inside a container" in the root README.

@@ -6,18 +6,18 @@ and unresolved, records reviewer decisions, and exports the consolidated data wi
 
 ## Run it
 
-Start Docker with Compose. Run the following recipes from the repository root with just, or with `./just`
-in its place if just is not installed (see the [root README](../../README.md#run-the-application)):
+Start Docker with Compose, then run these from the repository root
+([root README](../../README.md#run-the-application)):
 
 | How | Command | URL |
 |---|---|---|
-| API and frontend | `just app` | API http://localhost:9000/docs, app http://localhost:3000 |
-| API dev shell | `just api-shell` or `containers/api/docker-shell.sh`, then `uvicorn_server` inside the container | http://localhost:9000/docs |
+| API and frontend | `scripts/app.sh up` | API http://localhost:9000/docs, app http://localhost:3000 |
+| API dev shell | `containers/api/docker-shell.sh`, then `uvicorn_server` inside the container | http://localhost:9000/docs |
 
-Use `just app-logs` to follow the application logs and `just app-down` to stop the
+Use `scripts/app.sh logs` to follow the application logs and `scripts/app.sh down` to stop the
 Compose services. The dev shell starts a separate API container on port 9000, so stop
 the Compose app before using it. Exit the dev shell with `exit` when finished. The shell also runs the
-checks (`pytest`, `ruff check .`) and works without just; see
+checks (`pytest`, `ruff check .`); see
 [Develop inside a container](../../README.md#develop-inside-a-container).
 
 A 39-entity sample of the MaDI-Bench P1 output ships in `sample_data/runs/p1_sample`, so the
@@ -38,16 +38,15 @@ assume the working directory is `containers/api`.
 
 ## Tests
 
-Requires uv and Python 3.12 on the host, and just or `./just`. From the repository root:
+Requires only Docker. From the repository root:
 
 ```bash
-just api-test
+scripts/check.sh api
 ```
 
-This runs the API test suite with coverage and prints missing lines. The recipe
-changes into `containers/api` and uses uv to manage the test dependencies.
-Use `just api-install` to install locked dependencies and `just api-check` to run
-the same lint, formatting, and test checks as CI. The [root README](../../README.md#development-and-checks)
+This runs the same checks as CI in the API's development container: `uv.lock` is current, Ruff lint and
+formatting, and the test suite with coverage, printing missing lines. With uv and Python 3.12 on your
+computer, `uv run --locked pytest` in `containers/api` runs the tests there instead. The [root README](../../README.md#development-and-checks)
 describes the shared checks and optional Git hooks.
 
 ## Configuration
@@ -91,7 +90,7 @@ A run folder with a malformed file is reported as invalid and left out of `/api/
 
 `tm-import-pydi` converts PyDI's `fused.csv` plus `debug_fusion.jsonl` into this layout.
 The fusion container can call it or write the files directly. From the repo root:
-`just import-p1 "/path/to/MaDI-Bench"` imports the P1 stored output as `p1_stored`.
+`scripts/pipeline.sh import-p1 "/path/to/MaDI-Bench"` imports the P1 stored output as `p1_stored`.
 The path is optional when supplied through the `MADI_DIR` environment variable.
 
 ## How confidence works in MS2
@@ -137,7 +136,7 @@ merged with DBpedia's Chase Aircraft. That is why the API does not reuse it.
 
 Full schema at `/docs` (Swagger) and `/openapi.json`. The frontend builds its types from a copy in
 `containers/frontend/openapi.json`; a test fails when that copy is out of date. After changing a model, run
-`just openapi` from the repo root. Every endpoint that classifies cells takes
+`scripts/openapi.sh` from the repo root. Every endpoint that classifies cells takes
 `threshold` in [0, 1].
 
 | Method | Path | Purpose |

@@ -1,4 +1,4 @@
-"""Offline tests for sources.json and manifest.json. Run with `just ingestion-test` from the repo root."""
+"""Offline tests for sources.json and manifest.json. Run with `scripts/check.sh ingestion` from the repo root."""
 
 import hashlib
 import json
@@ -201,11 +201,11 @@ def test_real_metadata_gives_the_agreed_source_dates():
 
 
 def test_committed_manifest_matches_committed_files():
-    """Catch normalized CSVs or raw inputs committed without rerunning `just ingest`."""
+    """Catch normalized CSVs or raw inputs committed without rerunning `scripts/pipeline.sh ingest`."""
     manifest = json.loads((REPO / "data/normalized/manifest.json").read_text(encoding="utf-8"))
     stale = [path for path, digest in {**manifest["inputs"], **manifest["outputs"]}.items()
              if versioning.sha256(REPO / path) != digest]
-    assert not stale, f"data/normalized/manifest.json is stale for {stale}; run `just ingest` and commit data/normalized"
+    assert not stale, f"data/normalized/manifest.json is stale for {stale}; run `scripts/pipeline.sh ingest` and commit data/normalized"
     assert (manifest["code_version"], manifest["pydi_commit"]) == versioning.project_versions()
 
     # A new source or normalized CSV committed without rerunning ingestion is missing from the manifest
@@ -214,4 +214,4 @@ def test_committed_manifest_matches_committed_files():
 
     recorded = {path for path in {**manifest["inputs"], **manifest["outputs"]} if path.endswith(".csv")}
     unrecorded = (csvs(REPO / "data/normalized") | csvs(BASE_INPUT / "data")) - recorded
-    assert not unrecorded, f"{sorted(unrecorded)} are not in data/normalized/manifest.json; run `just ingest`"
+    assert not unrecorded, f"{sorted(unrecorded)} are not in data/normalized/manifest.json; run `scripts/pipeline.sh ingest`"

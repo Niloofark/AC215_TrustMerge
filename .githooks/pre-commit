@@ -1,9 +1,17 @@
 #!/bin/sh
+# Check staged changes for whitespace errors and conflict markers, then, when API files are staged, run the
+# API's Ruff lint and format checks in its development container. Ruff checks the working tree; it does not
+# stage or fix files. Enable with scripts/hooks-install.sh.
 set -eu
 
 cd "$(git rev-parse --show-toplevel)"
-# An installed just, or ./just, which downloads the pinned release when just is not installed.
-if command -v just >/dev/null 2>&1; then
-    exec just pre-commit
+git diff --cached --check
+if git diff --cached --quiet -- containers/api; then
+    exit 0
+else
+    status=$?
+    if [ "$status" -ne 1 ]; then
+        exit "$status"
+    fi
 fi
-exec ./just pre-commit
+exec containers/api/docker-shell.sh bash -c "ruff check . && ruff format --check ."

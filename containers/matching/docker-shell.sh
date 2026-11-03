@@ -2,8 +2,8 @@
 # Build the matching dev image and run it with the repo mounted at /repo, starting in /repo/containers/matching.
 # This folder is also at /app (the image's code path) and the repo's data/ folder at /data.
 # data/raw and the repo's .git and .githooks are read-only in the container.
-# No arguments: open a shell. Arguments go to Python as a one-off command, e.g.
-#   ./docker-shell.sh cli.py  |  ./docker-shell.sh -m pytest -q
+# No arguments: open a shell. Arguments run as a one-off command; a `.py` file or a Python option goes to
+# Python, e.g.  ./docker-shell.sh cli.py  |  ./docker-shell.sh -m pytest -q  |  ./docker-shell.sh pytest -q
 # Works from any folder. PLATFORM=linux/amd64 builds for Intel on an ARM machine (emulated, so slower).
 # To connect an editor to the shell, see "Develop inside a container" in the root README.
 if [ -z "$BASH_VERSION" ]; then exec bash "$0" "$@"; fi  # started as `sh docker-shell.sh`
@@ -26,7 +26,7 @@ docker build "${PLATFORM_ARGS[@]}" "${BUILD_ARGS[@]}" -t "$IMAGE_NAME" "$BASE_DI
 # Dev containers share this network, so the frontend's dev server reaches the API shell by name.
 docker network create "$NETWORK" >/dev/null 2>&1 || docker network inspect "$NETWORK" >/dev/null
 
-# The commit recorded in run manifests, marked -dirty when the code differs from it, as in `just run`.
+# The commit recorded in run manifests, marked -dirty when the code differs from it, as in `scripts/pipeline.sh run`.
 # It is read when the script starts, so a long-open shell keeps the value from that moment.
 GIT_SHA="$(git -C "$REPO_DIR" rev-parse HEAD 2>/dev/null || echo unknown)"
 if [ "$GIT_SHA" != unknown ] && [ -n "$(git -C "$REPO_DIR" status --porcelain -- . ':(exclude)data/runs.dvc' 2>/dev/null)" ]; then

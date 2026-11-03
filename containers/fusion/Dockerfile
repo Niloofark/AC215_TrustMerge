@@ -22,17 +22,22 @@ USER app
 # --frozen: install exactly what uv.lock says; --no-dev: skip pytest/jsonschema
 COPY --chown=app:app pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
-COPY --chown=app:app src ./src
-COPY --chown=app:app tests ./tests
-COPY --chown=app:app docker-entrypoint.sh ./
-RUN uv sync --frozen --no-dev
 
 # data/ is mounted at /data (docker-shell.sh / docker-compose.yml)
 ENTRYPOINT ["/bin/bash", "./docker-entrypoint.sh"]
 
-# Development image for docker-shell.sh: adds the dev dependency group (pytest, jsonschema).
+# Development image for docker-shell.sh. The dev dependency group (pytest, jsonschema) and the project's editable
+# install, which points at /app/src, are set up before the code is copied, so a code change only repeats
+# the copy: nothing is downloaded, and it works offline.
 FROM base AS dev
-RUN uv sync --frozen
+RUN mkdir -p src/fusion_engine && touch src/fusion_engine/__init__.py && uv sync --frozen
+COPY --chown=app:app src ./src
+COPY --chown=app:app tests ./tests
+COPY --chown=app:app docker-entrypoint.sh ./
 
 # Runtime image. It is the last stage, so Compose builds it by default.
 FROM base AS runtime
+COPY --chown=app:app src ./src
+COPY --chown=app:app tests ./tests
+COPY --chown=app:app docker-entrypoint.sh ./
+RUN uv sync --frozen --no-dev

@@ -27,28 +27,25 @@ from `openapi.json`; the client is in `src/api/client.ts`.
 
 ## Run it locally
 
-Needs Node 22, npm, [just or `./just`](../../README.md#run-the-application), and the API
-running on port 9000 (see the [API README](../api/README.md#run-it)). From the
-repository root or this directory (with `../../just` in place of `./just`):
+`containers/frontend/docker-shell.sh` opens a shell with Node 22 and the locked dependencies, starting in
+`/repo/containers/frontend`, so only Docker is needed. Run the npm commands below there, or start the dev
+server with `npm run dev -- --host` (http://localhost:5173). It forwards `/api` to the API dev shell
+(`containers/api/docker-shell.sh`, then `uvicorn_server`). See
+[Develop inside a container](../../README.md#develop-inside-a-container).
+
+With Node 22 and npm on your computer instead, and the API running on port 9000 (see the
+[API README](../api/README.md#run-it)), run from this directory:
 
 ```bash
-just frontend-dev      # install dependencies and start Vite at http://localhost:5173
+npm install && npm run dev      # start Vite at http://localhost:5173
 ```
 
 The app calls relative `/api/...` URLs. In development Vite forwards them to
 `http://localhost:9000`. To use another API instance:
 
 ```bash
-VITE_API_PROXY=http://localhost:9100 just frontend-dev
+VITE_API_PROXY=http://localhost:9100 npm run dev
 ```
-
-### Without installing Node
-
-`containers/frontend/docker-shell.sh` opens a shell with Node 22 and the locked dependencies, starting in
-`/repo/containers/frontend`. Run the npm commands below there, or start the dev server with
-`npm run dev -- --host` (http://localhost:5173). It forwards `/api` to the API dev shell
-(`containers/api/docker-shell.sh`, then `uvicorn_server`). See
-[Develop inside a container](../../README.md#develop-inside-a-container).
 
 ## Other scripts
 
@@ -61,26 +58,22 @@ npm run preview        # serve dist/ locally
 npm run gen:api        # regenerate src/api/schema.d.ts after openapi.json changes
 ```
 
-After changing the API contract, run `just openapi` to refresh both the OpenAPI
-snapshot and its TypeScript types. This requires uv, Python 3.12, and the
-frontend dependencies installed by `just frontend-dev` or `npm install`.
-Use `just --list` to see all project recipes.
+After changing the API contract, run `scripts/openapi.sh` from the repository root to refresh both the
+OpenAPI snapshot and its TypeScript types; it uses the development containers, so it needs only Docker.
 
-From the repo root or this directory, `just frontend-install`, `just frontend-test`,
-`just frontend-build`, and `just frontend-contract-check` run the shared setup
-and check commands used by CI. `just frontend-check` runs tests, the production
-build, and the API contract check.
-See the [root README](../../README.md#development-and-checks) for setup and optional Git hooks.
+`scripts/check.sh frontend` runs the same checks as CI in the development container: the tests, the type
+check and production build, and the check that the generated API types match `openapi.json`.
+See the [root README](../../README.md#development-and-checks) for the other checks and optional Git hooks.
 
 ## Docker
 
-To run the API and frontend together, follow the [Just setup](../../README.md#run-the-application)
-and run these commands from the repository root or this directory:
+To run the API and frontend together, run these commands from the repository root
+([Run the application](../../README.md#run-the-application)):
 
 ```bash
-just app               # frontend: http://localhost:3000; API: http://localhost:9000
-just app-logs          # follow API and frontend logs
-just app-down          # stop the application
+scripts/app.sh up      # frontend: http://localhost:3000; API: http://localhost:9000
+scripts/app.sh logs    # follow API and frontend logs
+scripts/app.sh down    # stop the application
 ```
 
 The image builds the app with Node and serves it with nginx on port 80.

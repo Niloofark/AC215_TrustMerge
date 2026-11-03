@@ -240,7 +240,7 @@ data/normalized/*
 !data/normalized/sources.json
 # MaDI's own run outputs (about 85 MB) stay local, as before
 data/raw/madi/**/output/
-# `just run` saves stage logs in data/logs/ (ignored above); keep the committed evidence copies.
+# The earlier launcher saved stage logs in data/logs/ (ignored above); keep the committed evidence copies.
 !docs/evidence/**/*.log
 
 # Secrets
@@ -262,6 +262,3 @@ data/raw/MaDI-Bench/
 
 # Fusion runs go to data/runs/, not into the container folder
 containers/fusion/outputs/
-
-# Tools downloaded by ./just
-.tools/

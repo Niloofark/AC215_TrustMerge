@@ -34,7 +34,7 @@ RUN set -ex; \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/* && \
     pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir uv && \
+    pip install --no-cache-dir uv==0.13.6 && \
     useradd -ms /bin/bash app -d /home/app -u "$APP_UID" && \
     mkdir -p /app /data && \
     chown app:app /app /data

@@ -9,8 +9,8 @@ only fixed column is `name`, which it blocks on.
 ## Run it
 
 Requires Docker Desktop (running, with 12 GB of memory or more: matching peaks at about 8 GiB) and ingestion's output in
-`data/normalized/`. From the repo root, `just match` builds the image and runs all 7 steps as the one-shot Compose
-service `matching`, and `just run` runs it between ingestion and fusion. For development, open a shell in
+`data/normalized/`. From the repo root, `scripts/pipeline.sh match` builds the image and runs all 7 steps as the one-shot Compose
+service `matching`, and `scripts/pipeline.sh run` runs it between ingestion and fusion. For development, open a shell in
 `/repo/containers/matching`, with the repository mounted at `/repo`:
 
 ```bash
@@ -89,7 +89,7 @@ under 0.01, so at the default there is nothing below the cutoff to look at, and 
 ## Tests
 
 ```bash
-just matching-test
+scripts/check.sh matching
 ```
 
 Most tests check one step on small tables: the attribute types read from the committed Companies schema, the

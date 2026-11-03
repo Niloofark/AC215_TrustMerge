@@ -1,4 +1,4 @@
-"""Offline ingestion tests. Run with `just ingestion-test` from the repo root."""
+"""Offline ingestion tests. Run with `scripts/check.sh ingestion` from the repo root."""
 
 from pathlib import Path
 

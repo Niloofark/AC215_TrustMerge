@@ -4,7 +4,7 @@ AC215 Fall 2026 project by Niloofar Karimi, Farzin Golkhosh, and Andrew Russo.
 
 Organizations hold the same company under different names across systems, and the copies disagree. TrustMerge fuses company records from Forbes, DBpedia, and FullContact (the Companies task of [MaDI-Bench](https://github.com/wbsg-uni-mannheim/MaDI-Bench)) and gives every fused value a confidence. Values above a threshold are accepted automatically. The rest go to a reviewer with the candidate values and their sources. The goal is to raise the share of values accepted automatically while keeping the error rate of accepted values below a chosen tolerance.
 
-Ingestion (which also normalizes the source tables), matching, fusion, evaluation, the API, and the review app are implemented. `just run` runs ingestion, matching, fusion, the API, and the app end to end; `just fusion-run` measures fusion alone with the benchmark's gold clusters ([Run the whole pipeline](#run-the-whole-pipeline)). Evaluation grades runs and matching output with the benchmark's own scorer (`just eval-run`). The API scores each value's confidence from source agreement, with the same formula as fusion; see the [API README](containers/api/README.md) for the scoring rules.
+Ingestion (which also normalizes the source tables), matching, fusion, evaluation, the API, and the review app are implemented. `scripts/pipeline.sh run` runs ingestion, matching, fusion, the API, and the app end to end; `scripts/pipeline.sh fusion` measures fusion alone with the benchmark's gold clusters ([Run the whole pipeline](#run-the-whole-pipeline)). Evaluation grades runs and matching output with the benchmark's own scorer (`scripts/pipeline.sh eval`). The API scores each value's confidence from source agreement, with the same formula as fusion; see the [API README](containers/api/README.md) for the scoring rules.
 
 ## Milestone 3 deliverables
 
@@ -15,12 +15,12 @@ The [Milestone 3 page](https://harvard-iacs.github.io/2026-AC215/milestone3/) as
 | Experiment tracking with W&B or an equivalent | Not started | |
 | A serverless training run on Vertex AI, logged and reproducible | Not started. Matching trains its Splink models and fusion tunes its rules on the local machine only | [Run the whole pipeline](#run-the-whole-pipeline) |
 | Multi-GPU or distributed training, if applicable | Not planned: Splink runs on DuckDB on the CPU, and the planned confidence model is a logistic regression on about 2,000 candidate rows ([plan](docs/plan.md#7-roadmap-after-ms2)) | |
-| An automated ML pipeline on Vertex AI Pipelines or an equivalent, covering preprocessing, training, or evaluation | Not started. `just run` chains ingestion, matching, and fusion with Docker Compose on the local machine | [Run the whole pipeline](#run-the-whole-pipeline) |
-| The model or API deployed on Cloud Run or Cloud Functions, reachable by the teaching staff, with how to redeploy | Not started. The API and the app run locally with `just app`; the API image already listens on `$PORT`, as Cloud Run expects | [Run the application](#run-the-application) |
-| Monitoring: at least logging with Cloud Logging, what is monitored, and how to see the logs | Not started on Google Cloud. Locally, the API logs every request, and any run folder it cannot read, to standard output (`just app-logs`) | |
+| An automated ML pipeline on Vertex AI Pipelines or an equivalent, covering preprocessing, training, or evaluation | Not started. `scripts/pipeline.sh run` chains ingestion, matching, and fusion with Docker Compose on the local machine | [Run the whole pipeline](#run-the-whole-pipeline) |
+| The model or API deployed on Cloud Run or Cloud Functions, reachable by the teaching staff, with how to redeploy | Not started. The API and the app run locally with `scripts/app.sh up`; the API image already listens on `$PORT`, as Cloud Run expects | [Run the application](#run-the-application) |
+| Monitoring: at least logging with Cloud Logging, what is monitored, and how to see the logs | Not started on Google Cloud. Locally, the API logs every request, and any run folder it cannot read, to standard output (`scripts/app.sh logs`) | |
 | A working API that exposes the model's predictions | Done: every fused value with its confidence, its status (auto-accepted, needs review, or unresolved), and its candidate values with their sources | [Call the API](#call-the-api) |
 | API documentation: endpoints, input and output format, example requests | Done | [Call the API](#call-the-api) and the [endpoint table](containers/api/README.md#endpoints) |
-| API tests | Done: the API test suite (`just api-test`), which CI runs on every pull request and on `main` | [containers/api/tests](containers/api/tests) |
+| API tests | Done: the API test suite (`scripts/check.sh api`), which CI runs on every pull request and on `main` | [containers/api/tests](containers/api/tests) |
 | README: changes since MS2; how to reproduce training, deploy the service, run the ML pipeline, and call the API | Changes and calling the API are written; training, deployment, and the pipeline follow once they exist | [Changes since Milestone 2](#changes-since-milestone-2) |
 | Screenshots under `docs/`: a training run tracked in W&B, and the deployed service answering a request (for example a `curl` call) | Not started | |
 
@@ -38,10 +38,10 @@ TrustMerge works on tables, not text or images, so the course's track for vision
 | Deliverable | Where |
 |---|---|
 | Screenshot of running instances | [running-containers.png](docs/screenshots/running-containers.png): terminal screenshot of a successful `just run pipeline` with the earlier launcher on 10/20, showing ingestion, matching, and fusion exiting 0, the healthy API, and the running web server. The earlier run's [Compose status](docs/evidence/ms2-docker/logs/compose-ps.txt) records the same successful stage states |
-| Dockerfiles and build instructions | A `Dockerfile` in each of the six `containers/<name>/`. `just run` builds the five pipeline and app images; `just eval-run` builds evaluation. Without just: `docker compose --profile pipeline --profile matching --profile eval build` |
+| Dockerfiles and build instructions | A `Dockerfile` in each of the six `containers/<name>/`. `scripts/pipeline.sh run` builds the five pipeline and app images; `scripts/pipeline.sh eval` builds evaluation. To build them all at once: `docker compose --profile pipeline --profile matching --profile eval build` |
 | `pyproject.toml` with uv for each container | `containers/ingestion`, `containers/matching`, `containers/fusion`, `containers/evaluation`, and `containers/api`, each with a `uv.lock`. The frontend is TypeScript (`package.json` and `package-lock.json`, installed with `npm ci`) |
-| `docker-compose.yml` and scripts | [docker-compose.yml](docker-compose.yml), with the batch stages in the `pipeline` profile (matching in `matching`, evaluation in `eval`), and the [justfile](justfile) |
-| Pipeline that runs with one command | `just run`: ingestion, matching, fusion, then the API and the review app. Select the new run in the app |
+| `docker-compose.yml` and scripts | [docker-compose.yml](docker-compose.yml), with the batch stages in the `pipeline` profile (matching in `matching`, evaluation in `eval`), and the [scripts](scripts/) |
+| Pipeline that runs with one command | `scripts/pipeline.sh run`: ingestion, matching, fusion, then the API and the review app. Select the new run in the app |
 | Pipeline documentation and exact run instructions | [Architecture and data flow](#architecture-and-data-flow) and [Run the whole pipeline](#run-the-whole-pipeline) |
 | Evidence that it works end to end | [Verified Docker run and evaluation](#verified-docker-run-and-evaluation): ingestion, matching, fusion, the API, and the app, with stage logs and matching/fusion evaluation results. [docs/evidence/ms2-run](docs/evidence/ms2-run/README.md) preserves the earlier gold-cluster runs and failure check; [trace-qualcomm.md](docs/evidence/ms2-run/trace-qualcomm.md) follows one company from its raw source rows to the API |
 | Data versioning | Git for the inputs and normalized tables, DVC for the runs ([Data versioning](#data-versioning)). Ingestion and fusion each write a `manifest.json` with the code version, the MaDI-Bench commit, and the sha256 of the normalized tables |
@@ -54,7 +54,7 @@ TrustMerge works on tables, not text or images, so the course's track for vision
 
 | Path | Content |
 |---|---|
-| `justfile` | Project commands for running the pipeline and the app, tests, API generation, and P1 imports (`just --list`) |
+| `scripts/` | Bash scripts for running the app and the pipeline, the checks, API type generation, DVC data, and P1 imports (`-h` shows a script's commands) |
 | `containers/ingestion` | Schema matching, PyDI normalization, and one cleaned CSV per source; ingestion and normalization share this one container ([README](containers/ingestion/README.md)) |
 | `containers/fusion` | Fusion baselines, per-value confidence, accept/review decisions, thresholds, and error analysis ([README](containers/fusion/README.md)) |
 | `containers/evaluation` | The grader: scores fusion runs and matching output against the MaDI-Bench gold with the benchmark's own scorer ([README](containers/evaluation/README.md)) |
@@ -65,9 +65,9 @@ TrustMerge works on tables, not text or images, so the course's track for vision
 | `data/normalized/` | Committed source CSVs and the cached schema mapping |
 | `data/matching/` | Matching output: `membership.csv`, `pairs.csv`, `metrics.json`, the trained models, and a manifest; ignored by Git and not yet versioned with DVC |
 | `data/eval/` | Evaluation results, one JSON file per graded run or membership; ignored by Git |
-| `data/runs/<run_id>/` | Runs read by the API: fusion runs from `just run` and imported runs such as `p1_stored`; versioned with DVC through `data/runs.dvc` ([Data versioning](#data-versioning)) |
+| `data/runs/<run_id>/` | Runs read by the API: fusion runs from `scripts/pipeline.sh run` and imported runs such as `p1_stored`; versioned with DVC through `data/runs.dvc` ([Data versioning](#data-versioning)) |
 | `data/reviews/<run_id>.jsonl` | Append-only reviewer decision logs, in the team's review format; ignored by Git |
-| `data/logs/<run_id>/` | Historical stage logs and timings from the earlier launcher; ignored by Git. Current `just run` streams stage logs to the terminal |
+| `data/logs/<run_id>/` | Historical stage logs and timings from the earlier launcher; ignored by Git. Current `scripts/pipeline.sh run` streams stage logs to the terminal |
 | `docs/` | [Project plan](docs/plan.md), [decision log](docs/decisions.md), [team guide](docs/team_guide.md) ([PDF](docs/TrustMerge_Team_Guide.pdf)), [shared file formats](docs/shared_formats/), [evidence of the MS2 pipeline run](docs/evidence/ms2-run/README.md), and [Claude PR reviewer](docs/pr-reviewer.md) |
 | `notebooks/` | [Fusion error analysis](notebooks/fusion_error_analysis.ipynb) |
 | `AGENTS.md` | Repository instructions for coding agents, including the required PR review loop |
@@ -90,7 +90,7 @@ flowchart TB
 
     madi[("<b>MaDI-Bench copy</b><br/><small>data/raw/madi</small>")]
     gemini(["<b>Gemini</b><br/><small>on Vertex AI</small>"])
-    subgraph pipeline["just run"]
+    subgraph pipeline["scripts/pipeline.sh run"]
         ingest["<b>Ingestion</b><br/><small>maps columns, normalizes values</small>"]
         norm[("<b>Normalized tables</b><br/><small>data/normalized</small>")]
         match["<b>Matching</b><br/><small>groups each company's records</small>"]
@@ -98,10 +98,10 @@ flowchart TB
         fuse["<b>Fusion</b><br/><small>picks one value per company<br/>and attribute, with a confidence</small>"]
     end
     upstream[("<b>MaDI-Bench clone</b><br/><small>data/upstream/madi</small>")]
-    p1["<b>P1 importer</b><br/><small>just import-p1</small>"]
+    p1["<b>P1 importer</b><br/><small>scripts/pipeline.sh import-p1</small>"]
     runs[("<b>Runs</b><br/><small>data/runs</small>")]
     api["<b>API</b><br/><small>see the review app</small>"]
-    evalc["<b>Evaluation</b><br/><small>just eval-run</small>"]
+    evalc["<b>Evaluation</b><br/><small>scripts/pipeline.sh eval</small>"]
     results[("<b>Evaluation results</b><br/><small>data/eval</small>")]
 
     madi -- "source tables,<br/>target schema" --> ingest
@@ -121,13 +121,13 @@ flowchart TB
     evalc --> results
 ```
 
-- `just run` runs ingestion, matching, and fusion in order, then starts the review app ([Run the whole pipeline](#run-the-whole-pipeline)). They also run one at a time: `just ingest`, `just match`, and `just fusion-run`, which uses the gold clusters by default (see Fusion below).
+- `scripts/pipeline.sh run` runs ingestion, matching, and fusion in order, then starts the review app ([Run the whole pipeline](#run-the-whole-pipeline)). They also run one at a time: `scripts/pipeline.sh ingest`, `scripts/pipeline.sh match`, and `scripts/pipeline.sh fusion`, which uses the gold clusters by default (see Fusion below).
 - The MaDI-Bench copy holds the benchmark's source tables, target schema, taxonomies, and gold labels. It is an unchanged copy pinned to one upstream revision and committed in `data/raw/madi/` ([provenance](data/raw/madi/SOURCE.md)), so nothing is fetched at run time.
-- Ingestion maps each source's columns to the target schema and normalizes the values with PyDI, so there is no separate preprocessing container. The mapping was proposed once by Gemini and is committed as `data/normalized/schema_mapping.csv`, so `just run` and `just ingest` never call Gemini and pass no credentials. Only the ingestion dev shell, with a GCP key, calls Gemini, and only when that file is missing ([ingestion README](containers/ingestion/README.md)).
+- Ingestion maps each source's columns to the target schema and normalizes the values with PyDI, so there is no separate preprocessing container. The mapping was proposed once by Gemini and is committed as `data/normalized/schema_mapping.csv`, so `scripts/pipeline.sh run` and `scripts/pipeline.sh ingest` never call Gemini and pass no credentials. Only the ingestion dev shell, with a GCP key, calls Gemini, and only when that file is missing ([ingestion README](containers/ingestion/README.md)).
 - Matching writes its clusters to `data/matching/` ([matching README](containers/matching/README.md)).
-- Fusion picks one rule per attribute on the validation split using the gold labels, gives each value a confidence from source agreement, and scores the run on its own split. That is validation by default, so the score is in-sample; a test-split run reuses a validation run's rules and is run once (`--split test --final --from-run`, [fusion README](containers/fusion/README.md)). It also reads the GICS taxonomy to map industries, and the raw source tables to tell normalization errors from values that no source gets right. `just fusion-run` reads the benchmark's gold clusters in place of matching's: an oracle that measures fusion alone.
+- Fusion picks one rule per attribute on the validation split using the gold labels, gives each value a confidence from source agreement, and scores the run on its own split. That is validation by default, so the score is in-sample; a test-split run reuses a validation run's rules and is run once (`--split test --final --from-run`, [fusion README](containers/fusion/README.md)). It also reads the GICS taxonomy to map industries, and the raw source tables to tell normalization errors from values that no source gets right. `scripts/pipeline.sh fusion` reads the benchmark's gold clusters in place of matching's: an oracle that measures fusion alone.
 - The P1 importer turns the stored output of P1, MaDI-Bench's human-designed PyDI pipeline, into the run `p1_stored`. It runs on the API image and reads that output from a separate sparse clone of the MaDI-Bench repository ([Import the stored P1 fusion run](#import-the-stored-p1-fusion-run)).
-- Evaluation grades a run with the benchmark's own scorer and writes the result to `data/eval/` without changing the run. It can also grade matching's clusters on their own, straight from `data/matching/` (`just eval-run matching --membership /data/matching/membership.csv`; [evaluation README](containers/evaluation/README.md)).
+- Evaluation grades a run with the benchmark's own scorer and writes the result to `data/eval/` without changing the run. It can also grade matching's clusters on their own, straight from `data/matching/` (`scripts/pipeline.sh eval matching --membership /data/matching/membership.csv`; [evaluation README](containers/evaluation/README.md)).
 
 ### Review app
 
@@ -152,7 +152,7 @@ flowchart LR
     api <-- "append, read" --> reviews
 ```
 
-`just app` starts the web server and the API with Docker Compose (services `frontend` and `api`) and publishes them only on 127.0.0.1, at ports 3000 and 9000, because the API has no authentication ([Run the application](#run-the-application)). nginx serves the built React app and forwards its `/api/` calls to the API. The API never changes a run, by design rather than through a read-only mount (Compose mounts `data/` writable). It computes each value's confidence from source agreement, or takes a candidate `score` column when a run has one, and appends each reviewer decision to `data/reviews/<run_id>.jsonl`. Exports apply those decisions without rewriting the run; the decision-log download is the raw log, including superseded and stale decisions. The API also serves `p1_sample`, a 39-company sample run built into its image, so the app works from a clean clone. Uploading a CSV on the Sources screen only previews its columns and a suggested mapping; it does not start ingestion. The run-folder contract and the scoring rules are in the [API README](containers/api/README.md).
+`scripts/app.sh up` starts the web server and the API with Docker Compose (services `frontend` and `api`) and publishes them only on 127.0.0.1, at ports 3000 and 9000, because the API has no authentication ([Run the application](#run-the-application)). nginx serves the built React app and forwards its `/api/` calls to the API. The API never changes a run, by design rather than through a read-only mount (Compose mounts `data/` writable). It computes each value's confidence from source agreement, or takes a candidate `score` column when a run has one, and appends each reviewer decision to `data/reviews/<run_id>.jsonl`. Exports apply those decisions without rewriting the run; the decision-log download is the raw log, including superseded and stale decisions. The API also serves `p1_sample`, a 39-company sample run built into its image, so the app works from a clean clone. Uploading a CSV on the Sources screen only previews its columns and a suggested mapping; it does not start ingestion. The run-folder contract and the scoring rules are in the [API README](containers/api/README.md).
 
 ## Application screenshots
 
@@ -176,37 +176,25 @@ Inspect consolidated records and the selected value's provenance, then download 
 
 ![Export screen showing consolidated records, status highlights, selected-value provenance, and CSV and JSONL downloads](docs/screenshots/export.png)
 
-To refresh the screenshots, follow the [local API instructions](containers/api/README.md#local-api-without-docker), replacing `TM_REVIEWS_DIR=../../data/reviews` in the startup command with `TM_REVIEWS_DIR="$(mktemp -d)"` to use an empty temporary directory. In another terminal, run `just frontend-dev` and open http://localhost:5173. Select `p1_sample` and set the threshold to `0.75`. Capture each screen at a 1440 px viewport width after it loads, without saving review decisions. Keep the images in `docs/screenshots/` in sync with the UI.
+To refresh the screenshots, follow the [local API instructions](containers/api/README.md#local-api-without-docker), replacing `TM_REVIEWS_DIR=../../data/reviews` in the startup command with `TM_REVIEWS_DIR="$(mktemp -d)"` to use an empty temporary directory. In another terminal, run `npm install && npm run dev` in `containers/frontend` and open http://localhost:5173. Select `p1_sample` and set the threshold to `0.75`. Capture each screen at a 1440 px viewport width after it loads, without saving review decisions. Keep the images in `docs/screenshots/` in sync with the UI.
 
 ## Run the application
 
 Requires Docker with Compose 2.20.0 or newer (the optional dependency in `docker-compose.yml` uses `required`, [added in 2.20.0](https://docs.docker.com/reference/compose-file/services/#long-syntax-1); tested with v5.0.2) and Bash.
-Project commands are defined in the root [justfile](justfile) and run with [just](https://just.systems/man/en/packages.html) 1.59.0, the version CI uses. You
-do not need to install it: `./just` in the repository root downloads that version on first use, checks its
-SHA-256, keeps it in the ignored `.tools/` folder, and runs it, so `./just app` works like `just app`. This README
-writes commands as `just <recipe>`; without just installed, type `./just <recipe>` from the repository root
-(`../../just <recipe>` from a container folder). To install just yourself instead, for example with uv:
+The project's commands are Bash scripts in [scripts/](scripts/); they need only Docker, plus Git for the pipeline and uv for
+`scripts/data.sh`. Run them from the repository root, or by their path from any folder. `-h` shows a script's commands:
 
 ```bash
-uv tool install rust-just==1.59.0
-just --list
+scripts/app.sh up      # build and start the API on :9000 and the review app on :3000
+scripts/app.sh logs    # follow logs
+scripts/app.sh down    # stop
 ```
 
-Run these commands from the repository root or any subdirectory:
-
-```bash
-just app           # build and start the API on :9000 and the review app on :3000
-just app-logs      # follow logs
-just app-down      # stop
-```
-
-Running `just` or `just help` also lists the recipes.
-
-Open http://localhost:3000 for the app and http://localhost:9000/docs for the API. A 39-entity sample of the MaDI-Bench P1 output ships with the API, so the app works from a clean clone. `just app` starts only the API and frontend; `just run` runs the pipeline first ([Run the whole pipeline](#run-the-whole-pipeline)).
+Open http://localhost:3000 for the app and http://localhost:9000/docs for the API. A 39-entity sample of the MaDI-Bench P1 output ships with the API, so the app works from a clean clone. `scripts/app.sh up` starts only the API and frontend; `scripts/pipeline.sh run` runs the pipeline first ([Run the whole pipeline](#run-the-whole-pipeline)).
 
 ## Call the API
 
-The API is a FastAPI service. With the app running (`just app`), its base URL is http://localhost:9000, its interactive documentation is at http://localhost:9000/docs, and its OpenAPI schema is at http://localhost:9000/openapi.json. The [API README](containers/api/README.md#endpoints) lists every endpoint and its parameters. Requests and responses are JSON, except the CSV upload and the two downloads (CSV and JSON Lines). The endpoints that sort values into auto-accepted, needs review, and unresolved take an optional `threshold` between 0 and 1; the default is 0.75.
+The API is a FastAPI service. With the app running (`scripts/app.sh up`), its base URL is http://localhost:9000, its interactive documentation is at http://localhost:9000/docs, and its OpenAPI schema is at http://localhost:9000/openapi.json. The [API README](containers/api/README.md#endpoints) lists every endpoint and its parameters. Requests and responses are JSON, except the CSV upload and the two downloads (CSV and JSON Lines). The endpoints that sort values into auto-accepted, needs review, and unresolved take an optional `threshold` between 0 and 1; the default is 0.75.
 
 The examples use `p1_sample`, the 39-company sample run that ships with the API, so they work from a clean clone. The responses below were recorded on 2 November and are shortened where marked.
 
@@ -272,52 +260,37 @@ curl -s localhost:9000/api/runs/p1_sample/decisions.jsonl               # the de
 From the root of a Git clone, with Git available and Docker running:
 
 ```bash
-just run
+scripts/pipeline.sh run
 ```
 
-The recipe runs these stages in order, stopping if any command fails:
+The script runs these stages in order, stopping if any command fails:
 
 1. Ingestion rewrites `data/normalized/` from the pinned MaDI-Bench inputs ([Run ingestion](#run-ingestion)).
 2. Matching trains one Splink model per pair of sources and writes clusters to `data/matching/` ([matching README](containers/matching/README.md)). It peaks at about 8 GiB of memory, so give Docker Desktop 12 GB or more.
 3. Fusion uses matching's clusters (`--clusters pipeline`) and the tuned rules on the 100 validation companies, writing `data/runs/<run_id>/` ([fusion README](containers/fusion/README.md)). Fusion chooses a unique run ID, so repeated runs can start in the same minute.
 4. The API and web server start without rerunning batch dependencies. The command waits for the API to be healthy and the web server to be running, then prints their URLs. Open http://localhost:3000 and select the newly generated run in the run selector; API docs are at http://localhost:9000/docs. Fusion prints its exact `run_id=` in the terminal and saves it in the run folder's `run.log`. Selection stays in the app so the launcher does not guess which concurrent run is yours from the newest folder.
 
-The launcher enables the `pipeline` and `matching` profiles so Compose can resolve the service definitions, while `--no-deps` keeps each stage explicit. Stage logs appear in the terminal. Fusion saves its own `run.log` and `manifest.json` in the run folder, and matching saves its manifest in `data/matching/`. The Git commit is passed to matching and fusion, with `-dirty` appended when the working tree differs. DVC recording is a separate step.
+The script enables the `pipeline` and `matching` profiles so Compose can resolve the service definitions, while `--no-deps` keeps each stage explicit. Stage logs appear in the terminal. Fusion saves its own `run.log` and `manifest.json` in the run folder, and matching saves its manifest in `data/matching/`. The Git commit is passed to matching and fusion, with `-dirty` appended when the working tree differs. DVC recording is a separate step.
 
-Record generated runs explicitly. If you need the shared runs, restore them with `just data-pull` **before** running the pipeline. Then:
+Record generated runs explicitly. If you need the shared runs, restore them with `scripts/data.sh pull` **before** running the pipeline. Then:
 
 ```bash
-just data-record              # check shared data and run completeness, then update the pointer
-just data-push                 # needs the team key; upload before pushing the Git pointer
+scripts/data.sh record         # check shared data and run completeness, then update the pointer
+scripts/data.sh push           # needs the team key; upload before pushing the Git pointer
 git add data/runs.dvc          # commit this pointer with the corresponding changes
 ```
 
-`just data-record` requires installed DVC (`just dvc-setup`) and checks individual DVC entries before updating the pointer. It allows added or modified outputs, but stops for missing cache entries or deleted, renamed, or unknown entries in either committed or uncommitted changes. If shared data is missing, back up new local run folders **outside `data/runs/`**, run `just data-pull`, restore the backed-up complete run folders, and retry `just data-record`. If the local `data/runs.dvc` was already rewritten to omit shared runs, restore that pointer from a trusted Git commit before pulling.
+`scripts/data.sh record` requires installed DVC (`scripts/data.sh setup`) and checks individual DVC entries before updating the pointer. It allows added or modified outputs, but stops for missing cache entries or deleted, renamed, or unknown entries in either committed or uncommitted changes. If shared data is missing, back up new local run folders **outside `data/runs/`**, run `scripts/data.sh pull`, restore the backed-up complete run folders, and retry `scripts/data.sh record`. If the local `data/runs.dvc` was already rewritten to omit shared runs, restore that pointer from a trusted Git commit before pulling.
 
 It also refuses a fusion folder containing `run.log` without its completion manifest, `manifest.json`; imported runs without `run.log` are allowed. After a failed fusion run, inspect the incomplete folder and manually remove it or move it outside `data/runs/` before recording. Cleanup is manual. See [Data versioning](#data-versioning) for setup.
 
-`just run` is the full MS2 pipeline. The oracle comparison is intentionally separate: run `just ingest` to refresh normalized inputs, `just fusion-run` to measure fusion alone with the benchmark's gold clusters, and `just app` when you need the review app. The gold clusters are not a perfect oracle: some also hold records of other companies ([evidence](docs/evidence/ms2-run/README.md#gold-clusters-are-not-clean)). Matching's output, `data/matching/`, is not versioned with DVC yet, so a pipeline run's `manifest.json` records the sha256 of the `membership.csv` it read. `just match` reruns matching alone on the committed `data/normalized/`, and `just eval-run matching --membership /data/matching/membership.csv` grades its clusters.
+`scripts/pipeline.sh run` is the full MS2 pipeline. The oracle comparison is intentionally separate: run `scripts/pipeline.sh ingest` to refresh normalized inputs, `scripts/pipeline.sh fusion` to measure fusion alone with the benchmark's gold clusters, and `scripts/app.sh up` when you need the review app. The gold clusters are not a perfect oracle: some also hold records of other companies ([evidence](docs/evidence/ms2-run/README.md#gold-clusters-are-not-clean)). Matching's output, `data/matching/`, is not versioned with DVC yet, so a pipeline run's `manifest.json` records the sha256 of the `membership.csv` it read. `scripts/pipeline.sh match` reruns matching alone on the committed `data/normalized/`, and `scripts/pipeline.sh eval matching --membership /data/matching/membership.csv` grades its clusters.
 
-Without just installed, `./just run` runs the same recipe. The equivalent plain Docker commands, stopping at the first failure:
+Each stage is a plain Docker Compose command; [scripts/pipeline.sh](scripts/pipeline.sh) lists them.
 
-```bash
-(
-set -e
-export COMPOSE_PROFILES=pipeline,matching
-export GIT_SHA="$(git rev-parse HEAD)"
-if [ -n "$(git status --porcelain -- . ':(exclude)data/runs.dvc')" ]; then
-    export GIT_SHA="$GIT_SHA-dirty"
-fi
-docker compose run --rm --build --no-deps -T ingestion
-docker compose run --rm --build --no-deps -T matching
-docker compose run --rm --build --no-deps -T fusion fusion-run --method tuned --split validation --clusters pipeline
-docker compose up --build -d --no-deps --wait api frontend
-)
-```
+Without active batch profiles, a plain `docker compose up` starts only the API and web server, like `scripts/app.sh up`. Compose still supports its optional batch profiles, but the script's sequential commands enforce stage success before app startup.
 
-Without active batch profiles, a plain `docker compose up` starts only the API and web server, like `just app`. Compose still supports its optional batch profiles, but the sequential commands above enforce stage success before app startup.
-
-The simplified `just run` was verified on 2026-10-20, producing `20261020-2313_tuned_validation_pipeline`. This run used base commit `652b07d` plus the uncommitted PR working-tree changes before they were committed; its manifest therefore records `652b07dfd7804a009d51e3706d990dcd781982d3-dirty`. Its [console output](docs/evidence/ms2-docker/simple-run/console.log) records the sequential batch jobs and healthy app startup; the [run manifest](docs/evidence/ms2-docker/simple-run/manifest.json) records pipeline clusters, input hashes, and Git provenance. The API served the new run, the frontend responded, and `data/runs.dvc` stayed unchanged.
+The simplified `just run` recipe, which `scripts/pipeline.sh run` replaced with the same commands, was verified on 2026-10-20, producing `20261020-2313_tuned_validation_pipeline`. This run used base commit `652b07d` plus the uncommitted PR working-tree changes before they were committed; its manifest therefore records `652b07dfd7804a009d51e3706d990dcd781982d3-dirty`. Its [console output](docs/evidence/ms2-docker/simple-run/console.log) records the sequential batch jobs and healthy app startup; the [run manifest](docs/evidence/ms2-docker/simple-run/manifest.json) records pipeline clusters, input hashes, and Git provenance. The API served the new run, the frontend responded, and `data/runs.dvc` stayed unchanged.
 
 The historical evidence uses the earlier launcher: it accepted `just run pipeline` or `just run` for gold clusters, collected stage logs and timings, and attempted automatic DVC recording. [docs/evidence/ms2-run](docs/evidence/ms2-run/README.md) records two real gold-cluster runs from 10/19 and a failure check. [docs/evidence/ms2-matching](docs/evidence/ms2-matching/README.md) adds matching, fusion on matching's clusters, and `tm-eval` run natively with each container's locked environment. The earlier Docker evidence below also predates this simplification; its commands, logs, and screenshots describe that earlier launcher.
 
@@ -333,7 +306,7 @@ On 2026-10-20, the earlier launcher's `just run pipeline` completed run `2026102
 | API | Running and healthy | |
 | Frontend | Running | |
 
-Both outputs were then graded in Docker on the validation split:
+Both outputs were then graded in Docker on the validation split (today: `scripts/pipeline.sh eval` with the same arguments):
 
 ```bash
 just eval-run matching --membership /data/matching/membership.csv
@@ -387,10 +360,10 @@ Next, for MS3, besides the [deliverables above](#milestone-3-deliverables), the 
 From the repo root, with Docker running:
 
 ```bash
-just ingest    # build the ingestion image, then map, normalize, and write data/normalized
+scripts/pipeline.sh ingest    # build the ingestion image, then map, normalize, and write data/normalized
 ```
 
-`just ingest` runs the one-shot `ingestion` Compose service. It is in the `pipeline` profile, so `just app` does not start it. The service mounts `data/` at `/data` and `data/raw` read-only, runs `cli.py`, and exits nonzero when a step fails. The container runs as uid 1000, like the course containers. Docker Desktop on macOS and Windows handles file ownership itself; on a Linux host, `data/normalized/` must be writable by uid 1000, which it is when your own uid is 1000 (check with `id -u`).
+`scripts/pipeline.sh ingest` runs the one-shot `ingestion` Compose service. It is in the `pipeline` profile, so `scripts/app.sh up` does not start it. The service mounts `data/` at `/data` and `data/raw` read-only, runs `cli.py`, and exits nonzero when a step fails. The container runs as uid 1000, like the course containers. Docker Desktop on macOS and Windows handles file ownership itself; on a Linux host, `data/normalized/` must be writable by uid 1000, which it is when your own uid is 1000 (check with `id -u`).
 
 The default input is the Companies `base` dataset. Results appear in `data/normalized/`: 10,085 DBpedia, 2,000 Forbes, and 1,931 FullContact records, plus `sources.json` and `manifest.json` (see [Data versioning](#data-versioning)). The saved `schema_mapping.csv` lets teammates rerun ingestion without Gemini credentials, so the Compose service passes none. An incompatible cached mapping fails validation; rerunning schema matching requires GCP credentials and the ingestion development shell (`containers/ingestion/docker-shell.sh` with `GOOGLE_APPLICATION_CREDENTIALS` set). See the [ingestion README](containers/ingestion/README.md) for setup and normalization details.
 
@@ -403,41 +376,41 @@ Git versions the inputs and the normalized tables, which are small and needed fr
 | What | Versioned with | Notes |
 |---|---|---|
 | `data/raw/madi/` | Git | MaDI-Bench inputs copied unchanged from commit `062058d09c8abd97026e6d4e9908b433753f58d3` ([SOURCE.md](data/raw/madi/SOURCE.md)) |
-| `data/normalized/*.csv` | Git | The normalized source tables and the cached `schema_mapping.csv`, rewritten by `just ingest` |
+| `data/normalized/*.csv` | Git | The normalized source tables and the cached `schema_mapping.csv`, rewritten by `scripts/pipeline.sh ingest` |
 | `data/normalized/manifest.json` | Git | Written by ingestion: the container, `code_version` from its `pyproject.toml`, the MaDI-Bench and PyDI commits, whether the schema mapping was `cached` or `generated` (with the Gemini model set in `cli.py`), and the path and sha256 of every file ingestion read and wrote |
 | `data/normalized/sources.json` | Git | Per-source `date_published`, `coverage_start`, and `coverage_end`, in the format fusion reads ([team guide](docs/TrustMerge_Team_Guide.pdf), section 5.2) |
-| `data/runs/` | DVC (`data/runs.dvc`) | Fusion runs from `just run` and the imported `p1_stored` from `just import-p1`. Record complete runs explicitly with `just data-record`, upload with `just data-push`, then commit the pointer. `just data-pull` restores the runs without rerunning the pipeline or cloning MaDI-Bench |
+| `data/runs/` | DVC (`data/runs.dvc`) | Fusion runs from `scripts/pipeline.sh run` and the imported `p1_stored` from `scripts/pipeline.sh import-p1`. Record complete runs explicitly with `scripts/data.sh record`, upload with `scripts/data.sh push`, then commit the pointer. `scripts/data.sh pull` restores the runs without rerunning the pipeline or cloning MaDI-Bench |
 | `data/matching/`, `data/eval/`, and the reviewer decision logs | Not yet (DVC next) | Matching and evaluation write them now; each output records its own version (below). Track each top-level folder with `dvc add data/<name>`. Snapshot the decision logs before a milestone or retraining, since the app appends to them continuously |
 
-`manifest.json` and `sources.json` have no timestamps and sorted keys, so rerunning `just ingest` on the same inputs writes byte-identical files and `git diff data/normalized` shows only real changes. `just ingestion-test` fails when the committed manifest no longer matches the committed files. Commit `data/normalized` after `just ingest`.
+`manifest.json` and `sources.json` have no timestamps and sorted keys, so rerunning `scripts/pipeline.sh ingest` on the same inputs writes byte-identical files and `git diff data/normalized` shows only real changes. `scripts/check.sh ingestion` fails when the committed manifest no longer matches the committed files. Commit `data/normalized` after `scripts/pipeline.sh ingest`.
 
 `sources.json` comes from each source's `<source>_metadata.json` (schema.org `datePublished` and `temporalCoverage`). All three Companies sources have both fields. `trust` is always `null`: it is an optional user preference that the metadata does not hold. A missing metadata file or field is written as `null`, not guessed. `date_published` is the benchmark's release date (2016-06-09 for all three), not the date of the values; fusion uses `coverage_end` as each source's date.
 
 DVC pointers are top-level only: Git keeps `data/<name>.dvc` visible (for example `data/runs.dvc`, or a future `data/matching.dvc`), but not pointers inside a folder such as `data/runs/<run_id>.dvc`. Track a whole output folder; DVC's cache stores each unchanged file once. The default remote `storage` is committed in `.dvc/config`: `gs://trustmerge-dvc/dvc`, a private bucket in GCP project `trustmerge` (`us-central1`). Pushing and pulling need the team service-account key for `trustmerge-service-account@trustmerge.iam.gserviceaccount.com`; ask a teammate for it. In a new checkout:
 
 ```bash
-just dvc-setup                          # install DVC 3.67.1; the remote is already configured
+scripts/data.sh setup                          # install DVC 3.67.1; the remote is already configured
 dvc remote modify --local storage credentialpath /path/to/key.json
-just data-pull                          # download DVC-tracked data, such as data/runs
-just data-status                        # local changes, then what differs from the remote
+scripts/data.sh pull                          # download DVC-tracked data, such as data/runs
+scripts/data.sh status                        # local changes, then what differs from the remote
 ```
 
 To track a new output folder, or record a changed one, add it, upload the data, then commit and push the pointer:
 
 ```bash
 dvc add data/matching && git add data/matching.dvc
-just data-push                          # upload before pushing the commit, so the pointer never refers to missing data
+scripts/data.sh push                          # upload before pushing the commit, so the pointer never refers to missing data
 ```
 
-`--local` writes the key's path to `.dvc/config.local`, which Git ignores; keep the key itself outside the repo and never commit it. Exporting `GOOGLE_APPLICATION_CREDENTIALS` with the key's path also works. `just dvc-setup` installs `dvc` as a uv tool, like `just`; if it is not on your PATH, run `"$(uv tool dir --bin)/dvc"` instead. Without a default remote, `just data-push`, `data-pull`, and `data-status` stop with a message saying how to set one. DVC is not part of `just setup` or CI.
+`--local` writes the key's path to `.dvc/config.local`, which Git ignores; keep the key itself outside the repo and never commit it. Exporting `GOOGLE_APPLICATION_CREDENTIALS` with the key's path also works. `scripts/data.sh setup` installs `dvc` as a uv tool; if it is not on your PATH, run `"$(uv tool dir --bin)/dvc"` instead. Without a default remote, `scripts/data.sh push`, `pull`, and `status` stop with a message saying how to set one. DVC is not part of `scripts/check.sh` or CI.
 
-`just data-push`, `data-pull`, and `data-status` default `GRPC_VERBOSITY` to `ERROR` to suppress gRPC transport info messages, including the repeated fork-handler notices. Errors remain visible. To enable info logging for debugging, run `GRPC_VERBOSITY=INFO just data-push` (or the corresponding pull/status command).
+`scripts/data.sh push`, `pull`, and `status` default `GRPC_VERBOSITY` to `ERROR` to suppress gRPC transport info messages, including the repeated fork-handler notices. Errors remain visible. To enable info logging for debugging, run `GRPC_VERBOSITY=INFO scripts/data.sh push` (or the corresponding pull/status command).
 
 | Container | Reads | Version recorded in |
 |---|---|---|
 | ingestion | `data/raw/madi/use cases/companies/base/input/` and the cached `data/normalized/schema_mapping.csv` | `data/raw/madi/SOURCE.md` and `data/normalized/manifest.json` |
-| matching | `data/normalized/*.csv` and, from `data/raw/madi/`, the target schema | `data/matching/manifest.json`: library versions, settings (cutoff, minimum pair probability, seed, sample size), the Git commit (`GIT_SHA`, set by `just run` and `just match`), and the sha256 of every input and of `membership.csv`, `pairs.csv`, and `metrics.json` (not the saved models). `metrics.json` records the blocking. A fusion run on these clusters records the sha256 of the `membership.csv` and `pairs.csv` it read |
-| fusion | `data/normalized/*.csv`, `sources.json`, and, from `data/raw/madi/`, the gold clusters, the gold labels, the GICS taxonomy, and the raw source tables (only to classify errors); with `--clusters pipeline` (as used by `just run`), matching's `data/matching/membership.csv` replaces the gold clusters | A `manifest.json` in each run folder ([team guide](docs/team_guide.md), section 5.6): code version, Git commit, MaDI-Bench commit and gold version, split, method, clusters, parameters, and the sha256 of every normalized input. The run folders are versioned through `data/runs.dvc` |
+| matching | `data/normalized/*.csv` and, from `data/raw/madi/`, the target schema | `data/matching/manifest.json`: library versions, settings (cutoff, minimum pair probability, seed, sample size), the Git commit (`GIT_SHA`, set by `scripts/pipeline.sh run` and `scripts/pipeline.sh match`), and the sha256 of every input and of `membership.csv`, `pairs.csv`, and `metrics.json` (not the saved models). `metrics.json` records the blocking. A fusion run on these clusters records the sha256 of the `membership.csv` and `pairs.csv` it read |
+| fusion | `data/normalized/*.csv`, `sources.json`, and, from `data/raw/madi/`, the gold clusters, the gold labels, the GICS taxonomy, and the raw source tables (only to classify errors); with `--clusters pipeline` (as used by `scripts/pipeline.sh run`), matching's `data/matching/membership.csv` replaces the gold clusters | A `manifest.json` in each run folder ([team guide](docs/team_guide.md), section 5.6): code version, Git commit, MaDI-Bench commit and gold version, split, method, clusters, parameters, and the sha256 of every normalized input. The run folders are versioned through `data/runs.dvc` |
 | evaluation | A run folder (`fused.csv`, `membership.csv`) or a `membership.csv`, and the MaDI-Bench gold in `data/raw/madi/` | Each result in `data/eval/` records the evaluation version, the MaDI-Bench commit, the Git commit, and the sha256 of every input |
 | api | Stored fusion runs and its own reviewer decisions under `data/`, plus a bundled P1 sample run committed with its code; the [API README](containers/api/README.md) has the layout | Not recorded by the API itself: it serves whichever run folders exist. `data/runs/`, which holds the fusion and imported runs, is tracked by DVC; the decision logs are not yet. Its code, the sample, and its dependencies are fixed by the Git commit and `containers/api/uv.lock` |
 | frontend | Nothing from `data/`; it calls the API | The Git commit, `package-lock.json`, and the API contract snapshot `containers/frontend/openapi.json` |
@@ -450,18 +423,18 @@ The committed MaDI subset contains inputs. To obtain upstream's stored outputs, 
 git clone --filter=blob:none --no-checkout https://github.com/wbsg-uni-mannheim/MaDI-Bench.git data/upstream/madi
 git -C data/upstream/madi sparse-checkout set "use cases/companies/base/output"
 git -C data/upstream/madi checkout --detach 062058d09c8abd97026e6d4e9908b433753f58d3
-just import-p1 data/upstream/madi
+scripts/pipeline.sh import-p1 data/upstream/madi
 ```
 
-This writes `data/runs/p1_stored/`, which the app can load. The import requires Docker Compose. You can also supply the path through the environment: `MADI_DIR=data/upstream/madi just import-p1`.
+This writes `data/runs/p1_stored/`, which the app can load. The import requires Docker Compose. You can also supply the path through the environment: `MADI_DIR=data/upstream/madi scripts/pipeline.sh import-p1`.
 Relative import paths are resolved from the repository root. Quote paths that contain spaces,
-for example `just import-p1 "/path/to/MaDI Bench"`.
+for example `scripts/pipeline.sh import-p1 "/path/to/MaDI Bench"`.
 
-The imported run is versioned with DVC, so teammates with the service-account key can run `just data-pull` instead. After a reimport changes it, run `just data-record` and `just data-push`, then commit `data/runs.dvc`. Fusion runs share the folder and the pointer, so `just data-record` records both. `just data-pull` restores `data/runs/` to the pushed version and can replace run folders that were never added, so record and push the runs you want to keep first.
+The imported run is versioned with DVC, so teammates with the service-account key can run `scripts/data.sh pull` instead. After a reimport changes it, run `scripts/data.sh record` and `scripts/data.sh push`, then commit `data/runs.dvc`. Fusion runs share the folder and the pointer, so `scripts/data.sh record` records both. `scripts/data.sh pull` restores `data/runs/` to the pushed version and can replace run folders that were never added, so record and push the runs you want to keep first.
 
 ## Develop inside a container
 
-Every part can be developed without installing Python, uv, Node or just. You need Git, a Bash terminal, and Docker:
+Every part can be developed without installing Python, uv or Node. You need Git, a Bash terminal, and Docker:
 
 - **macOS:** Docker Desktop. Matching needs 12 GB of memory or more under *Settings → Resources*.
 - **Windows:** Docker Desktop with the WSL 2 backend, and a WSL terminal. Turn on *Settings → Resources → WSL integration* for your distribution, and clone the repository inside WSL rather than onto `C:\`, where file access from containers is slow. For matching, give WSL 12 GB of memory or more with `memory=12GB` under `[wsl2]` in `%UserProfile%\.wslconfig`, then run `wsl --shutdown`.
@@ -478,11 +451,11 @@ Each container has a `docker-shell.sh` that builds a development image (the part
 | Fusion | `containers/fusion/docker-shell.sh` | `trustmerge-fusion-dev` | `fusion-run`, `pytest -q` | `/home/app/.venv/bin/python` | |
 | Evaluation | `containers/evaluation/docker-shell.sh` | `trustmerge-evaluation-dev` | `tm-eval ...`, `pytest -q` | `/home/app/.venv/bin/python` | |
 
-The shell starts in `/repo/containers/<part>`. The whole repository is mounted at `/repo`, so edits on your computer and in the container are the same files, and the repository's `data/` folder is also at `/data`, where the pipeline steps read and write by default. `data/raw` and the repository's `.git` and `.githooks` folders are read-only in the container, so commit from your computer. Leaving the shell with `exit` stops and removes the container. Arguments run a one-off command instead of a shell, for example `containers/fusion/docker-shell.sh pytest -q`; ingestion and matching pass their arguments to Python, as in `containers/matching/docker-shell.sh -m pytest -q`. The scripts build for your machine's processor; `PLATFORM=linux/amd64 containers/fusion/docker-shell.sh` builds for Intel, like the course VM, which is emulated and slower on ARM machines.
+The shell starts in `/repo/containers/<part>`. The whole repository is mounted at `/repo`, so edits on your computer and in the container are the same files, and the repository's `data/` folder is also at `/data`, where the pipeline steps read and write by default. `data/raw` and the repository's `.git` and `.githooks` folders are read-only in the container, so commit from your computer. Leaving the shell with `exit` stops and removes the container. Arguments run a one-off command instead of a shell, for example `containers/fusion/docker-shell.sh pytest -q`; in ingestion and matching, a first argument that is a `.py` file or a Python option goes to Python, as in `containers/matching/docker-shell.sh -m pytest -q` or `cli.py`. The scripts build for your machine's processor; `PLATFORM=linux/amd64 containers/fusion/docker-shell.sh` builds for Intel, like the course VM, which is emulated and slower on ARM machines.
 
-Code changes need no rebuild. Save a file and rerun the command in the open shell; `uvicorn_server` and `npm run dev` reload on their own. From another terminal on your computer, or from a coding agent such as Claude Code, run a command in the open shell with `docker exec`, for example `docker exec trustmerge-fusion-dev pytest -q`. The script itself rebuilds the image only when the Dockerfile or the dependencies change. The Compose app (`just app`) is different: it runs the code copied into its images, so it picks up code changes only when you run `just app` again.
+Code changes need no rebuild. Save a file and rerun the command in the open shell; `uvicorn_server` and `npm run dev` reload on their own. From another terminal on your computer, or from a coding agent such as Claude Code, run a command in the open shell with `docker exec`, for example `docker exec trustmerge-fusion-dev pytest -q`. The script itself rebuilds the image only when the Dockerfile or the dependencies change. The Compose app (`scripts/app.sh up`) is different: it runs the code copied into its images, so it picks up code changes only when you run `scripts/app.sh up` again.
 
-To work on the API and the frontend together, start `uvicorn_server` in the API shell and `npm run dev -- --host` in the frontend shell, then open http://localhost:5173. The frontend's dev server forwards `/api` to the API shell. The API shell uses port 9000, so stop the Compose app (`just app-down`) before opening it. Several parts can be open at once, each in its own terminal and attached window; only one container at a time can use port 9000 or 5173.
+To work on the API and the frontend together, start `uvicorn_server` in the API shell and `npm run dev -- --host` in the frontend shell, then open http://localhost:5173. The frontend's dev server forwards `/api` to the API shell. The API shell uses port 9000, so stop the Compose app (`scripts/app.sh down`, or the command below) before opening it. Several parts can be open at once, each in its own terminal and attached window; only one container at a time can use port 9000 or 5173.
 
 ### Connect an editor
 
@@ -509,66 +482,48 @@ The window works inside the container, as over SSH but without an SSH server: it
 
 Commit from a window on your computer, not the attached one: `.git` is read-only in the container, and most images do not include Git. Leaving the shell with `exit`, or closing its terminal, stops the container and disconnects the window.
 
-### Without just installed
-
-`./just` runs every recipe without installing just. These recipes need only Docker, plus Git for `run`: `app`, `app-logs`, `app-down`, `run`, `ingest`, `match`, `fusion-run`, `eval-run`, `import-p1`, `api-shell` and `compose-check`. These recipes, and the checks the Git hooks run, use uv or npm on your computer: `setup`, `check`, the `*-install` and `*-test` recipes, `api-lint`, `api-format-check`, `frontend-dev`, `frontend-build`, `openapi`, and the DVC recipes `dvc-*` and `data-*`. Without those tools, run the checks in the dev shells:
-
-| Recipe | In the dev shells |
-|---|---|
-| `just api-check`, `just fusion-test`, ... | The part's script with its checks, as in `containers/api/docker-shell.sh bash -c "pytest && ruff check . && ruff format --check ."` |
-| `just frontend-check` | `containers/frontend/docker-shell.sh bash -c 'npm test && npm run build && g=$(mktemp) && npx --no openapi-typescript openapi.json --output "$g" && diff -u src/api/schema.d.ts "$g"'` |
-
-Without uv and npm, refresh the frontend's copy of the API contract and its TypeScript types (`just openapi`) through the dev shells:
-
-```bash
-containers/api/docker-shell.sh python -c "import json; from trustmerge_api.config import load_settings; from trustmerge_api.main import create_app; print(json.dumps(create_app(load_settings()).openapi(), indent=4))" > containers/frontend/openapi.json
-containers/frontend/docker-shell.sh npm run gen:api
-```
-
 ## Development and checks
 
-Local Python development uses Python 3.12 and uv. Frontend development uses Node 22 and npm. To skip installing them, use the container shells in [Develop inside a container](#develop-inside-a-container). Run these commands from the repo root:
+`scripts/check.sh` runs the same checks as CI, each inside its part's development container, so it needs only Docker:
 
 ```bash
-just setup          # install the dependencies of every container and the frontend
-just check          # run the same checks as CI
-just hooks-install  # optionally enable the repository's Git hooks in this checkout
+scripts/check.sh                 # every part, stopping at the first failure
+scripts/check.sh api frontend    # only these parts
+scripts/hooks-install.sh         # optionally enable the repository's Git hooks in this checkout
 ```
 
-The root `justfile` defines the checks shared by GitHub Actions and the hooks:
-
-| Command | Purpose |
+| Part | What `scripts/check.sh <part>` checks |
 |---|---|
-| `just ingestion-test` | Offline ingestion tests, including `& Co.` name handling and cached mapping validation |
-| `just api-test` | API tests with coverage |
-| `just api-lint` / `just api-format-check` | API Ruff lint and formatting checks |
-| `just api-shell` | Open the API container's development shell (`containers/api/docker-shell.sh`); run `uvicorn_server` inside for hot reload |
-| `just matching-test` | Matching tests (small made-up sources and the committed benchmark schema) |
-| `just fusion-test` | Fusion tests (benchmark-equivalence tests run when a full MaDI-Bench clone is present) |
-| `just eval-test` | Evaluation tests (use the committed benchmark gold) |
-| `just eval-run fusion --run /data/runs/<run_id>` | Grade a run in Docker; writes `data/eval/<run_id>_validation.json` (`just eval-run matching --membership ...` grades matching) |
-| `just fusion-run` | Run fusion alone with gold clusters by default in Docker into `data/runs/`; pass options after the command, e.g. `just fusion-run --method naive --split validation --clusters gold` (see the [fusion README](containers/fusion/README.md)) |
-| `just frontend-dev` | Install frontend dependencies and start Vite on :5173; requires the API on :9000 |
-| `just frontend-test` / `just frontend-build` | Frontend tests, TypeScript checks, and production build |
-| `just frontend-contract-check` | Check that generated frontend API types match the OpenAPI snapshot |
-| `just openapi` | Refresh the OpenAPI snapshot and frontend types after API contract changes; requires frontend dependencies |
-| `just dvc-install` | Install the pinned DVC release as a uv tool |
-| `just dvc-setup [remote]` | Install DVC, run `dvc init` if needed, and optionally set the default remote |
-| `just data-record` | Check for missing shared data and incomplete fusion runs, then update `data/runs.dvc`; upload separately with `just data-push` |
-| `just data-push` / `just data-pull` / `just data-status` | Upload, download, or compare DVC-tracked data with the default remote; fail with a hint when none is set |
-| `just ingest` | Build the ingestion image and rewrite `data/normalized` through the Compose `ingestion` service |
-| `just run` | Run ingestion, matching, and fusion sequentially with matching's clusters, then start the API and app; record DVC outputs separately |
-| `just compose-check` | Check that `docker-compose.yml` parses with and without the `pipeline` profile; part of `just check` and CI |
-| `just` or `just --list` | List available recipes |
+| `ingestion` | `uv.lock` is current; offline tests, including `& Co.` name handling and cached mapping validation |
+| `matching` | `uv.lock` is current; tests with small made-up sources and the committed benchmark schema |
+| `fusion` | `uv.lock` is current; tests (benchmark-equivalence tests run when a full MaDI-Bench clone is present) |
+| `evaluation` | `uv.lock` is current; tests against the committed benchmark gold |
+| `api` | `uv.lock` is current; Ruff lint and format checks; tests with coverage, including one that `containers/frontend/openapi.json` matches the API |
+| `frontend` | unit tests; type check and production build; generated API types match `openapi.json` |
+| `compose` | `docker-compose.yml` parses with and without the batch profiles |
 
-For local API startup, follow the [API README](containers/api/README.md).
+The other scripts:
+
+| Script | Purpose |
+|---|---|
+| `scripts/app.sh up` / `logs` / `down` | Start, follow, or stop the API and the review app ([Run the application](#run-the-application)) |
+| `scripts/pipeline.sh run` | Run ingestion, matching, and fusion sequentially with matching's clusters, then start the API and app; record DVC outputs separately |
+| `scripts/pipeline.sh ingest` / `match` | Rebuild one stage's image and rewrite `data/normalized` or `data/matching` |
+| `scripts/pipeline.sh fusion [options]` | Run fusion alone with gold clusters by default into `data/runs/`; pass options after the command, e.g. `scripts/pipeline.sh fusion --method naive --split validation --clusters gold` (see the [fusion README](containers/fusion/README.md)) |
+| `scripts/pipeline.sh eval fusion --run /data/runs/<run_id>` | Grade a run in Docker; writes `data/eval/<run_id>_validation.json` (`eval matching --membership ...` grades matching) |
+| `scripts/pipeline.sh import-p1 [madi_dir]` | Import the stored P1 output ([Import the stored P1 fusion run](#import-the-stored-p1-fusion-run)) |
+| `scripts/openapi.sh` | Refresh the OpenAPI snapshot and frontend types after API contract changes |
+| `scripts/data.sh setup [remote]` | Install the pinned DVC as a uv tool (needs uv), run `dvc init` if needed, and optionally set the default remote |
+| `scripts/data.sh record` | Check for missing shared data and incomplete fusion runs, then update `data/runs.dvc`; upload separately with `scripts/data.sh push` |
+| `scripts/data.sh push` / `pull` / `status` | Upload, download, or compare DVC-tracked data with the default remote; fail with a hint when none is set |
+
+For working on one part, open its development shell ([Develop inside a container](#develop-inside-a-container)). For local API startup without Docker, follow the [API README](containers/api/README.md).
 
 After editing a README diagram, check GitHub's rendered preview in both light and dark mode. The diagram layouts depend on statement order and hand-wrapped labels, so a small wording change can move or overlap labels.
 
-The optional hooks give local feedback using these recipes. Pre-commit checks staged changes for whitespace errors and conflict markers, then runs API Ruff checks when API files are staged. Ruff checks the working tree; it does not stage or fix files. Pre-push runs the full `just check` suite against the current working tree, including uncommitted edits, rather than isolating the commits being pushed. Install all dependencies with `just setup` first. CI validates the committed code, including the API contract; Claude PR review stays in GitHub Actions.
+The optional hooks give local feedback. Pre-commit checks staged changes for whitespace errors and conflict markers, then runs the API's Ruff checks in its development container when API files are staged. Ruff checks the working tree; it does not stage or fix files. Pre-push runs `scripts/check.sh` against the current working tree, including uncommitted edits, rather than isolating the commits being pushed. Both need Docker running, with `docker` on the PATH used by Git, including when Git runs through an IDE or GUI client. CI validates the committed code, including the API contract; Claude PR review stays in GitHub Actions.
 
-`just hooks-install` sets the repository's local `core.hooksPath` to `.githooks` and refuses to replace a different hooks path or existing custom hooks. To disable these hooks, run `git config --local --unset core.hooksPath`.
-The hooks run `just` from the PATH used by Git, including when Git runs through an IDE or GUI client, or `./just` when just is not installed. Their checks need uv, and pre-push also needs npm.
+`scripts/hooks-install.sh` sets the repository's local `core.hooksPath` to `.githooks` and refuses to replace a different hooks path or existing custom hooks. To disable these hooks, run `git config --local --unset core.hooksPath`.
 
 For new or changed Python functions, prefer type hints on parameters and return values, especially shared data structures. Keep DataFrame column and missing-value validation explicit. Python static type checking is not yet part of CI.
 
