@@ -9,6 +9,8 @@ Examples (inside the container, data/ mounted at /data):
     python -m fusion_engine.run_baseline --method tuned --split none --clusters pipeline --from-run /data/runs/<run_id>
     # FINAL test evaluation (once, MS5): rules + thresholds frozen from a validation run
     python -m fusion_engine.run_baseline --method tuned --split test --clusters gold --from-run /data/runs/<run_id> --final
+    # MS3 calibrated confidence: rules, model and thresholds from a model folder written by fusion-train
+    python -m fusion_engine.run_baseline --method calibrated --model /data/runs/<run_id>/model --clusters pipeline
 
 Writes data/runs/<run_id>/ in the API's run-folder format (containers/api/README.md):
 fused.csv, candidates.csv, membership.csv, scores.json, run.json, plus fusion's own files
@@ -42,7 +44,9 @@ from .candidates import build_candidates, load_normalized, load_source_dates
 from .industry import MODES as INDUSTRY_MODES, for_app, map_industry_candidates
 from .config import (ATTRIBUTES, DEFAULT_BENCH, DEFAULT_MATCHING, DEFAULT_NORMALIZED, DEFAULT_OUT_ROOT,
                      DEFAULT_TOLERANCE, DOMAIN, MADI_COMMIT, N_BOOT, SEED, TOLERANCES, APP_THRESHOLD)
+from .calibrated import apply_scores, schema_checks, score_candidates
 from .decision import decide
+from .model import load as load_model
 from .error_analysis import breakdown, categorize
 from .scoring import MadiScorer, lenient_match
 
@@ -71,7 +75,9 @@ def git_sha() -> str | None:
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--method", choices=["naive", "tuned"], default="tuned")
+    ap.add_argument("--method", choices=["naive", "tuned", "calibrated"], default="tuned",
+                    help="calibrated: tuned rules pick, the trained model gives the confidence (needs --model)")
+    ap.add_argument("--model", default=None, help="model folder from fusion-train (for --method calibrated)")
     ap.add_argument("--split", choices=["validation", "test", "none"], default="validation")
     ap.add_argument("--clusters", choices=["gold", "pipeline"], default="gold")
     ap.add_argument("--bench", default=DEFAULT_BENCH, help="MaDI-Bench clone (pinned commit)")
@@ -81,8 +87,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--pairs", default=f"{DEFAULT_MATCHING}/pairs.csv")
     ap.add_argument("--from-run", default=None, help="validation run folder to reuse rules and thresholds from")
     ap.add_argument("--final", action="store_true", help="required for --split test (run the test set once)")
-    ap.add_argument("--tolerance", type=float, choices=TOLERANCES, default=DEFAULT_TOLERANCE,
-                    help="tolerance used for decisions (one of the tolerances thresholds are computed for)")
+    ap.add_argument("--tolerance", type=float, choices=TOLERANCES, default=None,
+                    help="tolerance used for decisions (one of the tolerances thresholds are computed for); "
+                         f"default {DEFAULT_TOLERANCE}, or the model's tolerance for --method calibrated")
     ap.add_argument("--out-root", default=DEFAULT_OUT_ROOT)
     ap.add_argument("--run-id", default=None)
     ap.add_argument("--n-boot", type=int, default=N_BOOT)
@@ -91,10 +98,19 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--no-industry-map", dest="industry_map", action="store_const", const="none",
                     help="same as --industry-map none")
     args = ap.parse_args(argv)
-    if args.split == "test" and not (args.final and args.from_run):
+    calibrated = args.method == "calibrated"
+    if calibrated and not args.model:
+        ap.error("--method calibrated needs --model <folder written by fusion-train>")
+    if args.model and not calibrated:
+        ap.error("--model is only used with --method calibrated")
+    if calibrated and args.from_run:
+        ap.error("--method calibrated takes its rules and thresholds from --model, not --from-run")
+    if args.split == "test" and calibrated and not args.final:
+        ap.error("--split test needs --final: the test set is run once (team guide, section 7).")
+    if args.split == "test" and not calibrated and not (args.final and args.from_run):
         ap.error("--split test needs --final and --from-run <validation run>: tune and pick thresholds on "
                  "validation only; the test set is run once (team guide, section 7).")
-    if args.split == "none" and not args.from_run:
+    if args.split == "none" and not (args.from_run or calibrated):
         ap.error("--split none (no gold) needs --from-run <validation run> for rules and thresholds")
     if args.split == "none" and args.clusters == "gold":
         ap.error("gold clusters exist only for a gold split")
@@ -138,6 +154,11 @@ def main(argv: list[str] | None = None) -> Path:
     log.info("fusion-engine %s | run_id=%s", __version__, run_id)
     scorer = MadiScorer()
     has_gold = args.split != "none"
+    model, model_meta = (load_model(args.model) if args.method == "calibrated" else (None, {}))
+    if args.tolerance is None:
+        args.tolerance = model_meta.get("tolerance", DEFAULT_TOLERANCE)
+    if model is not None:
+        log.info("calibrated model %s (trained on %s)", model_meta.get("model_version"), model_meta.get("trained_on"))
 
     # ---- inputs
     if args.clusters == "gold":
@@ -162,6 +183,8 @@ def main(argv: list[str] | None = None) -> Path:
     changed = int((cands["value"] != cands["raw_value"]).sum())
     log.info("industry mapped to GICS (%s): %d candidate values changed, %d ambiguous (taxonomy: %s)",
              args.industry_map, changed, int((cands["industry_mapping"] == "ambiguous").sum()), taxonomy or "none")
+    if model is not None:  # the `score` column: P(candidate is correct), read by the API
+        cands["score"] = score_candidates(cands, membership, model, schema_checks(args.bench))
     for_app(cands).to_csv(out / "candidates.csv", index=False)
     membership[["record_id", "source", "cluster_id"]].to_csv(out / "membership.csv", index=False)
     groups = group_candidates(cands)
@@ -186,6 +209,9 @@ def main(argv: list[str] | None = None) -> Path:
             raise SystemExit(f"--from-run must be a validation run of method {args.method}")
     if args.method == "naive":
         choices = naive_choices()
+    elif args.method == "calibrated":
+        choices, _ = load_choices(Path(args.model) / "tuned_rules.json")
+        log.info("tuned rules from the model folder %s", args.model)
     elif args.from_run:
         choices, _ = load_choices(Path(args.from_run) / "tuned_rules.json")
         log.info("tuned rules reused from %s", args.from_run)
@@ -194,17 +220,26 @@ def main(argv: list[str] | None = None) -> Path:
         trials.to_csv(out / "rule_trials.csv", index=False)
         save_choices(choices, out / "tuned_rules.json",
                      {"tuned_on": f"{args.split}/{args.clusters}", "run_id": run_id, "madi_commit": MADI_COMMIT})
-    if args.method == "tuned" and not (out / "tuned_rules.json").exists():
-        save_choices(choices, out / "tuned_rules.json", {"reused_from": args.from_run, "run_id": run_id})
+    if args.method in ("tuned", "calibrated") and not (out / "tuned_rules.json").exists():
+        save_choices(choices, out / "tuned_rules.json", {"reused_from": args.from_run or args.model, "run_id": run_id})
     log.info("rules: %s", {a: c.label for a, c in choices.items()})
 
     # ---- fuse
     decisions = fuse_all(groups, choices, run_id)
+    if model is not None:
+        apply_scores(decisions, cands, model_meta.get("model_version", "calibrated"))
     fused = fused_table(decisions, sorted(membership["cluster_id"].astype(str).unique()))
     fused.to_csv(out / "fused.csv", index=False)
 
     metrics: dict = {"run_id": run_id, "method": args.method, "split": args.split, "clusters": args.clusters,
                      "rules": {a: c.label for a, c in choices.items()}}
+    if model is not None:
+        metrics["calibrated"] = {
+            "model": str(args.model), "model_version": model_meta.get("model_version"),
+            "thresholds": model_meta.get("thresholds"), "in_sample": args.split == "validation",
+            "note": ("The model was trained on the validation companies, so accuracy, curve and thresholds of this "
+                     "validation run are in-sample. Honest out-of-fold numbers are in the model folder's "
+                     "metrics.json. Decisions use the thresholds frozen in the model folder.")}
 
     # ---- evaluation (gold splits only)
     threshold = None
@@ -252,7 +287,11 @@ def main(argv: list[str] | None = None) -> Path:
         at_app.update({"threshold": APP_THRESHOLD, "errors": n_err,
                        "error_ucb": error_upper_bound(n_err, n_acc) if n_acc else None})
         metrics["at_app_threshold"] = at_app
-        if args.split == "validation":
+        if model is not None:  # frozen on validation by fusion-train, for every split
+            threshold = _model_threshold(model_meta, args.tolerance)
+            if args.split == "test":
+                metrics["test_at_validation_threshold"] = apply_threshold(cells.fillna({"confidence": -1}), threshold)
+        elif args.split == "validation":
             threshold = next(t for t in thresholds["ucb"] if t["tolerance"] == args.tolerance)["threshold"]
         else:  # test: thresholds frozen from validation
             threshold = _prior_threshold(prior_metrics, args.tolerance)
@@ -265,7 +304,8 @@ def main(argv: list[str] | None = None) -> Path:
         log.info("auto-accept at %.0f%% (UCB): %s", 100 * args.tolerance,
                  next(t for t in thresholds["ucb"] if t["tolerance"] == args.tolerance))
     else:
-        threshold = _prior_threshold(prior_metrics, args.tolerance)
+        threshold = (_model_threshold(model_meta, args.tolerance) if model is not None
+                     else _prior_threshold(prior_metrics, args.tolerance))
 
     # ---- fusion decisions
     counts = {"accept": 0, "review": 0, "unresolved": 0}
@@ -289,8 +329,7 @@ def main(argv: list[str] | None = None) -> Path:
     created = datetime.now(timezone.utc)
     run_info = {
         "method": run_label(args.method, args.clusters, args.membership, created),
-        "description": (f"{'Tuned rules (best rule per attribute on validation)' if args.method == 'tuned' else 'Naive rules (prefer Forbes, then DBpedia, then FullContact)'}"
-                        f" on {args.clusters} clusters, {args.split} split."),
+        "description": f"{_METHOD_TEXT[args.method]} on {args.clusters} clusters, {args.split} split.",
         "created_at": created.isoformat(timespec="seconds"),
         "split": args.split, "clusters": args.clusters, "industry_map": args.industry_map,
         "rules": {a: c.label for a, c in choices.items()},
@@ -307,7 +346,8 @@ def main(argv: list[str] | None = None) -> Path:
                                                       membership_path, pairs_path if pairs is not None else None]
                    if p is not None},
         "params": {"tolerance": args.tolerance, "n_boot": args.n_boot, "seed": SEED, "from_run": args.from_run,
-                   "industry_map": args.industry_map},
+                   "industry_map": args.industry_map, "model": args.model,
+                   "model_version": model_meta.get("model_version")},
     }
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     log.info("app view: %s", metrics["app_view"])
@@ -322,6 +362,17 @@ def _taxonomy_path(bench) -> Path | None:
     except FileNotFoundError:
         return None
     return p if p.is_file() else None
+
+
+_METHOD_TEXT = {
+    "naive": "Naive rules (prefer Forbes, then DBpedia, then FullContact)",
+    "tuned": "Tuned rules (best rule per attribute on validation)",
+    "calibrated": "Tuned rules with calibrated confidence (MS3 model)",
+}
+
+
+def _model_threshold(meta: dict, tolerance: float) -> float | None:
+    return (meta.get("thresholds") or {}).get(str(tolerance))
 
 
 def _prior_threshold(prior_metrics: dict, tolerance: float) -> float | None:

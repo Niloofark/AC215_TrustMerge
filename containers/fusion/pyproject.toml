@@ -8,6 +8,10 @@ dependencies = [
     # same pandas/numpy bounds as MaDI-Bench (pinned commit), so the vendored scorer behaves identically
     "pandas>=2.2,<3.0",
     "numpy>=2.1,<2.2",
+    # MS3 confidence model: logistic regression, Platt calibration, gradient-boosting ablation
+    "scikit-learn>=1.6,<2.0",
+    # experiment tracking for fusion-train --wandb (MS3)
+    "wandb>=0.21,<1.0",
 ]
 
 # Dev-only tools (not installed in the Docker image): tests and JSON Schema checks of shared formats.
@@ -21,6 +25,8 @@ analysis = ["matplotlib>=3.9", "nbconvert>=7.16", "ipykernel>=6.29"]
 fusion-run = "fusion_engine.run_baseline:cli"
 fusion-clusters = "fusion_engine.clusters:cli"
 fusion-errors = "fusion_engine.error_report:cli"
+fusion-features = "fusion_engine.features:cli"
+fusion-train = "fusion_engine.train:cli"
 
 # Build the package from src/fusion_engine with hatchling.
 [build-system]
