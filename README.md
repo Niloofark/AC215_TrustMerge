@@ -12,7 +12,7 @@ The [Milestone 3 page](https://harvard-iacs.github.io/2026-AC215/milestone3/) as
 
 | Requirement | Status | Where |
 |---|---|---|
-| Experiment tracking with W&B or an equivalent | Not started | |
+| Experiment tracking with W&B or an equivalent | Done: `fusion-train --wandb` logs settings, out-of-fold scores, the reliability diagram, accuracy-coverage curves, model weights and the model files (versioned artifact) to the W&B project `trustmerge` | [Train the confidence model](#train-the-confidence-model) |
 | A serverless training run on Vertex AI, logged and reproducible | Not started. Matching trains its Splink models and fusion tunes its rules on the local machine only | [Run the whole pipeline](#run-the-whole-pipeline) |
 | Multi-GPU or distributed training, if applicable | Not planned: Splink runs on DuckDB on the CPU, and the planned confidence model is a logistic regression on about 2,000 candidate rows ([plan](docs/plan.md#7-roadmap-after-ms2)) | |
 | An automated ML pipeline on Vertex AI Pipelines or an equivalent, covering preprocessing, training, or evaluation | Not started. `scripts/pipeline.sh run` chains ingestion, matching, and fusion with Docker Compose on the local machine | [Run the whole pipeline](#run-the-whole-pipeline) |
@@ -22,7 +22,7 @@ The [Milestone 3 page](https://harvard-iacs.github.io/2026-AC215/milestone3/) as
 | API documentation: endpoints, input and output format, example requests | Done | [Call the API](#call-the-api) and the [endpoint table](containers/api/README.md#endpoints) |
 | API tests | Done: the API test suite (`scripts/check.sh api`), which CI runs on every pull request and on `main` | [containers/api/tests](containers/api/tests) |
 | README: changes since MS2; how to reproduce training, deploy the service, run the ML pipeline, and call the API | Changes and calling the API are written; training, deployment, and the pipeline follow once they exist | [Changes since Milestone 2](#changes-since-milestone-2) |
-| Screenshots under `docs/`: a training run tracked in W&B, and the deployed service answering a request (for example a `curl` call) | Not started | |
+| Screenshots under `docs/`: a training run tracked in W&B, and the deployed service answering a request (for example a `curl` call) | W&B done; the `curl` call follows the Cloud Run deployment | [docs/evidence/ms3-wandb](docs/evidence/ms3-wandb) |
 
 ### Changes since Milestone 2
 
@@ -30,6 +30,7 @@ The `milestone2` branch is at `46cb7fd`. Since then:
 
 - Every part can be developed inside its own container with only Docker, Git, and Bash on the computer: `containers/<part>/docker-shell.sh` opens a shell with the code mounted, and an editor can attach to it ([Develop inside a container](#develop-inside-a-container)).
 - [Call the API](#call-the-api) documents the endpoints with example requests and responses.
+- Fusion has a calibrated confidence model ([Train the confidence model](#train-the-confidence-model)): `fusion-features`, `fusion-train` (with W&B tracking) and `fusion-run --method calibrated`, which writes the `score` column the API already reads ([fusion README](containers/fusion/README.md#calibrated-confidence-ms3)).
 
 ## Milestone 2 deliverables
 
@@ -254,6 +255,33 @@ The log is append-only, so this demo decision stays: the app and the exports sho
 curl -s -o p1_sample.csv localhost:9000/api/runs/p1_sample/export.csv   # status, confidence, and sources per value
 curl -s localhost:9000/api/runs/p1_sample/decisions.jsonl               # the decision log
 ```
+
+## Train the confidence model
+
+A logistic regression predicts, for each candidate value, the probability that it is correct; the tuned rules still pick the value, and the model gives its confidence. Train it on a validation run of the clusters it will be used on (matching's clusters for the app). From the repo root, with Docker running:
+
+```bash
+RUN=/data/runs/<validation run>    # e.g. /data/runs/20261026-2205_tuned_validation_pipeline
+containers/fusion/docker-shell.sh fusion-features --run $RUN            # features.csv, labels from the gold
+containers/fusion/docker-shell.sh fusion-train --run $RUN --wandb       # $RUN/model/, logged to W&B
+containers/fusion/docker-shell.sh fusion-run --method calibrated --model $RUN/model --split validation --clusters pipeline
+```
+
+Every value is scored out-of-fold (5 folds split by company), so the reported numbers are honest. On matching's clusters (validation, 614 graded values), MS2's agreement confidence cannot auto-accept anything at a 5% error bound (one-sided 95% upper bound); the model accepts 155 values with 3 wrong (bound 4.9%), at the same accuracy (0.783), with calibration error (ECE) 0.038.
+
+**W&B setup.** Put three lines in the repo's `.env` (git-ignored); `docker-shell.sh` passes only these into the container, by name:
+
+```
+WANDB_API_KEY=<your key>
+WANDB_ENTITY=niloofar_karimi-harvard-university
+WANDB_PROJECT=trustmerge
+```
+
+Runs: [trustmerge project](https://forge.coreweave.com/wandb/niloofar_karimi-harvard-university/trustmerge) (W&B is now hosted by CoreWeave Forge). Without `--wandb`, nothing goes online; tests use offline mode.
+
+![W&B workspace: three training runs, model weights and reliability diagram](docs/evidence/ms3-wandb/wandb-workspace.png)
+
+More screenshots: [main run charts](docs/evidence/ms3-wandb/wandb-main-run-charts.png), [weights table](docs/evidence/ms3-wandb/wandb-main-run-weights.png), [reliability table](docs/evidence/ms3-wandb/wandb-main-run-reliability.png).
 
 ## Run the whole pipeline
 
