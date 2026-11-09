@@ -1,7 +1,7 @@
 #!/bin/bash
 # Build the fusion dev image and run it with the repo mounted at /repo, starting in /repo/containers/fusion.
 # This folder is also at /app (the installed package points there) and the repo's data/ folder at /data.
-# data/raw and the repo's .git and .githooks are read-only in the container.
+# data/raw and the repo's .git are read-only in the container.
 # No arguments: open a shell. Arguments: run them as a one-off command, e.g.
 #   ./docker-shell.sh fusion-run --method naive  |  ./docker-shell.sh pytest -q
 # Works from any folder. PLATFORM=linux/amd64 builds for Intel, like the course VM (emulated, so slower, on ARM).
@@ -41,8 +41,8 @@ RUN_ARGS=(--rm "${PLATFORM_ARGS[@]}" --network "$NETWORK"
     -v "$REPO_DIR/data/raw":/data/raw:ro
     -w /repo/containers/fusion
     -e GIT_SHA="$GIT_SHA")
-# Read-only in the container: the source data, and Git's settings and hooks, which run on your computer.
-for path in data/raw .git .githooks; do
+# Read-only in the container: the source data, and the repo's .git, whose settings and hooks run on your computer.
+for path in data/raw .git; do
     if [ -e "$REPO_DIR/$path" ]; then RUN_ARGS+=(-v "$REPO_DIR/$path:/repo/$path:ro"); fi
 done
 # W&B experiment tracking (fusion-train --wandb): only the WANDB_* settings from the repo's git-ignored .env are

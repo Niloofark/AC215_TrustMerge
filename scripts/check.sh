@@ -1,5 +1,5 @@
 #!/bin/bash
-# Run the project's checks, the same ones CI and the pre-push hook run, inside each part's development
+# Run the project's checks, the same ones CI runs, inside each part's development
 # container (containers/<part>/docker-shell.sh). Runs from any folder and needs only Docker.
 # Stops at the first failing check.
 if [ -z "$BASH_VERSION" ]; then exec bash "$0" "$@"; fi  # started as `sh check.sh`

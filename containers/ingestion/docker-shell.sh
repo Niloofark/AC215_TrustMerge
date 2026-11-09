@@ -1,7 +1,7 @@
 #!/bin/bash
 # Build the ingestion dev image and run it with the repo mounted at /repo, starting in /repo/containers/ingestion.
 # This folder is also at /app (the image's code path) and the repo's data/ folder at /data.
-# data/raw and the repo's .git and .githooks are read-only in the container.
+# data/raw and the repo's .git are read-only in the container.
 # No arguments: open a shell. Arguments run as a one-off command; a `.py` file or a Python option goes to
 # Python, e.g.  ./docker-shell.sh cli.py  |  ./docker-shell.sh -m pytest -q  |  ./docker-shell.sh pytest -q
 # Set GOOGLE_APPLICATION_CREDENTIALS to a GCP key file to mount it for Gemini schema matching.
@@ -34,8 +34,8 @@ RUN_ARGS=(--rm "${PLATFORM_ARGS[@]}" --network "$NETWORK"
     -v "$REPO_DIR/data":/data
     -v "$REPO_DIR/data/raw":/data/raw:ro
     -w /repo/containers/ingestion)
-# Read-only in the container: the source data, and Git's settings and hooks, which run on your computer.
-for path in data/raw .git .githooks; do
+# Read-only in the container: the source data, and the repo's .git, whose settings and hooks run on your computer.
+for path in data/raw .git; do
     if [ -e "$REPO_DIR/$path" ]; then RUN_ARGS+=(-v "$REPO_DIR/$path:/repo/$path:ro"); fi
 done
 # Gemini schema matching: mount the GCP key read-only. Checking first avoids Docker creating a folder at a

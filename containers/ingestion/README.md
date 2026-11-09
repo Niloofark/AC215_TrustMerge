@@ -93,7 +93,7 @@ container when it starts, so the container reads and writes your real files:
 
 | On your computer | In the container | Access | Used for |
 |---|---|---|---|
-| the repository | `/repo` | read/write (`.git` and `.githooks` read-only) | the code; the shell starts in `/repo/containers/ingestion`, edits on your computer show up right away, and PyDI's scratch files go to its `output/` folder |
+| the repository | `/repo` | read/write (`.git` read-only) | the code; the shell starts in `/repo/containers/ingestion`, edits on your computer show up right away, and PyDI's scratch files go to its `output/` folder |
 | `containers/ingestion/` | `/app` | read/write | the same folder at the image's code path |
 | `data/` (repo root) | `/data` | read/write | `cli.py` writes its results to `/data/normalized` |
 | `data/raw/` | `/data/raw` and `/repo/data/raw` | read-only | the source data, so the pipeline can't change it |

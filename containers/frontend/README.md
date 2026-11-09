@@ -63,7 +63,7 @@ OpenAPI snapshot and its TypeScript types; it uses the development containers, s
 
 `scripts/check.sh frontend` runs the same checks as CI in the development container: the tests, the type
 check and production build, and the check that the generated API types match `openapi.json`.
-See the [root README](../../README.md#development-and-checks) for the other checks and optional Git hooks.
+See the [root README](../../README.md#development-and-checks) for the other checks.
 
 ## Docker
 

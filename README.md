@@ -561,7 +561,7 @@ Each container has a `docker-shell.sh` that builds a development image (the part
 | Fusion | `containers/fusion/docker-shell.sh` | `trustmerge-fusion-dev` | `fusion-run`, `pytest -q` | `/home/app/.venv/bin/python` | |
 | Evaluation | `containers/evaluation/docker-shell.sh` | `trustmerge-evaluation-dev` | `tm-eval ...`, `pytest -q` | `/home/app/.venv/bin/python` | |
 
-The shell starts in `/repo/containers/<part>`. The whole repository is mounted at `/repo`, so edits on your computer and in the container are the same files, and the repository's `data/` folder is also at `/data`, where the pipeline steps read and write by default. `data/raw` and the repository's `.git` and `.githooks` folders are read-only in the container, so commit from your computer. Leaving the shell with `exit` stops and removes the container. Arguments run a one-off command instead of a shell, for example `containers/fusion/docker-shell.sh pytest -q`; in ingestion and matching, a first argument that is a `.py` file or a Python option goes to Python, as in `containers/matching/docker-shell.sh -m pytest -q` or `cli.py`. The scripts build for your machine's processor; `PLATFORM=linux/amd64 containers/fusion/docker-shell.sh` builds for Intel, like the course VM, which is emulated and slower on ARM machines.
+The shell starts in `/repo/containers/<part>`. The whole repository is mounted at `/repo`, so edits on your computer and in the container are the same files, and the repository's `data/` folder is also at `/data`, where the pipeline steps read and write by default. `data/raw` and the repository's `.git` folder are read-only in the container, so commit from your computer. Leaving the shell with `exit` stops and removes the container. Arguments run a one-off command instead of a shell, for example `containers/fusion/docker-shell.sh pytest -q`; in ingestion and matching, a first argument that is a `.py` file or a Python option goes to Python, as in `containers/matching/docker-shell.sh -m pytest -q` or `cli.py`. The scripts build for your machine's processor; `PLATFORM=linux/amd64 containers/fusion/docker-shell.sh` builds for Intel, like the course VM, which is emulated and slower on ARM machines.
 
 Code changes need no rebuild. Save a file and rerun the command in the open shell; `uvicorn_server` and `npm run dev` reload on their own. From another terminal on your computer, or from a coding agent such as Claude Code, run a command in the open shell with `docker exec`, for example `docker exec trustmerge-fusion-dev pytest -q`. The script itself rebuilds the image only when the Dockerfile or the dependencies change. The Compose app (`scripts/app.sh up`) is different: it runs the code copied into its images, so it picks up code changes only when you run `scripts/app.sh up` again.
 
@@ -599,7 +599,6 @@ Commit from a window on your computer, not the attached one: `.git` is read-only
 ```bash
 scripts/check.sh                 # every part, stopping at the first failure
 scripts/check.sh api frontend    # only these parts
-scripts/hooks-install.sh         # optionally enable the repository's Git hooks in this checkout
 ```
 
 | Part | What `scripts/check.sh <part>` checks |
@@ -631,10 +630,6 @@ The other scripts:
 For working on one part, open its development shell ([Develop inside a container](#develop-inside-a-container)). For local API startup without Docker, follow the [API README](containers/api/README.md).
 
 After editing a README diagram, check GitHub's rendered preview in both light and dark mode. The diagram layouts depend on statement order and hand-wrapped labels, so a small wording change can move or overlap labels.
-
-The optional hooks give local feedback. Pre-commit checks staged changes for whitespace errors and conflict markers, then runs the API's Ruff checks in its development container when API files are staged. Ruff checks the working tree; it does not stage or fix files. Pre-push runs `scripts/check.sh` against the current working tree, including uncommitted edits, rather than isolating the commits being pushed. Both need Docker running, with `docker` on the PATH used by Git, including when Git runs through an IDE or GUI client. CI validates the committed code, including the API contract; Claude PR review stays in GitHub Actions.
-
-`scripts/hooks-install.sh` sets the repository's local `core.hooksPath` to `.githooks` and refuses to replace a different hooks path or existing custom hooks. To disable these hooks, run `git config --local --unset core.hooksPath`.
 
 For new or changed Python functions, prefer type hints on parameters and return values, especially shared data structures. Keep DataFrame column and missing-value validation explicit. Python static type checking is not yet part of CI.
 

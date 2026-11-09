@@ -1,6 +1,6 @@
 #!/bin/bash
 # Build the frontend dev image (Node 22) and run it with the repo mounted at /repo, starting in
-# /repo/containers/frontend. data/raw and the repo's .git and .githooks are read-only in the container.
+# /repo/containers/frontend. data/raw and the repo's .git are read-only in the container.
 # No arguments: open a shell; start the dev server there with `npm run dev -- --host` (http://localhost:5173).
 # The dev server forwards /api to the API dev shell (containers/api/docker-shell.sh, then `uvicorn_server`).
 # Arguments: run them as a one-off command instead, e.g. `./docker-shell.sh npm test`.
@@ -35,8 +35,8 @@ RUN_ARGS=(--rm "${PLATFORM_ARGS[@]}" --network "$NETWORK"
     -v /repo/containers/frontend/node_modules
     -w /repo/containers/frontend
     -e VITE_API_PROXY=http://trustmerge-api-dev:9000)
-# Read-only in the container: the source data, and Git's settings and hooks, which run on your computer.
-for path in data/raw .git .githooks; do
+# Read-only in the container: the source data, and the repo's .git, whose settings and hooks run on your computer.
+for path in data/raw .git; do
     if [ -e "$REPO_DIR/$path" ]; then RUN_ARGS+=(-v "$REPO_DIR/$path:/repo/$path:ro"); fi
 done
 if [ -t 0 ] && [ -t 1 ]; then RUN_ARGS+=(-it); fi  # no terminal in CI or when output is redirected

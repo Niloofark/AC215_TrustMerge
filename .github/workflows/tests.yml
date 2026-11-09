@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Each job runs scripts/check.sh for one part: the same checks developers and the pre-push hook run,
+  # Each job runs scripts/check.sh for one part: the same checks developers run,
   # inside the part's development container (containers/<part>/docker-shell.sh).
   #   Python parts: uv.lock is current, then pytest (the API also runs Ruff lint and format checks and a
   #   test that containers/frontend/openapi.json still matches the API; fix it with scripts/openapi.sh).
