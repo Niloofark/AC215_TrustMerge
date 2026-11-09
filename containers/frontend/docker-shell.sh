@@ -1,7 +1,8 @@
 #!/bin/bash
 # Build the frontend dev image (Node 22) and run it with the repo mounted at /repo, starting in
-# /repo/containers/frontend. data/raw is read-only in the container. The shell can commit, push and open pull requests; its home
-# folder is the trustmerge-devhome Docker volume, shared by every part's shell, which keeps your logins.
+# /repo/containers/frontend. data/raw is read-only in the container. The shell can commit, push and open pull
+# requests; its home folder is the trustmerge-devhome Docker volume, shared by every part's shell, which keeps
+# your logins.
 # No arguments: open a shell; start the dev server there with `npm run dev -- --host` (http://localhost:5173).
 # The dev server forwards /api to the API dev shell (containers/api/docker-shell.sh, then `uvicorn_server`).
 # Arguments: run them as a one-off command instead, e.g. `./docker-shell.sh npm test`.
