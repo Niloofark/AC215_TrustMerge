@@ -1,6 +1,10 @@
 # Development image for docker-shell.sh: Node with the exact dependencies from package-lock.json, installed
 # as the image's node user where the script mounts this folder (/repo/containers/frontend in the repo at /repo).
 FROM node:22-bookworm-slim AS dev
+# Git, so an editor attached to the shell shows changes, diffs and history. docker-shell.sh mounts .git read-only,
+# so commit from your computer. /repo is marked safe because Git refuses a repository owned by another user.
+RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/* && \
+    git config --system --add safe.directory /repo
 # User ID of the node user. docker-shell.sh passes yours, so files created in the container belong to you.
 ARG APP_UID=1000
 RUN if [ "$APP_UID" != "1000" ]; then usermod -u "$APP_UID" node; fi && \

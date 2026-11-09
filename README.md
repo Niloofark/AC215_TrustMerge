@@ -480,7 +480,7 @@ The window works inside the container, as over SSH but without an SSH server: it
 }
 ```
 
-Commit from a window on your computer, not the attached one: `.git` is read-only in the container, and most images do not include Git. Leaving the shell with `exit`, or closing its terminal, stops the container and disconnects the window.
+Commit from a window on your computer, not the attached one: `.git` is read-only in the container. Every development image includes Git, so the attached window still shows the Source Control view, changed lines in the margin, diffs and history. Leaving the shell with `exit`, or closing its terminal, stops the container and disconnects the window.
 
 ## Development and checks
 

@@ -39,6 +39,10 @@ RUN set -ex; \
     mkdir -p /app /data && \
     chown app:app /app /data
 
+# docker-shell.sh mounts the repo at /repo with .git read-only, so an attached editor shows changes, diffs and
+# history (commit from your computer). Git refuses a repository owned by another user unless it is marked safe.
+RUN git config --system --add safe.directory /repo
+
 # Switch to the new user
 USER app
 WORKDIR /app
