@@ -290,7 +290,7 @@ More screenshots: [main run charts](docs/evidence/ms3-wandb/wandb-main-run-chart
 
 `scripts/deploy.sh` deploys the API to Cloud Run in the project `trustmerge` (region `us-central1`). It needs only Docker: gcloud runs in Google's container image, signed in as the team's service account with the key file that `GOOGLE_APPLICATION_CREDENTIALS` points to. The key is mounted read-only and is never copied into an image or printed. On Cloud Run, the API runs as its own service account, `tm-run`, so the deployed service holds no key at all.
 
-The service is live at <https://trustmerge-api-587577989771.us-central1.run.app> (interactive docs at [`/docs`](https://trustmerge-api-587577989771.us-central1.run.app/docs)). It serves the bundled `p1_sample` run and the pipeline run `20261026-2241_tuned_validation_pipeline`. Its first request after an idle period takes a few seconds while an instance starts.
+The service is live at <https://trustmerge-api-587577989771.us-central1.run.app> (interactive docs at [`/docs`](https://trustmerge-api-587577989771.us-central1.run.app/docs)). It serves the bundled `p1_sample` run, the pipeline run `20261026-2241_tuned_validation_pipeline` (agreement confidence), and `20261109-2214_calibrated_validation_pipeline`, the same clusters with the MS3 model's calibrated confidence and its own auto-accept threshold, 0.957 ([Train the confidence model](#train-the-confidence-model)). Its first request after an idle period takes a few seconds while an instance starts.
 
 ![curl calls to the deployed API: /api/health, then one cell of the pipeline run with its X-Request-ID header](docs/evidence/ms3-cloud-run/curl.png)
 
