@@ -43,6 +43,12 @@ ENTRYPOINT ["/bin/bash", "docker-entrypoint.sh"]
 # install, which points at /app/src, are set up before the code is copied, so a code change only repeats
 # the copy: nothing is downloaded, and it works offline.
 FROM base AS dev
+# Git, so an editor attached to the shell shows changes, diffs and history. docker-shell.sh mounts .git read-only,
+# so commit from your computer. /repo is marked safe because Git refuses a repository owned by another user.
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/* && \
+    git config --system --add safe.directory /repo
+USER app
 RUN mkdir -p src/trustmerge_api && touch src/trustmerge_api/__init__.py && uv sync --frozen
 COPY --chown=app:app . ./
 
