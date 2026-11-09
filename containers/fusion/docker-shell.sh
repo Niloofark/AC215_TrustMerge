@@ -45,6 +45,17 @@ RUN_ARGS=(--rm "${PLATFORM_ARGS[@]}" --network "$NETWORK"
 for path in data/raw .git .githooks; do
     if [ -e "$REPO_DIR/$path" ]; then RUN_ARGS+=(-v "$REPO_DIR/$path:/repo/$path:ro"); fi
 done
+# W&B experiment tracking (fusion-train --wandb): only the WANDB_* settings from the repo's git-ignored .env are
+# passed in, by name, so the key never appears on the command line. A value already set in your shell wins.
+if [ -f "$REPO_DIR/.env" ]; then
+    for name in WANDB_API_KEY WANDB_ENTITY WANDB_PROJECT WANDB_MODE; do
+        if [ -z "${!name}" ]; then
+            value="$(sed -n "s/^[[:space:]]*$name=//p" "$REPO_DIR/.env" | tail -n 1 | tr -d '\r"'"'")"
+            if [ -n "$value" ]; then export "$name=$value"; fi
+        fi
+        if [ -n "${!name}" ]; then RUN_ARGS+=(-e "$name"); fi
+    done
+fi
 if [ -t 0 ] && [ -t 1 ]; then RUN_ARGS+=(-it); fi  # no terminal in CI or when output is redirected
 # Only the shell gets the fixed name (to attach an editor), so one-off commands
 # still run while the shell is open.
