@@ -40,9 +40,10 @@ const emptyQueue: CellPage = { total: 0, offset: 0, limit: 50, items: [] };
 function render(url: string, applied: number): string {
   // The page's first useApi call is the summary; the rest (the queue) get an empty page.
   vi.mocked(useApi).mockReset();
-  vi.mocked(useApi)
-    .mockReturnValueOnce({ data: summary(applied), loading: false, error: undefined, reload: () => {} } as never)
-    .mockReturnValue({ data: emptyQueue, loading: false, error: undefined, reload: () => {} } as never);
+  const summaryState: ReturnType<typeof useApi<RunSummary>> = { data: summary(applied), loading: false, reload: () => {} };
+  const queueState: ReturnType<typeof useApi<CellPage>> = { data: emptyQueue, loading: false, reload: () => {} };
+  // useApi is generic, so the mock's return type is unknown-typed; the states above are checked against the hook.
+  vi.mocked(useApi).mockReturnValueOnce(summaryState as never).mockReturnValue(queueState as never);
   return renderToStaticMarkup(
     <MemoryRouter initialEntries={[url]}>
       <Routes>
