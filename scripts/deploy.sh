@@ -125,6 +125,8 @@ case "$command" in
         trap - EXIT
         # The runs bucket is mounted read-only at /data/gcs, so the API lists gs://<bucket>/runs/<run_id>/.
         # Reviewer decisions go to /tmp, which lives in the instance's memory: a demo only, lost on restart.
+        # Anyone may record decisions on a public service, so each run's log is capped at 1 MB (thousands of
+        # decisions), which bounds the memory it takes and the time each read spends parsing it.
         # One instance at most, so /api/metrics and the decisions describe the whole service.
         gcloud_run gcloud run deploy "$SERVICE" \
             --region "$REGION" \
@@ -134,7 +136,7 @@ case "$command" in
             --execution-environment gen2 \
             --cpu 1 --memory 1Gi \
             --min-instances 0 --max-instances 1 \
-            --set-env-vars "TM_LOG_FORMAT=json,TM_RUNS_DIR=/data/gcs/runs,TM_REVIEWS_DIR=/tmp/reviews" \
+            --set-env-vars "TM_LOG_FORMAT=json,TM_RUNS_DIR=/data/gcs/runs,TM_REVIEWS_DIR=/tmp/reviews,TM_REVIEW_LOG_MAX_BYTES=1000000" \
             --add-volume "name=runs,type=cloud-storage,bucket=$RUNS_BUCKET,readonly=true" \
             --add-volume-mount "volume=runs,mount-path=/data/gcs" \
             ${access[@]+"${access[@]}"} ;;

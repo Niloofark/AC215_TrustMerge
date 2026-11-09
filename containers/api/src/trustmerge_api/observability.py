@@ -19,11 +19,15 @@ import sys
 import threading
 import time
 from collections import Counter, deque
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
+from typing import Any
 from uuid import uuid4
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from starlette.responses import Response
+from starlette.types import Scope
 
 request_logger = logging.getLogger("trustmerge.api.request")
 # In text mode nothing handles these lines, and uvicorn's access log covers each request. The NullHandler
@@ -53,7 +57,9 @@ class JsonFormatter(logging.Formatter):
             "time": datetime.fromtimestamp(record.created, UTC).isoformat(),
             "logger": record.name,
         }
-        entry.update(getattr(record, "fields", {}))
+        # Extra fields never replace the keys above, which Cloud Logging reads.
+        for key, value in getattr(record, "fields", {}).items():
+            entry.setdefault(key, value)
         return json.dumps(entry, default=str)
 
 
@@ -111,7 +117,8 @@ class RequestMetrics:
         with self._lock:
             self._decisions[action] += 1
 
-    def snapshot(self) -> dict:
+    def snapshot(self) -> dict[str, Any]:
+        """The counts in the shape of models.Metrics."""
         with self._lock:
             routes = []
             for (method, route), count in sorted(self._requests.items(), key=lambda kv: (kv[0][1], kv[0][0])):
@@ -138,7 +145,7 @@ class RequestMetrics:
             )
 
 
-def route_label(scope: dict) -> str:
+def route_label(scope: Scope) -> str:
     """The route template ("/api/runs/{run_id}/cells"), so each endpoint keeps one series.
 
     FastAPI's API routes put themselves in scope["route"]. The docs pages (/docs, /redoc, /openapi.json) are
@@ -161,7 +168,7 @@ def add_request_observer(app: FastAPI, metrics: RequestMetrics, *, json_logs: bo
     """
 
     @app.middleware("http")
-    async def observe(request: Request, call_next):
+    async def observe(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
         supplied = request.headers.get("x-request-id", "")
         request_id = supplied if REQUEST_ID.fullmatch(supplied) else uuid4().hex
         start = time.perf_counter()

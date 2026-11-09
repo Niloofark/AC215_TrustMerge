@@ -4,6 +4,7 @@ import csv
 import io
 import json
 import os
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
@@ -11,6 +12,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from conftest import cell_id
+from trustmerge_api.config import load_settings
+from trustmerge_api.main import create_app
 
 
 class TestMeta:
@@ -354,6 +357,39 @@ class TestDecisions:
             ).status_code
             == 404
         )
+
+
+class TestReviewLogLimit:
+    """TM_REVIEW_LOG_MAX_BYTES bounds a run's review log on the public deployment."""
+
+    def test_a_full_log_refuses_the_next_decision_and_keeps_what_it_has(self, settings):
+        unlimited = TestClient(create_app(settings))
+        body = {"cell_id": cell_id(unlimited, "tiny", "Acme", "name"), "action": "accept", "reviewer": "t"}
+        assert unlimited.post("/api/runs/tiny/decisions", json=body).status_code == 201
+        log = settings.reviews_dir / "tiny.jsonl"
+        one_line = log.stat().st_size
+
+        client = TestClient(create_app(replace(settings, review_log_max_bytes=2 * one_line)))
+        assert client.post("/api/runs/tiny/decisions", json=body).status_code == 201  # exactly at the limit
+        r = client.post("/api/runs/tiny/decisions", json=body)
+        assert r.status_code == 507
+        assert "full" in r.json()["detail"]
+        assert log.stat().st_size == 2 * one_line
+        assert len(client.get("/api/runs/tiny/decisions").json()) == 2
+
+    @pytest.mark.parametrize(("raw", "expected"), [(None, None), ("", None), ("1000000", 1_000_000)])
+    def test_setting(self, monkeypatch, raw, expected):
+        if raw is None:
+            monkeypatch.delenv("TM_REVIEW_LOG_MAX_BYTES", raising=False)
+        else:
+            monkeypatch.setenv("TM_REVIEW_LOG_MAX_BYTES", raw)
+        assert load_settings().review_log_max_bytes == expected
+
+    @pytest.mark.parametrize("raw", ["0", "-5", "1e6", "lots"])
+    def test_setting_rejects_anything_but_a_positive_byte_count(self, monkeypatch, raw):
+        monkeypatch.setenv("TM_REVIEW_LOG_MAX_BYTES", raw)
+        with pytest.raises(ValueError, match="TM_REVIEW_LOG_MAX_BYTES"):
+            load_settings()
 
 
 class TestRecordsAndExport:

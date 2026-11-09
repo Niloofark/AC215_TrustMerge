@@ -300,11 +300,11 @@ Running `scripts/deploy.sh api` again redeploys: the image is tagged with the co
 curl -H "Authorization: Bearer $(gcloud auth print-identity-token)" <service URL>/api/health
 ```
 
-The API has no sign-in of its own, so on the public service anyone can also record reviewer decisions on the demo instance.
+The API has no sign-in of its own, so on the public service anyone can also record reviewer decisions on the demo instance, and the latest decision for a cell is whoever wrote last. Each run's decision log there is capped at 1 MB (`TM_REVIEW_LOG_MAX_BYTES`, thousands of decisions); once it is full, `POST /api/runs/{run_id}/decisions` answers 507 until the instance restarts. The cap bounds the memory the log takes and the time each request spends reading it.
 
 ### Monitoring
 
-The API writes one log line per request. On Cloud Run each line is a JSON object, which Cloud Logging stores as a structured entry: `severity` (`INFO`, `WARNING` for 4xx responses, `ERROR` for 5xx) and, under `jsonPayload`, `request_id`, `method`, `route` (the endpoint, such as `/api/runs/{run_id}/cells`), `path`, `run_id`, `status`, and `latency_ms`. Errors include their stack trace. Every response returns the request's ID in the `X-Request-ID` header, so a failed call can be found in the logs by its ID.
+The API writes one log line per request. On Cloud Run each line is a JSON object, which Cloud Logging stores as a structured entry: `severity` (`INFO`, `WARNING` for 4xx responses, `ERROR` for 5xx) and, under `jsonPayload`, `request_id`, `method`, `route` (the endpoint, such as `/api/runs/{run_id}/cells`), `path`, `run_id`, `status`, and `latency_ms`. Errors include their stack trace. Every response returns the request's ID in the `X-Request-ID` header, so a failed call can be found in the logs by its ID. Requests that match no endpoint have the route `unmatched`; besides 404s, that includes browsers' CORS preflight requests (`OPTIONS`), which the CORS layer answers before routing.
 
 To see the logs, run `scripts/deploy.sh logs` (the last 20 requests of the past 30 days), or open the [Logs Explorer](https://console.cloud.google.com/logs/query?project=trustmerge) with this query; add `severity>=ERROR` for failures only:
 
@@ -330,6 +330,8 @@ Cloud Run also logs every request itself, and the service's **Metrics** tab in t
   "latency_window": 1000
 }
 ```
+
+![The service's Metrics tab in the Cloud Run console: request count by status class and request latencies](docs/evidence/ms3-cloud-run/cloud-run-metrics.png)
 
 Locally, `scripts/app.sh logs` shows uvicorn's plain-text access log instead. To see the lines as Cloud Run stores them, run the image with `TM_LOG_FORMAT=json`, for example `docker run --rm -p 127.0.0.1:9000:9000 -e TM_LOG_FORMAT=json trustmerge-api`.
 

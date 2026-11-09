@@ -157,6 +157,12 @@ class TestJsonFormatter:
         assert entry["route"] == "/x" and entry["status"] == 404
         assert entry["time"].endswith("+00:00")
 
+    def test_extra_fields_never_replace_the_keys_cloud_logging_reads(self):
+        record = logging.LogRecord(REQUEST_LOGGER, logging.ERROR, __file__, 1, "boom", (), None)
+        record.fields = {"severity": "DEBUG", "message": "other", "status": 500}
+        entry = json.loads(JsonFormatter().format(record))
+        assert (entry["severity"], entry["message"], entry["status"]) == ("ERROR", "boom", 500)
+
     def test_puts_the_stack_trace_in_the_message(self):
         try:
             raise ValueError("bad")

@@ -55,7 +55,7 @@ from .review import (
     options_for,
     value_confidence,
 )
-from .reviews import ReviewLog
+from .reviews import ReviewLog, ReviewLogFull
 from .runs import Cell, InvalidRun, Run, RunNotFound, RunRepository
 from .schema import load_target_schema, suggest_mapping
 
@@ -70,7 +70,7 @@ class Services:
         self.settings = settings
         self.attributes = load_target_schema(settings.schema_path)
         self.runs = RunRepository(settings.runs_dir, settings.sample_runs_dir, self.attributes)
-        self.reviews = ReviewLog(settings.reviews_dir)
+        self.reviews = ReviewLog(settings.reviews_dir, settings.review_log_max_bytes)
         self.metrics = RequestMetrics()
 
     def run(self, run_id: str) -> Run:
@@ -355,17 +355,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 )
         if body.action == "unresolved":
             value = None
-        record = svc.reviews.append(
-            run_id,
-            cluster_id=cell.cluster_id,
-            attribute=cell.attribute,
-            action=body.action,
-            final_value=value,
-            fusion_chosen_value=cell.fused_value or None,
-            fusion_decision=FUSION_DECISION[auto_status(cell, svc.threshold(None))],
-            reviewer=body.reviewer,
-            comment=body.note,
-        )
+        try:
+            record = svc.reviews.append(
+                run_id,
+                cluster_id=cell.cluster_id,
+                attribute=cell.attribute,
+                action=body.action,
+                final_value=value,
+                fusion_chosen_value=cell.fused_value or None,
+                fusion_decision=FUSION_DECISION[auto_status(cell, svc.threshold(None))],
+                reviewer=body.reviewer,
+                comment=body.note,
+            )
+        except ReviewLogFull:
+            raise HTTPException(
+                status_code=507,
+                detail=f"the review log of run '{run_id}' is full on this server; no more decisions are kept",
+            ) from None
         svc.metrics.decision_recorded(body.action)
         return DecisionOut(**record)
 

@@ -59,6 +59,7 @@ describes the shared checks and optional Git hooks.
 | `TM_DEFAULT_THRESHOLD` | `0.75` | Auto-accept threshold when a request does not pass one |
 | `TM_CORS_ORIGINS` | `http://localhost:5173,http://localhost:3000` | Allowed browser origins |
 | `TM_SCHEMA_PATH` | bundled MaDI-Bench companies schema | Target schema JSON |
+| `TM_REVIEW_LOG_MAX_BYTES` | no limit | Largest decision log per run, in bytes; a decision that would grow it further gets 507. The public Cloud Run deployment sets 1 MB |
 | `TM_LOG_FORMAT` | `text` | `json` writes every log line as a JSON object on standard output, which Cloud Logging reads as a structured entry; the Cloud Run deployment sets it |
 
 ## Run folder contract
