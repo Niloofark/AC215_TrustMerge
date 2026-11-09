@@ -30,6 +30,15 @@ ENTRYPOINT ["/bin/bash", "./docker-entrypoint.sh"]
 # install, which points at /app/src, are set up before the code is copied, so a code change only repeats
 # the copy: nothing is downloaded, and it works offline.
 FROM base AS dev
+# Git, so an editor attached to the shell shows changes, diffs and history. docker-shell.sh mounts .git read-only,
+# so commit from your computer. /repo is marked safe because Git refuses a repository owned by another user, and so
+# are the MaDI-Bench clones that tests/test_madi_vendored.py checks, which are separate repositories.
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/* && \
+    git config --system --add safe.directory /repo && \
+    git config --system --add safe.directory /repo/data/upstream/madi && \
+    git config --system --add safe.directory /repo/data/raw/MaDI-Bench
+USER app
 RUN mkdir -p src/fusion_engine && touch src/fusion_engine/__init__.py && uv sync --frozen
 COPY --chown=app:app src ./src
 COPY --chown=app:app tests ./tests
