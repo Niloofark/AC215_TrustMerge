@@ -5,6 +5,7 @@ describe("parseThreshold", () => {
   it("accepts numbers inside the slider range", () => {
     expect(parseThreshold("0.80")).toBe(0.8);
     expect(parseThreshold("0.5")).toBe(0.5);
+    expect(parseThreshold("0.99")).toBe(0.99); // a calibrated run's threshold can be this high
   });
 
   it("falls back to the run default for missing or invalid input", () => {
@@ -13,7 +14,7 @@ describe("parseThreshold", () => {
     expect(parseThreshold("high")).toBeUndefined();
     expect(parseThreshold("1.5")).toBeUndefined();
     expect(parseThreshold("0.3")).toBeUndefined(); // below the slider, so the thumb could not show it
-    expect(parseThreshold("0.99")).toBeUndefined();
+    expect(parseThreshold("0.995")).toBeUndefined(); // above the slider
   });
 });
 

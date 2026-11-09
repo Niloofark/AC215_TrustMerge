@@ -451,7 +451,7 @@ export interface components {
             previous_value: string;
             /**
              * Fusion Decision
-             * @description The run's own label for the cell when the reviewer acted, at the default threshold.
+             * @description The run's own label for the cell when the reviewer acted, at its default threshold.
              * @enum {string}
              */
             fusion_decision: "accept" | "review" | "unresolved";
@@ -637,7 +637,7 @@ export interface components {
             confidence_source: "model" | "agreement";
             /**
              * Threshold
-             * @description In /runs: the server's default threshold. In /runs/{id}: the threshold applied.
+             * @description In /runs: the run's default threshold (its run.json `threshold`, else the server's default). In /runs/{id}: the threshold applied.
              */
             threshold: number;
         };
@@ -664,7 +664,7 @@ export interface components {
             confidence_source: "model" | "agreement";
             /**
              * Threshold
-             * @description In /runs: the server's default threshold. In /runs/{id}: the threshold applied.
+             * @description In /runs: the run's default threshold (its run.json `threshold`, else the server's default). In /runs/{id}: the threshold applied.
              */
             threshold: number;
             /** Attributes */

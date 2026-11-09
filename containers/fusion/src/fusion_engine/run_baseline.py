@@ -333,8 +333,13 @@ def main(argv: list[str] | None = None) -> Path:
         "created_at": created.isoformat(timespec="seconds"),
         "split": args.split, "clusters": args.clusters, "industry_map": args.industry_map,
         "rules": {a: c.label for a, c in choices.items()},
+        # The threshold the decisions in fusion_decisions.jsonl used (null when no threshold meets the
+        # tolerance, so nothing was auto-accepted). The API uses it as this run's default auto-accept threshold.
+        "threshold": threshold, "tolerance": args.tolerance,
         "fusion_engine": __version__, "madi_commit": MADI_COMMIT,
     }
+    if model is not None:
+        run_info["model_version"] = model_meta.get("model_version")
     (out / "run.json").write_text(json.dumps(run_info, indent=2), encoding="utf-8")
 
     manifest = {

@@ -52,7 +52,10 @@ def test_output_files(run_dir):
     membership = pd.read_csv(run_dir / "membership.csv", dtype=str)
     assert list(membership.columns) == ["record_id", "source", "cluster_id"]
     run_info = json.loads((run_dir / "run.json").read_text())
-    assert {"method", "description", "created_at"} <= set(run_info)
+    assert {"method", "description", "created_at", "threshold", "tolerance"} <= set(run_info)
+    assert "model_version" not in run_info  # only calibrated runs name a model
+    metrics = json.loads((run_dir / "metrics.json").read_text())
+    assert run_info["threshold"] == metrics["decision_threshold"]["threshold"]
     manifest = json.loads((run_dir / "manifest.json").read_text())
     assert manifest["run_id"] == run_dir.name and manifest["madi_commit"].startswith("062058d")
 

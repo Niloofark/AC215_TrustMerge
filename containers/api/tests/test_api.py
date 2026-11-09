@@ -98,6 +98,56 @@ class TestRuns:
         assert client.get("/api/runs/tiny", params={"threshold": 1.5}).status_code == 422
 
 
+class TestRunThreshold:
+    """run.json's `threshold` is the run's default; a threshold in the request still wins."""
+
+    @staticmethod
+    def set_threshold(runs_dir, value):
+        (runs_dir / "tiny" / "run.json").write_text(
+            json.dumps({"method": "Tiny test run", "threshold": value})
+        )
+
+    def test_is_the_default_for_the_list_summary_and_queue(self, client, runs_dir):
+        self.set_threshold(runs_dir, 0.5)
+        assert client.get("/api/runs").json()[0]["threshold"] == 0.5
+        body = client.get("/api/runs/tiny").json()
+        assert body["threshold"] == 0.5
+        # the same counts as asking for 0.5 explicitly (TestRuns.test_summary_lower_threshold_accepts_more)
+        counts = body["counts"]
+        assert (counts["auto_accepted"], counts["needs_review"], counts["unresolved"]) == (10, 1, 5)
+        assert client.get("/api/runs/tiny/cells").json()["total"] == 1
+
+    def test_a_request_threshold_wins(self, client, runs_dir):
+        self.set_threshold(runs_dir, 0.5)
+        body = client.get("/api/runs/tiny", params={"threshold": 0.75}).json()
+        assert body["threshold"] == 0.75
+        assert body["counts"]["auto_accepted"] == 3
+
+    def test_null_means_the_server_default(self, client, runs_dir):
+        self.set_threshold(runs_dir, None)
+        assert client.get("/api/runs/tiny").json()["threshold"] == 0.75
+
+    def test_a_decision_records_the_run_s_own_label(self, client, runs_dir):
+        self.set_threshold(runs_dir, 1.0)  # the run auto-accepts nothing
+        page = client.get(
+            "/api/runs/tiny/cells", params={"status": "auto_accepted", "threshold": 0.75}
+        ).json()
+        cid = page["items"][0]["cell_id"]  # accepted at the server default, not at the run's 1.0
+        r = client.post(
+            "/api/runs/tiny/decisions", json={"cell_id": cid, "action": "accept", "reviewer": "t"}
+        )
+        assert r.status_code == 201
+        assert r.json()["fusion_decision"] == "review"
+
+    @pytest.mark.parametrize("bad", ['"high"', "1.5", "-0.1", "true", "[0.9]"])
+    def test_an_invalid_threshold_makes_the_run_invalid(self, client, runs_dir, bad):
+        (runs_dir / "tiny" / "run.json").write_text('{"method": "Tiny test run", "threshold": ' + bad + "}")
+        assert client.get("/api/runs").json() == []
+        r = client.get("/api/runs/tiny")
+        assert r.status_code == 422
+        assert "threshold" in r.json()["detail"]
+
+
 class TestQueue:
     def test_default_queue_is_needs_review_least_confident_first(self, client):
         page = client.get("/api/runs/tiny/cells").json()

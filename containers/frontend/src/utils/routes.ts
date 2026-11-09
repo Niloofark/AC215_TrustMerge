@@ -4,8 +4,9 @@ import { useSearchParams } from "react-router-dom";
 import { buildQuery } from "../api/client";
 
 export const THRESHOLD_MIN = 0.5;
-export const THRESHOLD_MAX = 0.95;
-export const THRESHOLD_STEP = 0.05;
+// Up to 0.99 in steps of 0.01, so a run's own threshold (e.g. a calibrated model's 0.96) fits the slider.
+export const THRESHOLD_MAX = 0.99;
+export const THRESHOLD_STEP = 0.01;
 
 /** Reads ?threshold=0.8. Anything outside the slider's range means "use the run default". */
 export function parseThreshold(text: string | null): number | undefined {

@@ -9,7 +9,9 @@ A run is a folder `<runs_dir>/<run_id>/` that the fusion step writes:
                                (MS3); without it the API uses source agreement as confidence
     membership.csv   optional  record_id, source, cluster_id
     scores.json      optional  output of madi-score-fusion (keys: validation, test)
-    run.json         optional  {"method", "description", "created_at", ...}
+    run.json         optional  {"method", "description", "created_at", "threshold", ...}
+                               `threshold` is the run's default auto-accept threshold (fusion writes
+                               the one its decisions used); null or absent means the server default
 
 Run folders are treated as read-only, and other files in them (such as the fusion container's
 fusion_decisions.jsonl and metrics.json) are ignored. Reviewer decisions live in the reviews folder,
@@ -90,6 +92,7 @@ class Run:
     cells: dict[str, Cell]
     source_counts: dict[str, int]
     confidence_source: str
+    threshold: float | None = None  # run.json's default auto-accept threshold, if it sets one
 
 
 def entity_key_for(cluster_id: str) -> str:
@@ -191,6 +194,11 @@ def load_run(path: Path, attributes: tuple[TargetAttribute, ...], is_sample: boo
     scores = _read_json(path / "scores.json") if (path / "scores.json").is_file() else None
     if not isinstance(meta, dict):
         raise InvalidRun(f"{path / 'run.json'} must hold a JSON object")
+    threshold = meta.get("threshold")
+    if threshold is not None and (
+        isinstance(threshold, bool) or not isinstance(threshold, int | float) or not 0.0 <= threshold <= 1.0
+    ):
+        raise InvalidRun(f"{path / 'run.json'}: threshold must be a number from 0 to 1, or null")
     if scores is not None and not (
         isinstance(scores, dict) and all(isinstance(v, dict) for v in scores.values())
     ):
@@ -271,6 +279,7 @@ def load_run(path: Path, attributes: tuple[TargetAttribute, ...], is_sample: boo
         cells=cells,
         source_counts={s: len(ids) for s, ids in sorted(source_records.items())},
         confidence_source=CONFIDENCE_MODEL if any_model_score else CONFIDENCE_AGREEMENT,
+        threshold=None if threshold is None else float(threshold),
     )
 
 
