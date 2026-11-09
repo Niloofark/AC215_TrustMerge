@@ -42,8 +42,7 @@ function render(url: string, applied: number): string {
   vi.mocked(useApi).mockReset();
   const summaryState: ReturnType<typeof useApi<RunSummary>> = { data: summary(applied), loading: false, reload: () => {} };
   const queueState: ReturnType<typeof useApi<CellPage>> = { data: emptyQueue, loading: false, reload: () => {} };
-  // useApi is generic, so the mock's return type is unknown-typed; the states above are checked against the hook.
-  vi.mocked(useApi).mockReturnValueOnce(summaryState as never).mockReturnValue(queueState as never);
+  vi.mocked(useApi).mockReturnValueOnce(summaryState).mockReturnValue(queueState);
   return renderToStaticMarkup(
     <MemoryRouter initialEntries={[url]}>
       <Routes>
