@@ -314,6 +314,8 @@ resource.labels.service_name="trustmerge-api"
 jsonPayload.logger="trustmerge.api.request"
 ```
 
+![Logs Explorer: the service's uvicorn lines and one structured entry per request; the PROPFIND that got 405 is a WARNING, and the Fields panel lists the jsonPayload fields](docs/evidence/ms3-cloud-run/cloud-logging.png)
+
 Cloud Run also logs every request itself, and the service's **Metrics** tab in the [Cloud Run console](https://console.cloud.google.com/run?project=trustmerge) charts request count, latency (p50, p95, p99), errors, instances, CPU, and memory. `GET /api/metrics` gives the API's own view since the instance started: requests, server errors, and latency per endpoint, responses per status, and reviewer decisions per action. Locally, `curl -s localhost:9000/api/metrics` returns, for example (shortened):
 
 ```json
