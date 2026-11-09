@@ -47,7 +47,7 @@ scripts/check.sh api
 This runs the same checks as CI in the API's development container: `uv.lock` is current, Ruff lint and
 formatting, and the test suite with coverage, printing missing lines. With uv and Python 3.12 on your
 computer, `uv run --locked pytest` in `containers/api` runs the tests there instead. The [root README](../../README.md#development-and-checks)
-describes the shared checks and optional Git hooks.
+describes the shared checks.
 
 ## Configuration
 

@@ -2,6 +2,12 @@
 
 What we have agreed on, newest first. "Proposed" means we still talk it through at the next meeting.
 
+## 2026-11-09 (proposed by Farzin)
+
+| # | Decision | Why |
+|---|---|---|
+| 20 | Remove the optional Git hooks (`.githooks/`, `scripts/hooks-install.sh`) | CI runs the same `scripts/check.sh` on every PR push. The hooks were opt-in, needed Docker for each commit and push, and were one more thing to keep in sync |
+
 ## 2026-11-02 (proposed by Farzin)
 
 | # | Decision | Why |

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Build the API dev image and run it with the repo mounted at /repo, starting in /repo/containers/api.
 # This folder is also at /app (the installed package points there) and the repo's data/ folder at /data.
-# data/raw and the repo's .git and .githooks are read-only in the container.
+# data/raw and the repo's .git are read-only in the container.
 # No arguments: open a dev shell (run `uvicorn_server` there for hot reload on http://localhost:9000).
 # Arguments: run them as a one-off command instead, e.g. `./docker-shell.sh pytest`.
 # Works from any folder. PLATFORM=linux/amd64 builds for Intel on an ARM machine (emulated, so slower).
@@ -35,7 +35,7 @@ RUN_ARGS=(--rm "${PLATFORM_ARGS[@]}" --network "$NETWORK"
     -w /repo/containers/api
     -e DEV=1)
 # Read-only in the container: the source data, and Git's settings and hooks, which run on your computer.
-for path in data/raw .git .githooks; do
+for path in data/raw .git; do
     if [ -e "$REPO_DIR/$path" ]; then RUN_ARGS+=(-v "$REPO_DIR/$path:/repo/$path:ro"); fi
 done
 if [ -t 0 ] && [ -t 1 ]; then RUN_ARGS+=(-it); fi  # no terminal in CI or when output is redirected
