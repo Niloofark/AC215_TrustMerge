@@ -30,23 +30,26 @@ ENTRYPOINT ["/bin/bash", "./docker-entrypoint.sh"]
 # install, which points at /app/src, are set up before the code is copied, so a code change only repeats
 # the copy: nothing is downloaded, and it works offline.
 FROM base AS dev
-# Git and the GitHub CLI, so you can commit, push and open pull requests from the shell; gh is also Git's login
-# for github.com. curl installs optional tools such as Claude Code. docker-shell.sh gives the shell a home folder
-# at /devhome in a Docker volume that every part's shell shares, so logins and settings are kept; tools installed
-# there in ~/.local/bin are on the PATH. /repo is marked safe because Git refuses a repository owned by another user.
+# Git and the GitHub CLI, so you can commit, push and open pull requests from the shell. gh is Git's login for
+# github.com, and github.com SSH addresses (git@github.com:...) use HTTPS here, because the images have no SSH;
+# your computer's .git/config is unchanged. docker-shell.sh gives the shell a home folder at /devhome in a Docker
+# volume, so logins and settings are kept; tools installed there in ~/.local/bin are on the PATH, after the
+# project's own. /repo is marked safe because Git refuses a repository owned by another user.
 USER root
 ARG GH_VERSION=2.103.3
-ARG TARGETARCH
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git && \
-    curl -fsSLo /tmp/gh.deb "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_${TARGETARCH}.deb" && \
+    arch="$(dpkg --print-architecture)" && \
+    curl -fsSLo /tmp/gh.deb "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_${arch}.deb" && \
     echo "$(curl -fsSL "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_checksums.txt" | \
-        awk -v f="gh_${GH_VERSION}_linux_${TARGETARCH}.deb" '$2 == f {print $1}')  /tmp/gh.deb" | sha256sum -c - && \
+        awk -v f="gh_${GH_VERSION}_linux_${arch}.deb" '$2 == f {print $1}')  /tmp/gh.deb" | sha256sum -c - && \
     apt-get install -y --no-install-recommends /tmp/gh.deb && \
     rm -rf /var/lib/apt/lists/* /tmp/gh.deb && \
     git config --system --add safe.directory /repo && \
     git config --system credential.https://github.com.helper '!gh auth git-credential' && \
+    git config --system url.https://github.com/.insteadOf git@github.com: && \
+    git config --system --add url.https://github.com/.insteadOf ssh://git@github.com/ && \
     mkdir -p /devhome && chown app:app /devhome
-ENV PATH="/devhome/.local/bin:$PATH"
+ENV PATH="$PATH:/devhome/.local/bin"
 USER app
 RUN mkdir -p src/trustmerge_eval && touch src/trustmerge_eval/__init__.py && uv sync --frozen
 COPY --chown=app:app src ./src

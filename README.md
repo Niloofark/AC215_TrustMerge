@@ -594,15 +594,15 @@ Every development image includes Git, so the attached window's Source Control vi
 
 ### Git, GitHub and Claude Code in the shell
 
-You can commit, push and open pull requests from any part's shell, or from a window attached to it. Each shell's home folder is `/devhome`, a Docker volume named `trustmerge-devhome` that every part's shell shares and that outlives the container, so you sign in once. One-off commands, such as `scripts/check.sh` and CI, don't get this volume. The development images include Git and the GitHub CLI (`gh`), which is also Git's login for github.com; the images Compose builds don't.
+You can commit, push and open pull requests from any part's shell, or from a window attached to it. Each shell's home folder is `/devhome`, a Docker volume named `trustmerge-devhome` that every part's shell shares and that outlives the container, so you sign in once. One-off commands, such as `scripts/check.sh` and CI, don't get this volume. The development images include Git and the GitHub CLI (`gh`), which is also Git's login for github.com; the images Compose builds don't include `gh` or `/devhome`. In the shells, github.com SSH addresses (`git@github.com:...`) go over HTTPS with that login, because the images have no SSH; your clone's settings on your computer stay as they are. Shells opened with `PLATFORM` use their own home volume, such as `trustmerge-devhome-linux-amd64`, so you sign in there separately.
 
 Once per person, in any part's shell:
 
 1. **Git name and email.** The shell uses the ones set on your computer (`git config --global user.name "Your Name"` and `user.email` there). If your computer has none, run the same commands in the shell; they are saved in `/devhome`.
 2. **GitHub.** Run `gh auth login`, choose **GitHub.com** and **HTTPS**, then **Login with a web browser**: open the address it shows on your computer and enter the code. You can paste a token at the same prompt instead. After that, `git push` and `gh pr create` work in every part's shell.
-3. **Claude Code (optional).** If you use it, run `curl -fsSL https://claude.ai/install.sh | bash`, then `claude`, and sign in. It is installed in `/devhome`, so it is in every part's shell. Nothing is installed if you skip this step.
+3. **Claude Code (optional).** In VS Code, install the Claude Code extension in the attached window (**Install in Container**) and sign in. VS Code keeps its server and extensions in your home folder, `/devhome`, so the extension and your login are there in every part's shell. Without VS Code, `curl -fsSL https://claude.ai/install.sh | bash` installs the command-line version into `/devhome` the same way. Nothing is installed if you skip this step.
 
-Anything that runs in the shell, including the project's dependencies and Claude Code, can use these logins. To sign out everywhere, close every shell and run `docker volume rm trustmerge-devhome`.
+Anything that runs in the shell, including the project's dependencies and Claude Code, can use these logins, and a `gh auth login` login reaches every repository your GitHub account can access. GitHub's tokens limited to one repository don't work for collaborators on a personal repository like this one. Code in the shell can also change files in `.git` that Git on your computer runs, such as hooks and settings, and those changes don't show in `git status`. To sign out everywhere, close every shell and run `docker volume rm trustmerge-devhome`.
 
 ## Development and checks
 

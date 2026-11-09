@@ -60,3 +60,13 @@ jobs:
       # The Dockerfiles also hold the dev stages, so check that the images Compose runs still build.
       - name: Build every Compose image
         run: docker compose --profile pipeline --profile matching --profile eval build
+
+      # The GitHub CLI and the shared home folder belong only to the dev stages (containers/*/Dockerfile).
+      - name: Compose images have no development tools
+        run: |
+          for image in api frontend ingestion matching fusion evaluation; do
+            if docker run --rm --entrypoint sh "trustmerge-$image" -c 'command -v gh || test -e /devhome'; then
+              echo "trustmerge-$image includes the GitHub CLI or /devhome, which belong only to its dev stage" >&2
+              exit 1
+            fi
+          done

@@ -6,7 +6,7 @@ What we have agreed on, newest first. "Proposed" means we still talk it through 
 
 | # | Decision | Why |
 |---|---|---|
-| 21 | Commit, push and open pull requests from the development shells: `.git` is writable, the dev images add Git and `gh` (Git's login for github.com), and each shell's home folder is the shared `trustmerge-devhome` volume. Claude Code is optional, installed per person into that volume. Compose images stay without these tools | Develop entirely in the container, including with Claude Code, with nothing set up on your computer. Replaces "commit from your computer" |
+| 21 | Commit, push and open pull requests from the development shells: `.git` is writable, the dev images add Git and `gh` (Git's login for github.com), and each shell's home folder is the shared `trustmerge-devhome` volume. Claude Code is optional: the VS Code extension, installed in the container, is kept in that volume. Compose images get neither `gh` nor `/devhome` | Develop entirely in the container, including with Claude Code, with nothing set up on your computer. Replaces "commit from your computer". Trade-off: code in the shell can use your GitHub login and change `.git` settings and hooks that Git on your computer runs |
 | 20 | Remove the optional Git hooks (`.githooks/`, `scripts/hooks-install.sh`) | CI runs the same `scripts/check.sh` on every PR push. The hooks were opt-in, needed Docker for each commit and push, and were one more thing to keep in sync |
 
 ## 2026-11-02 (proposed by Farzin)

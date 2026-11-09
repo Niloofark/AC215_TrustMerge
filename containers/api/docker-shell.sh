@@ -43,8 +43,12 @@ if [ -t 0 ] && [ -t 1 ]; then RUN_ARGS+=(-it); fi  # no terminal in CI or when o
 if [ "$#" -eq 0 ]; then
     RUN_ARGS+=(--name trustmerge-api-dev -p 127.0.0.1:9000:9000)
     # The shell's home folder is the trustmerge-devhome volume, shared by every part's shell, so your GitHub and
-    # Claude Code logins and Git settings are kept. Commits use the Git name and email set on your computer.
-    RUN_ARGS+=(-v trustmerge-devhome:/devhome -e HOME=/devhome)
+    # Claude Code logins and Git settings are kept. Shells built with PLATFORM get their own volume, because the
+    # programs kept there, such as VS Code's server, are built for one processor type. Commits use the Git name
+    # and email set on your computer.
+    DEVHOME_VOLUME=trustmerge-devhome
+    if [ -n "$PLATFORM" ]; then DEVHOME_VOLUME="trustmerge-devhome-${PLATFORM//\//-}"; fi
+    RUN_ARGS+=(-v "$DEVHOME_VOLUME":/devhome -e HOME=/devhome)
     GIT_NAME="$(git -C "$REPO_DIR" config user.name 2>/dev/null || true)"
     GIT_EMAIL="$(git -C "$REPO_DIR" config user.email 2>/dev/null || true)"
     if [ -n "$GIT_NAME" ]; then RUN_ARGS+=(-e GIT_AUTHOR_NAME="$GIT_NAME" -e GIT_COMMITTER_NAME="$GIT_NAME"); fi
