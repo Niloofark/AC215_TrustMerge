@@ -17,7 +17,7 @@ from fusion_engine.model import (
     reliability_bins,
     reliability_table,
 )
-from fusion_engine.train import choose_per_cell, train
+from fusion_engine.train import choose_per_cell, chosen_confidence, train
 
 SOURCES = ["forbes", "dbpedia", "fullcontact"]
 ATTRS = ["name", "city", "founded"]
@@ -130,6 +130,7 @@ def write_run(folder, split="validation"):
     cells.to_csv(folder / "cells.csv", index=False)
     (folder / "run.json").write_text(json.dumps({"split": split, "clusters": "gold"}))
     (folder / "tuned_rules.json").write_text('{"rules": {}}')
+    (folder / "manifest.json").write_text(json.dumps({"gold_version": "v2"}))
     return folder
 
 
@@ -141,7 +142,8 @@ def test_train_writes_the_model_folder(tmp_path):
                  "curve.csv", "reliability.csv", "coefficients.csv"]:
         assert (out / name).is_file(), name
     meta = json.loads((out / "model.json").read_text())
-    assert meta["split"] == "validation" and meta["tolerance"] == 0.05
+    assert meta["split"] == "validation" and meta["tolerance"] == 0.05 and meta["gold_version"] == "v2"
+    assert metrics["gold_version"] == "v2"  # reported next to every number
     assert set(metrics["cells"]) == {"agreement_ms2", "calibrated", "rules_pick_calibrated"}
     assert set(meta["thresholds"]) == {"0.01", "0.02", "0.05"} and meta["pick"] == "rules"
     assert (out / "tuned_rules.json").read_text() == '{"rules": {}}'  # copied, so fusion-run can reuse it
@@ -163,3 +165,12 @@ def test_train_logs_to_wandb_offline(tmp_path, monkeypatch):
     offline_runs = list((tmp_path / "wandb").rglob("offline-run-*"))
     assert offline_runs, "the run was recorded locally"
     assert not (run / "model" / "wandb").exists()  # nothing written into the model folder
+
+
+def test_weak_industry_labels_never_carry_the_confidence():
+    """Training, fusion-run and the API agree: only clearly mapped labels support an industry value."""
+    values, scores = ["Banks", "Banks", "Insurance"], [0.95, 0.70, 0.40]
+    assert chosen_confidence("industry", "Banks", values, scores, [True, False, False]) == 0.70
+    assert chosen_confidence("industry", "Banks", values, scores, [True, True, False]) == 0.0  # only weak support
+    assert chosen_confidence("industry", "Banks", values, scores, [False, False, False]) == 0.95
+    assert np.isnan(chosen_confidence("industry", None, values, scores, [False] * 3))

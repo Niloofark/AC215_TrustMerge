@@ -106,5 +106,5 @@ def _log_charts(run, out: Path) -> None:
 
 def _meta(meta: dict) -> dict:
     keep = ("model_version", "kind", "c", "platt", "pick", "tolerance", "threshold", "thresholds", "trained_on",
-            "split", "clusters", "inputs", "fusion_engine", "madi_commit", "git_sha")
+            "split", "clusters", "gold_version", "inputs", "fusion_engine", "madi_commit", "git_sha")
     return {k: meta[k] for k in keep if k in meta}

@@ -5,7 +5,8 @@
 
 What it does:
 1. Out-of-fold predictions by company (5 folds): every candidate gets P(correct) from a model that never saw
-   its company, so the numbers below are honest.
+   its company. The thresholds (step 3) and the tuned rules are still chosen on these validation companies, so
+   accuracy and auto-accept counts are validation results; the test split confirms them once (MS5).
 2. Per graded cell, the candidate with the highest P(correct) is chosen; its probability is the confidence.
 3. Compared with the MS2 agreement confidence of the same run (cells.csv): accuracy, calibration, and how many
    values can be auto-accepted at 1%, 2% and 5% error (one-sided 95% upper bound, as in MS2).
@@ -64,26 +65,29 @@ def choose_per_cell(oof: pd.DataFrame) -> pd.DataFrame:
 
 
 def rules_pick_confidence(cells: pd.DataFrame, scored: pd.DataFrame) -> pd.Series:
-    """Confidence of the value the rules chose: the highest P(correct) among candidates stating the same fact."""
+    """Confidence of the value the rules chose, exactly as fusion-run and the API compute it (chosen_confidence),
+    so the thresholds frozen here match the decisions made with them."""
     groups = {k: g for k, g in scored.groupby(["cluster_id", "attribute"])}
     out = []
     for cid, attr, chosen in zip(cells["cluster_id"], cells["attribute"], cells["chosen_value"], strict=True):
         g = groups.get((cid, attr))
-        out.append(chosen_confidence(attr, chosen, g["value"], g["p_correct"]) if g is not None else np.nan)
+        out.append(np.nan if g is None else
+                   chosen_confidence(attr, chosen, g["value"], g["p_correct"], g["industry_weak"].astype(bool)))
     return pd.Series(out, index=cells.index, dtype=float)
 
 
-def chosen_confidence(attribute: str, chosen, values, scores, weak=None) -> float:
-    """Highest score among candidates that state the same fact as the chosen value (NaN if none or no value).
-    Ambiguously mapped industry labels (weak) count only if no other candidate supports the value."""
-    values, scores = list(values), list(scores)
+def chosen_confidence(attribute: str, chosen, values, scores, weak) -> float:
+    """Confidence of a chosen value: the highest score among candidates that state the same fact.
+
+    Ambiguously mapped industry labels (weak) never count, so a value backed only by them gets 0.0 and is never
+    auto-accepted (industry.py, mode "flagged"). 0.0 is also what the API shows: it compares the fused value with
+    candidates.csv's `value`, which holds the source's raw label for weak rows (industry.for_app), so weak rows
+    never agree there either (containers/api, runs.build_cell). No chosen value -> NaN (unresolved)."""
     if chosen is None or (isinstance(chosen, float) and np.isnan(chosen)):
         return np.nan
-    weak = list(weak) if weak is not None else [False] * len(values)
-    hits = [(s, w) for v, s, w in zip(values, scores, weak, strict=True) if values_agree(attribute, v, chosen)]
-    strong = [s for s, w in hits if not w]
-    pool = strong or [s for s, _ in hits]
-    return float(max(pool)) if pool else np.nan
+    supporting = [float(s) for v, s, w in zip(values, scores, weak, strict=True)
+                  if not w and values_agree(attribute, v, chosen)]
+    return max(supporting, default=0.0)
 
 
 def cell_table(cells: pd.DataFrame, chosen: pd.DataFrame) -> pd.DataFrame:
@@ -165,6 +169,8 @@ def train(run_dir: str | Path, out_dir: str | Path | None = None, kind: str = "l
         raise SystemExit(f"{feats_path} not found: run `fusion-features --run {run_dir}` first")
     feats = pd.read_csv(feats_path, dtype={"cluster_id": str, "record_id": str, "value": str})
     run_info = json.loads((run_dir / "run.json").read_text(encoding="utf-8")) if (run_dir / "run.json").is_file() else {}
+    manifest = run_dir / "manifest.json"
+    gold_version = json.loads(manifest.read_text(encoding="utf-8")).get("gold_version") if manifest.is_file() else None
     if run_info.get("split") == "test":
         raise SystemExit("never train on the test split: train on a validation run")
     labelled = feats[feats["label"].notna()]
@@ -173,7 +179,7 @@ def train(run_dir: str | Path, out_dir: str | Path | None = None, kind: str = "l
     log.info("training %s on %d labelled candidates from %d companies (%d folds by company)",
              kind, len(labelled), labelled["cluster_id"].nunique(), folds)
 
-    # 1. honest predictions
+    # 1. out-of-fold predictions
     oof = cross_validate(labelled, kind, folds, seed)
     oof.to_csv(out / "oof_candidates.csv", index=False)
     y = oof["label"].to_numpy()
@@ -215,11 +221,12 @@ def train(run_dir: str | Path, out_dir: str | Path | None = None, kind: str = "l
             "reliability_overall": model.reliability_overall, "folds": folds, "seed": seed,
             "pick": "rules", "tolerance": tolerance, "threshold": chosen["threshold"],
             "thresholds": {str(t["tolerance"]): t["threshold"] for t in frozen}, "trained_on": str(run_dir),
-            "split": run_info.get("split"), "clusters": run_info.get("clusters"),
+            "split": run_info.get("split"), "clusters": run_info.get("clusters"), "gold_version": gold_version,
             "inputs": {"features.csv": file_sha256(feats_path), "cells.csv": file_sha256(cells_path)},
             "fusion_engine": __version__, "madi_commit": MADI_COMMIT}
     (out / "model.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
-    metrics = {"model_version": meta["model_version"], "kind": kind, "n_candidates": len(oof),
+    metrics = {"model_version": meta["model_version"], "kind": kind, "split": meta["split"],
+               "gold_version": gold_version, "n_candidates": len(oof),
                "n_companies": int(oof["cluster_id"].nunique()), "n_cells": len(cells),
                "candidates": candidates, "cells": comparison, "headline_tolerance": tolerance,
                "frozen_threshold": chosen}
@@ -230,7 +237,8 @@ def train(run_dir: str | Path, out_dir: str | Path | None = None, kind: str = "l
         from .tracking import log_training_run
         config = {"model": kind, "c": model.c, "c_grid_log_loss": meta["c_scores"], "folds": folds, "seed": seed,
                   "tolerance": tolerance, "pick": "rules", "calibration": "platt", "split": meta["split"],
-                  "clusters": meta["clusters"], "trained_on": run_dir.name, "n_boot": n_boot,
+                  "clusters": meta["clusters"], "gold_version": gold_version, "trained_on": run_dir.name,
+                  "n_boot": n_boot,
                   "features": [*NUMERIC, *CATEGORICAL], "git_sha": git_sha(),
                   "fusion_engine": __version__, "madi_commit": MADI_COMMIT, "inputs": meta["inputs"]}
         metrics["wandb_url"] = log_training_run(out, {**meta, "git_sha": config["git_sha"]}, metrics, config,

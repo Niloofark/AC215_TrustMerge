@@ -69,13 +69,15 @@ uv run fusion-run --method calibrated --model ../../data/runs/<validation run>/m
 |---|---|
 | Features (`features.py`) | One row per candidate value: agreement counted by source, which sources cover the field, schema checks (CLDR, GICS, date and money ranges), money scale checks, ambiguous industry mapping, match probabilities, cluster size; label from the MaDI-Bench comparator |
 | Model (`model.py`) | L2 logistic regression with one-hot source, attribute and source × attribute, plus each source's reliability per attribute computed on other companies; Platt calibration |
-| Honest numbers (`train.py`) | 5 folds split by company: every value is scored by a model that never saw its company. ECE, Brier, reliability table, and auto-accepted values at 1%, 2% and 5% error (one-sided 95% upper bound) next to the MS2 agreement confidence |
+| Out-of-fold scores (`train.py`) | 5 folds split by company: every value is scored by a model that never saw its company. The threshold for each tolerance is then chosen on these validation scores, and the tuned rules were chosen on the same companies, so accuracy and auto-accept counts are validation results until the test run (MS5). ECE, Brier, reliability table, and auto-accepted values at 1%, 2% and 5% error (one-sided 95% upper bound) next to the MS2 agreement confidence |
 | Output (`<run>/model/`) | `model.joblib`, `model.json` (thresholds frozen for each tolerance, version, input hashes), `tuned_rules.json`, `metrics.json`, `coefficients.csv`, out-of-fold predictions |
 | Fusion run | `score` column in `candidates.csv` (the API uses it as the confidence), `confidence_type: calibrated` in `fusion_decisions.jsonl`, decisions at the frozen threshold |
 
 Train on the clusters the model will be used on: a model trained on gold clusters never sees matching mistakes
 and is overconfident on our matching's clusters. A validation run scored with a model trained on the same
-companies is in-sample (`metrics.json` says so); the honest numbers are in the model folder's `metrics.json`.
+companies is in-sample (`metrics.json` says so); the out-of-fold numbers are in the model folder's `metrics.json`.
+An industry value backed only by ambiguously mapped labels (`weak`) gets confidence 0.0 and is never auto-accepted,
+the same in training, in `fusion-run` and in the app.
 `--model gbm` (shallow gradient boosting) is an ablation only.
 
 ### Why naive uses Forbes > DBpedia > FullContact
@@ -140,7 +142,7 @@ The two benchmark tests need a full MaDI-Bench clone, with `madi_bench/evaluatio
 | `decision.py` | Fusion decision record and accept/review/unresolved logic |
 | `features.py` | Features table for the confidence model (`fusion-features`) |
 | `model.py` | Calibrated confidence model: folds by company, source reliability, logistic regression, Platt |
-| `train.py` | Training and honest evaluation (`fusion-train`) |
+| `train.py` | Training and out-of-fold evaluation (`fusion-train`) |
 | `calibrated.py` | The `calibrated` method: scores candidates and sets each decision's confidence |
 | `agreement.py` | Confidence, accuracy-coverage curve, thresholds, bootstrap |
 | `error_analysis.py` | Error categories |

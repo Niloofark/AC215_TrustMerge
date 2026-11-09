@@ -238,7 +238,7 @@ def main(argv: list[str] | None = None) -> Path:
             "model": str(args.model), "model_version": model_meta.get("model_version"),
             "thresholds": model_meta.get("thresholds"), "in_sample": args.split == "validation",
             "note": ("The model was trained on the validation companies, so accuracy, curve and thresholds of this "
-                     "validation run are in-sample. Honest out-of-fold numbers are in the model folder's "
+                     "validation run are in-sample. Out-of-fold numbers are in the model folder's "
                      "metrics.json. Decisions use the thresholds frozen in the model folder.")}
 
     # ---- evaluation (gold splits only)
