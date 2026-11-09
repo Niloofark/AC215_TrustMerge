@@ -35,7 +35,7 @@ RUN_ARGS=(--rm "${PLATFORM_ARGS[@]}" --network "$NETWORK"
     -v /repo/containers/frontend/node_modules
     -w /repo/containers/frontend
     -e VITE_API_PROXY=http://trustmerge-api-dev:9000)
-# Read-only in the container: the source data, and Git's settings and hooks, which run on your computer.
+# Read-only in the container: the source data, and the repo's .git, whose settings and hooks run on your computer.
 for path in data/raw .git; do
     if [ -e "$REPO_DIR/$path" ]; then RUN_ARGS+=(-v "$REPO_DIR/$path:/repo/$path:ro"); fi
 done
