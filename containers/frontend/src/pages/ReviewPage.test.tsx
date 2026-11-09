@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
-import type { RunSummary } from "../api/client";
+import type { CellPage, RunSummary } from "../api/client";
 import { useApi } from "../utils/hooks";
 import { ReviewPage } from "./ReviewPage";
 
@@ -14,7 +14,8 @@ vi.mock("../utils/hooks", () => ({
 
 /** The summary as the API returns it for a request at `applied`: `threshold` is the applied one. */
 function summary(applied: number): RunSummary {
-  return {
+  // Typed, not cast, so a change to the API schema shows up here as a type error.
+  const value: RunSummary = {
     run_id: "calibrated",
     method: "Fusion calibrated",
     description: "",
@@ -30,15 +31,18 @@ function summary(applied: number): RunSummary {
     counts: { total: 8, auto_accepted: 1, needs_review: 2, unresolved: 5, reviewed: 0, pending_review: 2 },
     per_attribute: [],
     scores: null,
-  } as RunSummary;
+  };
+  return value;
 }
+
+const emptyQueue: CellPage = { total: 0, offset: 0, limit: 50, items: [] };
 
 function render(url: string, applied: number): string {
   // The page's first useApi call is the summary; the rest (the queue) get an empty page.
   vi.mocked(useApi).mockReset();
   vi.mocked(useApi)
     .mockReturnValueOnce({ data: summary(applied), loading: false, error: undefined, reload: () => {} } as never)
-    .mockReturnValue({ data: { total: 0, offset: 0, limit: 50, items: [] }, loading: false, error: undefined, reload: () => {} } as never);
+    .mockReturnValue({ data: emptyQueue, loading: false, error: undefined, reload: () => {} } as never);
   return renderToStaticMarkup(
     <MemoryRouter initialEntries={[url]}>
       <Routes>
