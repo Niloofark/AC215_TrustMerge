@@ -16,8 +16,8 @@ The [Milestone 3 page](https://harvard-iacs.github.io/2026-AC215/milestone3/) as
 | A serverless training run on Vertex AI, logged and reproducible | Not started. Matching trains its Splink models and fusion tunes its rules on the local machine only | [Run the whole pipeline](#run-the-whole-pipeline) |
 | Multi-GPU or distributed training, if applicable | Not planned: Splink runs on DuckDB on the CPU, and the planned confidence model is a logistic regression on about 2,000 candidate rows ([plan](docs/plan.md#7-roadmap-after-ms2)) | |
 | An automated ML pipeline on Vertex AI Pipelines or an equivalent, covering preprocessing, training, or evaluation | Not started. `scripts/pipeline.sh run` chains ingestion, matching, and fusion with Docker Compose on the local machine | [Run the whole pipeline](#run-the-whole-pipeline) |
-| The model or API deployed on Cloud Run or Cloud Functions, reachable by the teaching staff, with how to redeploy | Not started. The API and the app run locally with `scripts/app.sh up`; the API image already listens on `$PORT`, as Cloud Run expects | [Run the application](#run-the-application) |
-| Monitoring: at least logging with Cloud Logging, what is monitored, and how to see the logs | Not started on Google Cloud. Locally, the API logs every request, and any run folder it cannot read, to standard output (`scripts/app.sh logs`) | |
+| The model or API deployed on Cloud Run or Cloud Functions, reachable by the teaching staff, with how to redeploy | In progress: `scripts/deploy.sh api` builds the API image, pushes it to Artifact Registry, and deploys it to Cloud Run; not deployed yet, because the project's one-time setup is pending | [Deploy the API to Cloud Run](#deploy-the-api-to-cloud-run) |
+| Monitoring: at least logging with Cloud Logging, what is monitored, and how to see the logs | In progress: the API writes one structured log line per request, which Cloud Logging reads, and serves `GET /api/metrics`; the Cloud Logging query is written, and is checked once the service is deployed | [Monitoring](#monitoring) |
 | A working API that exposes the model's predictions | Done: every fused value with its confidence, its status (auto-accepted, needs review, or unresolved), and its candidate values with their sources | [Call the API](#call-the-api) |
 | API documentation: endpoints, input and output format, example requests | Done | [Call the API](#call-the-api) and the [endpoint table](containers/api/README.md#endpoints) |
 | API tests | Done: the API test suite (`scripts/check.sh api`), which CI runs on every pull request and on `main` | [containers/api/tests](containers/api/tests) |
@@ -30,6 +30,7 @@ The `milestone2` branch is at `46cb7fd`. Since then:
 
 - Every part can be developed inside its own container with only Docker, Git, and Bash on the computer: `containers/<part>/docker-shell.sh` opens a shell with the code mounted, and an editor can attach to it ([Develop inside a container](#develop-inside-a-container)).
 - [Call the API](#call-the-api) documents the endpoints with example requests and responses.
+- `scripts/deploy.sh` deploys the API to Cloud Run with only Docker on the computer, and the API writes structured request logs for Cloud Logging and serves `GET /api/metrics` ([Deploy the API to Cloud Run](#deploy-the-api-to-cloud-run), [Monitoring](#monitoring)).
 
 ## Milestone 2 deliverables
 
@@ -54,7 +55,7 @@ TrustMerge works on tables, not text or images, so the course's track for vision
 
 | Path | Content |
 |---|---|
-| `scripts/` | Bash scripts for running the app and the pipeline, the checks, API type generation, DVC data, and P1 imports (`-h` shows a script's commands) |
+| `scripts/` | Bash scripts for running the app and the pipeline, the checks, API type generation, DVC data, P1 imports, and the Cloud Run deployment (`-h` shows a script's commands) |
 | `containers/ingestion` | Schema matching, PyDI normalization, and one cleaned CSV per source; ingestion and normalization share this one container ([README](containers/ingestion/README.md)) |
 | `containers/fusion` | Fusion baselines, per-value confidence, accept/review decisions, thresholds, and error analysis ([README](containers/fusion/README.md)) |
 | `containers/evaluation` | The grader: scores fusion runs and matching output against the MaDI-Bench gold with the benchmark's own scorer ([README](containers/evaluation/README.md)) |
@@ -254,6 +255,77 @@ The log is append-only, so this demo decision stays: the app and the exports sho
 curl -s -o p1_sample.csv localhost:9000/api/runs/p1_sample/export.csv   # status, confidence, and sources per value
 curl -s localhost:9000/api/runs/p1_sample/decisions.jsonl               # the decision log
 ```
+
+## Deploy the API to Cloud Run
+
+`scripts/deploy.sh` deploys the API to Cloud Run in the project `trustmerge` (region `us-central1`). It needs only Docker: gcloud runs in Google's container image, signed in as the team's service account with the key file that `GOOGLE_APPLICATION_CREDENTIALS` points to. The key is mounted read-only and is never copied into an image or printed. On Cloud Run, the API runs as its own service account, `tm-run`, so the deployed service holds no key at all.
+
+**One-time project setup.** A project owner runs these once, for example in [Cloud Shell](https://shell.cloud.google.com), which comes signed in with gcloud. They turn on the services, create the image repository and the API's service account, let that account read the runs bucket, and give the team's account what deploying needs:
+
+```bash
+PROJECT=trustmerge REGION=us-central1
+DEPLOYER=trustmerge-service-account@$PROJECT.iam.gserviceaccount.com
+RUNTIME=tm-run@$PROJECT.iam.gserviceaccount.com
+gcloud config set project $PROJECT
+gcloud services enable run.googleapis.com artifactregistry.googleapis.com logging.googleapis.com
+gcloud artifacts repositories create trustmerge --repository-format=docker --location=$REGION
+gcloud iam service-accounts create tm-run --display-name="TrustMerge API on Cloud Run"
+gcloud storage buckets add-iam-policy-binding gs://trustmerge-data --member=serviceAccount:$RUNTIME --role=roles/storage.objectViewer
+for role in roles/run.admin roles/artifactregistry.writer roles/logging.viewer; do
+  gcloud projects add-iam-policy-binding $PROJECT --member=serviceAccount:$DEPLOYER --role=$role --condition=None
+done
+gcloud iam service-accounts add-iam-policy-binding $RUNTIME --member=serviceAccount:$DEPLOYER --role=roles/iam.serviceAccountUser
+```
+
+**Deploy and redeploy.** From the repo root, with Docker running:
+
+```bash
+export GOOGLE_APPLICATION_CREDENTIALS=/path/to/trustmerge-key.json   # outside the repo
+scripts/deploy.sh upload-run <run_id>    # optional: copy a run's API files to gs://trustmerge-data/runs/<run_id>/
+scripts/deploy.sh api                    # build for linux/amd64, push, deploy; prints the service URL
+scripts/deploy.sh smoke                  # GET /api/health, /api/runs and /api/metrics on the deployed service
+```
+
+Running `scripts/deploy.sh api` again redeploys: the image is tagged with the commit (`-dirty` when `containers/api` has uncommitted changes), and Cloud Run sends all traffic to the new revision. The service mounts the bucket `trustmerge-data` read-only, so it serves the bundled `p1_sample` run and every run uploaded under `runs/`. Reviewer decisions go to the instance's temporary disk: on Cloud Run they are a demo and disappear when the instance stops. The service runs at most one instance, and none while idle.
+
+**Access.** The service is private by default: a caller needs the `run.invoker` role and sends an identity token. `scripts/deploy.sh grant user:<email>` gives someone that role, and they call the service with:
+
+```bash
+curl -H "Authorization: Bearer $(gcloud auth print-identity-token)" <service URL>/api/health
+```
+
+`scripts/deploy.sh api --public` lets anyone call the service without a token. The API has no sign-in of its own, so anyone could then also record reviewer decisions on the demo instance.
+
+### Monitoring
+
+The API writes one log line per request. On Cloud Run each line is a JSON object, which Cloud Logging stores as a structured entry: `severity` (`INFO`, `WARNING` for 4xx responses, `ERROR` for 5xx) and, under `jsonPayload`, `request_id`, `method`, `route` (the endpoint, such as `/api/runs/{run_id}/cells`), `path`, `run_id`, `status`, and `latency_ms`. Errors include their stack trace. Every response returns the request's ID in the `X-Request-ID` header, so a failed call can be found in the logs by its ID.
+
+To see the logs, run `scripts/deploy.sh logs` (the last 20 requests), or open the [Logs Explorer](https://console.cloud.google.com/logs/query?project=trustmerge) with this query; add `severity>=ERROR` for failures only:
+
+```
+resource.type="cloud_run_revision"
+resource.labels.service_name="trustmerge-api"
+jsonPayload.logger="trustmerge.api.request"
+```
+
+Cloud Run also logs every request itself, and the service's **Metrics** tab in the [Cloud Run console](https://console.cloud.google.com/run?project=trustmerge) charts request count, latency (p50, p95, p99), errors, instances, CPU, and memory. `GET /api/metrics` gives the API's own view since the instance started: requests, server errors, and latency per endpoint, responses per status, and reviewer decisions per action. Locally, `curl -s localhost:9000/api/metrics` returns, for example (shortened):
+
+```json
+{
+  "started_at": "2026-11-09T17:03:29.784397Z",
+  "uptime_s": 0.9,
+  "requests": 3,
+  "by_status": {"200": 2, "404": 1},
+  "routes": [
+    {"method": "GET", "route": "/api/runs/{run_id}/cells", "requests": 1, "server_errors": 0,
+     "latency_ms_p50": 30.85, "latency_ms_p95": 30.85, "latency_ms_max": 30.85}
+  ],
+  "decisions_recorded": {},
+  "latency_window": 1000
+}
+```
+
+Locally, `scripts/app.sh logs` shows uvicorn's plain-text access log instead. To see the lines as Cloud Run stores them, run the image with `TM_LOG_FORMAT=json`, for example `docker run --rm -p 127.0.0.1:9000:9000 -e TM_LOG_FORMAT=json trustmerge-api`.
 
 ## Run the whole pipeline
 
@@ -513,6 +585,7 @@ The other scripts:
 | `scripts/pipeline.sh eval fusion --run /data/runs/<run_id>` | Grade a run in Docker; writes `data/eval/<run_id>_validation.json` (`eval matching --membership ...` grades matching) |
 | `scripts/pipeline.sh import-p1 [madi_dir]` | Import the stored P1 output ([Import the stored P1 fusion run](#import-the-stored-p1-fusion-run)) |
 | `scripts/openapi.sh` | Refresh the OpenAPI snapshot and frontend types after API contract changes |
+| `scripts/deploy.sh api` / `smoke` / `logs` | Deploy the API to Cloud Run, call the deployed service, or show its request logs ([Deploy the API to Cloud Run](#deploy-the-api-to-cloud-run)) |
 | `scripts/data.sh setup [remote]` | Install the pinned DVC as a uv tool (needs uv), run `dvc init` if needed, and optionally set the default remote |
 | `scripts/data.sh record` | Check for missing shared data and incomplete fusion runs, then update `data/runs.dvc`; upload separately with `scripts/data.sh push` |
 | `scripts/data.sh push` / `pull` / `status` | Upload, download, or compare DVC-tracked data with the default remote; fail with a hint when none is set |

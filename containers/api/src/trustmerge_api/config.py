@@ -8,6 +8,7 @@ TM_INCLUDE_SAMPLE_RUN "true" to also list the sample runs (default true)
 TM_SCHEMA_PATH        target schema JSON (default: bundled MaDI-Bench companies schema)
 TM_DEFAULT_THRESHOLD  auto-accept threshold used when the client does not pass one (default 0.75)
 TM_CORS_ORIGINS       comma-separated origins allowed to call the API
+TM_LOG_FORMAT         "text" (default) or "json": one JSON object per log line, for Cloud Logging
 """
 
 from __future__ import annotations
@@ -32,11 +33,15 @@ class Settings:
     schema_path: Path
     default_threshold: float
     cors_origins: tuple[str, ...]
+    log_format: str = "text"
 
 
 def load_settings() -> Settings:
     sample_dir = Path(os.environ.get("TM_SAMPLE_RUNS_DIR", API_ROOT / "sample_data" / "runs"))
     origins = os.environ.get("TM_CORS_ORIGINS", "http://localhost:5173,http://localhost:3000")
+    log_format = os.environ.get("TM_LOG_FORMAT", "text").strip().lower()
+    if log_format not in {"text", "json"}:
+        raise ValueError(f"TM_LOG_FORMAT must be text or json, not {log_format!r}")
     return Settings(
         runs_dir=Path(os.environ.get("TM_RUNS_DIR", "/data/runs")),
         reviews_dir=Path(os.environ.get("TM_REVIEWS_DIR", "/data/reviews")),
@@ -46,4 +51,5 @@ def load_settings() -> Settings:
         ),
         default_threshold=float(os.environ.get("TM_DEFAULT_THRESHOLD", "0.75")),
         cors_origins=tuple(o.strip() for o in origins.split(",") if o.strip()),
+        log_format=log_format,
     )

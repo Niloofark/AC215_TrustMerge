@@ -30,6 +30,7 @@ from .models import (
     DecisionIn,
     DecisionOut,
     Health,
+    Metrics,
     OptionOut,
     RecordCell,
     RecordOut,
@@ -41,6 +42,7 @@ from .models import (
     SourcePreview,
     SplitScores,
 )
+from .observability import RequestMetrics, add_request_observer, configure_json_logging
 from .review import (
     AUTO_ACCEPTED,
     FUSION_DECISION,
@@ -69,6 +71,7 @@ class Services:
         self.attributes = load_target_schema(settings.schema_path)
         self.runs = RunRepository(settings.runs_dir, settings.sample_runs_dir, self.attributes)
         self.reviews = ReviewLog(settings.reviews_dir)
+        self.metrics = RequestMetrics()
 
     def run(self, run_id: str) -> Run:
         try:
@@ -84,6 +87,8 @@ class Services:
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     services = Services(settings or load_settings())
+    if services.settings.log_format == "json":
+        configure_json_logging()
     app = FastAPI(
         title="TrustMerge API",
         version=__version__,
@@ -96,6 +101,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_headers=["*"],
     )
     app.state.services = services
+    add_request_observer(app, services.metrics)
 
     def get_services() -> Services:
         return services
@@ -178,6 +184,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/health", response_model=Health, tags=["meta"])
     def health(svc: Services = Depends(get_services)) -> Health:
         return Health(version=__version__, runs=len(svc.runs.list_ids()))
+
+    @app.get("/api/metrics", response_model=Metrics, tags=["meta"])
+    def metrics(svc: Services = Depends(get_services)) -> Metrics:
+        """Requests, latency and reviewer decisions since this process started."""
+        return Metrics(**svc.metrics.snapshot())
 
     @app.get("/api/schema", response_model=list[SchemaAttribute], tags=["meta"])
     def schema(svc: Services = Depends(get_services)) -> list[SchemaAttribute]:
@@ -355,6 +366,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             reviewer=body.reviewer,
             comment=body.note,
         )
+        svc.metrics.decision_recorded(body.action)
         return DecisionOut(**record)
 
     @app.get("/api/runs/{run_id}/decisions", response_model=list[DecisionOut], tags=["review"])
