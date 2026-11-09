@@ -19,8 +19,10 @@ usage() {
     cat >&2 <<'EOF'
 Usage: scripts/deploy.sh <command>   (-h for this help)
   upload-run <run_id>...   copy the files the API reads from data/runs/<run_id>/ to the runs bucket
-  api [--public]           build the API image for linux/amd64, push it to Artifact Registry and deploy it
-                           to Cloud Run; --public lets anyone call it, otherwise callers need run.invoker
+  api [--public|--private] build the API image for linux/amd64, push it to Artifact Registry and deploy it
+                           to Cloud Run. Without an option the service keeps its current access (a new
+                           service starts private); --public lets anyone call it, --private requires
+                           run.invoker
   url                      print the service URL
   smoke                    call /api/health, /api/runs and /api/metrics on the deployed service
   grant <member>           let a member call a private service, e.g. user:tf@example.edu
@@ -30,6 +32,12 @@ Settings (environment): TM_GCP_PROJECT (trustmerge), TM_GCP_REGION (us-central1)
 TM_REGISTRY_REPO (trustmerge), TM_RUNS_BUCKET (trustmerge-data), TM_RUNTIME_SA (tm-run@<project>...).
 EOF
 }
+
+# A relative key path is relative to where the script was started; make it absolute before leaving that folder,
+# because Docker would read a relative mount source as the name of a volume.
+if [ -n "$GOOGLE_APPLICATION_CREDENTIALS" ] && [ -f "$GOOGLE_APPLICATION_CREDENTIALS" ]; then
+    GOOGLE_APPLICATION_CREDENTIALS="$(CDPATH='' cd -- "$(dirname -- "$GOOGLE_APPLICATION_CREDENTIALS")" && pwd)/$(basename -- "$GOOGLE_APPLICATION_CREDENTIALS")"
+fi
 
 # CDPATH is cleared so `cd` neither prints nor jumps to a folder from the CDPATH search list.
 ROOT="$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)"
@@ -52,8 +60,12 @@ gcloud_run() {
         -e CLOUDSDK_CORE_PROJECT="$PROJECT" \
         -e CLOUDSDK_CORE_DISABLE_PROMPTS=1 \
         "$GCLOUD_IMAGE" bash -c \
-        'gcloud auth activate-service-account --key-file=/secrets/gcp-key.json --quiet >/dev/null 2>&1 \
-         || { echo "gcloud could not sign in with the key in GOOGLE_APPLICATION_CREDENTIALS" >&2; exit 1; }
+        'if ! out="$(gcloud auth activate-service-account --key-file=/secrets/gcp-key.json --quiet 2>&1)"; then
+             # gcloud says why (unreadable file, revoked key, ...) without printing the key itself.
+             echo "$out" >&2
+             echo "gcloud could not sign in with the key in GOOGLE_APPLICATION_CREDENTIALS" >&2
+             exit 1
+         fi
          "$@"' gcloud "$@"
 }
 
@@ -65,7 +77,8 @@ service_url() {
 call() {
     local url="$1" path="$2" token
     token="$(gcloud_run gcloud auth print-identity-token --audiences="$url")"
-    curl -sS --fail-with-body -H "Authorization: Bearer $token" "$url$path"
+    # The header is read from standard input, so the token is not on curl's command line for `ps` to show.
+    printf 'Authorization: Bearer %s\n' "$token" | curl -sS --fail-with-body -H @- "$url$path"
     echo
 }
 
@@ -88,8 +101,13 @@ case "$command" in
             gcloud_run gcloud storage cp "${files[@]}" "gs://$RUNS_BUCKET/runs/$run_id/"
         done ;;
     api)
-        access="--no-allow-unauthenticated"
-        if [ "$1" = "--public" ]; then access="--allow-unauthenticated"; shift; fi
+        # No option: gcloud leaves the service's access as it is, so a routine redeploy cannot lock out
+        # the people who call a public service. Prompts are off, so a new service starts private.
+        access=()
+        case "$1" in
+            --public) access=(--allow-unauthenticated); shift ;;
+            --private) access=(--no-allow-unauthenticated); shift ;;
+        esac
         if [ "$#" -gt 0 ]; then usage; exit 2; fi
         require_key
         tag="$(git rev-parse --short=12 HEAD)"
@@ -97,10 +115,14 @@ case "$command" in
         image="$REGION-docker.pkg.dev/$PROJECT/$REPOSITORY/api:$tag"
         # Cloud Run runs linux/amd64 images; Macs with Apple chips build arm64 unless told otherwise.
         docker build --platform linux/amd64 --target runtime -t "$image" containers/api
-        # A short-lived access token, so the key itself is never stored in Docker's credential store.
-        gcloud_run gcloud auth print-access-token \
-            | docker login -u oauth2accesstoken --password-stdin "https://$REGION-docker.pkg.dev"
+        # A short-lived access token, so the key itself is never stored in Docker's credential store; the
+        # token is removed from it again once the push is over, whether or not the push succeeded.
+        registry="https://$REGION-docker.pkg.dev"
+        gcloud_run gcloud auth print-access-token | docker login -u oauth2accesstoken --password-stdin "$registry"
+        trap 'docker logout "$registry" >/dev/null' EXIT
         docker push "$image"
+        docker logout "$registry" >/dev/null
+        trap - EXIT
         # The runs bucket is mounted read-only at /data/gcs, so the API lists gs://<bucket>/runs/<run_id>/.
         # Reviewer decisions go to /tmp, which lives in the instance's memory: a demo only, lost on restart.
         # One instance at most, so /api/metrics and the decisions describe the whole service.
@@ -115,7 +137,7 @@ case "$command" in
             --set-env-vars "TM_LOG_FORMAT=json,TM_RUNS_DIR=/data/gcs/runs,TM_REVIEWS_DIR=/tmp/reviews" \
             --add-volume "name=runs,type=cloud-storage,bucket=$RUNS_BUCKET,readonly=true" \
             --add-volume-mount "volume=runs,mount-path=/data/gcs" \
-            "$access" ;;
+            ${access[@]+"${access[@]}"} ;;
     url)
         service_url ;;
     smoke)
@@ -132,7 +154,7 @@ case "$command" in
         if [ "$#" -gt 1 ]; then usage; exit 2; fi
         gcloud_run gcloud logging read \
             "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"$SERVICE\" AND jsonPayload.logger=\"trustmerge.api.request\"" \
-            --limit "${1:-20}" \
+            --limit "${1:-20}" --freshness 30d \
             --format='table(timestamp, jsonPayload.status, jsonPayload.latency_ms, jsonPayload.method, jsonPayload.path)' ;;
     *)
         usage

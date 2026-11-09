@@ -35,6 +35,9 @@ REQUEST_ID = re.compile(r"[A-Za-z0-9._:-]{1,128}")
 
 LATENCY_WINDOW = 1000  # latencies kept per route for the percentiles
 
+# Metrics count any other method as OTHER, so a client cannot add series by sending made-up methods.
+KNOWN_METHODS = frozenset({"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"})
+
 
 class JsonFormatter(logging.Formatter):
     """One JSON object per line, in the shape Cloud Logging reads from a container's stdout."""
@@ -135,8 +138,27 @@ class RequestMetrics:
             )
 
 
-def add_request_observer(app: FastAPI, metrics: RequestMetrics) -> None:
-    """Time every request, count it, log it, and return its id in the X-Request-ID header."""
+def route_label(scope: dict) -> str:
+    """The route template ("/api/runs/{run_id}/cells"), so each endpoint keeps one series.
+
+    FastAPI's API routes put themselves in scope["route"]. The docs pages (/docs, /redoc, /openapi.json) are
+    plain Starlette routes, which set only the endpoint; their paths are fixed, so the path is their label.
+    """
+    route = scope.get("route")
+    if route is not None:
+        return route.path
+    if scope.get("endpoint") is not None:
+        return scope["path"]
+    return "unmatched"
+
+
+def add_request_observer(app: FastAPI, metrics: RequestMetrics, *, json_logs: bool = False) -> None:
+    """Time every request, count it, log it, and return its id in the X-Request-ID header.
+
+    With json_logs false (local runs), the request lines reach no handler: uvicorn's access log covers each
+    request. An unhandled error's stack trace then goes to uvicorn's error log, as it would without this
+    middleware.
+    """
 
     @app.middleware("http")
     async def observe(request: Request, call_next):
@@ -153,10 +175,13 @@ def add_request_observer(app: FastAPI, metrics: RequestMetrics) -> None:
             response = JSONResponse({"detail": "Internal Server Error"}, status_code=500)
         response.headers["X-Request-ID"] = request_id
         latency_ms = (time.perf_counter() - start) * 1000
-        # The route template ("/api/runs/{run_id}/cells") keeps one series per endpoint.
-        route = getattr(request.scope.get("route"), "path", "unmatched")
+        route = route_label(request.scope)
         status = response.status_code
-        metrics.observe(request.method, route, status, latency_ms)
+        method = request.method if request.method in KNOWN_METHODS else "OTHER"
+        metrics.observe(method, route, status, latency_ms)
+        exc_info = (type(error), error, error.__traceback__) if error else None
+        if exc_info and not json_logs:
+            logging.getLogger("uvicorn.error").error("Exception in ASGI application", exc_info=exc_info)
         level = logging.ERROR if status >= 500 else logging.WARNING if status >= 400 else logging.INFO
         request_logger.log(
             level,
@@ -165,7 +190,7 @@ def add_request_observer(app: FastAPI, metrics: RequestMetrics) -> None:
             request.url.path,
             status,
             latency_ms,
-            exc_info=(type(error), error, error.__traceback__) if error else None,
+            exc_info=exc_info,
             extra={
                 "fields": dict(
                     request_id=request_id,

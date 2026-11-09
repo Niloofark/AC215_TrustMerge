@@ -2,11 +2,14 @@
 
 import json
 import logging
+import logging.config
 import warnings
 from contextlib import contextmanager
+from dataclasses import replace
 
 import pytest
 from fastapi.testclient import TestClient
+from uvicorn.config import LOGGING_CONFIG
 
 from conftest import cell_id
 from trustmerge_api.config import load_settings
@@ -60,13 +63,7 @@ class TestMetrics:
         assert client.get("/api/metrics").json()["decisions_recorded"] == {"accept": 2, "unresolved": 1}
 
     def test_a_failing_route_answers_500_with_its_request_id_and_logs_the_trace(self, settings, caplog):
-        app = create_app(settings)
-
-        @app.get("/api/boom")
-        def boom():
-            raise RuntimeError("boom")
-
-        client = TestClient(app)
+        client = app_with_failing_route(settings)
         caplog.set_level(logging.INFO, logger=REQUEST_LOGGER)
         r = client.get("/api/boom", headers={"X-Request-ID": "rid-500"})
         assert r.status_code == 500
@@ -79,6 +76,17 @@ class TestMetrics:
         boom_metrics = route_metrics(client)[("GET", "/api/boom")]
         assert boom_metrics["requests"] == 1
         assert boom_metrics["server_errors"] == 1
+
+    def test_unusual_methods_count_as_other(self, client):
+        for method in ("PROPFIND", "PURGE"):
+            assert client.request(method, "/api/health").status_code == 405
+        routes = route_metrics(client)
+        assert routes[("OTHER", "/api/health")]["requests"] == 2
+        assert not any(method in ("PROPFIND", "PURGE") for method, _ in routes)
+
+    def test_docs_routes_are_labelled_by_their_path(self, client):
+        client.get("/openapi.json")
+        assert route_metrics(client)[("GET", "/openapi.json")]["requests"] == 1
 
     def test_max_latency_covers_every_request_since_start(self):
         metrics = RequestMetrics(window=2)
@@ -187,29 +195,50 @@ def logging_state_restored():
     root = logging.getLogger()
     root_handlers, root_level = root.handlers[:], root.level
     names = ("uvicorn", "uvicorn.error", "uvicorn.access")
-    saved = {n: (logging.getLogger(n).handlers[:], logging.getLogger(n).propagate) for n in names}
-    disabled = {n: logging.getLogger(n).disabled for n in names}
+    saved = {
+        n: (lg.handlers[:], lg.propagate, lg.disabled, lg.level)
+        for n in names
+        for lg in [logging.getLogger(n)]
+    }
     try:
         yield
     finally:
         logging.captureWarnings(False)
         root.handlers[:] = root_handlers
         root.setLevel(root_level)
-        for n, (handlers, propagate) in saved.items():
+        for n, (handlers, propagate, disabled, level) in saved.items():
             logger = logging.getLogger(n)
             logger.handlers[:] = handlers
             logger.propagate = propagate
-            logger.disabled = disabled[n]
+            logger.disabled = disabled
+            logger.setLevel(level)
+
+
+def configure_uvicorn_logging():
+    """The logging setup uvicorn applies when it starts the server, writing to the current sys.stderr."""
+    logging.config.dictConfig(LOGGING_CONFIG)
+
+
+def app_with_failing_route(settings):
+    app = create_app(settings)
+
+    @app.get("/api/boom")
+    def boom():
+        raise RuntimeError("boom")
+
+    return TestClient(app)
 
 
 def test_json_logging_writes_uvicorn_request_and_warning_lines_as_json_and_drops_the_access_log(capsys):
     with logging_state_restored():
+        configure_uvicorn_logging()
         configure_json_logging()
         logging.getLogger("uvicorn.error").info("Started server process")
         logging.getLogger("uvicorn.access").info("127.0.0.1 - GET /api/health 200")
         request_logger.warning("GET /x 404 1.0 ms", extra={"fields": {"status": 404}})
         warnings.warn("odd CSV row", UserWarning, stacklevel=1)
-    entries = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    captured = capsys.readouterr()
+    entries = [json.loads(line) for line in captured.out.splitlines()]
     assert [(e["logger"], e["severity"]) for e in entries] == [
         ("uvicorn.error", "INFO"),
         (REQUEST_LOGGER, "WARNING"),
@@ -217,6 +246,24 @@ def test_json_logging_writes_uvicorn_request_and_warning_lines_as_json_and_drops
     ]
     assert entries[1]["status"] == 404
     assert "odd CSV row" in entries[2]["message"]
+    assert captured.err == ""
+
+
+def test_json_settings_make_the_app_log_each_request_and_error_once_as_json(settings, capsys):
+    with logging_state_restored():
+        configure_uvicorn_logging()
+        client = app_with_failing_route(replace(settings, log_format="json"))
+        client.get("/api/health")
+        client.get("/api/boom", headers={"X-Request-ID": "rid-json"})
+    captured = capsys.readouterr()
+    entries = [json.loads(line) for line in captured.out.splitlines()]
+    requests = [e for e in entries if e["logger"] == REQUEST_LOGGER]
+    assert [(e["route"], e["status"]) for e in requests] == [("/api/health", 200), ("/api/boom", 500)]
+    # The trace is written once, in the request's own entry, not again by uvicorn's error logger.
+    (error,) = [e for e in entries if e["severity"] == "ERROR"]
+    assert error["request_id"] == "rid-json"
+    assert "RuntimeError: boom" in error["message"]
+    assert captured.err == ""
 
 
 def test_text_mode_prints_no_request_lines(client, capsys):
@@ -224,3 +271,13 @@ def test_text_mode_prints_no_request_lines(client, capsys):
     client.get("/api/runs/missing")
     captured = capsys.readouterr()
     assert "404" not in captured.err + captured.out
+
+
+def test_text_mode_prints_an_unhandled_error_trace_to_stderr(settings, capsys):
+    """Locally, a 500's stack trace still reaches uvicorn's error log, as it did without the middleware."""
+    with logging_state_restored():
+        configure_uvicorn_logging()
+        assert app_with_failing_route(settings).get("/api/boom").status_code == 500
+    err = capsys.readouterr().err
+    assert "Exception in ASGI application" in err
+    assert "Traceback" in err and "RuntimeError: boom" in err

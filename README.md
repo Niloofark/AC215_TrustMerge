@@ -16,13 +16,13 @@ The [Milestone 3 page](https://harvard-iacs.github.io/2026-AC215/milestone3/) as
 | A serverless training run on Vertex AI, logged and reproducible | Not started. Matching trains its Splink models and fusion tunes its rules on the local machine only | [Run the whole pipeline](#run-the-whole-pipeline) |
 | Multi-GPU or distributed training, if applicable | Not planned: Splink runs on DuckDB on the CPU, and the planned confidence model is a logistic regression on about 2,000 candidate rows ([plan](docs/plan.md#7-roadmap-after-ms2)) | |
 | An automated ML pipeline on Vertex AI Pipelines or an equivalent, covering preprocessing, training, or evaluation | Not started. `scripts/pipeline.sh run` chains ingestion, matching, and fusion with Docker Compose on the local machine | [Run the whole pipeline](#run-the-whole-pipeline) |
-| The model or API deployed on Cloud Run or Cloud Functions, reachable by the teaching staff, with how to redeploy | In progress: `scripts/deploy.sh api` builds the API image, pushes it to Artifact Registry, and deploys it to Cloud Run; not deployed yet, because the project's one-time setup is pending | [Deploy the API to Cloud Run](#deploy-the-api-to-cloud-run) |
-| Monitoring: at least logging with Cloud Logging, what is monitored, and how to see the logs | In progress: the API writes one structured log line per request, which Cloud Logging reads, and serves `GET /api/metrics`; the Cloud Logging query is written, and is checked once the service is deployed | [Monitoring](#monitoring) |
+| The model or API deployed on Cloud Run or Cloud Functions, reachable by the teaching staff, with how to redeploy | Done: the API runs on Cloud Run at <https://trustmerge-api-587577989771.us-central1.run.app>, open to anyone without signing in (try `curl https://trustmerge-api-587577989771.us-central1.run.app/api/health`). `scripts/deploy.sh api` builds the image, pushes it to Artifact Registry, and redeploys | [Deploy the API to Cloud Run](#deploy-the-api-to-cloud-run) |
+| Monitoring: at least logging with Cloud Logging, what is monitored, and how to see the logs | Done: one structured Cloud Logging entry per request (severity, route, run ID, status, latency, request ID), shown by `scripts/deploy.sh logs` or a Logs Explorer query, plus `GET /api/metrics` and Cloud Run's request and latency charts | [Monitoring](#monitoring) |
 | A working API that exposes the model's predictions | Done: every fused value with its confidence, its status (auto-accepted, needs review, or unresolved), and its candidate values with their sources | [Call the API](#call-the-api) |
 | API documentation: endpoints, input and output format, example requests | Done | [Call the API](#call-the-api) and the [endpoint table](containers/api/README.md#endpoints) |
 | API tests | Done: the API test suite (`scripts/check.sh api`), which CI runs on every pull request and on `main` | [containers/api/tests](containers/api/tests) |
-| README: changes since MS2; how to reproduce training, deploy the service, run the ML pipeline, and call the API | Changes and calling the API are written; training, deployment, and the pipeline follow once they exist | [Changes since Milestone 2](#changes-since-milestone-2) |
-| Screenshots under `docs/`: a training run tracked in W&B, and the deployed service answering a request (for example a `curl` call) | Not started | |
+| README: changes since MS2; how to reproduce training, deploy the service, run the ML pipeline, and call the API | Changes, calling the API, and deploying it are written; training and the pipeline follow once they exist | [Changes since Milestone 2](#changes-since-milestone-2) |
+| Screenshots under `docs/`: a training run tracked in W&B, and the deployed service answering a request (for example a `curl` call) | The deployed service answering `curl`, and its Cloud Logging entries: done. The W&B training run is in PR #26 | [docs/evidence/ms3-cloud-run](docs/evidence/ms3-cloud-run) |
 
 ### Changes since Milestone 2
 
@@ -260,7 +260,11 @@ curl -s localhost:9000/api/runs/p1_sample/decisions.jsonl               # the de
 
 `scripts/deploy.sh` deploys the API to Cloud Run in the project `trustmerge` (region `us-central1`). It needs only Docker: gcloud runs in Google's container image, signed in as the team's service account with the key file that `GOOGLE_APPLICATION_CREDENTIALS` points to. The key is mounted read-only and is never copied into an image or printed. On Cloud Run, the API runs as its own service account, `tm-run`, so the deployed service holds no key at all.
 
-**One-time project setup.** A project owner runs these once, for example in [Cloud Shell](https://shell.cloud.google.com), which comes signed in with gcloud. They turn on the services, create the image repository and the API's service account, let that account read the runs bucket, and give the team's account what deploying needs:
+The service is live at <https://trustmerge-api-587577989771.us-central1.run.app> (interactive docs at [`/docs`](https://trustmerge-api-587577989771.us-central1.run.app/docs)). It serves the bundled `p1_sample` run and the pipeline run `20261026-2241_tuned_validation_pipeline`. Its first request after an idle period takes a few seconds while an instance starts.
+
+![curl calls to the deployed API: /api/health, then one cell of the pipeline run with its X-Request-ID header](docs/evidence/ms3-cloud-run/curl.png)
+
+**One-time project setup.** This is done for the project `trustmerge`; a new project needs it once. A project owner runs these, for example in [Cloud Shell](https://shell.cloud.google.com), which comes signed in with gcloud. They turn on the services, create the image repository, the runs bucket, and the API's service account, let that account read the bucket, and give the team's account what deploying and uploading runs need:
 
 ```bash
 PROJECT=trustmerge REGION=us-central1
@@ -269,8 +273,10 @@ RUNTIME=tm-run@$PROJECT.iam.gserviceaccount.com
 gcloud config set project $PROJECT
 gcloud services enable run.googleapis.com artifactregistry.googleapis.com logging.googleapis.com
 gcloud artifacts repositories create trustmerge --repository-format=docker --location=$REGION
+gcloud storage buckets create gs://trustmerge-data --location=$REGION --uniform-bucket-level-access
 gcloud iam service-accounts create tm-run --display-name="TrustMerge API on Cloud Run"
 gcloud storage buckets add-iam-policy-binding gs://trustmerge-data --member=serviceAccount:$RUNTIME --role=roles/storage.objectViewer
+gcloud storage buckets add-iam-policy-binding gs://trustmerge-data --member=serviceAccount:$DEPLOYER --role=roles/storage.objectAdmin
 for role in roles/run.admin roles/artifactregistry.writer roles/logging.viewer; do
   gcloud projects add-iam-policy-binding $PROJECT --member=serviceAccount:$DEPLOYER --role=$role --condition=None
 done
@@ -282,25 +288,25 @@ gcloud iam service-accounts add-iam-policy-binding $RUNTIME --member=serviceAcco
 ```bash
 export GOOGLE_APPLICATION_CREDENTIALS=/path/to/trustmerge-key.json   # outside the repo
 scripts/deploy.sh upload-run <run_id>    # optional: copy a run's API files to gs://trustmerge-data/runs/<run_id>/
-scripts/deploy.sh api                    # build for linux/amd64, push, deploy; prints the service URL
+scripts/deploy.sh api                    # build for linux/amd64, push, deploy; keeps the service's access
 scripts/deploy.sh smoke                  # GET /api/health, /api/runs and /api/metrics on the deployed service
 ```
 
-Running `scripts/deploy.sh api` again redeploys: the image is tagged with the commit (`-dirty` when `containers/api` has uncommitted changes), and Cloud Run sends all traffic to the new revision. The service mounts the bucket `trustmerge-data` read-only, so it serves the bundled `p1_sample` run and every run uploaded under `runs/`. Reviewer decisions go to the instance's temporary disk: on Cloud Run they are a demo and disappear when the instance stops. The service runs at most one instance, and none while idle.
+Running `scripts/deploy.sh api` again redeploys: the image is tagged with the commit (`-dirty` when `containers/api` has uncommitted changes), and Cloud Run sends all traffic to the new revision. The service mounts the bucket `trustmerge-data` read-only, so it serves the bundled `p1_sample` run and every run uploaded under `runs/`. Reviewer decisions go to `/tmp`, which on Cloud Run is held in the instance's memory: they are a demo and disappear when the instance stops. The service runs at most one instance, and none while idle.
 
-**Access.** The service is private by default: a caller needs the `run.invoker` role and sends an identity token. `scripts/deploy.sh grant user:<email>` gives someone that role, and they call the service with:
+**Access.** The team's service is public: anyone can call it without signing in, so the teaching staff can try it with `curl`. A redeploy keeps the service's access as it is. `scripts/deploy.sh api --private` makes it private, and `api --public` makes it public again; a new service starts private. A private service needs the caller to have the `run.invoker` role and send an identity token. `scripts/deploy.sh grant user:<email>` gives someone that role, and they call the service with:
 
 ```bash
 curl -H "Authorization: Bearer $(gcloud auth print-identity-token)" <service URL>/api/health
 ```
 
-`scripts/deploy.sh api --public` lets anyone call the service without a token. The API has no sign-in of its own, so anyone could then also record reviewer decisions on the demo instance.
+The API has no sign-in of its own, so on the public service anyone can also record reviewer decisions on the demo instance.
 
 ### Monitoring
 
 The API writes one log line per request. On Cloud Run each line is a JSON object, which Cloud Logging stores as a structured entry: `severity` (`INFO`, `WARNING` for 4xx responses, `ERROR` for 5xx) and, under `jsonPayload`, `request_id`, `method`, `route` (the endpoint, such as `/api/runs/{run_id}/cells`), `path`, `run_id`, `status`, and `latency_ms`. Errors include their stack trace. Every response returns the request's ID in the `X-Request-ID` header, so a failed call can be found in the logs by its ID.
 
-To see the logs, run `scripts/deploy.sh logs` (the last 20 requests), or open the [Logs Explorer](https://console.cloud.google.com/logs/query?project=trustmerge) with this query; add `severity>=ERROR` for failures only:
+To see the logs, run `scripts/deploy.sh logs` (the last 20 requests of the past 30 days), or open the [Logs Explorer](https://console.cloud.google.com/logs/query?project=trustmerge) with this query; add `severity>=ERROR` for failures only:
 
 ```
 resource.type="cloud_run_revision"

@@ -101,7 +101,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_headers=["*"],
     )
     app.state.services = services
-    add_request_observer(app, services.metrics)
+    add_request_observer(app, services.metrics, json_logs=services.settings.log_format == "json")
 
     def get_services() -> Services:
         return services

@@ -143,7 +143,7 @@ Full schema at `/docs` (Swagger) and `/openapi.json`. The frontend builds its ty
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/api/health` | Liveness and number of runs |
-| GET | `/api/metrics` | Requests since the process started: count, server errors, and p50/p95/max latency per route; responses per status; reviewer decisions per action |
+| GET | `/api/metrics` | Requests since the process started: count, server errors, and p50/p95/max latency per method and route (methods other than GET, HEAD, POST, PUT, PATCH, DELETE, and OPTIONS count as `OTHER`); responses per status; reviewer decisions per action |
 | GET | `/api/schema` | Target attributes |
 | POST | `/api/sources/preview` | Upload a CSV, get column profile and suggested mapping to the target schema |
 | GET | `/api/runs` | Runs found on disk |
@@ -160,7 +160,8 @@ Every response carries an `X-Request-ID` header: the client's own, when it sent 
 letters, digits, and `._:-`), or a new ID. With `TM_LOG_FORMAT=json`, each request writes one log line (logger
 `trustmerge.api.request`) with that ID, the route, the run ID, the status, and the latency in milliseconds;
 failures log as warnings (4xx) or errors (5xx, with the stack trace). In the default text mode, uvicorn's
-access log is the only line per request.
+access log is the only line per request, and an unhandled error's stack trace goes to uvicorn's error log on
+standard error.
 
 Cell details include `final_sources`: distinct source names whose candidate values
 agree with the final value, using the attribute's normalization rule. An unnamed
