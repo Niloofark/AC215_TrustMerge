@@ -43,11 +43,23 @@ ENTRYPOINT ["/bin/bash", "docker-entrypoint.sh"]
 # install, which points at /app/src, are set up before the code is copied, so a code change only repeats
 # the copy: nothing is downloaded, and it works offline.
 FROM base AS dev
-# Git, so an editor attached to the shell shows changes, diffs and history. docker-shell.sh mounts .git read-only,
-# so commit from your computer. /repo is marked safe because Git refuses a repository owned by another user.
+# Git and the GitHub CLI, so you can commit, push and open pull requests from the shell; gh is also Git's login
+# for github.com. curl installs optional tools such as Claude Code. docker-shell.sh gives the shell a home folder
+# at /devhome in a Docker volume that every part's shell shares, so logins and settings are kept; tools installed
+# there in ~/.local/bin are on the PATH. /repo is marked safe because Git refuses a repository owned by another user.
 USER root
-RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/* && \
-    git config --system --add safe.directory /repo
+ARG GH_VERSION=2.103.3
+ARG TARGETARCH
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git && \
+    curl -fsSLo /tmp/gh.deb "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_${TARGETARCH}.deb" && \
+    echo "$(curl -fsSL "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_checksums.txt" | \
+        awk -v f="gh_${GH_VERSION}_linux_${TARGETARCH}.deb" '$2 == f {print $1}')  /tmp/gh.deb" | sha256sum -c - && \
+    apt-get install -y --no-install-recommends /tmp/gh.deb && \
+    rm -rf /var/lib/apt/lists/* /tmp/gh.deb && \
+    git config --system --add safe.directory /repo && \
+    git config --system credential.https://github.com.helper '!gh auth git-credential' && \
+    mkdir -p /devhome && chown app:app /devhome
+ENV PATH="/devhome/.local/bin:$PATH"
 USER app
 RUN mkdir -p src/trustmerge_api && touch src/trustmerge_api/__init__.py && uv sync --frozen
 COPY --chown=app:app . ./

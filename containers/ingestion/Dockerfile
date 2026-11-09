@@ -1,7 +1,7 @@
 # TrustMerge ingestion container.
 # Debian slim Python, uv-managed venv outside /app, non-root user
 # Python 3.12 because PyDI pins numpy<2.2.
-FROM python:3.12-slim-bookworm
+FROM python:3.12-slim-bookworm AS base
 
 # git is needed to install PyDI from GitHub; build-essential (gcc) compiles packages with no ARM wheel, like pyxdameraulevenshtein
 ARG DEBIAN_PACKAGES="git build-essential"
@@ -39,10 +39,6 @@ RUN set -ex; \
     mkdir -p /app /data && \
     chown app:app /app /data
 
-# docker-shell.sh mounts the repo at /repo with .git read-only, so an attached editor shows changes, diffs and
-# history (commit from your computer). Git refuses a repository owned by another user unless it is marked safe.
-RUN git config --system --add safe.directory /repo
-
 # Switch to the new user
 USER app
 WORKDIR /app
@@ -53,9 +49,32 @@ COPY --chown=app:app pyproject.toml uv.lock ./
 # Install dependencies in a separate layer (re-runs only when pyproject/uv.lock change)
 RUN uv sync --frozen --no-install-project
 
-# Copy the rest of the source code
-COPY --chown=app:app . ./
-
 # Entry point: runs the CLI, or opens a shell with `shell`
 ENTRYPOINT ["/bin/bash", "docker-entrypoint.sh"]
 # No default command: with no arguments the entrypoint opens a shell
+
+# Development image for docker-shell.sh. Its tools come before the code, so a code change only repeats the copy.
+FROM base AS dev
+# Git and the GitHub CLI, so you can commit, push and open pull requests from the shell; gh is also Git's login
+# for github.com. curl installs optional tools such as Claude Code. docker-shell.sh gives the shell a home folder
+# at /devhome in a Docker volume that every part's shell shares, so logins and settings are kept; tools installed
+# there in ~/.local/bin are on the PATH. /repo is marked safe because Git refuses a repository owned by another user.
+USER root
+ARG GH_VERSION=2.103.3
+ARG TARGETARCH
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git && \
+    curl -fsSLo /tmp/gh.deb "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_${TARGETARCH}.deb" && \
+    echo "$(curl -fsSL "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_checksums.txt" | \
+        awk -v f="gh_${GH_VERSION}_linux_${TARGETARCH}.deb" '$2 == f {print $1}')  /tmp/gh.deb" | sha256sum -c - && \
+    apt-get install -y --no-install-recommends /tmp/gh.deb && \
+    rm -rf /var/lib/apt/lists/* /tmp/gh.deb && \
+    git config --system --add safe.directory /repo && \
+    git config --system credential.https://github.com.helper '!gh auth git-credential' && \
+    mkdir -p /devhome && chown app:app /devhome
+ENV PATH="/devhome/.local/bin:$PATH"
+USER app
+COPY --chown=app:app . ./
+
+# Runtime image. It is the last stage, so Compose builds it by default, without the dev stage's tools.
+FROM base AS runtime
+COPY --chown=app:app . ./
