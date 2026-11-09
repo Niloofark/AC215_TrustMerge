@@ -59,10 +59,12 @@ class FusionDecision:
 
 def decide(confidence: float | None, chosen_value: str | None, threshold: float | None) -> Decision:
     """Three-way decision. No value -> unresolved; confidence >= threshold -> accept; otherwise review.
-    threshold None (no threshold meets the tolerance) -> nothing is auto-accepted."""
+    threshold None (no threshold meets the tolerance) -> nothing is auto-accepted.
+    Confidence 0.0 means "no candidate supports the value" (e.g. only ambiguous industry labels, see
+    train.chosen_confidence) and is never accepted, whatever the threshold."""
     if chosen_value is None:
         return "unresolved"
-    if threshold is None or confidence is None:
+    if threshold is None or confidence is None or confidence <= 0:
         return "review"
     return "accept" if confidence >= threshold else "review"
 

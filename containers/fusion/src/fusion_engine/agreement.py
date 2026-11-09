@@ -77,9 +77,11 @@ def accuracy_coverage_curve(df: pd.DataFrame, conf_col: str = "confidence",
 
 def threshold_for_tolerance(curve: pd.DataFrame, tolerance: float, method: str = "ucb") -> dict:
     """Lowest threshold (= most automation) whose error (upper bound by default) <= tolerance.
-    Choose on VALIDATION data; apply the same threshold unchanged to test data."""
+    Choose on VALIDATION data; apply the same threshold unchanged to test data.
+    A threshold of 0 or below is never chosen: confidence 0.0 means no support, and such values are never
+    auto-accepted (decision.decide)."""
     col = {"ucb": "error_ucb", "point": "error_rate"}[method]
-    ok = curve[curve[col] <= tolerance]
+    ok = curve[(curve[col] <= tolerance) & (curve["threshold"] > 0)]
     if ok.empty:
         return {"tolerance": tolerance, "method": method, "threshold": None, "coverage": 0.0,
                 "accepted": 0, "error_rate": None, "error_ucb": None}

@@ -30,6 +30,7 @@ from .models import (
     DecisionIn,
     DecisionOut,
     Health,
+    Metrics,
     OptionOut,
     RecordCell,
     RecordOut,
@@ -41,6 +42,7 @@ from .models import (
     SourcePreview,
     SplitScores,
 )
+from .observability import RequestMetrics, add_request_observer, configure_json_logging
 from .review import (
     AUTO_ACCEPTED,
     FUSION_DECISION,
@@ -53,7 +55,7 @@ from .review import (
     options_for,
     value_confidence,
 )
-from .reviews import ReviewLog
+from .reviews import ReviewLog, ReviewLogFull
 from .runs import Cell, InvalidRun, Run, RunNotFound, RunRepository
 from .schema import load_target_schema, suggest_mapping
 
@@ -68,7 +70,8 @@ class Services:
         self.settings = settings
         self.attributes = load_target_schema(settings.schema_path)
         self.runs = RunRepository(settings.runs_dir, settings.sample_runs_dir, self.attributes)
-        self.reviews = ReviewLog(settings.reviews_dir)
+        self.reviews = ReviewLog(settings.reviews_dir, settings.review_log_max_bytes)
+        self.metrics = RequestMetrics()
 
     def run(self, run_id: str) -> Run:
         try:
@@ -84,6 +87,8 @@ class Services:
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     services = Services(settings or load_settings())
+    if services.settings.log_format == "json":
+        configure_json_logging()
     app = FastAPI(
         title="TrustMerge API",
         version=__version__,
@@ -96,6 +101,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_headers=["*"],
     )
     app.state.services = services
+    add_request_observer(app, services.metrics, json_logs=services.settings.log_format == "json")
 
     def get_services() -> Services:
         return services
@@ -178,6 +184,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/health", response_model=Health, tags=["meta"])
     def health(svc: Services = Depends(get_services)) -> Health:
         return Health(version=__version__, runs=len(svc.runs.list_ids()))
+
+    @app.get("/api/metrics", response_model=Metrics, tags=["meta"])
+    def metrics(svc: Services = Depends(get_services)) -> Metrics:
+        """Requests, latency and reviewer decisions since this process started."""
+        return Metrics(**svc.metrics.snapshot())
 
     @app.get("/api/schema", response_model=list[SchemaAttribute], tags=["meta"])
     def schema(svc: Services = Depends(get_services)) -> list[SchemaAttribute]:
@@ -344,17 +355,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 )
         if body.action == "unresolved":
             value = None
-        record = svc.reviews.append(
-            run_id,
-            cluster_id=cell.cluster_id,
-            attribute=cell.attribute,
-            action=body.action,
-            final_value=value,
-            fusion_chosen_value=cell.fused_value or None,
-            fusion_decision=FUSION_DECISION[auto_status(cell, svc.threshold(None))],
-            reviewer=body.reviewer,
-            comment=body.note,
-        )
+        try:
+            record = svc.reviews.append(
+                run_id,
+                cluster_id=cell.cluster_id,
+                attribute=cell.attribute,
+                action=body.action,
+                final_value=value,
+                fusion_chosen_value=cell.fused_value or None,
+                fusion_decision=FUSION_DECISION[auto_status(cell, svc.threshold(None))],
+                reviewer=body.reviewer,
+                comment=body.note,
+            )
+        except ReviewLogFull:
+            raise HTTPException(
+                status_code=507,
+                detail=f"the review log of run '{run_id}' is full on this server; no more decisions are kept",
+            ) from None
+        svc.metrics.decision_recorded(body.action)
         return DecisionOut(**record)
 
     @app.get("/api/runs/{run_id}/decisions", response_model=list[DecisionOut], tags=["review"])

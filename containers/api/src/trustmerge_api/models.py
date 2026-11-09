@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -21,6 +22,30 @@ class Health(BaseModel):
     status: Literal["ok"] = "ok"
     version: str
     runs: int
+
+
+class RouteMetrics(BaseModel):
+    method: str
+    route: str = Field(description='Route template, e.g. "/api/runs/{run_id}/cells".')
+    requests: int
+    server_errors: int = Field(description="Responses with status 500 or above.")
+    latency_ms_p50: float = Field(description="Median latency of the latest `latency_window` requests.")
+    latency_ms_p95: float = Field(
+        description="95th percentile latency of the latest `latency_window` requests."
+    )
+    latency_ms_max: float = Field(description="Slowest request since start.")
+
+
+class Metrics(BaseModel):
+    """What this API process has served since it started (on Cloud Run: this instance)."""
+
+    started_at: datetime
+    uptime_s: float
+    requests: int
+    by_status: dict[str, int] = Field(description="Responses per HTTP status code.")
+    routes: list[RouteMetrics]
+    decisions_recorded: dict[str, int] = Field(description="Reviewer decisions recorded, per action.")
+    latency_window: int = Field(description="Latest requests per route that p50 and p95 cover.")
 
 
 class SchemaAttribute(BaseModel):

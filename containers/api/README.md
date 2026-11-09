@@ -59,6 +59,8 @@ describes the shared checks.
 | `TM_DEFAULT_THRESHOLD` | `0.75` | Auto-accept threshold when a request does not pass one |
 | `TM_CORS_ORIGINS` | `http://localhost:5173,http://localhost:3000` | Allowed browser origins |
 | `TM_SCHEMA_PATH` | bundled MaDI-Bench companies schema | Target schema JSON |
+| `TM_REVIEW_LOG_MAX_BYTES` | no limit | Largest decision log per run, in bytes; a decision that would grow it further gets 507. The public Cloud Run deployment sets 1 MB |
+| `TM_LOG_FORMAT` | `text` | `json` writes every log line as a JSON object on standard output, which Cloud Logging reads as a structured entry; the Cloud Run deployment sets it |
 
 ## Run folder contract
 
@@ -142,6 +144,7 @@ Full schema at `/docs` (Swagger) and `/openapi.json`. The frontend builds its ty
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/api/health` | Liveness and number of runs |
+| GET | `/api/metrics` | Requests since the process started: count, server errors, and p50/p95/max latency per method and route (methods other than GET, HEAD, POST, PUT, PATCH, DELETE, and OPTIONS count as `OTHER`); responses per status; reviewer decisions per action |
 | GET | `/api/schema` | Target attributes |
 | POST | `/api/sources/preview` | Upload a CSV, get column profile and suggested mapping to the target schema |
 | GET | `/api/runs` | Runs found on disk |
@@ -153,6 +156,13 @@ Full schema at `/docs` (Swagger) and `/openapi.json`. The frontend builds its ty
 | GET | `/api/runs/{run_id}/records` | Consolidated records with the status of every value |
 | GET | `/api/runs/{run_id}/export.csv` | Consolidated CSV with status, confidence, and source records per value. Confidence is blank when a reviewer chose a value other than the fused one. Text that a spreadsheet would run as a formula gets a leading `'` |
 | GET | `/api/runs/{run_id}/decisions.jsonl` | Decision log download (`<run_id>_reviews.jsonl`, in the review format above) |
+
+Every response carries an `X-Request-ID` header: the client's own, when it sent a plausible one (up to 128
+letters, digits, and `._:-`), or a new ID. With `TM_LOG_FORMAT=json`, each request writes one log line (logger
+`trustmerge.api.request`) with that ID, the route, the run ID, the status, and the latency in milliseconds;
+failures log as warnings (4xx) or errors (5xx, with the stack trace). In the default text mode, uvicorn's
+access log is the only line per request, and an unhandled error's stack trace goes to uvicorn's error log on
+standard error.
 
 Cell details include `final_sources`: distinct source names whose candidate values
 agree with the final value, using the attribute's normalization rule. An unnamed
@@ -173,3 +183,4 @@ or `reviewer` for an edited value with no source support.
 | `src/trustmerge_api/schema.py` | Target schema and the upload column-mapping suggester |
 | `src/trustmerge_api/importers/pydi_debug.py` | PyDI output to run folder |
 | `src/trustmerge_api/models.py` | Request and response models (the OpenAPI contract) |
+| `src/trustmerge_api/observability.py` | Request log lines, JSON log format, and the counts behind `/api/metrics` |

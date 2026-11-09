@@ -8,6 +8,9 @@ TM_INCLUDE_SAMPLE_RUN "true" to also list the sample runs (default true)
 TM_SCHEMA_PATH        target schema JSON (default: bundled MaDI-Bench companies schema)
 TM_DEFAULT_THRESHOLD  auto-accept threshold used when the client does not pass one (default 0.75)
 TM_CORS_ORIGINS       comma-separated origins allowed to call the API
+TM_LOG_FORMAT         "text" (default) or "json": one JSON object per log line, for Cloud Logging
+TM_REVIEW_LOG_MAX_BYTES  largest review log per run, in bytes; a decision that would grow it further is
+                      refused (default: no limit). The public Cloud Run deployment sets it.
 """
 
 from __future__ import annotations
@@ -15,6 +18,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 PACKAGE_DIR = Path(__file__).resolve().parent
 API_ROOT = PACKAGE_DIR.parents[1]
@@ -32,11 +36,19 @@ class Settings:
     schema_path: Path
     default_threshold: float
     cors_origins: tuple[str, ...]
+    log_format: Literal["text", "json"] = "text"
+    review_log_max_bytes: int | None = None
 
 
 def load_settings() -> Settings:
     sample_dir = Path(os.environ.get("TM_SAMPLE_RUNS_DIR", API_ROOT / "sample_data" / "runs"))
     origins = os.environ.get("TM_CORS_ORIGINS", "http://localhost:5173,http://localhost:3000")
+    log_format = os.environ.get("TM_LOG_FORMAT", "text").strip().lower()
+    if log_format not in {"text", "json"}:
+        raise ValueError(f"TM_LOG_FORMAT must be text or json, not {log_format!r}")
+    max_bytes = os.environ.get("TM_REVIEW_LOG_MAX_BYTES", "").strip()
+    if max_bytes and not (max_bytes.isdigit() and int(max_bytes) > 0):
+        raise ValueError(f"TM_REVIEW_LOG_MAX_BYTES must be a positive number of bytes, not {max_bytes!r}")
     return Settings(
         runs_dir=Path(os.environ.get("TM_RUNS_DIR", "/data/runs")),
         reviews_dir=Path(os.environ.get("TM_REVIEWS_DIR", "/data/reviews")),
@@ -46,4 +58,6 @@ def load_settings() -> Settings:
         ),
         default_threshold=float(os.environ.get("TM_DEFAULT_THRESHOLD", "0.75")),
         cors_origins=tuple(o.strip() for o in origins.split(",") if o.strip()),
+        log_format=log_format,
+        review_log_max_bytes=int(max_bytes) if max_bytes else None,
     )
