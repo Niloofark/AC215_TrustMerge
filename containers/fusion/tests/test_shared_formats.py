@@ -56,6 +56,8 @@ def test_output_files(run_dir):
     assert "model_version" not in run_info  # only calibrated runs name a model
     metrics = json.loads((run_dir / "metrics.json").read_text())
     assert run_info["threshold"] == metrics["decision_threshold"]["threshold"]
+    # the app view counts what the app shows by default for this run
+    assert metrics["app_view"]["threshold"] == (1.0 if run_info["threshold"] is None else run_info["threshold"])
     manifest = json.loads((run_dir / "manifest.json").read_text())
     assert manifest["run_id"] == run_dir.name and manifest["madi_commit"].startswith("062058d")
 

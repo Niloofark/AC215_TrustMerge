@@ -11,7 +11,9 @@ A run is a folder `<runs_dir>/<run_id>/` that the fusion step writes:
     scores.json      optional  output of madi-score-fusion (keys: validation, test)
     run.json         optional  {"method", "description", "created_at", "threshold", ...}
                                `threshold` is the run's default auto-accept threshold (fusion writes
-                               the one its decisions used); null or absent means the server default
+                               the one its decisions used). null means fusion accepted nothing at the
+                               run's tolerance, so the run defaults to ACCEPT_NOTHING; without the key
+                               (older runs) the server default applies
 
 Run folders are treated as read-only, and other files in them (such as the fusion container's
 fusion_decisions.jsonl and metrics.json) are ignored. Reviewer decisions live in the reviews folder,
@@ -36,6 +38,9 @@ from .schema import TargetAttribute
 
 RUN_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
 RUN_FILES = ("fused.csv", "candidates.csv", "membership.csv", "scores.json", "run.json")
+# Default of a run whose run.json has "threshold": null, where fusion's decisions accept nothing at the
+# run's tolerance. Agreement confidence stays below 1; a model score is 1.0 only if rounded up from 0.99995.
+ACCEPT_NOTHING = 1.0
 CONFIDENCE_MODEL = "model"
 CONFIDENCE_AGREEMENT = "agreement"
 
@@ -92,7 +97,7 @@ class Run:
     cells: dict[str, Cell]
     source_counts: dict[str, int]
     confidence_source: str
-    threshold: float | None = None  # run.json's default auto-accept threshold, if it sets one
+    threshold: float | None = None  # run.json's default auto-accept threshold; None when run.json has no key
 
 
 def entity_key_for(cluster_id: str) -> str:
@@ -195,7 +200,9 @@ def load_run(path: Path, attributes: tuple[TargetAttribute, ...], is_sample: boo
     if not isinstance(meta, dict):
         raise InvalidRun(f"{path / 'run.json'} must hold a JSON object")
     threshold = meta.get("threshold")
-    if threshold is not None and (
+    if "threshold" in meta and threshold is None:
+        threshold = ACCEPT_NOTHING
+    elif threshold is not None and (
         isinstance(threshold, bool) or not isinstance(threshold, int | float) or not 0.0 <= threshold <= 1.0
     ):
         raise InvalidRun(f"{path / 'run.json'}: threshold must be a number from 0 to 1, or null")

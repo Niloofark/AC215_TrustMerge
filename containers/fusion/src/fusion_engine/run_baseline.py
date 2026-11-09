@@ -300,7 +300,7 @@ def main(argv: list[str] | None = None) -> Path:
         cells.to_csv(out / "cells.csv", index=False)
         log.info("accuracy (cells) %.4f | official all-gold %.4f | oracle ceiling %.4f",
                  metrics["accuracy_cells"], official["overall_accuracy_all_gold"], metrics["oracle_ceiling"])
-        log.info("at the app threshold %.2f: %s", APP_THRESHOLD, metrics["at_app_threshold"])
+        log.info("at %.2f (the MS2 app default): %s", APP_THRESHOLD, metrics["at_app_threshold"])
         log.info("auto-accept at %.0f%% (UCB): %s", 100 * args.tolerance,
                  next(t for t in thresholds["ucb"] if t["tolerance"] == args.tolerance))
     else:
@@ -316,11 +316,14 @@ def main(argv: list[str] | None = None) -> Path:
             counts[d.decision] += 1
             f.write(d.to_json() + "\n")
     metrics["decision_counts"] = counts
-    # the app's split over every value (clusters x 8 attributes) at its default threshold
+    # the app's split over every value (clusters x 8 attributes) at its default for this run: run.json's threshold,
+    # and 1.0 (accept nothing, like the decisions) when no threshold meets the tolerance
+    app_threshold = ACCEPT_NOTHING if threshold is None else threshold
     n_values = fused["_id"].nunique() * len(ATTRIBUTES)
-    app_accept = sum(1 for d in decisions.values() if d.chosen_value is not None and (d.confidence or 0) >= APP_THRESHOLD)
+    app_accept = sum(1 for d in decisions.values()
+                     if d.chosen_value is not None and (d.confidence or 0) >= app_threshold)
     app_review = sum(1 for d in decisions.values() if d.chosen_value is not None) - app_accept
-    metrics["app_view"] = {"threshold": APP_THRESHOLD, "values": n_values, "auto_accepted": app_accept,
+    metrics["app_view"] = {"threshold": app_threshold, "values": n_values, "auto_accepted": app_accept,
                            "needs_review": app_review, "unresolved": n_values - app_accept - app_review}
     metrics["decision_threshold"] = {"tolerance": args.tolerance, "threshold": threshold}
     (out / "metrics.json").write_text(json.dumps(metrics, indent=2, default=str), encoding="utf-8")
@@ -374,6 +377,10 @@ _METHOD_TEXT = {
     "tuned": "Tuned rules (best rule per attribute on validation)",
     "calibrated": "Tuned rules with calibrated confidence (MS3 model)",
 }
+
+
+# The API's default for a run whose run.json has "threshold": null (containers/api, runs.ACCEPT_NOTHING).
+ACCEPT_NOTHING = 1.0
 
 
 def _model_threshold(meta: dict, tolerance: float) -> float | None:

@@ -73,7 +73,7 @@ run under `data/runs/<run_id>/`. The run id is the folder name (letters, digits,
 | `candidates.csv` | for review | One row per cluster, attribute, and source record: `cluster_id, attribute, record_id, source, value`. Optional `score`: the model's probability that this candidate is correct. |
 | `membership.csv` | no | `record_id, source, cluster_id`, the format `madi-score-fusion` takes. |
 | `scores.json` | no | The JSON written by `madi-score-fusion`, keyed by split (`validation`, `test`). |
-| `run.json` | no | `{"method": ..., "description": ..., "created_at": ...}` shown in the app. Optional `threshold` (0 to 1, or `null`): the run's default auto-accept threshold, used when a request passes none; fusion writes the threshold its decisions used, with `tolerance` and, for calibrated runs, `model_version`. A `threshold` that is not a number from 0 to 1 makes the run invalid. |
+| `run.json` | no | `{"method": ..., "description": ..., "created_at": ...}` shown in the app. Optional `threshold`, the run's default auto-accept threshold, used when a request passes none: fusion writes the threshold its decisions used, with `tolerance` and, for calibrated runs, `model_version`. `null` means fusion accepted nothing at that tolerance, so the app also accepts nothing by default (shown as 1.0); without the key (older runs) the server default `TM_DEFAULT_THRESHOLD` applies. A `threshold` that is not a number from 0 to 1 or `null` makes the run invalid. |
 
 Other files in a run folder are ignored, such as the fusion container's `fusion_decisions.jsonl`,
 `metrics.json`, and `manifest.json`.

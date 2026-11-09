@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Cell } from "../api/client";
-import { formatConfidence, formatValue, rawIfDifferent, shortRecordId } from "../utils/format";
+import { formatConfidence, formatValue, rawIfDifferent, shortRecordId, formatThreshold } from "../utils/format";
 import { useShortcuts } from "../utils/hooks";
 import { optionBacking } from "../utils/options";
 import { acceptanceDecision, nameConflict, type Decision } from "../utils/review";
@@ -11,7 +11,8 @@ type Props = {
   cell: Cell;
   attributeTitle: string;
   sourceOrder: string[];
-  threshold: number;
+  /** Undefined until the run summary arrives; the sentence about it is left out until then. */
+  threshold?: number;
   saving: boolean;
   onDecide: (decision: Decision) => void;
 };
@@ -111,7 +112,9 @@ export function CellReview({ cell, attributeTitle, sourceOrder, threshold, savin
       <div className="evidence">
         <span className="muted">Evidence</span>
         <p>{cell.evidence}</p>
-        <p>Confidence {formatConfidence(cell.confidence)} is below the auto-accept threshold {threshold.toFixed(2)}.</p>
+        {threshold !== undefined && (
+          <p>Confidence {formatConfidence(cell.confidence)} is below the auto-accept threshold {formatThreshold(threshold)}.</p>
+        )}
       </div>
 
       <details className="review-notes">

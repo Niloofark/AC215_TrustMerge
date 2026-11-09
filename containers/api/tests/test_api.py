@@ -123,9 +123,26 @@ class TestRunThreshold:
         assert body["threshold"] == 0.75
         assert body["counts"]["auto_accepted"] == 3
 
-    def test_null_means_the_server_default(self, client, runs_dir):
-        self.set_threshold(runs_dir, None)
+    def test_without_the_key_the_server_default_applies(self, client):
+        # The fixture's run.json has no threshold, like runs written before fusion recorded one.
         assert client.get("/api/runs/tiny").json()["threshold"] == 0.75
+
+    def test_null_accepts_nothing_like_fusion_s_own_decisions(self, client, runs_dir):
+        self.set_threshold(runs_dir, None)  # no threshold met the run's tolerance
+        body = client.get("/api/runs/tiny").json()
+        assert body["threshold"] == 1.0
+        assert body["counts"]["auto_accepted"] == 0
+
+    def test_records_cell_detail_and_export_use_it(self, client, runs_dir):
+        # Acme's country (confidence 0.8) is auto-accepted at the server default, 0.75.
+        cid = cell_id(client, "tiny", "Acme", "country")
+        assert client.get(f"/api/runs/tiny/cells/{cid}").json()["auto_status"] == "auto_accepted"
+        self.set_threshold(runs_dir, None)
+        assert client.get(f"/api/runs/tiny/cells/{cid}").json()["auto_status"] == "needs_review"
+        records = client.get("/api/runs/tiny/records").json()["items"]
+        assert all(c["status"] != "auto_accepted" for r in records for c in r["cells"].values())
+        export = client.get("/api/runs/tiny/export.csv").text
+        assert "auto_accepted" not in export and "needs_review" in export
 
     def test_a_decision_records_the_run_s_own_label(self, client, runs_dir):
         self.set_threshold(runs_dir, 1.0)  # the run auto-accepts nothing
@@ -139,7 +156,7 @@ class TestRunThreshold:
         assert r.status_code == 201
         assert r.json()["fusion_decision"] == "review"
 
-    @pytest.mark.parametrize("bad", ['"high"', "1.5", "-0.1", "true", "[0.9]"])
+    @pytest.mark.parametrize("bad", ['"high"', "1.5", "-0.1", "true", "[0.9]", "NaN", "Infinity"])
     def test_an_invalid_threshold_makes_the_run_invalid(self, client, runs_dir, bad):
         (runs_dir / "tiny" / "run.json").write_text('{"method": "Tiny test run", "threshold": ' + bad + "}")
         assert client.get("/api/runs").json() == []

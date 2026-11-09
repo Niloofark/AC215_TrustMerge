@@ -4,8 +4,9 @@ import { useSearchParams } from "react-router-dom";
 import { buildQuery } from "../api/client";
 
 export const THRESHOLD_MIN = 0.5;
-// Up to 0.99 in steps of 0.01, so a run's own threshold (e.g. a calibrated model's 0.96) fits the slider.
-export const THRESHOLD_MAX = 0.99;
+// Up to 1 in steps of 0.01: a run's own threshold can be high (a calibrated model's 0.957), and 1 is the default of a
+// run whose own decisions accept nothing.
+export const THRESHOLD_MAX = 1;
 export const THRESHOLD_STEP = 0.01;
 
 /** Reads ?threshold=0.8. Anything outside the slider's range means "use the run default". */
@@ -23,17 +24,28 @@ export function runPagePath(runId: string, page: "review" | "export", threshold?
   return `/runs/${encodeURIComponent(runId)}/${page}${buildQuery({ threshold })}`;
 }
 
-export function useThreshold(): [number | undefined, (value: number) => void] {
+/** Select a run. A threshold chosen for another run is dropped: each run has its own default. */
+export function withRun(current: URLSearchParams, runId: string): URLSearchParams {
+  const next = new URLSearchParams(current);
+  const previous = current.get("run");
+  if (previous !== null && previous !== runId) next.delete("threshold");
+  next.set("run", runId);
+  return next;
+}
+
+/** The threshold chosen in the URL (undefined: the run's default), a setter, and a reset to the run's default. */
+export function useThreshold(): [number | undefined, (value: number) => void, () => void] {
   const [params, setParams] = useSearchParams();
   const threshold = parseThreshold(params.get("threshold"));
-  const setThreshold = (value: number) =>
+  const update = (value: number | undefined) =>
     setParams(
       (current) => {
         const next = new URLSearchParams(current);
-        next.set("threshold", value.toFixed(2));
+        if (value === undefined) next.delete("threshold");
+        else next.set("threshold", value.toFixed(2));
         return next;
       },
       { replace: true },
     );
-  return [threshold, setThreshold];
+  return [threshold, (value: number) => update(value), () => update(undefined)];
 }

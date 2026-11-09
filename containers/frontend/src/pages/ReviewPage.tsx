@@ -5,7 +5,7 @@ import { CellReview, type Decision } from "../components/CellReview";
 import { LoadError } from "../components/LoadError";
 import { Pager } from "../components/Pager";
 import { TriageBar } from "../components/TriageBar";
-import { formatConfidence, formatCount, formatValue } from "../utils/format";
+import { formatConfidence, formatCount, formatValue, formatThreshold } from "../utils/format";
 import { useApi, useAttributeTitles, useDebouncedValue, useShortcuts } from "../utils/hooks";
 import { clampIndex, lastPageOffset } from "../utils/queue";
 import { nameConflict } from "../utils/review";
@@ -17,7 +17,7 @@ const PAGE_SIZE = 50;
 
 export function ReviewPage() {
   const { runId = "" } = useParams();
-  const [threshold, setThreshold] = useThreshold();
+  const [threshold, setThreshold, resetThreshold] = useThreshold();
   const titleOf = useAttributeTitles();
   const summary = useApi(() => api.summary(runId, threshold), [runId, threshold]);
 
@@ -102,7 +102,8 @@ export function ReviewPage() {
   }
 
   const run = summary.data;
-  const activeThreshold = threshold ?? run?.threshold ?? 0.75;
+  // Undefined until the summary arrives, so nothing shows a threshold the run does not use.
+  const activeThreshold = threshold ?? run?.threshold;
   const sourceOrder = run?.sources.map((source) => source.name) ?? [];
   const filtered = attribute !== "" || q !== "";
 
@@ -126,14 +127,19 @@ export function ReviewPage() {
               <input
                 id="threshold"
                 type="range"
-                min={THRESHOLD_MIN}
+                min={Math.min(THRESHOLD_MIN, run.threshold)}
                 max={THRESHOLD_MAX}
                 step={THRESHOLD_STEP}
-                value={activeThreshold}
+                value={activeThreshold ?? run.threshold}
                 onChange={(event) => setThreshold(Number(event.target.value))}
                 title="Values at or above this confidence are accepted without review."
               />
-              <output htmlFor="threshold">{activeThreshold.toFixed(2)}</output>
+              <output htmlFor="threshold">{formatThreshold(activeThreshold ?? run.threshold)}</output>
+              {threshold !== undefined && threshold !== run.threshold && (
+                <button type="button" className="button small" onClick={resetThreshold}>
+                  Use the run's default ({formatThreshold(run.threshold)})
+                </button>
+              )}
             </div>
           </section>
         )}
@@ -230,7 +236,8 @@ export function ReviewPage() {
                     <p>No values match these filters. Clear the search or pick another attribute.</p>
                   ) : (
                     <p>
-                      Nothing is waiting for review at threshold {activeThreshold.toFixed(2)}.{" "}
+                      Nothing is waiting for review
+                      {activeThreshold === undefined ? "" : ` at threshold ${formatThreshold(activeThreshold)}`}.{" "}
                       <Link to={runPagePath(runId, "export", threshold)}>Export the records</Link>, or raise the threshold
                       to review more values.
                     </p>
