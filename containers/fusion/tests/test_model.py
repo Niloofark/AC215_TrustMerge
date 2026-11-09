@@ -119,14 +119,18 @@ def test_choose_per_cell_takes_the_most_likely_candidate():
 
 
 def write_run(folder, split="validation"):
-    df = synthetic(40)
+    df = synthetic(120)
+    # clear-cut labels (agreement decides), so a 5% bound is reachable and a positive threshold gets frozen;
+    # founded values are not dates, so no candidate "agrees" with them: they score 0.0 (no support)
+    df["label"] = (df["n_agree_sources"] >= 2).astype(int)
     folder.mkdir()
     df.to_csv(folder / "features.csv", index=False)
-    cells = df.drop_duplicates(["cluster_id", "attribute"])[["cluster_id", "attribute"]].copy()
+    # the rules "chose" the Forbes candidate of each cell, so the model's confidence is a real candidate score
+    cells = df[df["source"] == "forbes"][["cluster_id", "attribute", "value", "label"]].copy()
+    cells = cells.rename(columns={"value": "chosen_value", "label": "correct"})
+    cells["correct"] = cells["correct"].astype(bool)
     cells["anchor_id"] = cells["cluster_id"]
-    cells["chosen_value"] = "x"
     cells["confidence"] = 0.75
-    cells["correct"] = True
     cells.to_csv(folder / "cells.csv", index=False)
     (folder / "run.json").write_text(json.dumps({"split": split, "clusters": "gold"}))
     (folder / "tuned_rules.json").write_text('{"rules": {}}')
@@ -144,6 +148,8 @@ def test_train_writes_the_model_folder(tmp_path):
     meta = json.loads((out / "model.json").read_text())
     assert meta["split"] == "validation" and meta["tolerance"] == 0.05 and meta["gold_version"] == "v2"
     assert metrics["gold_version"] == "v2"  # reported next to every number
+    frozen = [t for t in meta["thresholds"].values() if t is not None]
+    assert frozen and all(t > 0 for t in frozen)  # a positive threshold, from real candidate scores
     assert set(metrics["cells"]) == {"agreement_ms2", "calibrated", "rules_pick_calibrated"}
     assert set(meta["thresholds"]) == {"0.01", "0.02", "0.05"} and meta["pick"] == "rules"
     assert (out / "tuned_rules.json").read_text() == '{"rules": {}}'  # copied, so fusion-run can reuse it
@@ -174,3 +180,16 @@ def test_weak_industry_labels_never_carry_the_confidence():
     assert chosen_confidence("industry", "Banks", values, scores, [True, True, False]) == 0.0  # only weak support
     assert chosen_confidence("industry", "Banks", values, scores, [False, False, False]) == 0.95
     assert np.isnan(chosen_confidence("industry", None, values, scores, [False] * 3))
+
+
+def test_no_support_is_never_auto_accepted_even_at_threshold_zero():
+    """Confidence 0.0 (only weak labels, or no candidate backs the value) stays review whatever the threshold."""
+    from fusion_engine.agreement import accuracy_coverage_curve, threshold_for_tolerance
+    from fusion_engine.decision import decide
+
+    assert decide(0.0, "Banks", 0.0) == "review"
+    assert decide(0.0, "Banks", None) == "review"
+    assert decide(0.97, "Banks", 0.95) == "accept"
+    # 120 unsupported but correct values: the 0.0 row would meet a 5% bound (0 of 120 wrong), yet it is never chosen
+    cells = pd.DataFrame({"confidence": [0.0] * 120, "correct": [True] * 120})
+    assert threshold_for_tolerance(accuracy_coverage_curve(cells), 0.05)["threshold"] is None
