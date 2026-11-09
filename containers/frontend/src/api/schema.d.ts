@@ -21,6 +21,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Metrics
+         * @description Requests, latency and reviewer decisions since this process started.
+         */
+        get: operations["metrics_api_metrics_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/schema": {
         parameters: {
             query?: never;
@@ -460,6 +480,42 @@ export interface components {
             /** Runs */
             runs: number;
         };
+        /**
+         * Metrics
+         * @description What this API process has served since it started (on Cloud Run: this instance).
+         */
+        Metrics: {
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Uptime S */
+            uptime_s: number;
+            /** Requests */
+            requests: number;
+            /**
+             * By Status
+             * @description Responses per HTTP status code.
+             */
+            by_status: {
+                [key: string]: number;
+            };
+            /** Routes */
+            routes: components["schemas"]["RouteMetrics"][];
+            /**
+             * Decisions Recorded
+             * @description Reviewer decisions recorded, per action.
+             */
+            decisions_recorded: {
+                [key: string]: number;
+            };
+            /**
+             * Latency Window
+             * @description Latest requests per route that p50 and p95 cover.
+             */
+            latency_window: number;
+        };
         /** OptionOut */
         OptionOut: {
             /** Value */
@@ -525,6 +581,38 @@ export interface components {
             limit: number;
             /** Items */
             items: components["schemas"]["RecordOut"][];
+        };
+        /** RouteMetrics */
+        RouteMetrics: {
+            /** Method */
+            method: string;
+            /**
+             * Route
+             * @description Route template, e.g. "/api/runs/{run_id}/cells".
+             */
+            route: string;
+            /** Requests */
+            requests: number;
+            /**
+             * Server Errors
+             * @description Responses with status 500 or above.
+             */
+            server_errors: number;
+            /**
+             * Latency Ms P50
+             * @description Median latency of the latest `latency_window` requests.
+             */
+            latency_ms_p50: number;
+            /**
+             * Latency Ms P95
+             * @description 95th percentile latency of the latest `latency_window` requests.
+             */
+            latency_ms_p95: number;
+            /**
+             * Latency Ms Max
+             * @description Slowest request since start.
+             */
+            latency_ms_max: number;
         };
         /** RunInfo */
         RunInfo: {
@@ -693,6 +781,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Health"];
+                };
+            };
+        };
+    };
+    metrics_api_metrics_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Metrics"];
                 };
             };
         };

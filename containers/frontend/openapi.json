@@ -27,6 +27,28 @@
                 }
             }
         },
+        "/api/metrics": {
+            "get": {
+                "tags": [
+                    "meta"
+                ],
+                "summary": "Metrics",
+                "description": "Requests, latency and reviewer decisions since this process started.",
+                "operationId": "metrics_api_metrics_get",
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Metrics"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/schema": {
             "get": {
                 "tags": [
@@ -1390,6 +1412,63 @@
                 ],
                 "title": "Health"
             },
+            "Metrics": {
+                "properties": {
+                    "started_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "title": "Started At"
+                    },
+                    "uptime_s": {
+                        "type": "number",
+                        "title": "Uptime S"
+                    },
+                    "requests": {
+                        "type": "integer",
+                        "title": "Requests"
+                    },
+                    "by_status": {
+                        "additionalProperties": {
+                            "type": "integer"
+                        },
+                        "type": "object",
+                        "title": "By Status",
+                        "description": "Responses per HTTP status code."
+                    },
+                    "routes": {
+                        "items": {
+                            "$ref": "#/components/schemas/RouteMetrics"
+                        },
+                        "type": "array",
+                        "title": "Routes"
+                    },
+                    "decisions_recorded": {
+                        "additionalProperties": {
+                            "type": "integer"
+                        },
+                        "type": "object",
+                        "title": "Decisions Recorded",
+                        "description": "Reviewer decisions recorded, per action."
+                    },
+                    "latency_window": {
+                        "type": "integer",
+                        "title": "Latency Window",
+                        "description": "Latest requests per route that p50 and p95 cover."
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "started_at",
+                    "uptime_s",
+                    "requests",
+                    "by_status",
+                    "routes",
+                    "decisions_recorded",
+                    "latency_window"
+                ],
+                "title": "Metrics",
+                "description": "What this API process has served since it started (on Cloud Run: this instance)."
+            },
             "OptionOut": {
                 "properties": {
                     "value": {
@@ -1561,6 +1640,54 @@
                     "items"
                 ],
                 "title": "RecordPage"
+            },
+            "RouteMetrics": {
+                "properties": {
+                    "method": {
+                        "type": "string",
+                        "title": "Method"
+                    },
+                    "route": {
+                        "type": "string",
+                        "title": "Route",
+                        "description": "Route template, e.g. \"/api/runs/{run_id}/cells\"."
+                    },
+                    "requests": {
+                        "type": "integer",
+                        "title": "Requests"
+                    },
+                    "server_errors": {
+                        "type": "integer",
+                        "title": "Server Errors",
+                        "description": "Responses with status 500 or above."
+                    },
+                    "latency_ms_p50": {
+                        "type": "number",
+                        "title": "Latency Ms P50",
+                        "description": "Median latency of the latest `latency_window` requests."
+                    },
+                    "latency_ms_p95": {
+                        "type": "number",
+                        "title": "Latency Ms P95",
+                        "description": "95th percentile latency of the latest `latency_window` requests."
+                    },
+                    "latency_ms_max": {
+                        "type": "number",
+                        "title": "Latency Ms Max",
+                        "description": "Slowest request since start."
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "method",
+                    "route",
+                    "requests",
+                    "server_errors",
+                    "latency_ms_p50",
+                    "latency_ms_p95",
+                    "latency_ms_max"
+                ],
+                "title": "RouteMetrics"
             },
             "RunInfo": {
                 "properties": {

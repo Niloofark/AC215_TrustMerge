@@ -42,9 +42,16 @@ def as_decision(review: dict, line: int) -> dict:
     }
 
 
+class ReviewLogFull(Exception):
+    """The run's review log has reached its size limit (TM_REVIEW_LOG_MAX_BYTES)."""
+
+
 class ReviewLog:
-    def __init__(self, reviews_dir: Path):
+    def __init__(self, reviews_dir: Path, max_bytes: int | None = None):
         self.reviews_dir = reviews_dir
+        # On the public deployment anyone can add reviews; the limit bounds the memory the log takes and the
+        # time every read spends parsing it.
+        self.max_bytes = max_bytes
         self._lock = threading.Lock()
 
     def _path(self, run_id: str) -> Path:
@@ -66,7 +73,10 @@ class ReviewLog:
         reviewer: str,
         comment: str | None,
     ) -> dict:
-        """Log one review and return it as `as_decision` reads it back."""
+        """Log one review and return it as `as_decision` reads it back.
+
+        Raises ReviewLogFull, and writes nothing, when the line would grow the log past max_bytes.
+        """
         review = {
             "schema_version": SCHEMA_VERSION,
             "run_id": run_id,
@@ -87,9 +97,14 @@ class ReviewLog:
             text = self._text(path)
             # Start on a new line even if another writer left the last line unfinished.
             prefix = "\n" if text and not text.endswith("\n") else ""
+            entry = prefix + json.dumps(review, ensure_ascii=False) + "\n"
+            if self.max_bytes is not None:
+                size = len(text.encode("utf-8")) + len(entry.encode("utf-8"))
+                if size > self.max_bytes:
+                    raise ReviewLogFull(run_id)
             line = (text + prefix).count("\n") + 1
             with path.open("a", encoding="utf-8") as fh:
-                fh.write(prefix + json.dumps(review, ensure_ascii=False) + "\n")
+                fh.write(entry)
         return as_decision(review, line)
 
     def all(self, run_id: str) -> list[dict]:
