@@ -122,6 +122,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             n_cells=len(run.cells),
             confidence_source=run.confidence_source,
             threshold=services.threshold(None, run),
+            default_threshold=services.threshold(None, run),
         )
 
     def live_decisions(svc: Services, run: Run) -> dict[str, dict]:

@@ -1738,6 +1738,11 @@
                         "type": "number",
                         "title": "Threshold",
                         "description": "In /runs: the run's default threshold (its run.json `threshold`, else the server's default). In /runs/{id}: the threshold applied."
+                    },
+                    "default_threshold": {
+                        "type": "number",
+                        "title": "Default Threshold",
+                        "description": "The run's own default threshold, applied when a request passes none (see `threshold`)."
                     }
                 },
                 "type": "object",
@@ -1750,7 +1755,8 @@
                     "n_entities",
                     "n_cells",
                     "confidence_source",
-                    "threshold"
+                    "threshold",
+                    "default_threshold"
                 ],
                 "title": "RunInfo"
             },
@@ -1804,6 +1810,11 @@
                         "title": "Threshold",
                         "description": "In /runs: the run's default threshold (its run.json `threshold`, else the server's default). In /runs/{id}: the threshold applied."
                     },
+                    "default_threshold": {
+                        "type": "number",
+                        "title": "Default Threshold",
+                        "description": "The run's own default threshold, applied when a request passes none (see `threshold`)."
+                    },
                     "attributes": {
                         "items": {
                             "type": "string"
@@ -1855,6 +1866,7 @@
                     "n_cells",
                     "confidence_source",
                     "threshold",
+                    "default_threshold",
                     "attributes",
                     "sources",
                     "counts",

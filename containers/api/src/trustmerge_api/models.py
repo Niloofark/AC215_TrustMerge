@@ -104,6 +104,9 @@ class RunInfo(BaseModel):
             "In /runs/{id}: the threshold applied."
         )
     )
+    default_threshold: float = Field(
+        description="The run's own default threshold, applied when a request passes none (see `threshold`)."
+    )
 
 
 class RunSummary(RunInfo):

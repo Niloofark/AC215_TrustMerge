@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { formatAccuracy, formatConfidence, formatMoney, formatPercent, formatValue, rawIfDifferent, shortRecordId, formatThreshold } from "./format";
+import {
+  formatAccuracy,
+  formatConfidence,
+  formatMoney,
+  formatPercent,
+  formatThreshold,
+  formatValue,
+  rawIfDifferent,
+  shortRecordId,
+} from "./format";
 
 describe("formatMoney", () => {
   it("uses T, B, M and K suffixes with one decimal", () => {

@@ -122,6 +122,9 @@ class TestRunThreshold:
         body = client.get("/api/runs/tiny", params={"threshold": 0.75}).json()
         assert body["threshold"] == 0.75
         assert body["counts"]["auto_accepted"] == 3
+        # The run's own default stays visible next to the applied threshold, for the app's reset button.
+        assert body["default_threshold"] == 0.5
+        assert client.get("/api/runs").json()[0]["default_threshold"] == 0.5
 
     def test_without_the_key_the_server_default_applies(self, client):
         # The fixture's run.json has no threshold, like runs written before fusion recorded one.

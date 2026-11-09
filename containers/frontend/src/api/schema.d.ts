@@ -640,6 +640,11 @@ export interface components {
              * @description In /runs: the run's default threshold (its run.json `threshold`, else the server's default). In /runs/{id}: the threshold applied.
              */
             threshold: number;
+            /**
+             * Default Threshold
+             * @description The run's own default threshold, applied when a request passes none (see `threshold`).
+             */
+            default_threshold: number;
         };
         /** RunSummary */
         RunSummary: {
@@ -667,6 +672,11 @@ export interface components {
              * @description In /runs: the run's default threshold (its run.json `threshold`, else the server's default). In /runs/{id}: the threshold applied.
              */
             threshold: number;
+            /**
+             * Default Threshold
+             * @description The run's own default threshold, applied when a request passes none (see `threshold`).
+             */
+            default_threshold: number;
             /** Attributes */
             attributes: string[];
             /** Sources */

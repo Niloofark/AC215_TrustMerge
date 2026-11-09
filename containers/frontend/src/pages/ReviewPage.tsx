@@ -103,7 +103,7 @@ export function ReviewPage() {
 
   const run = summary.data;
   // Undefined until the summary arrives, so nothing shows a threshold the run does not use.
-  const activeThreshold = threshold ?? run?.threshold;
+  const activeThreshold = threshold ?? run?.default_threshold;
   const sourceOrder = run?.sources.map((source) => source.name) ?? [];
   const filtered = attribute !== "" || q !== "";
 
@@ -127,17 +127,19 @@ export function ReviewPage() {
               <input
                 id="threshold"
                 type="range"
-                min={Math.min(THRESHOLD_MIN, run.threshold)}
+                min={THRESHOLD_MIN}
                 max={THRESHOLD_MAX}
                 step={THRESHOLD_STEP}
-                value={activeThreshold ?? run.threshold}
+                // The browser places the thumb on the nearest 0.01 step (0.957 shows at 0.96); the output and the
+                // counts use the exact value.
+                value={activeThreshold ?? run.default_threshold}
                 onChange={(event) => setThreshold(Number(event.target.value))}
                 title="Values at or above this confidence are accepted without review."
               />
-              <output htmlFor="threshold">{formatThreshold(activeThreshold ?? run.threshold)}</output>
-              {threshold !== undefined && threshold !== run.threshold && (
+              <output htmlFor="threshold">{formatThreshold(activeThreshold ?? run.default_threshold)}</output>
+              {threshold !== undefined && threshold !== run.default_threshold && (
                 <button type="button" className="button small" onClick={resetThreshold}>
-                  Use the run's default ({formatThreshold(run.threshold)})
+                  Use the run's default ({formatThreshold(run.default_threshold)})
                 </button>
               )}
             </div>
