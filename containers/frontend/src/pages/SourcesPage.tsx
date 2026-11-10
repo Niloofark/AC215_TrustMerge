@@ -47,7 +47,7 @@ export function SourcesPage() {
   const selectedIsPreview = selectedSource === "preview" && !!preview;
   const selected = sources.find((source) => `source:${source.name}` === selectedSource) ?? sources[0];
   const referenceColumns = selected ? columnsForSource(selected) : undefined;
-  const selectedIsAdded = !!selected?.columns;
+  const selectedIsAdded = !selectedIsPreview && !!selected?.columns?.length;
   const columns: DisplayColumn[] | undefined = selectedIsPreview
     ? preview?.columns.map((column) => ({
         name: column.name,
@@ -141,7 +141,7 @@ export function SourcesPage() {
 
           <section className="mapping-column" aria-labelledby="mapping-title">
             <h2 id="mapping-title" className="label">
-              {selectedFilename ? `${selectedIsPreview ? "Columns" : "Reference columns"} in ${selectedFilename}` : "Source columns"}
+              {selectedFilename ? `${selectedIsPreview || selectedIsAdded ? "Columns" : "Reference columns"} in ${selectedFilename}` : "Source columns"}
             </h2>
             {columns ? (
               <>
@@ -150,7 +150,7 @@ export function SourcesPage() {
                     <thead>
                       <tr>
                         <th scope="col">Column</th>
-                        <th scope="col">{selectedIsPreview ? "Sample values" : "Reference examples"}</th>
+                        {!selectedIsAdded && <th scope="col">{selectedIsPreview ? "Sample values" : "Reference examples"}</th>}
                         <th scope="col">Target attribute</th>
                       </tr>
                     </thead>
@@ -158,7 +158,7 @@ export function SourcesPage() {
                       {columns.map((column) => (
                         <tr key={column.name}>
                           <th scope="row" className="mono">{column.name}</th>
-                          <td className="samples">{column.examples.slice(0, 2).join(", ") || "—"}</td>
+                          {!selectedIsAdded && <td className="samples">{column.examples.slice(0, 2).join(", ") || "—"}</td>}
                           <td>
                             {column.attribute ? (
                               <>{titleOf(column.attribute)}{column.score !== undefined && <span className="mapping-score"> ({column.score.toFixed(2)})</span>}</>

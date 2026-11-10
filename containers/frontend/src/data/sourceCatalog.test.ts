@@ -35,5 +35,8 @@ describe("columnsForSource", () => {
     ]);
     expect(columnsForSource({ name: "forbes", n_records: 2000, columns: null })).toBe(referenceForSource("forbes"));
     expect(columnsForSource({ name: "unknown", n_records: 3, columns: null })).toBeUndefined();
+    // A mapping with no rows for the source says nothing: fall back as if there were none
+    expect(columnsForSource({ name: "forbes", n_records: 2000, columns: [] })).toBe(referenceForSource("forbes"));
+    expect(columnsForSource({ name: "unknown", n_records: 3, columns: [] })).toBeUndefined();
   });
 });

@@ -51,6 +51,6 @@ export function referenceForSource(name: string): SourceReference[] | undefined 
 /** The columns to show for a run's source: the ones a source added through the upload pipeline came with (and the
  * attribute each was mapped to, without examples), else the bundled MaDI reference, else none. */
 export function columnsForSource(source: SourceCount): SourceReference[] | undefined {
-  if (source.columns) return source.columns.map((column) => ({ name: column.name, attribute: column.attribute, examples: [] }));
+  if (source.columns?.length) return source.columns.map((column) => ({ name: column.name, attribute: column.attribute, examples: [] }));
   return referenceForSource(source.name);
 }
