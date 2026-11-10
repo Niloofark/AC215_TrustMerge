@@ -29,6 +29,19 @@ exit                                   # return to the host shell
 ```
 
 Results land in `data/normalized/` at the repo root.
+
+The folders are arguments, so the Agent Platform pipelines (`containers/ml-workflow`) can read the benchmark from
+one folder and a run's sources from another. With no arguments, the paths are the ones above:
+
+| Argument | Default | What it is |
+|---|---|---|
+| `--input-dir` | `/data/raw/madi/use cases/companies/base/input` | The benchmark input folder: `schemamatching/` (target schema, taxonomies, gold mapping) |
+| `--data-dir` | `<input-dir>/data` | The source CSVs, one per source, and their `<name>_metadata.json` |
+| `--mapping` | `/data/normalized/schema_mapping.csv` | The saved schema mapping (written there when Gemini makes one) |
+| `--output-dir` | `/data/normalized` | Where the normalized CSVs, `sources.json` and `manifest.json` go |
+
+The manifest's paths are relative to the folder these four share (`/data` for the defaults, so they read
+`data/...` as before).
 The source tables, normalized CSVs and cached schema mapping are intentionally committed so teammates can
 use them from a clean clone. After changing normalization, regenerate and commit the affected CSVs together
 with the code, `manifest.json` and `sources.json`. Other pipeline artifacts remain ignored unless explicitly

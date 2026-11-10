@@ -1,6 +1,7 @@
 """TrustMerge ingestion:
 
-    python cli.py    # Step 1: load the target schema and normalization spec
+    python cli.py [--input-dir DIR] [--data-dir DIR] [--mapping FILE] [--output-dir DIR]
+                          # Step 1: load the target schema and normalization spec
                           # Step 2: load every CSV in the data folder
                           # Step 3: schema matching with Gemini (or the saved mapping)
                           # Step 4: score the mapping against the gold mapping, if there is one
@@ -9,16 +10,24 @@
                           # Step 7: write one CSV per source
                           # Step 8: write sources.json and manifest.json (versioning.py)
 
-Nothing here knows the source files: each CSV in INPUT_DIR / "data" is a source, named after its file.
+Nothing here knows the source files: each CSV in the data folder is a source, named after its file.
 
-Outputs:
-    /data/normalized/schema_mapping.csv   the mapping from step 3; delete it to run Gemini again
-    /data/normalized/<name>.csv           record_id, source, then the target attributes the source has
-    /data/normalized/sources.json         per-source dates for fusion, from <name>_metadata.json
-    /data/normalized/manifest.json        code and data versions, and the sha256 of every file read and written
+Arguments (the defaults are the paths in the Compose and dev containers, where data/ is mounted at /data):
+    --input-dir   the benchmark input folder, with schemamatching/ (default INPUT_DIR)
+    --data-dir    the source CSVs and their <name>_metadata.json (default <input-dir>/data)
+    --mapping     the saved schema mapping (default MAPPING_PATH)
+    --output-dir  where the outputs go (default OUTPUT_DIR)
+
+Outputs (in the output folder):
+    schema_mapping.csv   the mapping from step 3 (by default at MAPPING_PATH); delete it to run Gemini again
+    <name>.csv           record_id, source, then the target attributes the source has
+    sources.json         per-source dates for fusion, from <name>_metadata.json
+    manifest.json        code and data versions, and the sha256 of every file read and written
 """
 
+import argparse
 import ast
+import os
 import json
 import re
 from pathlib import Path
@@ -48,10 +57,11 @@ GCP_LOCATION = "us-central1"
 # ---------------------------------------------------------------- Step 1
 
 
-def load_schema():
+def load_schema(input_dir=None):
     """Load the JSON Schema, the NormalizationSpec built from it, and an empty target DataFrame."""
     print("Step 1: load target schema and normalization spec")
-    schema_path = INPUT_DIR / "schemamatching" / "target_schema.json"
+    input_dir = INPUT_DIR if input_dir is None else Path(input_dir)
+    schema_path = input_dir / "schemamatching" / "target_schema.json"
     # Target columns with types and descriptions; the matcher shows these to Gemini (step 3)
     with open(schema_path) as f:
         target_schema = json.load(f)
@@ -74,11 +84,12 @@ def load_schema():
 # ---------------------------------------------------------------- Step 2
 
 
-def load_sources():
+def load_sources(data_dir=None):
     """Load every CSV in the data folder; each one is a source named after its file."""
     print("Step 2: load source datasets")
+    data_dir = INPUT_DIR / "data" if data_dir is None else Path(data_dir)
     sources = {}
-    for path in sorted((INPUT_DIR / "data").glob("*.csv")):
+    for path in sorted(data_dir.glob("*.csv")):
         df = load_csv(path)
         df.attrs["dataset_name"] = path.stem
         sources[path.stem] = df
@@ -89,12 +100,13 @@ def load_sources():
 # ---------------------------------------------------------------- Step 3
 
 
-def match_schemas(sources, target_schema, df_target):
+def match_schemas(sources, target_schema, df_target, mapping_path=None):
     """Map each source's columns to the target schema with Gemini, or reuse the saved mapping."""
     print("Step 3: schema matching")
-    if MAPPING_PATH.exists():
-        print(f"  using saved mapping {MAPPING_PATH} (delete it to run Gemini again)")
-        mapping = pd.read_csv(MAPPING_PATH)
+    mapping_path = MAPPING_PATH if mapping_path is None else Path(mapping_path)
+    if mapping_path.exists():
+        print(f"  using saved mapping {mapping_path} (delete it to run Gemini again)")
+        mapping = pd.read_csv(mapping_path)
         validate_mapping(mapping, sources, df_target)
         return mapping
 
@@ -121,9 +133,9 @@ def match_schemas(sources, target_schema, df_target):
 
     mapping = pd.concat(mappings, ignore_index=True)
     validate_mapping(mapping, sources, df_target)
-    MAPPING_PATH.parent.mkdir(parents=True, exist_ok=True)
-    mapping.to_csv(MAPPING_PATH, index=False)
-    print(f"  wrote {MAPPING_PATH}")
+    mapping_path.parent.mkdir(parents=True, exist_ok=True)
+    mapping.to_csv(mapping_path, index=False)
+    print(f"  wrote {mapping_path}")
     return mapping
 
 
@@ -162,9 +174,10 @@ def validate_mapping(mapping, sources, df_target):
 # ---------------------------------------------------------------- Step 4
 
 
-def evaluate_mapping(mapping):
+def evaluate_mapping(mapping, input_dir=None):
     """Score the mapping against the gold mapping, when the input has one."""
-    gold_path = INPUT_DIR / "schemamatching" / "sm_mapping_gold.json"
+    input_dir = INPUT_DIR if input_dir is None else Path(input_dir)
+    gold_path = input_dir / "schemamatching" / "sm_mapping_gold.json"
     if not gold_path.exists():
         print("Step 4: no gold mapping, skipping evaluation")
         return
@@ -297,14 +310,15 @@ def strip_legal_suffix(name):
     return name.strip()
 
 
-def normalize_sources(sources, spec):
+def normalize_sources(sources, spec, input_dir=None):
     """Normalize the values of every source. Runs on the target column names, so it works for any source."""
+    input_dir = INPUT_DIR if input_dir is None else Path(input_dir)
     print("Step 6: normalize values")
     # Countries: PyDI writes standard ISO names ("Russian Federation"); afterwards they are renamed to the
     # schema's country list ("Russia"), which the gold uses. Without an LLM, PyDI's own list lookup only
     # keeps exact matches, so it is replaced by the renaming below.
     country_list = spec.columns["country"].taxonomy_path if "country" in spec.columns else None
-    country_names = load_country_names(INPUT_DIR.parent / country_list) if country_list else None
+    country_names = load_country_names(input_dir.parent / country_list) if country_list else None
     spec.set_column("country", country_format="name")
 
     # Money is not rounded: some values look like billions ("2.8"), and rounding would hide that.
@@ -333,7 +347,7 @@ def normalize_sources(sources, spec):
         result = transform_dataframe(
             df,
             spec,
-            schema_base_path=str(INPUT_DIR.parent),  # the schema's taxonomy paths start at input/
+            schema_base_path=str(input_dir.parent),  # the schema's taxonomy paths start at input/
             taxonomy_cache_dir="output",  # PyDI's industry mapping file; data/raw is read-only
         )
         df = result.dataframe
@@ -364,37 +378,57 @@ def normalize_sources(sources, spec):
 # ---------------------------------------------------------------- Step 7
 
 
-def write_sources(sources):
+def write_sources(sources, output_dir=None):
     """Write one CSV per source: record_id, source, then the target attributes it has."""
     print("Step 7: write one CSV per source")
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    output_dir = OUTPUT_DIR if output_dir is None else Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
     for name, df in sources.items():
         # The id becomes record_id
         table = df.rename(columns={"id": "record_id"})
         table.insert(1, "source", name)
 
-        out_path = OUTPUT_DIR / f"{name}.csv"
+        out_path = output_dir / f"{name}.csv"
         table.to_csv(out_path, index=False)
         print(f"  {name}: {len(table):,} rows, columns={list(table.columns)} -> {out_path}")
 
 
-def main():
-    # Fail early with a clear message if data/ wasn't mounted
-    assert INPUT_DIR.exists(), f"Input folder not found: {INPUT_DIR} (is data/ mounted at /data?)"
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(description="TrustMerge ingestion: schema matching and normalization")
+    parser.add_argument("--input-dir", type=Path, default=INPUT_DIR,
+                        help="benchmark input folder with schemamatching/ (default %(default)s)")
+    parser.add_argument("--data-dir", type=Path, default=None,
+                        help="source CSVs and their <name>_metadata.json (default <input-dir>/data)")
+    parser.add_argument("--mapping", type=Path, default=MAPPING_PATH,
+                        help="saved schema mapping (default %(default)s)")
+    parser.add_argument("--output-dir", type=Path, default=OUTPUT_DIR,
+                        help="where the normalized sources go (default %(default)s)")
+    args = parser.parse_args(argv)
+    if args.data_dir is None:
+        args.data_dir = args.input_dir / "data"
+    return args
 
-    mapping_cached = MAPPING_PATH.exists()  # checked before step 3, which writes the mapping when it's missing
-    target_schema, spec, df_target = load_schema()
-    sources = load_sources()
-    mapping = match_schemas(sources, target_schema, df_target)
-    evaluate_mapping(mapping)
+
+def main(argv=None):
+    args = parse_args(argv)
+    # Fail early with a clear message if data/ wasn't mounted
+    assert args.input_dir.exists(), f"Input folder not found: {args.input_dir} (is data/ mounted at /data?)"
+
+    mapping_cached = args.mapping.exists()  # checked before step 3, which writes the mapping when it's missing
+    target_schema, spec, df_target = load_schema(args.input_dir)
+    sources = load_sources(args.data_dir)
+    mapping = match_schemas(sources, target_schema, df_target, args.mapping)
+    evaluate_mapping(mapping, args.input_dir)
     translated = translate_sources(sources, mapping, df_target)
-    normalized = normalize_sources(translated, spec)
-    write_sources(normalized)
+    normalized = normalize_sources(translated, spec, args.input_dir)
+    write_sources(normalized, args.output_dir)
     versioning.write_versioning(
-        data_dir=OUTPUT_DIR.parent,
-        input_dir=INPUT_DIR,
-        output_dir=OUTPUT_DIR,
-        mapping_path=MAPPING_PATH,
+        # Manifest paths are relative to the folder all of these share: /data for the defaults, as before
+        data_dir=Path(os.path.commonpath([args.input_dir, args.data_dir, args.output_dir, args.mapping])),
+        input_dir=args.input_dir,
+        sources_dir=args.data_dir,
+        output_dir=args.output_dir,
+        mapping_path=args.mapping,
         mapping_cached=mapping_cached,
         gemini_model=GEMINI_MODEL,
         target_schema=target_schema,

@@ -1,5 +1,7 @@
 """Offline ingestion tests. Run with `scripts/check.sh ingestion` from the repo root."""
 
+import json
+import shutil
 from pathlib import Path
 
 import numpy as np
@@ -129,3 +131,35 @@ def test_committed_mapping_matches_base_but_rejects_hard(monkeypatch):
         else:
             with pytest.raises(ValueError, match="missing source column"):
                 cli.match_schemas(sources, schema, target)
+
+
+REPO_DATA = Path(__file__).resolve().parents[2] / "data"
+BASE_INPUT = Path("madi/use cases/companies/base/input")
+
+
+def test_defaults_are_todays_paths():
+    args = cli.parse_args([])
+    assert (args.input_dir, args.data_dir, args.mapping, args.output_dir) == (
+        cli.INPUT_DIR, cli.INPUT_DIR / "data", cli.MAPPING_PATH, cli.OUTPUT_DIR)
+
+
+def test_main_reads_and_writes_the_given_folders(tmp_path):
+    # The benchmark's schema in one folder, as on the bucket's bench/; the sources and mapping in a work folder
+    bench_input = tmp_path / BASE_INPUT
+    shutil.copytree(REPO_DATA / "raw" / BASE_INPUT / "schemamatching", bench_input / "schemamatching")
+    shutil.copy(REPO_DATA / "raw/madi/SOURCE.md", tmp_path / "madi/SOURCE.md")
+    work = tmp_path / "work"
+    (work / "input/data").mkdir(parents=True)
+    (work / "input/data/example.csv").write_text("uri,company\nexample:1,Example Inc.\n")
+    pd.DataFrame(
+        [("example", "uri", "target_schema", "id"), ("example", "company", "target_schema", "name")],
+        columns=["source_dataset", "source_column", "target_dataset", "target_column"],
+    ).to_csv(work / "input/schema_mapping.csv", index=False)
+
+    cli.main(["--input-dir", str(bench_input), "--data-dir", str(work / "input/data"),
+              "--mapping", str(work / "input/schema_mapping.csv"), "--output-dir", str(work / "normalized")])
+
+    written = pd.read_csv(work / "normalized/example.csv")
+    assert written.to_dict("records") == [{"record_id": "example:1", "source": "example", "name": "Example"}]
+    manifest = json.loads((work / "normalized/manifest.json").read_text())
+    assert all(key.startswith("data/") for key in manifest["inputs"])
