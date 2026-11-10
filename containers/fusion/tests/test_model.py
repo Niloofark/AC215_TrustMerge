@@ -219,7 +219,7 @@ def test_a_bench_missing_one_value_check_file_is_refused_or_warned_about(tmp_pat
     folder = tmp_path / "bench" / "use cases" / "companies" / "base" / "input" / "schemamatching"
     folder.mkdir(parents=True)
     (folder / "target_schema.json").write_text("{}")
-    with pytest.raises(FileNotFoundError, match="MaDI-Bench"):
+    with pytest.raises(FileNotFoundError, match="CLDR_Country_Taxonomy.csv"):
         schema_source(tmp_path / "bench", required=True)
     with caplog.at_level("WARNING"):
         assert schema_source(tmp_path / "bench") is None

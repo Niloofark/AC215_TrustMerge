@@ -139,9 +139,9 @@ def schema_source(bench: str | Path, required: bool = False) -> Path | None:
     if problem is None:
         return src
     if required:
-        raise FileNotFoundError(f"MaDI-Bench not found at {bench} ({problem}): --bench must point at the benchmark, "
-                                "whose value checks go into the model folder for fusion-serve") from problem
-    log.warning("MaDI-Bench not found at %s (%s): the model folder has no schema files", bench, problem)
+        raise FileNotFoundError(f"MaDI-Bench value checks missing at {bench} ({problem}): --bench must point at the "
+                                "benchmark, whose value checks go into the model folder for fusion-serve") from problem
+    log.warning("MaDI-Bench value checks missing at %s (%s): the model folder has no schema files", bench, problem)
     return None
 
 
