@@ -30,6 +30,20 @@ describe("defaultRun", () => {
   });
 });
 
+describe("runs that added a source", () => {
+  const added = { run_id: "20261111-1530_calibrated_validation_pipeline", method: "Fusion calibrated", created_at: "2026-11-11T15:45:00+00:00", is_sample: false, added_source: "acme", started_from: "app" as const };
+
+  it("never opens one by default, whatever its run ID", () => {
+    expect(defaultRun([sample, older, newer, added])).toBe(newer);
+  });
+
+  it("labels them with the source they added and where they were started", () => {
+    expect(runLabel(added)).toBe("Fusion calibrated · 20261111-1530_calibrated_validation_pipeline · adds acme (from the app)");
+    expect(runLabel({ ...added, started_from: "terminal" as const })).toBe(
+      "Fusion calibrated · 20261111-1530_calibrated_validation_pipeline · adds acme");
+  });
+});
+
 describe("runLabel", () => {
   it("names the run so fusion runs with the same method differ", () => {
     expect(runLabel(newer)).toBe("Fusion tuned rules · 20261020-2100_tuned_validation_pipeline");

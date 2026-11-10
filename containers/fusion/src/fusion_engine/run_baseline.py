@@ -138,6 +138,19 @@ def _matching_pairs(membership_path: Path, source: str) -> dict[str, dict[str, o
             if source in pair.split("__")}
 
 
+def _added_source_columns(normalized_dir: Path, source: str) -> list[dict[str, str]]:
+    """The added source's columns and the attributes they were mapped to, from the schema mapping ingestion wrote
+    next to the normalized sources (empty when there is none), so the app can show them."""
+    path = normalized_dir / "schema_mapping.csv"
+    if not path.is_file():
+        return []
+    mapping = pd.read_csv(path, dtype=str, keep_default_na=False)
+    if not {"source_dataset", "source_column", "target_column"} <= set(mapping.columns):
+        return []
+    rows = mapping[mapping["source_dataset"] == source]
+    return [{"name": r.source_column, "attribute": r.target_column} for r in rows.itertuples(index=False)]
+
+
 def _added_source_text(source: str, started_from: str, pairs: dict[str, dict[str, object]]) -> str:
     """One more sentence for run.json's description, e.g. 'Adds the source acme (from the app); ...'."""
     where = "from the app" if started_from == "app" else "from the terminal"
@@ -374,7 +387,8 @@ def main(argv: list[str] | None = None) -> Path:
     if args.added_source:
         run_info.update(added_source=args.added_source, started_from=args.started_from,
                         matching_pairs=_matching_pairs(Path(membership_path), args.added_source)
-                        if membership_path else {})
+                        if membership_path else {},
+                        added_source_columns=_added_source_columns(Path(args.normalized_dir), args.added_source))
         run_info["description"] += " " + _added_source_text(args.added_source, args.started_from,
                                                             run_info["matching_pairs"])
     (out / "run.json").write_text(json.dumps(run_info, indent=2), encoding="utf-8")

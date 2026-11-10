@@ -56,9 +56,18 @@ class SchemaAttribute(BaseModel):
     required: bool
 
 
+class SourceColumn(BaseModel):
+    name: str = Field(description="The column's name in the source's CSV.")
+    attribute: str | None = Field(description='The attribute it was mapped to ("id" for record IDs).')
+
+
 class SourceCount(BaseModel):
     name: str
     n_records: int
+    columns: list[SourceColumn] | None = Field(
+        default=None,
+        description="For the source a run added with the upload pipeline: its columns and their attributes.",
+    )
 
 
 class Counts(BaseModel):
@@ -106,6 +115,12 @@ class RunInfo(BaseModel):
     )
     default_threshold: float = Field(
         description="The run's own default threshold, applied when a request passes none (see `threshold`)."
+    )
+    added_source: str | None = Field(
+        default=None, description="The source the upload pipeline added to make this run, if it did."
+    )
+    started_from: Literal["app", "terminal"] | None = Field(
+        default=None, description="Where that upload run was started."
     )
 
 

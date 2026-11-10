@@ -645,6 +645,16 @@ export interface components {
              * @description The run's own default threshold, applied when a request passes none (see `threshold`).
              */
             default_threshold: number;
+            /**
+             * Added Source
+             * @description The source the upload pipeline added to make this run, if it did.
+             */
+            added_source?: string | null;
+            /**
+             * Started From
+             * @description Where that upload run was started.
+             */
+            started_from?: ("app" | "terminal") | null;
         };
         /** RunSummary */
         RunSummary: {
@@ -677,6 +687,16 @@ export interface components {
              * @description The run's own default threshold, applied when a request passes none (see `threshold`).
              */
             default_threshold: number;
+            /**
+             * Added Source
+             * @description The source the upload pipeline added to make this run, if it did.
+             */
+            added_source?: string | null;
+            /**
+             * Started From
+             * @description Where that upload run was started.
+             */
+            started_from?: ("app" | "terminal") | null;
             /** Attributes */
             attributes: string[];
             /** Sources */
@@ -705,12 +725,30 @@ export interface components {
             /** Required */
             required: boolean;
         };
+        /** SourceColumn */
+        SourceColumn: {
+            /**
+             * Name
+             * @description The column's name in the source's CSV.
+             */
+            name: string;
+            /**
+             * Attribute
+             * @description The attribute it was mapped to ("id" for record IDs).
+             */
+            attribute: string | null;
+        };
         /** SourceCount */
         SourceCount: {
             /** Name */
             name: string;
             /** N Records */
             n_records: number;
+            /**
+             * Columns
+             * @description For the source a run added with the upload pipeline: its columns and their attributes.
+             */
+            columns?: components["schemas"]["SourceColumn"][] | null;
         };
         /** SourcePreview */
         SourcePreview: {

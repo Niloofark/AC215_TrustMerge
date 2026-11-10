@@ -20,7 +20,12 @@ def _with_acme(tmp_path):
     shutil.copytree(FIXTURES / "normalized", folder)
     pd.DataFrame([{"record_id": "acme:1", "source": "acme", "name": "Volkswagen AG", "country": "Germany"}]).to_csv(
         folder / "acme.csv", index=False)
-    (folder / "schema_mapping.csv").write_text("source_dataset,source_column,target_dataset,target_column\n")
+    (folder / "schema_mapping.csv").write_text(
+        "source_dataset,source_column,target_dataset,target_column,score,notes\n"
+        "forbes,Company,target_schema,name,0.95,llm_based_matching\n"
+        "acme,ref,target_schema,id,1.0,confirmed\n"
+        "acme,company_name,target_schema,name,1.0,confirmed\n"
+        "acme,hq_country,target_schema,country,1.0,confirmed\n")
     return folder
 
 
@@ -54,6 +59,10 @@ def test_a_run_with_an_added_source_records_it_in_run_json(tmp_path):
     assert "Adds the source acme (from the app)" in info["description"]
     assert "borrowed from dbpedia__forbes" in info["description"]
     assert "acme" in set(pd.read_csv(out / "candidates.csv")["source"])
+    # The columns of the added source and the attributes they were mapped to, from the mapping ingestion used
+    assert info["added_source_columns"] == [{"name": "ref", "attribute": "id"},
+                                            {"name": "company_name", "attribute": "name"},
+                                            {"name": "hq_country", "attribute": "country"}]
 
 
 def test_a_run_without_an_added_source_has_no_such_fields(tmp_path):
@@ -62,7 +71,8 @@ def test_a_run_without_an_added_source_has_no_such_fields(tmp_path):
         "--normalized-dir", str(FIXTURES / "normalized"), "--membership", str(FIXTURES / "membership.csv"),
         "--pairs", str(FIXTURES / "pairs.csv"), "--out-root", str(tmp_path / "runs"),
         "--run-id", "20261111-1530_tuned_none_pipeline", "--bench", str(tmp_path / "no-bench"), "--n-boot", "20"])
-    assert not {"added_source", "started_from", "matching_pairs"} & set(json.loads((out / "run.json").read_text()))
+    assert not {"added_source", "started_from", "matching_pairs", "added_source_columns"} & set(
+        json.loads((out / "run.json").read_text()))
 
 
 def test_started_from_needs_an_added_source():

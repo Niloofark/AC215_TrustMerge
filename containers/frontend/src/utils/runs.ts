@@ -1,15 +1,17 @@
 import type { RunInfo } from "../api/client";
 
-type RunChoice = Pick<RunInfo, "run_id" | "method" | "created_at" | "is_sample">;
+type RunChoice = Pick<RunInfo, "run_id" | "method" | "created_at" | "is_sample"> &
+  Partial<Pick<RunInfo, "added_source" | "started_from">>;
 
 function createdTime(run: RunChoice): number {
   const time = run.created_at ? Date.parse(run.created_at) : NaN;
   return Number.isNaN(time) ? -Infinity : time;
 }
 
-/** Runs of the upload pipeline (a source added from the app or the terminal) are named `upload-<time>-<id>`. */
-export function isUploadRun(run: Pick<RunInfo, "run_id">): boolean {
-  return run.run_id.startsWith("upload-");
+/** A run of the upload pipeline (a source added from the app or the terminal): its run.json names the added
+ * source, and its ID is `upload-<time>-<id>`. */
+export function isUploadRun(run: Pick<RunInfo, "run_id"> & Partial<Pick<RunInfo, "added_source">>): boolean {
+  return run.run_id.startsWith("upload-") || !!run.added_source;
 }
 
 /** The newest pipeline run, so the app opens on what `scripts/pipeline.sh run` just wrote; the sample only when nothing else exists.
@@ -24,5 +26,6 @@ export function defaultRun<T extends RunChoice>(runs: T[] | undefined): T | unde
 
 /** Fusion runs share a method name, so the run id tells them apart. */
 export function runLabel(run: RunChoice): string {
-  return `${run.method} · ${run.run_id}${run.is_sample ? " (sample)" : ""}`;
+  const added = run.added_source ? ` · adds ${run.added_source}${run.started_from === "app" ? " (from the app)" : ""}` : "";
+  return `${run.method} · ${run.run_id}${added}${run.is_sample ? " (sample)" : ""}`;
 }
