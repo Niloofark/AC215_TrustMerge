@@ -246,9 +246,10 @@ PY
         started_from="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["started_from"])' \
             "$work/cloud/run.json")"
         echo "== rerunning the three steps locally with the images tagged $tag"
-        commands="$(ml_workflow bash -c "python cli.py --upload_pipeline --compile_only >/dev/null && \
-            python cli.py --local_commands --template compiled/upload_pipeline.yaml --run_id $run_id \
-                --source_name $source --started_from $started_from")"
+        # The values are arguments of bash -c, never part of its script
+        commands="$(ml_workflow bash -c 'python cli.py --upload_pipeline --compile_only >/dev/null &&
+            python cli.py --local_commands --template compiled/upload_pipeline.yaml --run_id "$1" \
+                --source_name "$2" --started_from "$3"' _ "$run_id" "$source" "$started_from")"
         registry_login
         LOCAL_GCS="$gcs" bash -ec "$commands"
         docker logout "$REGISTRY_URL" >/dev/null

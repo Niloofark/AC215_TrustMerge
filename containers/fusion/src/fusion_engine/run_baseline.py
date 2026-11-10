@@ -128,7 +128,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 MATCHING_FIELDS = ("mode", "borrowed_from", "cutoff", "prior", "training_pairs")
 
 
-def _matching_pairs(membership_path: Path, source: str) -> dict:
+def _matching_pairs(membership_path: Path, source: str) -> dict[str, dict[str, object]]:
     """How matching paired the added source: its pairs' entries of metrics.json next to the membership file."""
     metrics_path = membership_path.parent / "metrics.json"
     if not metrics_path.is_file():
@@ -138,7 +138,7 @@ def _matching_pairs(membership_path: Path, source: str) -> dict:
             if source in pair.split("__")}
 
 
-def _added_source_text(source: str, started_from: str, pairs: dict) -> str:
+def _added_source_text(source: str, started_from: str, pairs: dict[str, dict[str, object]]) -> str:
     """One more sentence for run.json's description, e.g. 'Adds the source acme (from the app); ...'."""
     where = "from the app" if started_from == "app" else "from the terminal"
     borrowed = [f"{pair}: borrowed from {m['borrowed_from']}" for pair, m in pairs.items() if m["mode"] == "borrowed"]

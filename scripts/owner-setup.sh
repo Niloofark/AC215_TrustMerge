@@ -5,6 +5,11 @@
 #
 #   bash scripts/owner-setup.sh
 #   NILOOFAR_EMAIL=<her Google account> bash scripts/owner-setup.sh   # also lets her add the W&B key
+#   WITH_API_UPLOADS=1 bash scripts/owner-setup.sh   # once the API starts upload runs itself (not yet)
+#
+# Without WITH_API_UPLOADS, the API's account (tm-run) gets nothing here. With it, tm-run may start pipeline runs
+# as tm-train, and tm-train can write both buckets and read the W&B key, so the conditional write grant on
+# pipeline/ is not the real limit on what a compromised API could do: grant it only when the API needs it.
 #
 # Nothing secret is read or printed: the W&B key is added to Secret Manager by its owner.
 set -euo pipefail
@@ -40,7 +45,6 @@ project_role() {   # member role
 }
 project_role "serviceAccount:$TRAIN_SA" roles/aiplatform.user     # run pipeline steps and custom training jobs
 project_role "serviceAccount:$TRAIN_SA" roles/logging.logWriter   # step and job logs
-project_role "serviceAccount:$RUN_SA" roles/aiplatform.user       # the API starts upload runs and calls Gemini
 project_role "serviceAccount:$DEPLOYER" roles/aiplatform.user     # start runs from the terminal
 
 echo "== data bucket"
@@ -48,14 +52,7 @@ gcloud storage buckets add-iam-policy-binding "$DATA_BUCKET" --member="serviceAc
     --role=roles/storage.objectAdmin --format='value(etag)' >/dev/null
 gcloud storage buckets add-iam-policy-binding "$DATA_BUCKET" --member="serviceAccount:$TRAIN_SA" \
     --role=roles/storage.legacyBucketReader --format='value(etag)' >/dev/null
-gcloud storage buckets add-iam-policy-binding "$DATA_BUCKET" --member="serviceAccount:$RUN_SA" \
-    --role=roles/storage.legacyBucketReader --format='value(etag)' >/dev/null
-# The API writes only the pipeline work folders (pipeline/<run_id>/); it keeps reading the rest through its mount.
-gcloud storage buckets add-iam-policy-binding "$DATA_BUCKET" --member="serviceAccount:$RUN_SA" \
-    --role=roles/storage.objectUser \
-    --condition='expression=resource.name.startsWith("projects/_/buckets/trustmerge-data/objects/pipeline/"),title=api-writes-pipeline-folders' \
-    --format='value(etag)' >/dev/null
-echo "  tm-train: objectAdmin, legacyBucketReader; tm-run: legacyBucketReader, objectUser on pipeline/"
+echo "  tm-train: objectAdmin, legacyBucketReader"
 
 echo "== models bucket"
 gcloud storage buckets add-iam-policy-binding "$MODELS_BUCKET" --member="serviceAccount:$TRAIN_SA" \
@@ -72,11 +69,26 @@ gcloud artifacts repositories add-iam-policy-binding "$REPOSITORY" --location "$
 echo "  tm-train: artifactregistry.reader"
 
 echo "== acting as tm-train"
-for member in "serviceAccount:$RUN_SA" "serviceAccount:$DEPLOYER" "serviceAccount:$TRAIN_SA"; do
+for member in "serviceAccount:$DEPLOYER" "serviceAccount:$TRAIN_SA"; do
     gcloud iam service-accounts add-iam-policy-binding "$TRAIN_SA" --project "$PROJECT" \
         --member="$member" --role=roles/iam.serviceAccountUser --format='value(etag)' >/dev/null
     echo "  serviceAccountUser on tm-train -> $member"
 done
+
+if [ "${WITH_API_UPLOADS:-}" = 1 ]; then
+    echo "== the API starts upload runs (tm-run)"
+    project_role "serviceAccount:$RUN_SA" roles/aiplatform.user   # start pipeline runs, call Gemini
+    gcloud storage buckets add-iam-policy-binding "$DATA_BUCKET" --member="serviceAccount:$RUN_SA" \
+        --role=roles/storage.legacyBucketReader --format='value(etag)' >/dev/null
+    # The API writes only the pipeline work folders (pipeline/<run_id>/); it keeps reading the rest through its mount
+    gcloud storage buckets add-iam-policy-binding "$DATA_BUCKET" --member="serviceAccount:$RUN_SA" \
+        --role=roles/storage.objectUser \
+        --condition='expression=resource.name.startsWith("projects/_/buckets/trustmerge-data/objects/pipeline/"),title=api-writes-pipeline-folders' \
+        --format='value(etag)' >/dev/null
+    gcloud iam service-accounts add-iam-policy-binding "$TRAIN_SA" --project "$PROJECT" \
+        --member="serviceAccount:$RUN_SA" --role=roles/iam.serviceAccountUser --format='value(etag)' >/dev/null
+    echo "  tm-run: aiplatform.user, legacyBucketReader, objectUser on pipeline/, serviceAccountUser on tm-train"
+fi
 
 echo "== W&B secret"
 if ! gcloud secrets describe "$SECRET" --project "$PROJECT" >/dev/null 2>&1; then
@@ -95,14 +107,18 @@ gcloud secrets versions list "$SECRET" --project "$PROJECT" --format='table(name
 echo "== 30-day rule for upload runs"
 current=$(gcloud storage buckets describe "$DATA_BUCKET" --format='json(lifecycle_config)')
 echo "$current"
-if [[ "$current" == *'"rule"'* && "$current" != *upload-* ]]; then
+if [[ "$current" == *upload-* ]]; then
+    # Already set, perhaps merged by hand with other rules: rewriting it would drop those
+    echo "  the bucket already has the upload rule"
+elif [[ "$current" == *'"rule"'* ]]; then
     echo "The bucket has other lifecycle rules: merge them by hand" >&2
     exit 1
+else
+    # A real file: gcloud in Cloud Shell cannot read a <(...) pipe
+    rule_file="$(mktemp)"
+    trap 'rm -f "$rule_file"' EXIT
+    printf '%s' "$LIFECYCLE" > "$rule_file"
+    gcloud storage buckets update "$DATA_BUCKET" --lifecycle-file="$rule_file"
 fi
-# A real file: gcloud in Cloud Shell cannot read a <(...) pipe
-rule_file="$(mktemp)"
-trap 'rm -f "$rule_file"' EXIT
-printf '%s' "$LIFECYCLE" > "$rule_file"
-gcloud storage buckets update "$DATA_BUCKET" --lifecycle-file="$rule_file"
 
 echo "owner setup done"

@@ -25,6 +25,7 @@ import csv
 import io
 import os
 import random
+import re
 import secrets
 import shlex
 import string
@@ -92,8 +93,8 @@ def submit(
     path: Path,
     display_name: str,
     job_id: str | None = None,
-    parameter_values: dict | None = None,
-    labels: dict | None = None,
+    parameter_values: dict[str, str] | None = None,
+    labels: dict[str, str] | None = None,
 ) -> None:
     """Run a compiled pipeline on Agent Platform as tm-train, with caching off, and wait for it."""
     aip.init(project=GCP_PROJECT, location=GCP_REGION, staging_bucket=f"gs://{GCS_BUCKET_NAME}")
@@ -166,11 +167,12 @@ def configure(task, name: str, tag: str, cpu: str = "4", memory: str = "16G"):
 
 
 def new_stamp(now: datetime | None = None) -> str:
-    return f"{(now or datetime.now(UTC)):%Y%m%d-%H%M}"
+    """A training run's stamp, to the second, so two runs started in the same minute don't collide."""
+    return f"{(now or datetime.now(UTC)):%Y%m%d-%H%M%S}"
 
 
 def training_paths(stamp: str) -> dict[str, str]:
-    """The training run's work folder, fusion run and model folder (stamp: %Y%m%d-%H%M, UTC)."""
+    """The training run's work folder, fusion run and model folder (stamp: %Y%m%d-%H%M%S, UTC)."""
     work = f"{WORK}/train-{stamp}"
     run_id = f"{stamp}_tuned_validation_pipeline"
     return {
@@ -233,6 +235,19 @@ def training_step_pipeline(tag: str, stamp: str, step: str):
         training_tasks(tag, stamp, only=step)
 
     return pipeline
+
+
+SOURCE_NAME = re.compile(r"^[a-z0-9]+(?:_[a-z0-9]+)*$")
+
+
+def source_name(raw: str) -> str:
+    """A new source's name, lowercased: letters, digits and single underscores, at most 40 characters, and not
+    schema_mapping. It becomes a file name, part of every pair's name (a__b) and a Vertex AI label value."""
+    name = raw.strip().lower()
+    if not SOURCE_NAME.match(name) or len(name) > 40 or name == "schema_mapping":
+        raise ValueError(f"source name {raw!r}: use letters, digits and single underscores (at most 40), "
+                         "not schema_mapping")
+    return name
 
 
 def new_run_id(now: datetime, suffix: str) -> str:
@@ -374,7 +389,8 @@ def main(argv=None):
     parser.add_argument("--template", type=Path, help="Compiled pipeline YAML, for --local_commands")
     parser.add_argument("--run_id", help="Run ID, for --local_commands")
     parser.add_argument("--source_name", help="Source name, for --local_commands")
-    parser.add_argument("--started_from", default="terminal", help="app or terminal, for --local_commands")
+    parser.add_argument("--started_from", choices=["app", "terminal"], default="terminal",
+                        help="Where the run was started, for --local_commands")
     parser.add_argument("--smoke", action="store_true", help="One-step pipeline that checks the /gcs/ mount")
     parser.add_argument("--image", help="Image for --smoke, e.g. the deployed API image")
     parser.add_argument("--tag", default=IMAGE_TAG, help="Tag of the team's images (default $IMAGE_TAG)")
@@ -413,6 +429,10 @@ def main(argv=None):
         if not args.compile_only:
             if not (args.csv and args.source):
                 parser.error("--upload_pipeline needs --csv and --source (or --compile_only)")
+            try:
+                args.source = source_name(args.source)
+            except ValueError as e:
+                parser.error(str(e))
             from google.cloud import storage
 
             run_id = new_run_id(datetime.now(UTC), secrets.token_hex(2))

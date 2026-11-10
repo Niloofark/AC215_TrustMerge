@@ -27,7 +27,9 @@ import os
 import tempfile
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 
@@ -37,7 +39,7 @@ DEFAULT_PROJECT = "trustmerge"
 METADATA_TOKEN_URL = "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token"
 
 
-def read_secret(name: str, urlopen=urllib.request.urlopen) -> str:
+def read_secret(name: str, urlopen: Callable[..., Any] = urllib.request.urlopen) -> str:
     """The value of a Secret Manager version, read with the machine's service account (standard library only)."""
     request = urllib.request.Request(METADATA_TOKEN_URL, headers={"Metadata-Flavor": "Google"})
     with urlopen(request, timeout=10) as response:
@@ -48,7 +50,7 @@ def read_secret(name: str, urlopen=urllib.request.urlopen) -> str:
         return base64.b64decode(json.load(response)["payload"]["data"]).decode()
 
 
-def ensure_api_key(urlopen=urllib.request.urlopen) -> None:
+def ensure_api_key(urlopen: Callable[..., Any] = urllib.request.urlopen) -> None:
     """Set WANDB_API_KEY from Secret Manager when it is unset and WANDB_API_KEY_SECRET names a secret version."""
     name = os.environ.get("WANDB_API_KEY_SECRET")
     if os.environ.get("WANDB_API_KEY") or not name:

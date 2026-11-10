@@ -14,7 +14,9 @@ Ingestion → Matching → Fusion (tuned, validation) → Features → Training,
 - It wrote the model folder `gs://trustmerge-models/20261110-0242_tuned_validation_pipeline__logreg/` (`model.joblib`,
   `model.json`, `metrics.json`, `tuned_rules.json`, coefficients, curves, out-of-fold predictions).
 - The model matches the one trained locally from the same code on run `20261026-2241_tuned_validation_pipeline`: 992
-  labelled candidates, frozen threshold 0.957, 135 values auto-accepted at 5% error, ECE 0.029.
+  labelled candidates, frozen threshold 0.957, 135 values auto-accepted at 5% error, ECE 0.029. These are out-of-fold
+  scores on the benchmark's validation companies (gold `validation_set.xml`), the same companies the threshold was
+  frozen and the rules tuned on: validation results, not held-out ones.
 
 ## Upload pipeline: `upload-20261110-024317-0d48`
 

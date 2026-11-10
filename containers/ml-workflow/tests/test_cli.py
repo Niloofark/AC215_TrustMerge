@@ -6,6 +6,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 
+import pytest
 import yaml
 
 import cli
@@ -234,3 +235,31 @@ def test_local_commands_repeat_the_cloud_arguments(tmp_path, monkeypatch):
         assert "{{" not in line
     assert "upload-20261111-153012-ab12" in lines[2] and "acme" in lines[2]
     assert lines[0].index("ingestion:") < len(lines[0]) and "fusion:" in lines[2]
+
+
+def test_the_training_component_installs_the_locked_sdk(tmp_path, monkeypatch):
+    lock = (Path(__file__).resolve().parents[1] / "uv.lock").read_text()
+    locked = re.search(r'name = "google-cloud-aiplatform"\nversion = "([^"]+)"', lock).group(1)
+    compiled(tmp_path, monkeypatch, cli.training_pipeline(TAG, STAMP), "t")
+    text = (tmp_path / "compiled/t.yaml").read_text()
+    assert f"google-cloud-aiplatform=={locked}" in text
+    assert "google-cloud-aiplatform>=" not in text
+
+
+def test_training_runs_started_in_the_same_minute_get_different_ids():
+    assert cli.new_stamp(datetime(2026, 11, 11, 15, 30, 12)) == "20261111-153012"
+    assert cli.new_stamp(datetime(2026, 11, 11, 15, 30, 12)) != cli.new_stamp(datetime(2026, 11, 11, 15, 30, 48))
+
+
+def test_source_names_are_checked_before_anything_is_uploaded():
+    assert cli.source_name(" Acme_Corp ") == "acme_corp"
+    assert cli.source_name("forbes") == "forbes"  # replaces the benchmark's Forbes in that run
+    for bad in ("Acme Corp", "a__b", "_acme", "acme_", "schema_mapping", "acme.v2", "", "a" * 41):
+        with pytest.raises(ValueError):
+            cli.source_name(bad)
+
+
+def test_started_from_is_app_or_terminal():
+    with pytest.raises(SystemExit):
+        cli.main(["--local_commands", "--template", "t.yaml", "--run_id", RID, "--source_name", "acme",
+                  "--started_from", "somewhere"])

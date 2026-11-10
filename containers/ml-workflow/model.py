@@ -9,7 +9,8 @@ The W&B key is not passed: the job gets the secret's name and fusion reads the k
 from kfp import dsl
 
 
-@dsl.component(base_image="python:3.12-slim", packages_to_install=["google-cloud-aiplatform>=1.120.0"])
+# The SDK version locked in uv.lock (a test keeps them in step), so every run installs the same one
+@dsl.component(base_image="python:3.12-slim", packages_to_install=["google-cloud-aiplatform==2.7.0"])
 def model_training(
     project: str,
     location: str,
