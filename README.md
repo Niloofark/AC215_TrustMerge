@@ -61,6 +61,7 @@ TrustMerge works on tables, not text or images, so the course's track for vision
 | `containers/fusion` | Fusion baselines, per-value confidence, accept/review decisions, thresholds, and error analysis ([README](containers/fusion/README.md)) |
 | `containers/evaluation` | The grader: scores fusion runs and matching output against the MaDI-Bench gold with the benchmark's own scorer ([README](containers/evaluation/README.md)) |
 | `containers/matching` | Entity matching: a Splink model per pair of sources, then clusters of records of the same company ([README](containers/matching/README.md)) |
+| `containers/ml-workflow` | Kubeflow pipelines that run the containers above on Agent Platform (Vertex AI): the training pipeline and the upload pipeline ([README](containers/ml-workflow/README.md)) |
 | `containers/api` | FastAPI service: runs, review queue, decisions, provenance export ([README](containers/api/README.md)) |
 | `containers/frontend` | React review app ([README](containers/frontend/README.md)) |
 | `data/raw/madi/` | Committed MaDI-Bench inputs at the team-pinned revision ([provenance](data/raw/madi/SOURCE.md)) |

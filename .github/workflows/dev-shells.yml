@@ -38,7 +38,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [ingestion, matching, fusion, evaluation, api, frontend]
+        part: [ingestion, matching, fusion, evaluation, ml-workflow, api, frontend]
     steps:
       - uses: actions/checkout@v4
         with:

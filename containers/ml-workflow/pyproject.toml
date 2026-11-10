@@ -1,0 +1,23 @@
+[project]
+name = "trustmerge-ml-workflow"
+version = "0.1.0"
+description = "TrustMerge ML workflow: Kubeflow pipelines that run the team's containers on Agent Platform (Vertex AI)"
+readme = "README.md"
+# 3.12 like the other Python parts
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    # Same floors as the course's ml-workflow (dlops-io/ml-workflow, src/workflow)
+    "google-cloud-aiplatform>=1.120.0",
+    "kfp>=2.14.6",
+]
+
+[dependency-groups]
+dev = ["pytest>=8.0"]
+
+[tool.uv]
+# Scripts, not a package: cli.py and model.py run from this folder
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

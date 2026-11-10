@@ -27,6 +27,8 @@ Usage: scripts/deploy.sh <command>   (-h for this help)
   smoke                    call /api/health, /api/runs and /api/metrics on the deployed service
   grant <member>           let a member call a private service, e.g. user:tf@example.edu
   logs [n]                 show the service's last n request log entries (default 20)
+  pipeline-smoke           run a one-step pipeline on Agent Platform with the deployed API image: it lists
+                           runs/ and writes a file under pipeline/smoke/ through the /gcs/ mount
 
 Settings (environment): TM_GCP_PROJECT (trustmerge), TM_GCP_REGION (us-central1), TM_SERVICE (trustmerge-api),
 TM_REGISTRY_REPO (trustmerge), TM_RUNS_BUCKET (trustmerge-data), TM_RUNTIME_SA (tm-run@<project>...).
@@ -67,6 +69,33 @@ gcloud_run() {
              exit 1
          fi
          "$@"' gcloud "$@"
+}
+
+# Images are tagged with the commit, plus -dirty when a part the pipelines or the API run has uncommitted changes.
+image_tag() {
+    local tag
+    tag="$(git rev-parse --short=12 HEAD)"
+    if [ -n "$(git status --porcelain -- containers/api containers/ingestion containers/matching containers/fusion \
+            containers/ml-workflow)" ]; then
+        tag="$tag-dirty"
+    fi
+    echo "$tag"
+}
+
+# Sign Docker in to Artifact Registry with a short-lived access token, so the key itself is never stored in
+# Docker's credential store; the token is removed from it again when the script exits, whether or not it worked.
+registry_login() {
+    REGISTRY_URL="https://$REGION-docker.pkg.dev"
+    gcloud_run gcloud auth print-access-token | docker login -u oauth2accesstoken --password-stdin "$REGISTRY_URL"
+    trap 'docker logout "$REGISTRY_URL" >/dev/null' EXIT
+}
+
+# Run a command in the ML workflow container (containers/ml-workflow/docker-shell.sh) under a commit-tagged
+# local image name, signed in with the same key; the pipelines it submits run images tagged with that commit.
+ml_workflow() {
+    require_key
+    TM_ML_WORKFLOW_IMAGE="trustmerge-ml-workflow:$(image_tag)" IMAGE_TAG="$(image_tag)" \
+        GOOGLE_APPLICATION_CREDENTIALS="$GOOGLE_APPLICATION_CREDENTIALS" containers/ml-workflow/docker-shell.sh "$@"
 }
 
 service_url() {
@@ -110,18 +139,12 @@ case "$command" in
         esac
         if [ "$#" -gt 0 ]; then usage; exit 2; fi
         require_key
-        tag="$(git rev-parse --short=12 HEAD)"
-        if [ -n "$(git status --porcelain -- containers/api)" ]; then tag="$tag-dirty"; fi
-        image="$REGION-docker.pkg.dev/$PROJECT/$REPOSITORY/api:$tag"
+        image="$REGION-docker.pkg.dev/$PROJECT/$REPOSITORY/api:$(image_tag)"
         # Cloud Run runs linux/amd64 images; Macs with Apple chips build arm64 unless told otherwise.
         docker build --platform linux/amd64 --target runtime -t "$image" containers/api
-        # A short-lived access token, so the key itself is never stored in Docker's credential store; the
-        # token is removed from it again once the push is over, whether or not the push succeeded.
-        registry="https://$REGION-docker.pkg.dev"
-        gcloud_run gcloud auth print-access-token | docker login -u oauth2accesstoken --password-stdin "$registry"
-        trap 'docker logout "$registry" >/dev/null' EXIT
+        registry_login
         docker push "$image"
-        docker logout "$registry" >/dev/null
+        docker logout "$REGISTRY_URL" >/dev/null
         trap - EXIT
         # The runs bucket is mounted read-only at /data/gcs, so the API lists gs://<bucket>/runs/<run_id>/.
         # Reviewer decisions go to /tmp, which lives in the instance's memory: a demo only, lost on restart.
@@ -140,6 +163,12 @@ case "$command" in
             --add-volume "name=runs,type=cloud-storage,bucket=$RUNS_BUCKET,readonly=true" \
             --add-volume-mount "volume=runs,mount-path=/data/gcs" \
             ${access[@]+"${access[@]}"} ;;
+    pipeline-smoke)
+        if [ "$#" -gt 0 ]; then usage; exit 2; fi
+        # The deployed API image: already in the registry, and its entrypoint runs the step's command
+        image="$(gcloud_run gcloud run services describe "$SERVICE" --region "$REGION" \
+            --format='value(spec.template.spec.containers[0].image)')"
+        ml_workflow python cli.py --smoke --image "$image" ;;
     url)
         service_url ;;
     smoke)

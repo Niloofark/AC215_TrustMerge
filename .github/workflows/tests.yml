@@ -35,6 +35,7 @@ jobs:
           - { part: matching, name: 'Matching (pytest)', timeout: 15 }
           - { part: fusion, name: 'Fusion (pytest)', timeout: 15 }
           - { part: evaluation, name: 'Evaluation (pytest)', timeout: 15 }
+          - { part: ml-workflow, name: 'ML workflow (pytest)', timeout: 15 }
           - { part: api, name: 'API (pytest, ruff)', timeout: 10 }
           - { part: frontend, name: 'Frontend (vitest, build)', timeout: 10 }
           - { part: compose, name: 'Compose (config)', timeout: 5 }
