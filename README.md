@@ -598,7 +598,7 @@ You can commit, push and open pull requests from any part's shell, or from a win
 
 Once per person, in any part's shell:
 
-1. **Git name and email.** The shell uses the ones set on your computer (`git config --global user.name "Your Name"` and `user.email` there). If your computer has none, run the same commands in the shell; they are saved in `/devhome`.
+1. **Git name and email.** The shell uses the ones set on your computer (`git config --global user.name "Your Name"` and `user.email` there). If your computer has none, run the same commands in the shell; they are saved in `/devhome`. When both are set, your computer's are used.
 2. **GitHub.** Run `gh auth login`, choose **GitHub.com** and **HTTPS**, then **Login with a web browser**: open the address it shows on your computer and enter the code. You can paste a token at the same prompt instead. After that, `git push` and `gh pr create` work in every part's shell.
 3. **Claude Code (optional).** In VS Code, install the Claude Code extension in the attached window (**Install in Container**) and sign in. VS Code keeps its server and extensions in your home folder, `/devhome`, so the extension and your login are there in every part's shell. Without VS Code, `curl -fsSL https://claude.ai/install.sh | bash` installs the command-line version into `/devhome` the same way. Nothing is installed if you skip this step.
 

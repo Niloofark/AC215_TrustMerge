@@ -64,9 +64,15 @@ jobs:
       # The GitHub CLI and the shared home folder belong only to the dev stages (containers/*/Dockerfile).
       - name: Compose images have no development tools
         run: |
+          # Exit 1 means neither was found. Any other failure, such as a missing image, fails the step instead of passing.
           for image in api frontend ingestion matching fusion evaluation; do
-            if docker run --rm --entrypoint sh "trustmerge-$image" -c 'command -v gh || test -e /devhome'; then
+            rc=0
+            docker run --rm --entrypoint sh "trustmerge-$image" -c 'command -v gh || test -e /devhome' || rc=$?
+            if [ "$rc" -eq 0 ]; then
               echo "trustmerge-$image includes the GitHub CLI or /devhome, which belong only to its dev stage" >&2
+              exit 1
+            elif [ "$rc" -ne 1 ]; then
+              echo "Could not check trustmerge-$image (exit code $rc)" >&2
               exit 1
             fi
           done

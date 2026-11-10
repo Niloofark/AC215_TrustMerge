@@ -6,12 +6,17 @@ FROM node:22-bookworm-slim AS dev
 # your computer's .git/config is unchanged. docker-shell.sh gives the shell a home folder at /devhome in a Docker
 # volume, so logins and settings are kept; tools installed there in ~/.local/bin are on the PATH, after the
 # project's own. /repo is marked safe because Git refuses a repository owned by another user.
+# The SHA-256 of that version's .deb files is written here, so a download that differs fails the build. Every part's
+# Dockerfile has this block; to change the gh version, change these three lines in all six.
 ARG GH_VERSION=2.103.3
+ARG GH_SHA256_AMD64=e3bafef96328d1a67de3a968bdfe1cc2ffd58cf6aba8b5e201356897ed06bb3d
+ARG GH_SHA256_ARM64=cac3ff84b60b68e64cca69f31f303210c26320361cc3286b773655d4226b7b06
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git && \
     arch="$(dpkg --print-architecture)" && \
+    case "$arch" in amd64) sum="$GH_SHA256_AMD64" ;; arm64) sum="$GH_SHA256_ARM64" ;; \
+        *) echo "No gh checksum for $arch" >&2; exit 1 ;; esac && \
     curl -fsSLo /tmp/gh.deb "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_${arch}.deb" && \
-    echo "$(curl -fsSL "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_checksums.txt" | \
-        awk -v f="gh_${GH_VERSION}_linux_${arch}.deb" '$2 == f {print $1}')  /tmp/gh.deb" | sha256sum -c - && \
+    echo "$sum  /tmp/gh.deb" | sha256sum -c - && \
     apt-get install -y --no-install-recommends /tmp/gh.deb && \
     rm -rf /var/lib/apt/lists/* /tmp/gh.deb && \
     git config --system --add safe.directory /repo && \
