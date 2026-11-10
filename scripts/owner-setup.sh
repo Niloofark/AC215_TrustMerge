@@ -60,9 +60,11 @@ echo "  tm-train: objectAdmin, legacyBucketReader; tm-run: legacyBucketReader, o
 echo "== models bucket"
 gcloud storage buckets add-iam-policy-binding "$MODELS_BUCKET" --member="serviceAccount:$TRAIN_SA" \
     --role=roles/storage.objectAdmin --format='value(etag)' >/dev/null
+gcloud storage buckets add-iam-policy-binding "$MODELS_BUCKET" --member="serviceAccount:$TRAIN_SA" \
+    --role=roles/storage.legacyBucketReader --format='value(etag)' >/dev/null
 gcloud storage buckets add-iam-policy-binding "$MODELS_BUCKET" --member="serviceAccount:$DEPLOYER" \
     --role=roles/storage.objectViewer --format='value(etag)' >/dev/null
-echo "  tm-train: objectAdmin; deployer: objectViewer"
+echo "  tm-train: objectAdmin, legacyBucketReader; deployer: objectViewer"
 
 echo "== image repository"
 gcloud artifacts repositories add-iam-policy-binding "$REPOSITORY" --location "$REGION" --project "$PROJECT" \

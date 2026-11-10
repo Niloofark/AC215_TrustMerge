@@ -40,7 +40,7 @@ The permissions come from `scripts/owner-setup.sh`, run once by a project owner 
 |---|---|
 | `--training_pipeline` | Ingestion → Matching → Fusion (`fusion-run --method tuned --split validation --clusters pipeline`) → Features (`fusion-features`) → Training: a Vertex AI custom training job on the fusion image (`fusion-train --wandb`), logged in W&B |
 | `--ingestion`, `--matching`, `--fusion`, `--features`, `--training` | One step of the training pipeline as a pipeline of its own, as in the course. Every step but `--ingestion` needs `--work_id train-<stamp>`, the work folder the earlier steps wrote |
-| `--smoke --image <image>` | One step on an existing image: lists `runs/` and writes a file under `pipeline/smoke/` through the `/gcs/` mount. `scripts/deploy.sh pipeline-smoke` runs it on the deployed API image |
+| `--smoke --image <image>` | One step on an existing image: lists `runs/` and the model folders, and writes a file under `pipeline/smoke/` through the `/gcs/` mount. `scripts/deploy.sh pipeline-smoke` runs it on the deployed API image |
 
 Every flag takes `--compile_only` (write the YAML, submit nothing) and `--tag`, the tag of the team's images
 (default `$IMAGE_TAG`).

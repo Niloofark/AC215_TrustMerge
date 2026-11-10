@@ -67,9 +67,10 @@ RUNS = "/gcs/trustmerge-data/runs"
 BENCHMARK_SOURCES = ("forbes", "dbpedia", "fullcontact")
 BENCH_DATA_PREFIX = "bench/madi/use cases/companies/base/input/data"
 
-# The smoke step: Agent Platform mounts Cloud Storage at /gcs/<bucket>/, which the pipelines use to share files
+# The smoke step: Agent Platform mounts Cloud Storage at /gcs/<bucket>/, which the pipelines use to share files;
+# it reads both buckets (fusion reads the model folders, the training job writes one) and writes to the data bucket
 SMOKE = (
-    "set -e; ls /gcs/trustmerge-data/runs; "
+    "set -e; ls /gcs/trustmerge-data/runs; ls /gcs/trustmerge-models; "
     "mkdir -p /gcs/trustmerge-data/pipeline/smoke; "
     'date -u +%Y-%m-%dT%H:%M:%SZ | tee "/gcs/trustmerge-data/pipeline/smoke/$(hostname).txt"'
 )

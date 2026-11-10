@@ -22,6 +22,7 @@ def test_smoke_pipeline_runs_one_step_on_the_given_image(tmp_path, monkeypatch):
     assert not container.get("command")  # command=[]: the image's entrypoint runs
     assert container["args"][:2] == ["bash", "-c"]
     assert "/gcs/trustmerge-data/pipeline/smoke/" in container["args"][2]
+    assert "ls /gcs/trustmerge-models" in container["args"][2]  # the training job writes there; fusion reads it
 
 
 def test_submit_turns_caching_off_and_runs_as_tm_train(tmp_path, monkeypatch):
