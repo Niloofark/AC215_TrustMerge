@@ -1336,7 +1336,7 @@
                             "unresolved"
                         ],
                         "title": "Fusion Decision",
-                        "description": "The run's own label for the cell when the reviewer acted, at the default threshold."
+                        "description": "The run's own label for the cell when the reviewer acted, at its default threshold."
                     },
                     "reviewer": {
                         "type": "string",
@@ -1737,7 +1737,12 @@
                     "threshold": {
                         "type": "number",
                         "title": "Threshold",
-                        "description": "In /runs: the server's default threshold. In /runs/{id}: the threshold applied."
+                        "description": "In /runs: the run's default threshold (its run.json `threshold`, else the server's default). In /runs/{id}: the threshold applied."
+                    },
+                    "default_threshold": {
+                        "type": "number",
+                        "title": "Default Threshold",
+                        "description": "The run's own default threshold, applied when a request passes none (see `threshold`)."
                     }
                 },
                 "type": "object",
@@ -1750,7 +1755,8 @@
                     "n_entities",
                     "n_cells",
                     "confidence_source",
-                    "threshold"
+                    "threshold",
+                    "default_threshold"
                 ],
                 "title": "RunInfo"
             },
@@ -1802,7 +1808,12 @@
                     "threshold": {
                         "type": "number",
                         "title": "Threshold",
-                        "description": "In /runs: the server's default threshold. In /runs/{id}: the threshold applied."
+                        "description": "In /runs: the run's default threshold (its run.json `threshold`, else the server's default). In /runs/{id}: the threshold applied."
+                    },
+                    "default_threshold": {
+                        "type": "number",
+                        "title": "Default Threshold",
+                        "description": "The run's own default threshold, applied when a request passes none (see `threshold`)."
                     },
                     "attributes": {
                         "items": {
@@ -1855,6 +1866,7 @@
                     "n_cells",
                     "confidence_source",
                     "threshold",
+                    "default_threshold",
                     "attributes",
                     "sources",
                     "counts",

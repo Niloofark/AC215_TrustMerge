@@ -54,6 +54,11 @@ export function formatConfidence(value: number | null | undefined): string {
   return value === null || value === undefined ? "none" : value.toFixed(2);
 }
 
+/** A threshold with two decimals, or three when it is not a whole hundredth (a model's 0.957 is not 0.96). */
+export function formatThreshold(value: number): string {
+  return Math.abs(value * 100 - Math.round(value * 100)) < 1e-9 ? value.toFixed(2) : value.toFixed(3);
+}
+
 export function formatCount(value: number): string {
   return value.toLocaleString("en-US");
 }

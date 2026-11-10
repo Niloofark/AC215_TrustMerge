@@ -46,7 +46,8 @@ SOURCE_ORDERS_TO_TRY = [
 
 # Evaluation settings (team guide, section 7).
 TOLERANCES = [0.01, 0.02, 0.05]
-APP_THRESHOLD = 0.75             # the app's default auto-accept threshold (TM_DEFAULT_THRESHOLD)
+APP_THRESHOLD = 0.75             # the API's default for runs whose run.json has no threshold (TM_DEFAULT_THRESHOLD);
+                                 # metrics.json's at_app_threshold compares runs at it, as in MS2
 DEFAULT_TOLERANCE = 0.01          # app default and headline
 CONFIDENCE_LEVEL = 0.95           # one-sided upper bound on error among accepted values
 N_BOOT = 2000

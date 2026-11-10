@@ -6,7 +6,8 @@ TM_REVIEWS_DIR        folder where reviewer actions are written, one <run_id>.js
 TM_SAMPLE_RUNS_DIR    extra read-only runs that ship with the image (default: <api>/sample_data/runs)
 TM_INCLUDE_SAMPLE_RUN "true" to also list the sample runs (default true)
 TM_SCHEMA_PATH        target schema JSON (default: bundled MaDI-Bench companies schema)
-TM_DEFAULT_THRESHOLD  auto-accept threshold used when the client does not pass one (default 0.75)
+TM_DEFAULT_THRESHOLD  auto-accept threshold when neither the request nor the run's run.json sets one
+                      (default 0.75)
 TM_CORS_ORIGINS       comma-separated origins allowed to call the API
 TM_LOG_FORMAT         "text" (default) or "json": one JSON object per log line, for Cloud Logging
 TM_REVIEW_LOG_MAX_BYTES  largest review log per run, in bytes; a decision that would grow it further is

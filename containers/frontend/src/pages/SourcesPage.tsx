@@ -6,7 +6,7 @@ import { SourceUpload } from "../components/SourceUpload";
 import { referenceForSource } from "../data/sourceCatalog";
 import { formatAccuracy, formatCount, formatDateTime } from "../utils/format";
 import { useApi } from "../utils/hooks";
-import { parseThreshold, runPagePath } from "../utils/routes";
+import { parseThreshold, runPagePath, withRun } from "../utils/routes";
 import { defaultRun as newestRun, runLabel } from "../utils/runs";
 
 type DisplayColumn = {
@@ -29,15 +29,7 @@ export function SourcesPage() {
   const defaultRun = newestRun(runs.data);
   const runId = params.get("run") ?? defaultRun?.run_id;
   const summary = useApi(() => (runId ? api.summary(runId, threshold) : Promise.resolve(undefined)), [runId, threshold]);
-  const selectRun = (id: string) =>
-    setParams(
-      (current) => {
-        const next = new URLSearchParams(current);
-        next.set("run", id);
-        return next;
-      },
-      { replace: true },
-    );
+  const selectRun = (id: string) => setParams((current) => withRun(current, id), { replace: true });
   useEffect(() => {
     if (!params.get("run") && defaultRun) selectRun(defaultRun.run_id);
   }, [params, defaultRun]);
@@ -212,7 +204,7 @@ export function SourcesPage() {
         </section>
 
         {run && (
-          <Link className="button primary block" to={runPagePath(run.run_id, "review", threshold ?? run.threshold)}>
+          <Link className="button primary block" to={runPagePath(run.run_id, "review", threshold)}>
             Review this run
           </Link>
         )}

@@ -25,7 +25,7 @@ One folder per run, `/data/runs/<run_id>/` (versioned with DVC as part of `data/
 | `candidates.csv` | One row per candidate value: `cluster_id, attribute, record_id, source, value, source_date, match_probability, raw_value, industry_mapping, weak, fusion_value`. For a weak (ambiguous) industry label, `value` is the label as the source wrote it and `fusion_value` the GICS industry fusion used |
 | `membership.csv` | `record_id, source, cluster_id` of the clusters used |
 | `scores.json` | Benchmark scores (`score_fusion`), keyed by split (gold splits only) |
-| `run.json` | Method, description, rules, versions (shown in the app) |
+| `run.json` | Method, description, rules, versions (shown in the app); `threshold` and `tolerance`, the auto-accept threshold the decisions used, which the app uses as the run's default (`null` when none meets the tolerance: the decisions accept nothing, and so does the app by default); `model_version` for calibrated runs |
 | `fusion_decisions.jsonl` | One decision per cluster and attribute ([schema](../../docs/shared_formats/fusion_decision.schema.json)) |
 | `tuned_rules.json`, `rule_trials.csv` | Rule chosen per attribute, and every rule tried (tuned method) |
 | `metrics.json`, `curve.csv`, `cells.csv`, `errors_by_attribute.csv` | Accuracy, thresholds, bootstrap intervals, error categories (gold splits only) |

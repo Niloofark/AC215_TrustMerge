@@ -196,7 +196,7 @@ Open http://localhost:3000 for the app and http://localhost:9000/docs for the AP
 
 ## Call the API
 
-The API is a FastAPI service. With the app running (`scripts/app.sh up`), its base URL is http://localhost:9000, its interactive documentation is at http://localhost:9000/docs, and its OpenAPI schema is at http://localhost:9000/openapi.json. The [API README](containers/api/README.md#endpoints) lists every endpoint and its parameters. Requests and responses are JSON, except the CSV upload and the two downloads (CSV and JSON Lines). The endpoints that sort values into auto-accepted, needs review, and unresolved take an optional `threshold` between 0 and 1; the default is 0.75.
+The API is a FastAPI service. With the app running (`scripts/app.sh up`), its base URL is http://localhost:9000, its interactive documentation is at http://localhost:9000/docs, and its OpenAPI schema is at http://localhost:9000/openapi.json. The [API README](containers/api/README.md#endpoints) lists every endpoint and its parameters. Requests and responses are JSON, except the CSV upload and the two downloads (CSV and JSON Lines). The endpoints that sort values into auto-accepted, needs review, and unresolved take an optional `threshold` between 0 and 1. Without it, each run uses its own default: the threshold fusion's decisions used, recorded in the run's `run.json` (0.957 for the calibrated run), or 0.75 for runs that record none (`GET /api/runs` lists each run's default).
 
 The examples use `p1_sample`, the 39-company sample run that ships with the API, so they work from a clean clone. The responses below were recorded on 2 November and are shortened where marked.
 
@@ -268,7 +268,11 @@ containers/fusion/docker-shell.sh fusion-train --run $RUN --wandb       # $RUN/m
 containers/fusion/docker-shell.sh fusion-run --method calibrated --model $RUN/model --split validation --clusters pipeline
 ```
 
-Every candidate is scored out-of-fold (5 folds split by company), so no company is scored by a model that saw it. The other choices were made on the same data: the tuned rules and the 5% threshold were both selected on these 100 validation companies, so the numbers below are validation results. The test split is run once, with rules, model and threshold frozen, in MS5. On matching's clusters (validation split, MaDI-Bench fusion gold v2, 614 graded values), MS2's agreement confidence cannot auto-accept anything at a 5% error bound (one-sided 95% upper bound); the model accepts 155 values with 3 wrong (bound 4.9%), at the same accuracy (0.783, tuned rules), with calibration error (ECE) 0.038.
+The calibrated run's `run.json` records the model's frozen threshold (and `model_version`), and the app and the API use it as that run's default auto-accept threshold, so their counts match fusion's own decisions.
+
+Every candidate is scored out-of-fold (5 folds split by company), so no company is scored by a model that saw it. The other choices were made on the same data: the tuned rules and the 5% threshold were both selected on these 100 validation companies, so the numbers below are validation results. The test split is run once, with rules, model and threshold frozen, in MS5. On matching's clusters (validation split, MaDI-Bench fusion gold v2, 614 graded values), MS2's agreement confidence cannot auto-accept anything at a 5% error bound (one-sided 95% upper bound); Niloofar's model (trained on the validation run `20261026-2205_tuned_validation_pipeline`, the one in the W&B screenshots below) accepts 155 values with 3 wrong (bound 4.9%), at the same accuracy (0.783, tuned rules), with calibration error (ECE) 0.038.
+
+The model folder of that run was not shared, so the model recorded in DVC and served by the API was retrained with the same code on the validation run `20261026-2241_tuned_validation_pipeline` (the same 614 graded values): at a 5% error bound it accepts 135 values with 2 wrong (bound 4.6%), at accuracy 0.777, with ECE 0.029. Its folder is `data/runs/20261026-2241_tuned_validation_pipeline/model/` (DVC) and `gs://trustmerge-models/20261026-2241_tuned_validation_pipeline__logreg/`.
 
 **W&B setup.** Put three lines in the repo's `.env` (git-ignored); `docker-shell.sh` passes only these into the container, by name:
 
@@ -288,7 +292,7 @@ More screenshots: [main run charts](docs/evidence/ms3-wandb/wandb-main-run-chart
 
 `scripts/deploy.sh` deploys the API to Cloud Run in the project `trustmerge` (region `us-central1`). It needs only Docker: gcloud runs in Google's container image, signed in as the team's service account with the key file that `GOOGLE_APPLICATION_CREDENTIALS` points to. The key is mounted read-only and is never copied into an image or printed. On Cloud Run, the API runs as its own service account, `tm-run`, so the deployed service holds no key at all.
 
-The service is live at <https://trustmerge-api-587577989771.us-central1.run.app> (interactive docs at [`/docs`](https://trustmerge-api-587577989771.us-central1.run.app/docs)). It serves the bundled `p1_sample` run and the pipeline run `20261026-2241_tuned_validation_pipeline`. Its first request after an idle period takes a few seconds while an instance starts.
+The service is live at <https://trustmerge-api-587577989771.us-central1.run.app> (interactive docs at [`/docs`](https://trustmerge-api-587577989771.us-central1.run.app/docs)). It serves the bundled `p1_sample` run, the pipeline run `20261026-2241_tuned_validation_pipeline` (agreement confidence), and `20261109-2214_calibrated_validation_pipeline`, the same clusters with the MS3 model's calibrated confidence. That run records the model's auto-accept threshold, 0.957, which the API uses as the run's default ([Train the confidence model](#train-the-confidence-model)). Its first request after an idle period takes a few seconds while an instance starts.
 
 ![curl calls to the deployed API: /api/health, then one cell of the pipeline run with its X-Request-ID header](docs/evidence/ms3-cloud-run/curl.png)
 

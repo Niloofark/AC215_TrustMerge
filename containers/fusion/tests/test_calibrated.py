@@ -76,12 +76,17 @@ def test_decisions_use_the_calibrated_confidence_and_frozen_threshold(fixtures, 
             assert any(c["score"] is not None for c in d["candidates"])
     run_info = json.loads((out / "run.json").read_text())
     assert "calibrated" in run_info["description"]
+    # The app's default threshold for this run is the one the decisions used.
+    assert (run_info["threshold"], run_info["tolerance"]) == (THRESHOLD, 0.05)
+    assert run_info["model_version"] == "test-model"
 
 
 def test_tolerance_without_a_threshold_accepts_nothing(fixtures, tmp_path, model_dir):
     out = run(fixtures, tmp_path, model_dir, "--tolerance", "0.01")
     decisions = [json.loads(x) for x in (out / "fusion_decisions.jsonl").read_text().splitlines()]
     assert all(d["decision"] != "accept" for d in decisions)
+    run_info = json.loads((out / "run.json").read_text())
+    assert run_info["threshold"] is None and run_info["tolerance"] == 0.01
 
 
 @pytest.mark.parametrize("argv", [

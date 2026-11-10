@@ -99,7 +99,13 @@ class RunInfo(BaseModel):
     n_cells: int
     confidence_source: ConfidenceSource
     threshold: float = Field(
-        description="In /runs: the server's default threshold. In /runs/{id}: the threshold applied."
+        description=(
+            "In /runs: the run's default threshold (its run.json `threshold`, else the server's default). "
+            "In /runs/{id}: the threshold applied."
+        )
+    )
+    default_threshold: float = Field(
+        description="The run's own default threshold, applied when a request passes none (see `threshold`)."
     )
 
 
@@ -163,7 +169,7 @@ class DecisionOut(BaseModel):
     value: str | None
     previous_value: str
     fusion_decision: Literal["accept", "review", "unresolved"] = Field(
-        description="The run's own label for the cell when the reviewer acted, at the default threshold."
+        description="The run's own label for the cell when the reviewer acted, at its default threshold."
     )
     reviewer: str
     note: str | None
