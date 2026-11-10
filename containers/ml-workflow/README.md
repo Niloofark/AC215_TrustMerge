@@ -39,6 +39,8 @@ The permissions come from `scripts/owner-setup.sh`, run once by a project owner 
 | Flag | Pipeline |
 |---|---|
 | `--training_pipeline` | Ingestion → Matching → Fusion (`fusion-run --method tuned --split validation --clusters pipeline`) → Features (`fusion-features`) → Training: a Vertex AI custom training job on the fusion image (`fusion-train --wandb`), logged in W&B |
+| `--upload_pipeline --csv FILE --source NAME [--mapping FILE]` | Ingestion → Matching → Fusion (`fusion-run --method calibrated` with the model in `UPLOAD_MODEL`) on the three benchmark sources plus a new one. Writes the work folder, submits with the run ID `upload-<time>-<id>` (also the Vertex AI job ID), and the run lands in `runs/<run_id>/`. Without `--mapping`, Gemini maps the new source |
+| `--local_commands --template FILE --run_id ID --source_name NAME [--started_from terminal]` | Prints the `docker run` commands that rerun a compiled upload pipeline's steps on this machine, with `$LOCAL_GCS` in place of the bucket mount (used by `scripts/deploy.sh local-check`) |
 | `--ingestion`, `--matching`, `--fusion`, `--features`, `--training` | One step of the training pipeline as a pipeline of its own, as in the course. Every step but `--ingestion` needs `--work_id train-<stamp>`, the work folder the earlier steps wrote |
 | `--smoke --image <image>` | One step on an existing image: lists `runs/` and the model folders, and writes a file under `pipeline/smoke/` through the `/gcs/` mount. `scripts/deploy.sh pipeline-smoke` runs it on the deployed API image |
 
@@ -64,8 +66,29 @@ gs://trustmerge-data/pipeline/train-<stamp>/
     matching/                                     matching's output
     runs/<stamp>_tuned_validation_pipeline/       the tuned fusion run, with features.csv
 gs://trustmerge-models/<stamp>_tuned_validation_pipeline__logreg/   the trained model folder
+gs://trustmerge-data/pipeline/upload-<time>-<id>/
+    input/data/<source>.csv (+ <source>_metadata.json)   the new source and the benchmark sources it does not replace
+    input/schema_mapping.csv                      the benchmark mapping plus the new source's (if given)
+    normalized/, matching/                        as above
+gs://trustmerge-data/runs/upload-<time>-<id>/     the upload run's fusion run: the deployed API lists it
+gs://trustmerge-data/pipeline/templates/<commit>.yaml   the compiled upload pipeline of each pushed commit
 gs://trustmerge-data/pipeline_root/               KFP's own run records
 ```
+
+Upload runs and their work folders (`runs/upload-*`, `pipeline/upload-*`) are deleted after 30 days by a bucket rule.
+
+### From the repo root
+
+`scripts/deploy.sh` wraps these flags, with the images of the current commit:
+
+| Command | What it does |
+|---|---|
+| `scripts/deploy.sh pipeline-smoke` | `--smoke` on the deployed API image |
+| `scripts/deploy.sh bench` | Uploads the benchmark files to `gs://trustmerge-data/bench/` (once) |
+| `scripts/deploy.sh pipelines` | Builds and pushes the three images tagged with the commit, and uploads the compiled upload pipeline |
+| `scripts/deploy.sh train` | `--training_pipeline` |
+| `scripts/deploy.sh upload <csv> <source> [<mapping.csv>]` | `--upload_pipeline` |
+| `scripts/deploy.sh local-check <run_id> <source>` | Reruns a cloud upload run's steps locally and compares `fused.csv` |
 
 ### Time limit
 
