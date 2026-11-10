@@ -64,7 +64,7 @@ def test_the_new_pairs_are_marked_borrowed(three_and_four) -> None:
         assert m[pair]["prior"] == pytest.approx(1 / n_other)
         assert m[pair]["reason"].startswith("Splink stopped")
     assert {m[p]["mode"] for p in EXISTING} == {"trained"}
-    assert sorted(p.name for p in (three_and_four[1] / "models").iterdir()) == [f"{p}.json" for p in sorted(m)]
+    assert sorted(p.name for p in (three_and_four[1] / "models").iterdir()) == [f"{p}.json" for p in sorted(m) if "__" in p]
 
 
 def test_a_company_that_exists_elsewhere_joins_it_and_a_new_one_stays_alone(three_and_four) -> None:
@@ -130,6 +130,8 @@ def test_a_pair_that_trains_on_too_few_pairs_borrows_instead(normalized: Path, s
         pairs, linker, info = real(a, b, *args, **kwargs)
         if "upload" not in (a, b):  # 12 companies are too few for the checks; let the benchmark pairs pass them
             info = {**info, "training_pairs": [500, 500], "untrained_levels": 0}
+        else:  # a mark on the model the size check throws away
+            info = {**info, "category_mismatch_rates": {"discarded model": 0.5}}
         return pairs, linker, info
 
     monkeypatch.setattr(cli, "train_and_score", benchmark_pairs_pass)
@@ -139,6 +141,60 @@ def test_a_pair_that_trains_on_too_few_pairs_borrows_instead(normalized: Path, s
         assert metrics[pair]["mode"] == "borrowed", pair
         assert metrics[pair]["reason"].startswith("training pass 1 saw"), metrics[pair]["reason"]
         assert metrics[pair]["borrowed_from"] in EXISTING
+        # It reports the settings of the model that scored it, the donor's
+        donor = metrics[metrics[pair]["borrowed_from"]]
+        assert metrics[pair]["category_mismatch_rates"] == donor["category_mismatch_rates"], pair
     assert {metrics[p]["mode"] for p in EXISTING} == {"trained"}
     cluster = pd.read_csv(out / "membership.csv", dtype=str).set_index("record_id")["cluster_id"]
     assert cluster["upload:1"] == cluster["forbes_0"]  # Exelon still joins Exelon
+
+
+def test_cluster_alone_applies_a_stricter_borrowed_cutoff_to_the_borrowed_pairs_only(
+        three_and_four, schema: Path, tmp_path: Path, restore_logging: None) -> None:
+    out3, out4 = three_and_four
+    out = tmp_path / "out"
+    shutil.copytree(out4, out)
+    _match(out4.parent / "normalized", schema, out, "cluster", "--borrowed-cutoff", "1")
+    metrics = json.loads((out / "metrics.json").read_text())
+    assert {metrics[p]["cutoff"] for p in metrics if "upload" in p} == {1.0}
+    assert {metrics[p]["cutoff"] for p in EXISTING} == {cli.DEFAULT_CUTOFF}
+    # Nothing scores 1, so every uploaded company stands alone; pairs.csv was not rescored
+    cluster = pd.read_csv(out / "membership.csv", dtype=str).set_index("record_id")["cluster_id"]
+    assert all((cluster == cluster[r[0]]).sum() == 1 for r in UPLOAD)
+    assert (out / "pairs.csv").read_bytes() == (out4 / "pairs.csv").read_bytes()
+
+
+def test_the_stages_one_at_a_time_write_what_all_writes_when_a_pair_borrows(
+        three_and_four, schema: Path, tmp_path: Path, restore_logging: None) -> None:
+    out4 = three_and_four[1]
+    out = tmp_path / "stages"
+    for stage in ("block", "score", "cluster"):
+        _match(out4.parent / "normalized", schema, out, stage)
+    for name in ("candidates.csv", "pairs.csv", "membership.csv", "metrics.json", "score.json"):
+        assert (out / name).read_bytes() == (out4 / name).read_bytes(), name
+
+
+def test_a_cutoff_above_the_borrowed_cutoff_applies_to_the_borrowed_pairs_too(
+        three_and_four, schema: Path, tmp_path: Path, restore_logging: None) -> None:
+    out4 = three_and_four[1]
+    out = tmp_path / "out"
+    shutil.copytree(out4, out)
+    _match(out4.parent / "normalized", schema, out, "cluster", "--cutoff", "0.7", "--borrowed-cutoff", "0.6")
+    metrics = json.loads((out / "metrics.json").read_text())
+    assert {metrics[p]["cutoff"] for p in metrics if "__" in p} == {0.7}
+
+
+def test_cluster_alone_reads_a_score_json_from_before_the_fallback_as_all_trained(
+        run: Path, normalized: Path, schema: Path, tmp_path: Path, restore_logging: None) -> None:
+    # The score.json Andrew's matcher wrote has no modes or score settings (the copy in DVC before this change)
+    out = tmp_path / "old"
+    shutil.copytree(run, out)
+    scored = json.loads((out / "score.json").read_text())
+    added = ("mode", "reason", "training_pairs", "untrained_levels", "prior")
+    old = {"cutoff": scored["cutoff"], "check": scored["check"],
+           "pairs": {p: {k: v for k, v in m.items() if k not in added} for p, m in scored["pairs"].items()}}
+    (out / "score.json").write_text(json.dumps(old))
+    _match(normalized, schema, out, "cluster")
+    assert (out / "membership.csv").read_bytes() == (run / "membership.csv").read_bytes()
+    params = json.loads((out / "manifest.json").read_text())["params"]
+    assert params["min_training_pairs"] is None and params["match_share"] is None

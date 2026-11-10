@@ -31,7 +31,7 @@ services:
     image: trustmerge-matching
     container_name: trustmerge-matching
     profiles: ["matching"]
-    command: ["cli.py"]
+    command: ["cli.py", "all"]
     environment:
       GIT_SHA: ${GIT_SHA:-}
     volumes:

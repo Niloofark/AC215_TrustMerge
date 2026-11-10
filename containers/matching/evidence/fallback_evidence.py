@@ -71,7 +71,7 @@ def main(argv=None):
 
     print(f"\nNew source: {len(chosen)} Forbes records with a gold DBpedia match, {len(made_up)} made-up companies")
     print("Pairs:")
-    for pair, m in sorted(metrics.items()):
+    for pair, m in sorted((p, m) for p, m in metrics.items() if "__" in p):  # skip validation_checks
         detail = (f"borrowed from {m['borrowed_from']}, prior {m['prior']:.3g}, cutoff {m['cutoff']}, "
                   f"links {m['links_after_one_to_one']}, dropped {m.get('borrowed_links_dropped', 0)}"
                   if m["mode"] == "borrowed" else f"training pairs {m['training_pairs']}, cutoff {m.get('cutoff')}")

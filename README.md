@@ -33,6 +33,7 @@ The `milestone2` branch is at `46cb7fd`. Since then:
 - Fusion has a calibrated confidence model ([Train the confidence model](#train-the-confidence-model)): `fusion-features`, `fusion-train` (with W&B tracking) and `fusion-run --method calibrated`, which writes the `score` column the API already reads ([fusion README](containers/fusion/README.md#calibrated-confidence-ms3)).
 - `scripts/deploy.sh` deploys the API to Cloud Run with only Docker on the computer, and the API writes structured request logs for Cloud Logging and serves `GET /api/metrics` ([Deploy the API to Cloud Run](#deploy-the-api-to-cloud-run), [Monitoring](#monitoring)).
 - Two pipelines run the containers on Agent Platform (Vertex AI) Pipelines, from the new `containers/ml-workflow/`, laid out like the course's `ml-workflow`: a training pipeline whose last step is a Vertex AI training job logged in W&B, and an upload pipeline that adds a company source ([Run the pipelines on Agent Platform](#run-the-pipelines-on-agent-platform)).
+- Matching (Andrew's) runs in three stages that can be rerun one at a time (block, score, cluster), measures the country and industry weights from records with identical names instead of letting EM learn them, and links at 0.001: the share of true validation pairs that end up in the same cluster rose from 0.806 to 0.881 ([matching README](containers/matching/README.md#performance-companies-base-validation)). Each stage logs how many labelled validation pairs it kept, a check it never learns from.
 - Ingestion takes its folders as arguments and asks Gemini only about sources the saved mapping does not cover; matching borrows a trained model for a pair of sources too small to train on ([evidence](docs/evidence/ms3-matching-fallback/README.md)); fusion reads every source in the normalized folder and records an added source in `run.json`.
 
 ## Milestone 2 deliverables
@@ -68,7 +69,7 @@ TrustMerge works on tables, not text or images, so the course's track for vision
 | `containers/frontend` | React review app ([README](containers/frontend/README.md)) |
 | `data/raw/madi/` | Committed MaDI-Bench inputs at the team-pinned revision ([provenance](data/raw/madi/SOURCE.md)) |
 | `data/normalized/` | Committed source CSVs and the cached schema mapping |
-| `data/matching/` | Matching output: `membership.csv`, `pairs.csv`, `metrics.json`, the trained models, and a manifest; ignored by Git and not yet versioned with DVC |
+| `data/matching/` | Matching output: `candidates.csv`, `pairs.csv`, `membership.csv`, `metrics.json`, the trained models, and a manifest; ignored by Git and versioned with DVC (`data/matching.dvc`) |
 | `data/eval/` | Evaluation results, one JSON file per graded run or membership; ignored by Git |
 | `data/runs/<run_id>/` | Runs read by the API: fusion runs from `scripts/pipeline.sh run` and imported runs such as `p1_stored`; versioned with DVC through `data/runs.dvc` ([Data versioning](#data-versioning)) |
 | `data/reviews/<run_id>.jsonl` | Append-only reviewer decision logs, in the team's review format; ignored by Git |
@@ -443,6 +444,11 @@ the container. It gets the W&B secret's name, never the key; fusion reads the ke
 starts. A new model is not used by anything until someone points the upload pipeline at it (`UPLOAD_MODEL` in
 [`containers/ml-workflow/cli.py`](containers/ml-workflow/cli.py)).
 
+`UPLOAD_MODEL` is still the model trained on the clusters of the matcher before Andrew's three-stage version (cutoff
+0.01, weights all learned by EM). It reads matching's probabilities and cluster sizes, so its 0.957 threshold and 5%
+error bound were measured on those clusters, not on the new ones: rerun the training pipeline and point
+`UPLOAD_MODEL` at the new model.
+
 The first cloud run, `train-20261110-0242`, trained a model that matches the one trained locally from the same code:
 992 labelled candidates, threshold 0.957, 135 values auto-accepted at 5% error, calibration error (ECE) 0.029
 ([evidence](docs/evidence/ms3-pipelines/README.md)). These are out-of-fold scores on the benchmark's validation
@@ -509,7 +515,7 @@ git add data/runs.dvc          # commit this pointer with the corresponding chan
 
 It also refuses a fusion folder containing `run.log` without its completion manifest, `manifest.json`; imported runs without `run.log` are allowed. After a failed fusion run, inspect the incomplete folder and manually remove it or move it outside `data/runs/` before recording. Cleanup is manual. See [Data versioning](#data-versioning) for setup.
 
-`scripts/pipeline.sh run` is the full MS2 pipeline. The oracle comparison is intentionally separate: run `scripts/pipeline.sh ingest` to refresh normalized inputs, `scripts/pipeline.sh fusion` to measure fusion alone with the benchmark's gold clusters, and `scripts/app.sh up` when you need the review app. The gold clusters are not a perfect oracle: some also hold records of other companies ([evidence](docs/evidence/ms2-run/README.md#gold-clusters-are-not-clean)). Matching's output, `data/matching/`, is not versioned with DVC yet, so a pipeline run's `manifest.json` records the sha256 of the `membership.csv` it read. `scripts/pipeline.sh match` reruns matching alone on the committed `data/normalized/`, and `scripts/pipeline.sh eval matching --membership /data/matching/membership.csv` grades its clusters.
+`scripts/pipeline.sh run` is the full MS2 pipeline. The oracle comparison is intentionally separate: run `scripts/pipeline.sh ingest` to refresh normalized inputs, `scripts/pipeline.sh fusion` to measure fusion alone with the benchmark's gold clusters, and `scripts/app.sh up` when you need the review app. The gold clusters are not a perfect oracle: some also hold records of other companies ([evidence](docs/evidence/ms2-run/README.md#gold-clusters-are-not-clean)). Matching's output, `data/matching/`, is versioned with DVC (`data/matching.dvc`), and a pipeline run's `manifest.json` also records the sha256 of the `membership.csv` it read. `scripts/pipeline.sh match` reruns matching alone on the committed `data/normalized/`, and `scripts/pipeline.sh eval matching --membership /data/matching/membership.csv` grades its clusters.
 
 Each stage is a plain Docker Compose command; [scripts/pipeline.sh](scripts/pipeline.sh) lists them.
 
@@ -611,7 +617,7 @@ Git versions the inputs and the normalized tables, which are small and needed fr
 
 `sources.json` comes from each source's `<source>_metadata.json` (schema.org `datePublished` and `temporalCoverage`). All three Companies sources have both fields. `trust` is always `null`: it is an optional user preference that the metadata does not hold. A missing metadata file or field is written as `null`, not guessed. `date_published` is the benchmark's release date (2016-06-09 for all three), not the date of the values; fusion uses `coverage_end` as each source's date.
 
-DVC pointers are top-level only: Git keeps `data/<name>.dvc` visible (for example `data/runs.dvc`, or a future `data/matching.dvc`), but not pointers inside a folder such as `data/runs/<run_id>.dvc`. Track a whole output folder; DVC's cache stores each unchanged file once. The default remote `storage` is committed in `.dvc/config`: `gs://trustmerge-dvc/dvc`, a private bucket in GCP project `trustmerge` (`us-central1`). Pushing and pulling need the team service-account key for `trustmerge-service-account@trustmerge.iam.gserviceaccount.com`; ask a teammate for it. In a new checkout:
+DVC pointers are top-level only: Git keeps `data/<name>.dvc` visible (for example `data/runs.dvc` and `data/matching.dvc`), but not pointers inside a folder such as `data/runs/<run_id>.dvc`. Track a whole output folder; DVC's cache stores each unchanged file once. The default remote `storage` is committed in `.dvc/config`: `gs://trustmerge-dvc/dvc`, a private bucket in GCP project `trustmerge` (`us-central1`). Pushing and pulling need the team service-account key for `trustmerge-service-account@trustmerge.iam.gserviceaccount.com`; ask a teammate for it. In a new checkout:
 
 ```bash
 scripts/data.sh setup                          # install DVC 3.67.1; the remote is already configured
@@ -634,7 +640,7 @@ scripts/data.sh push                          # upload before pushing the commit
 | Container | Reads | Version recorded in |
 |---|---|---|
 | ingestion | `data/raw/madi/use cases/companies/base/input/` and the cached `data/normalized/schema_mapping.csv` | `data/raw/madi/SOURCE.md` and `data/normalized/manifest.json` |
-| matching | `data/normalized/*.csv` and, from `data/raw/madi/`, the target schema | `data/matching/manifest.json`: library versions, settings (cutoff, minimum pair probability, seed, sample size), the Git commit (`GIT_SHA`, set by `scripts/pipeline.sh run` and `scripts/pipeline.sh match`), and the sha256 of every input and of `membership.csv`, `pairs.csv`, and `metrics.json` (not the saved models). `metrics.json` records the blocking. A fusion run on these clusters records the sha256 of the `membership.csv` and `pairs.csv` it read |
+| matching | `data/normalized/*.csv` and, from `data/raw/madi/`, the target schema | `data/matching/manifest.json`: library versions, settings (cutoff, minimum training pairs, borrowed cutoff, match share, seed, sample size), the Git commit (`GIT_SHA`, set by `scripts/pipeline.sh run` and `scripts/pipeline.sh match`), and the sha256 of every input and of `candidates.csv`, `pairs.csv`, `membership.csv`, `metrics.json`, `block.json`, and `score.json` (not the saved models). `metrics.json` records the blocking and how each pair of sources was trained. A fusion run on these clusters records the sha256 of the `membership.csv` and `pairs.csv` it read |
 | fusion | `data/normalized/*.csv`, `sources.json`, and, from `data/raw/madi/`, the gold clusters, the gold labels, the GICS taxonomy, and the raw source tables (only to classify errors); with `--clusters pipeline` (as used by `scripts/pipeline.sh run`), matching's `data/matching/membership.csv` replaces the gold clusters | A `manifest.json` in each run folder ([team guide](docs/team_guide.md), section 5.6): code version, Git commit, MaDI-Bench commit and gold version, split, method, clusters, parameters, and the sha256 of every normalized input. The run folders are versioned through `data/runs.dvc` |
 | evaluation | A run folder (`fused.csv`, `membership.csv`) or a `membership.csv`, and the MaDI-Bench gold in `data/raw/madi/` | Each result in `data/eval/` records the evaluation version, the MaDI-Bench commit, the Git commit, and the sha256 of every input |
 | api | Stored fusion runs and its own reviewer decisions under `data/`, plus a bundled P1 sample run committed with its code; the [API README](containers/api/README.md) has the layout | Not recorded by the API itself: it serves whichever run folders exist. `data/runs/`, which holds the fusion and imported runs, is tracked by DVC; the decision logs are not yet. Its code, the sample, and its dependencies are fixed by the Git commit and `containers/api/uv.lock` |

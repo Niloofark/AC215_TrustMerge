@@ -52,6 +52,8 @@ BENCH = "/gcs/trustmerge-data/bench/madi"
 BENCH_INPUT = f"{BENCH}/use cases/companies/base/input"
 BENCH_MAPPING = "/gcs/trustmerge-data/bench/schema_mapping.csv"
 SCHEMA = f"{BENCH_INPUT}/schemamatching/target_schema.json"
+# MaDI's labelled pairs: matching only counts how many of the validation ones each stage keeps, in its log
+LABELS = f"{BENCH_INPUT}/entitymatching"
 # Per-run work folders, and the model folders the training job writes
 WORK = "/gcs/trustmerge-data/pipeline"
 MODELS = "/gcs/trustmerge-models"
@@ -62,7 +64,8 @@ WANDB_SECRET = "projects/trustmerge/secrets/wandb-api-key/versions/latest"
 WANDB_ENTITY = "niloofar_karimi-harvard-university"
 WANDB_PROJECT = "trustmerge"
 TRAIN_MACHINE = "n1-standard-4"  # CPU: the model is a logistic regression
-# The upload pipeline's fusion: the confidence model it uses, changed only on purpose (not by a new training run)
+# The upload pipeline's fusion: the confidence model it uses, changed only on purpose (not by a new training run).
+# Trained on the clusters of the matcher before the three-stage one; retrain and update it (see the README)
 UPLOAD_MODEL = "20261026-2241_tuned_validation_pipeline__logreg"
 RUNS = "/gcs/trustmerge-data/runs"
 BENCHMARK_SOURCES = ("forbes", "dbpedia", "fullcontact")
@@ -129,7 +132,7 @@ def steps(tag: str) -> types.SimpleNamespace:
         return dsl.ContainerSpec(
             image=image("matching", tag), command=[],
             args=["timeout", TIME_LIMIT, "python", "cli.py", "--normalized-dir", normalized_dir, "--schema", SCHEMA,
-                  "--out-dir", out_dir])
+                  "--labels-dir", LABELS, "--out-dir", out_dir])
 
     @dsl.container_component
     def fusion_tuned(normalized_dir: str, matching_dir: str, out_root: str, run_id: str):

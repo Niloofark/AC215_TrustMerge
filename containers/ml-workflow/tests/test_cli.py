@@ -168,6 +168,17 @@ def test_upload_fusion_uses_the_settings_model_and_writes_to_the_runs_folder(tmp
     assert ingestion[ingestion.index("--mapping") + 1] == f"/gcs/trustmerge-data/pipeline/{RID}/input/schema_mapping.csv"
 
 
+def test_matching_prints_its_checks_against_the_benchmark_labels_in_both_pipelines(tmp_path, monkeypatch):
+    # Matching never learns from the labels; with them it logs how many true validation pairs each stage keeps
+    for pipeline, values in [(cli.training_pipeline(TAG, STAMP), {}),
+                             (cli.upload_pipeline(TAG), {"run_id": RID, "source_name": "acme",
+                                                         "started_from": "terminal"})]:
+        spec = compiled(tmp_path, monkeypatch, pipeline, "p")
+        args = {name: a for name, _, a in cli.resolved_steps(spec, values)}["Matching"]
+        assert args[args.index("--labels-dir") + 1] == f"{cli.BENCH_INPUT}/entitymatching"
+        assert args[args.index("python") + 2] == "--normalized-dir"  # no stage named: all three run
+
+
 def test_new_run_ids_fit_vertex_job_ids_and_run_folders():
     run_id = cli.new_run_id(datetime(2026, 11, 11, 15, 30, 12), "ab12")
     assert run_id == RID
