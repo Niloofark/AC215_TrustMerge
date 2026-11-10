@@ -187,9 +187,7 @@ To refresh the screenshots, follow the [local API instructions](containers/api/R
 
 ## Run the application
 
-Requires Docker with Compose 2.20.0 or newer (the optional dependency in `docker-compose.yml` uses `required`, [added in 2.20.0](https://docs.docker.com/reference/compose-file/services/#long-syntax-1); tested with v5.0.2) and Bash.
-The project's commands are Bash scripts in [scripts/](scripts/); they need only Docker, plus Git for the pipeline and uv for
-`scripts/data.sh`. Run them from the repository root, or by their path from any folder. `-h` shows a script's commands:
+Requires Docker with Compose 2.20.0 or newer (the optional dependency in `docker-compose.yml` uses `required`, [added in 2.20.0](https://docs.docker.com/reference/compose-file/services/#long-syntax-1); tested with v5.0.2) and Bash. The project's commands are Bash scripts in [scripts/](scripts/); they need only Docker, plus Git for the pipeline and uv for `scripts/data.sh`. Run them from the repository root, or by their path from any folder. `-h` shows a script's commands:
 
 ```bash
 scripts/app.sh up      # build and start the API on :9000 and the review app on :3000
@@ -376,12 +374,7 @@ Locally, `scripts/app.sh logs` shows uvicorn's plain-text access log instead. To
 
 ## Run the pipelines on Agent Platform
 
-Two Kubeflow pipelines run the team's containers on Agent Platform (formerly Vertex AI) Pipelines: a training
-pipeline that trains the confidence model as a Vertex AI custom training job logged in W&B, and an upload pipeline
-that adds a company source and produces a new run for review. Their code is in
-[`containers/ml-workflow/`](containers/ml-workflow/), laid out like the course's
-[`ml-workflow`](https://github.com/dlops-io/ml-workflow) (`src/workflow`). The design is in
-[`docs/superpowers/specs/2026-11-10-upload-pipeline-design.md`](docs/superpowers/specs/2026-11-10-upload-pipeline-design.md).
+Two Kubeflow pipelines run the team's containers on Agent Platform (formerly Vertex AI) Pipelines: a training pipeline that trains the confidence model as a Vertex AI custom training job logged in W&B, and an upload pipeline that adds a company source and produces a new run for review. Their code is in [`containers/ml-workflow/`](containers/ml-workflow/), laid out like the course's [`ml-workflow`](https://github.com/dlops-io/ml-workflow) (`src/workflow`). The design is in [`docs/superpowers/specs/2026-11-10-upload-pipeline-design.md`](docs/superpowers/specs/2026-11-10-upload-pipeline-design.md).
 
 ### Once: owner setup and the W&B key
 
@@ -390,14 +383,7 @@ that adds a company source and produces a new run for review. Their code is in
 | A project owner (Farzin) | Run `bash scripts/owner-setup.sh` in [Cloud Shell](https://shell.cloud.google.com) | every pipeline run |
 | Niloofar | Check that the key in the secret `wandb-api-key` is hers, or add hers (below) | the training run's W&B log |
 
-`scripts/owner-setup.sh` turns on the Agent Platform and Secret Manager services, creates the pipelines' service
-account `tm-train` if it is missing, gives `tm-train` and the team's deploy account the roles the pipelines need
-(listed in the script; the API's `tm-run` gets the roles to start runs only with `WITH_API_UPLOADS=1`, once the API
-does that), lets `tm-train` read the secret `wandb-api-key` and nothing else in
-Secret Manager, and sets a bucket rule that deletes upload runs (`runs/upload-*`, `pipeline/upload-*`) after 30
-days. It can be rerun safely. A good run prints each binding it added, the secret's versions, the bucket's
-lifecycle rule, and `owner setup done` as its last line. With `NILOOFAR_EMAIL=<her Google account>` set, it also
-lets her add versions of the secret.
+`scripts/owner-setup.sh` turns on the Agent Platform and Secret Manager services, creates the pipelines' service account `tm-train` if it is missing, gives `tm-train` and the team's deploy account the roles the pipelines need (listed in the script; the API's `tm-run` gets the roles to start runs only with `WITH_API_UPLOADS=1`, once the API does that), lets `tm-train` read the secret `wandb-api-key` and nothing else in Secret Manager, and sets a bucket rule that deletes upload runs (`runs/upload-*`, `pipeline/upload-*`) after 30 days. It can be rerun safely. A good run prints each binding it added, the secret's versions, the bucket's lifecycle rule, and `owner setup done` as its last line. With `NILOOFAR_EMAIL=<her Google account>` set, it also lets her add versions of the secret.
 
 The W&B key is added by its owner, from her own machine or Cloud Shell, so it passes through nobody else:
 
@@ -405,8 +391,7 @@ The W&B key is added by its owner, from her own machine or Cloud Shell, so it pa
 printf %s "$WANDB_API_KEY" | gcloud secrets versions add wandb-api-key --project=trustmerge --data-file=-
 ```
 
-The training job reads the secret's latest version when it starts, so changing the key needs no rebuild. The key is
-never a pipeline parameter, a log line or part of an image.
+The training job reads the secret's latest version when it starts, so changing the key needs no rebuild. The key is never a pipeline parameter, a log line or part of an image.
 
 ### Build and deploy
 
@@ -420,9 +405,7 @@ scripts/deploy.sh pipelines        # build the ingestion, matching and fusion im
                                    # with the commit, and upload the compiled upload pipeline for that commit
 ```
 
-Images are tagged with the commit (`-dirty` when a container has uncommitted changes), so a pipeline always runs the
-code of one commit. The pipelines run as the service account `tm-train`; every step and the training job get the
-two buckets mounted at `/gcs/trustmerge-data` and `/gcs/trustmerge-models`, and share files through them.
+Images are tagged with the commit (`-dirty` when a container has uncommitted changes), so a pipeline always runs the code of one commit. The pipelines run as the service account `tm-train`; every step and the training job get the two buckets mounted at `/gcs/trustmerge-data` and `/gcs/trustmerge-models`, and share files through them.
 
 ### The training pipeline
 
@@ -438,41 +421,22 @@ scripts/deploy.sh train            # the images of the current commit; about 25 
 | Features | fusion | `fusion-features`: one row per candidate value, with its label |
 | Training | fusion, as a Vertex AI custom training job | `fusion-train --wandb`: trains the calibrated confidence model, logs it to W&B and writes `gs://trustmerge-models/<stamp>_tuned_validation_pipeline__logreg/`, with the benchmark's value checks in `schema/` so `fusion-serve` can serve the folder |
 
-As in the course's pipeline, the training step is a small Python component that starts a Vertex AI custom training
-job and waits for it, so the training shows under **Agent Platform › Training** as a serverless run of its own. The
-job runs the fusion image itself rather than a separately packaged trainer, so the cloud trains with the same code as
-the container. It gets the W&B secret's name, never the key; fusion reads the key from Secret Manager when the job
-starts. A new model is not used by anything until someone points the upload pipeline at it (`UPLOAD_MODEL` in
-[`containers/ml-workflow/cli.py`](containers/ml-workflow/cli.py)).
+As in the course's pipeline, the training step is a small Python component that starts a Vertex AI custom training job and waits for it, so the training shows under **Agent Platform › Training** as a serverless run of its own. The job runs the fusion image itself rather than a separately packaged trainer, so the cloud trains with the same code as the container. It gets the W&B secret's name, never the key; fusion reads the key from Secret Manager when the job starts. A new model is not used by anything until someone points the upload pipeline at it (`UPLOAD_MODEL` in [`containers/ml-workflow/cli.py`](containers/ml-workflow/cli.py)).
 
-`UPLOAD_MODEL` is the model of `train-20261110-190909`, the training pipeline rerun on Andrew's three-stage matcher
-(images of commit `e5fafecb9d48`). No threshold of this model meets any tolerance, so its `model.json` records none,
-upload runs write `"threshold": null` to `run.json`, and the API and the app accept nothing in them by default: every
-value of an upload run goes to review. The model reads matching's probabilities and cluster sizes, so it has to be
-trained on the clusters of the matcher the upload pipeline runs:
+`UPLOAD_MODEL` is the model of `train-20261110-190909`, the training pipeline rerun on Andrew's three-stage matcher (images of commit `e5fafecb9d48`). No threshold of this model meets any tolerance, so its `model.json` records none, upload runs write `"threshold": null` to `run.json`, and the API and the app accept nothing in them by default: every value of an upload run goes to review. The model reads matching's probabilities and cluster sizes, so it has to be trained on the clusters of the matcher the upload pipeline runs:
 
 | Matcher the model was trained on | Labelled candidates | Fusion accuracy | Lowest error bound | Threshold at 5% |
 |---|---|---|---|---|
 | Before the three-stage version (`train-20261110-0242`) | 992 | 0.777 | 4.6% (135 accepted, 2 wrong) | 0.957 |
 | Three-stage (`train-20261110-190909`, in `UPLOAD_MODEL`) | 1,113 | 0.764 | 9.4% (203 accepted, 12 wrong) | none |
 
-The three-stage matcher puts more true pairs in one cluster (295 of 335, against 270), but the model's most confident
-values are now wrong more often. Local reruns point at the matcher's change as a whole rather than one setting: with
-the cutoff back at 0.01 the lowest bound is 5.7%, and on Andrew's own clusters 6.4%
-([evidence](docs/evidence/ms3-pipelines/README.md#training-pipeline-on-the-three-stage-matcher-train-20261110-190909)).
-The bounds rest on a few errors among about 150 to 200 accepted values, so small changes move them past 5%.
+The three-stage matcher puts more true pairs in one cluster (295 of 335, against 270), but the model's most confident values are now wrong more often. Local reruns point at the matcher's change as a whole rather than one setting: with the cutoff back at 0.01 the lowest bound is 5.7%, and on Andrew's own clusters 6.4% ([evidence](docs/evidence/ms3-pipelines/README.md#training-pipeline-on-the-three-stage-matcher-train-20261110-190909)). The bounds rest on a few errors among about 150 to 200 accepted values, so small changes move them past 5%.
 
-The first cloud run, `train-20261110-0242`, trained a model that matches the one trained locally from the same code:
-992 labelled candidates, threshold 0.957, 135 values auto-accepted at 5% error, calibration error (ECE) 0.029
-([evidence](docs/evidence/ms3-pipelines/README.md)). These are out-of-fold scores on the benchmark's validation
-companies, the same companies the threshold was frozen and the rules tuned on, so they are validation results, not
-held-out ones (the test split is run once, at MS5).
+The first cloud run, `train-20261110-0242`, trained a model that matches the one trained locally from the same code: 992 labelled candidates, threshold 0.957, 135 values auto-accepted at 5% error, calibration error (ECE) 0.029 ([evidence](docs/evidence/ms3-pipelines/README.md)). These are out-of-fold scores on the benchmark's validation companies, the same companies the threshold was frozen and the rules tuned on, so they are validation results, not held-out ones (the test split is run once, at MS5).
 
 ### The upload pipeline
 
-The upload pipeline adds a source of companies to the three benchmark sources and makes a new run to review:
-ingestion maps and normalizes all four, matching pairs the new source with each of the others, and calibrated fusion
-writes the run to `gs://trustmerge-data/runs/upload-<time>-<id>/`, where the deployed API lists it. From the terminal:
+The upload pipeline adds a source of companies to the three benchmark sources and makes a new run to review: ingestion maps and normalizes all four, matching pairs the new source with each of the others, and calibrated fusion writes the run to `gs://trustmerge-data/runs/upload-<time>-<id>/`, where the deployed API lists it. From the terminal:
 
 ```bash
 scripts/deploy.sh upload <csv> <source> [<mapping.csv>]   # paths from the repo root
@@ -480,13 +444,7 @@ scripts/deploy.sh upload docs/evidence/ms3-pipelines/sample_upload.csv sample_up
     docs/evidence/ms3-pipelines/sample_upload_mapping.csv     # the sample: ten companies, about 15 minutes
 ```
 
-The mapping file (ingestion's format) says which column is which attribute; without it, Gemini maps the new source's
-columns. A source named like a benchmark source (`forbes`) replaces it in that run. A new source is usually too small
-for matching to train a model on, so its pairs borrow one trained in the same run, with a stricter cutoff
-([matching README](containers/matching/README.md#when-a-pair-of-sources-cant-be-trained)). Upload runs and their work
-folders are deleted after 30 days, and the app never opens one by default. Starting such runs from the app, and
-pasting an excerpt for Gemini to extract, come after MS3
-([design](docs/superpowers/specs/2026-11-10-upload-pipeline-design.md)).
+The mapping file (ingestion's format) says which column is which attribute; without it, Gemini maps the new source's columns. A source named like a benchmark source (`forbes`) replaces it in that run. A new source is usually too small for matching to train a model on, so its pairs borrow one trained in the same run, with a stricter cutoff ([matching README](containers/matching/README.md#when-a-pair-of-sources-cant-be-trained)). Upload runs and their work folders are deleted after 30 days, and the app never opens one by default. Starting such runs from the app, and pasting an excerpt for Gemini to extract, come after MS3 ([design](docs/superpowers/specs/2026-11-10-upload-pipeline-design.md)).
 
 ### Cloud and local runs
 
@@ -494,10 +452,7 @@ pasting an excerpt for Gemini to extract, come after MS3
 scripts/deploy.sh local-check <run_id>
 ```
 
-downloads a cloud upload run's inputs, the benchmark files and the model, reruns its three steps on this machine
-with the same images and arguments, and compares the two `fused.csv` files. For the first cloud upload run,
-`upload-20261110-024317-0d48`, they are identical (11,169 rows;
-[output](docs/evidence/ms3-pipelines/local-check.txt)).
+downloads a cloud upload run's inputs, the benchmark files and the model, reruns its three steps on this machine with the same images and arguments, and compares the two `fused.csv` files. For the first cloud upload run, `upload-20261110-024317-0d48`, they are identical (11,169 rows; [output](docs/evidence/ms3-pipelines/local-check.txt)).
 
 ## Run the whole pipeline
 
@@ -671,9 +626,7 @@ git -C data/upstream/madi checkout --detach 062058d09c8abd97026e6d4e9908b433753f
 scripts/pipeline.sh import-p1 data/upstream/madi
 ```
 
-This writes `data/runs/p1_stored/`, which the app can load. The import requires Docker Compose. You can also supply the path through the environment: `MADI_DIR=data/upstream/madi scripts/pipeline.sh import-p1`.
-Relative import paths are resolved from the repository root. Quote paths that contain spaces,
-for example `scripts/pipeline.sh import-p1 "/path/to/MaDI Bench"`.
+This writes `data/runs/p1_stored/`, which the app can load. The import requires Docker Compose. You can also supply the path through the environment: `MADI_DIR=data/upstream/madi scripts/pipeline.sh import-p1`. Relative import paths are resolved from the repository root. Quote paths that contain spaces, for example `scripts/pipeline.sh import-p1 "/path/to/MaDI Bench"`.
 
 The imported run is versioned with DVC, so teammates with the service-account key can run `scripts/data.sh pull` instead. After a reimport changes it, run `scripts/data.sh record` and `scripts/data.sh push`, then commit `data/runs.dvc`. Fusion runs share the folder and the pointer, so `scripts/data.sh record` records both. `scripts/data.sh pull` restores `data/runs/` to the pushed version and can replace run folders that were never added, so record and push the runs you want to keep first.
 
