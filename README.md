@@ -13,7 +13,7 @@ The [Milestone 3 page](https://harvard-iacs.github.io/2026-AC215/milestone3/) as
 | Requirement | Status | Where |
 |---|---|---|
 | Experiment tracking with W&B or an equivalent | Done: `fusion-train --wandb` logs settings, out-of-fold scores, the reliability diagram, accuracy-coverage curves, model weights and the model files (versioned artifact) to the W&B project `trustmerge` | [Train the confidence model](#train-the-confidence-model) |
-| A serverless training run on Vertex AI, logged and reproducible | Done: the training pipeline's last step trains the confidence model as a Vertex AI custom training job on the fusion image (`fusion-train --wandb`), logged in W&B with the key read from Secret Manager. The cloud-trained model reproduces the local one: the same 992 candidates, threshold 0.957 and 135 values auto-accepted at 5% error (out-of-fold on the validation companies) | [The training pipeline](#the-training-pipeline) |
+| A serverless training run on Vertex AI, logged and reproducible | Done: the training pipeline's last step trains the confidence model as a Vertex AI custom training job on the fusion image (`fusion-train --wandb`), logged in W&B with the key read from Secret Manager. The cloud-trained model reproduces the local one: the same 992 candidates, threshold 0.957 and 135 values auto-accepted at 5% error (out-of-fold on the validation companies). Retrained on the three-stage matcher, the model meets no 5% threshold, so upload runs send every value to review | [The training pipeline](#the-training-pipeline) |
 | Multi-GPU or distributed training, if applicable | Not planned: Splink runs on DuckDB on the CPU, and the planned confidence model is a logistic regression on about 2,000 candidate rows ([plan](docs/plan.md#7-roadmap-after-ms2)) | |
 | An automated ML pipeline on Vertex AI Pipelines or an equivalent, covering preprocessing, training, or evaluation | Done: two Kubeflow pipelines on Agent Platform (Vertex AI) Pipelines run the team's containers. The training pipeline: ingestion (preprocessing), matching (trains its pair models), fusion with benchmark scores (evaluation), features, then training. The upload pipeline adds a company source and produces a new run that the deployed API serves; a local rerun of a cloud run gives an identical result | [Run the pipelines on Agent Platform](#run-the-pipelines-on-agent-platform) |
 | The model or API deployed on Cloud Run or Cloud Functions, reachable by the teaching staff, with how to redeploy | Done: the API runs on Cloud Run at <https://trustmerge-api-587577989771.us-central1.run.app>, open to anyone without signing in (try `curl https://trustmerge-api-587577989771.us-central1.run.app/api/health`). `scripts/deploy.sh api` builds the image, pushes it to Artifact Registry, and redeploys | [Deploy the API to Cloud Run](#deploy-the-api-to-cloud-run) |
@@ -444,10 +444,22 @@ the container. It gets the W&B secret's name, never the key; fusion reads the ke
 starts. A new model is not used by anything until someone points the upload pipeline at it (`UPLOAD_MODEL` in
 [`containers/ml-workflow/cli.py`](containers/ml-workflow/cli.py)).
 
-`UPLOAD_MODEL` is still the model trained on the clusters of the matcher before Andrew's three-stage version (cutoff
-0.01, weights all learned by EM). It reads matching's probabilities and cluster sizes, so its 0.957 threshold and 5%
-error bound were measured on those clusters, not on the new ones: rerun the training pipeline and point
-`UPLOAD_MODEL` at the new model.
+`UPLOAD_MODEL` is the model of `train-20261110-190909`, the training pipeline rerun on Andrew's three-stage matcher
+(images of commit `e5fafecb9d48`). No threshold of this model meets any tolerance, so its `model.json` records none,
+upload runs write `"threshold": null` to `run.json`, and the API and the app accept nothing in them by default: every
+value of an upload run goes to review. The model reads matching's probabilities and cluster sizes, so it has to be
+trained on the clusters of the matcher the upload pipeline runs:
+
+| Matcher the model was trained on | Labelled candidates | Fusion accuracy | Lowest error bound | Threshold at 5% |
+|---|---|---|---|---|
+| Before the three-stage version (`train-20261110-0242`) | 992 | 0.777 | 4.6% (135 accepted, 2 wrong) | 0.957 |
+| Three-stage (`train-20261110-190909`, in `UPLOAD_MODEL`) | 1,113 | 0.764 | 9.4% (203 accepted, 12 wrong) | none |
+
+The three-stage matcher puts more true pairs in one cluster (295 of 335, against 270), but the model's most confident
+values are now wrong more often. Local reruns point at the matcher's change as a whole rather than one setting: with
+the cutoff back at 0.01 the lowest bound is 5.7%, and on Andrew's own clusters 6.4%
+([evidence](docs/evidence/ms3-pipelines/README.md#training-pipeline-on-the-three-stage-matcher-train-20261110-190909)).
+The bounds rest on a few errors among about 150 to 200 accepted values, so small changes move them past 5%.
 
 The first cloud run, `train-20261110-0242`, trained a model that matches the one trained locally from the same code:
 992 labelled candidates, threshold 0.957, 135 values auto-accepted at 5% error, calibration error (ECE) 0.029

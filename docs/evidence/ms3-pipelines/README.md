@@ -1,6 +1,7 @@
 # Evidence: the pipelines on Agent Platform
 
-The first cloud runs of both pipelines, on 10 November 2026, with the images of commit `4236b3310387`.
+The first cloud runs of both pipelines, on 10 November 2026, with the images of commit `4236b3310387`, and the
+training pipeline rerun the same day on Andrew's three-stage matcher, with the images of commit `e5fafecb9d48`.
 
 ## Training pipeline: `train-20261110-0242`
 
@@ -17,6 +18,32 @@ Ingestion → Matching → Fusion (tuned, validation) → Features → Training,
   labelled candidates, frozen threshold 0.957, 135 values auto-accepted at 5% error, ECE 0.029. These are out-of-fold
   scores on the benchmark's validation companies (gold `validation_set.xml`), the same companies the threshold was
   frozen and the rules tuned on: validation results, not held-out ones.
+
+## Training pipeline on the three-stage matcher: `train-20261110-190909`
+
+The same pipeline after PR #33 (Andrew's three-stage matcher) and PR #34 (`--bench` for the training job).
+
+- Matching's label check (validation labels, not used to match): 295 of the 335 true validation pairs in one cluster
+  (0.881) and 9 labelled non-matches in one cluster, the same numbers as the DVC copy of `data/matching/`.
+- The training job logged the W&B run
+  [`i2hfxrib`](https://forge.coreweave.com/wandb/niloofar_karimi-harvard-university/trustmerge/runs/i2hfxrib) and
+  wrote `gs://trustmerge-models/20261110-190909_tuned_validation_pipeline__logreg/`, now with the benchmark's value
+  checks in `schema/`.
+- 1,113 labelled candidates (92 companies, 614 graded values), fusion accuracy 0.764, ECE 0.034. No threshold meets
+  1%, 2% or 5%: the lowest upper bound on the error is 9.4%, at threshold 0.907 (203 values accepted, 12 wrong).
+  The model of `train-20261110-0242` reached 4.6% (135 accepted, 2 wrong).
+
+To find the cause, fusion and training were rerun locally with the same code on three sets of clusters:
+
+| Clusters | Labelled candidates | Fusion accuracy | Lowest error bound |
+|---|---|---|---|
+| As in the cloud run (cutoff 0.001) | 1,113 | 0.764 | 9.4% (203 accepted, 12 wrong), identical to the cloud run |
+| Cutoff 0.01 | 1,006 | 0.770 | 5.7% (157 accepted, 4 wrong) |
+| Andrew's own clusters (his branch, PyDI's tie order on a Mac) | 1,225 | 0.777 | 6.4% (118 accepted, 3 wrong) |
+
+Neither the lower cutoff nor the tie-break explains the drop alone; it comes with the three-stage matcher as a whole.
+`UPLOAD_MODEL` points at this model, so upload runs are scored by a model trained on the clusters they get. Until a
+model meets 5% again, upload runs accept nothing and every value goes to review.
 
 ## Upload pipeline: `upload-20261110-024317-0d48`
 
