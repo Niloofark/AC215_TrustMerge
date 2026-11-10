@@ -3,7 +3,7 @@
     python cli.py [--input-dir DIR] [--data-dir DIR] [--mapping FILE] [--output-dir DIR]
                           # Step 1: load the target schema and normalization spec
                           # Step 2: load every CSV in the data folder
-                          # Step 3: schema matching with Gemini (or the saved mapping)
+                          # Step 3: schema matching: the saved mapping, Gemini for sources it does not cover
                           # Step 4: score the mapping against the gold mapping, if there is one
                           # Step 5: rename columns to the target schema
                           # Step 6: normalize the values (dates, numbers, countries, industries, names)
@@ -27,9 +27,10 @@ Outputs (in the output folder):
 
 import argparse
 import ast
-import os
 import json
+import os
 import re
+import shutil
 from pathlib import Path
 
 import numpy as np
@@ -100,20 +101,12 @@ def load_sources(data_dir=None):
 # ---------------------------------------------------------------- Step 3
 
 
-def match_schemas(sources, target_schema, df_target, mapping_path=None):
-    """Map each source's columns to the target schema with Gemini, or reuse the saved mapping."""
-    print("Step 3: schema matching")
-    mapping_path = MAPPING_PATH if mapping_path is None else Path(mapping_path)
-    if mapping_path.exists():
-        print(f"  using saved mapping {mapping_path} (delete it to run Gemini again)")
-        mapping = pd.read_csv(mapping_path)
-        validate_mapping(mapping, sources, df_target)
-        return mapping
-
+def gemini_matcher(target_schema):
+    """PyDI's LLM schema matcher on Gemini (Vertex AI); credentials come from GOOGLE_APPLICATION_CREDENTIALS."""
     # Imported here so runs with a saved mapping don't need Gemini set up
     from langchain_google_genai import ChatGoogleGenerativeAI
 
-    matcher = LLMBasedSchemaMatcher(
+    return LLMBasedSchemaMatcher(
         chat_model=ChatGoogleGenerativeAI(
             model=GEMINI_MODEL,
             vertexai=True,
@@ -125,17 +118,56 @@ def match_schemas(sources, target_schema, df_target, mapping_path=None):
         target_schema=target_schema,
     )
 
-    mappings = []
-    for name, df in sources.items():
-        mapping = matcher.match(df, df_target)
-        print(f"  {name}: {len(mapping)} columns matched")
-        mappings.append(mapping)
 
-    mapping = pd.concat(mappings, ignore_index=True)
+def match_schemas(sources, target_schema, df_target, mapping_path=None, output_dir=None):
+    """Map each source's columns to the target schema: the saved mapping where it covers the source, Gemini
+    for every source it does not cover. Returns the mapping; mapping.attrs["gemini_sources"] lists the sources
+    Gemini mapped, and mapping.attrs["path"] the file that holds the mapping used.
+
+    The mapping is written to <output_dir>/schema_mapping.csv when Gemini mapped a source or that is another file
+    than the saved mapping; the saved mapping itself is only written when it did not exist (as before)."""
+    print("Step 3: schema matching")
+    mapping_path = MAPPING_PATH if mapping_path is None else Path(mapping_path)
+    out_path = mapping_path if output_dir is None else Path(output_dir) / "schema_mapping.csv"
+    saved = None
+    if mapping_path.exists():
+        print(f"  using saved mapping {mapping_path} (delete it to run Gemini again)")
+        saved = pd.read_csv(mapping_path)
+        covered = set(saved["source_dataset"]) if "source_dataset" in saved.columns else set(sources)
+    else:
+        covered = set()
+
+    gemini_sources = [name for name in sources if name not in covered]
+    parts = [] if saved is None else [saved]
+    if gemini_sources:
+        matcher = gemini_matcher(target_schema)
+        for name in gemini_sources:
+            part = matcher.match(sources[name], df_target)
+            print(f"  {name}: {len(part)} columns matched by Gemini")
+            parts.append(part)
+    mapping = pd.concat(parts, ignore_index=True) if len(parts) > 1 else parts[0]
     validate_mapping(mapping, sources, df_target)
-    mapping_path.parent.mkdir(parents=True, exist_ok=True)
-    mapping.to_csv(mapping_path, index=False)
-    print(f"  wrote {mapping_path}")
+
+    if saved is None:
+        # No saved mapping: save the new one where it is looked for next time (as before)
+        mapping_path.parent.mkdir(parents=True, exist_ok=True)
+        mapping.to_csv(mapping_path, index=False)
+        print(f"  wrote {mapping_path}")
+    written = mapping_path
+    if out_path != mapping_path and (gemini_sources or saved is not None):
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        if gemini_sources:
+            mapping.to_csv(out_path, index=False)
+        else:
+            shutil.copyfile(mapping_path, out_path)  # the confirmed mapping, byte for byte
+        print(f"  wrote {out_path}")
+        written = out_path
+    elif gemini_sources and saved is not None:
+        # The saved mapping is the output's mapping: add the sources Gemini mapped to it
+        mapping.to_csv(mapping_path, index=False)
+        print(f"  wrote {mapping_path}")
+    mapping.attrs["gemini_sources"] = gemini_sources
+    mapping.attrs["path"] = written
     return mapping
 
 
@@ -414,10 +446,11 @@ def main(argv=None):
     # Fail early with a clear message if data/ wasn't mounted
     assert args.input_dir.exists(), f"Input folder not found: {args.input_dir} (is data/ mounted at /data?)"
 
-    mapping_cached = args.mapping.exists()  # checked before step 3, which writes the mapping when it's missing
     target_schema, spec, df_target = load_schema(args.input_dir)
     sources = load_sources(args.data_dir)
-    mapping = match_schemas(sources, target_schema, df_target, args.mapping)
+    mapping = match_schemas(sources, target_schema, df_target, args.mapping, args.output_dir)
+    # Cached: no source needed Gemini. Otherwise the mapping is an output of this run, with Gemini's model
+    mapping_cached = not mapping.attrs["gemini_sources"]
     evaluate_mapping(mapping, args.input_dir)
     translated = translate_sources(sources, mapping, df_target)
     normalized = normalize_sources(translated, spec, args.input_dir)
@@ -428,7 +461,7 @@ def main(argv=None):
         input_dir=args.input_dir,
         sources_dir=args.data_dir,
         output_dir=args.output_dir,
-        mapping_path=args.mapping,
+        mapping_path=args.mapping if mapping_cached else mapping.attrs["path"],
         mapping_cached=mapping_cached,
         gemini_model=GEMINI_MODEL,
         target_schema=target_schema,

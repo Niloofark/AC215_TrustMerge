@@ -47,7 +47,11 @@ use them from a clean clone. After changing normalization, regenerate and commit
 with the code, `manifest.json` and `sources.json`. Other pipeline artifacts remain ignored unless explicitly
 tracked with DVC.
 
-Gemini is only called when `data/normalized/schema_mapping.csv` doesn't exist. `scripts/pipeline.sh ingest` passes no
+Gemini is only called for sources the saved mapping does not cover: all of them when
+`data/normalized/schema_mapping.csv` doesn't exist, and only a new source when it does (the pipelines' upload run
+passes the person's confirmed mapping, so it calls Gemini only for a source started from the terminal without
+one). The mapping used is written to the output folder; the saved mapping at the default path is never rewritten
+unless Gemini added a source to it. `scripts/pipeline.sh ingest` passes no
 credentials, so it fails at step 3 without that file. To re-run matching, delete that
 file and export the path to a GCP service-account key before running `docker-shell.sh`:
 `export GOOGLE_APPLICATION_CREDENTIALS=/path/to/key.json`. Keep the key outside the repo.
@@ -79,7 +83,7 @@ committed files; run `scripts/pipeline.sh ingest` and commit `data/normalized` t
 |---|---|
 | 1. Load schema | Reads `target_schema.json` (9 columns: id, name, founded, country, city, industry, assets, revenue, keypeople) and builds PyDI's NormalizationSpec from it. |
 | 2. Load sources | Loads every `*.csv` in `<input>/data/`. Each file is a source named after the file. |
-| 3. Schema matching | PyDI `LLMBasedSchemaMatcher` on Gemini 2.5 Pro (Vertex AI, temperature 0, 40 sample rows per source), or the saved mapping. |
+| 3. Schema matching | The saved mapping; PyDI `LLMBasedSchemaMatcher` on Gemini 2.5 Pro (Vertex AI, temperature 0, 40 sample rows per source) for every source it does not cover. |
 | 4. Evaluate | Scores the mapping against `sm_mapping_gold.json` when the input has one. |
 | 5. Rename | Renames source columns to target columns and drops the rest. |
 | 6. Normalize | PyDI's type rules from the schema, then per column (missing values stay missing):<br>**`name`**: legal form removed, e.g. `Deutsche Börse AG` → `Deutsche Börse`, `Gannett Co., Inc.` → `Gannett` (Group, Holdings, Company kept)<br>**`founded`**: `YYYY-MM-DD`<br>**`country`**: the schema's CLDR name, e.g. `Korea, Republic of` → `South Korea`<br>**`industry`**: GICS name on an exact match, otherwise kept as is (full mapping left for fusion)<br>**`assets`, `revenue`**: commas removed, not rounded, so a value like `2.8` stays visible<br>**`keypeople`**: JSON list, e.g. `["A", "B"]` or `["A"]` |
