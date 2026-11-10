@@ -123,3 +123,42 @@ def test_request_log_line_is_json_without_candidate_values(client, caplog):
     assert line["severity"] == "INFO" and line["status"] == 200 and line["decision"] in ("accept", "review")
     assert line["latency_ms"] >= 0 and line["model_version"] == "test-model"
     assert "Wolfsburg" not in json.dumps(line)  # no data values in logs
+
+
+def test_a_model_folder_without_schema_is_refused_unless_allowed(model_dir, monkeypatch):
+    # Without the value checks every value would count as valid, unlike in training: refuse rather than skew
+    shutil.rmtree(model_dir / "schema", ignore_errors=True)
+    with pytest.raises(FileNotFoundError, match="schema"):
+        create_app(model_dir)
+    monkeypatch.setenv("TM_ALLOW_NO_SCHEMA", "1")
+    assert TestClient(create_app(model_dir)).get("/health").json()["schema"] is False
+
+
+def test_health_says_the_value_checks_are_loaded(client):
+    assert client.get("/health").json()["schema"] is True
+
+
+def test_metrics_count_unknown_paths_in_one_bucket(client):
+    for path in ("/nope", "/wp-login.php", "/.env"):
+        client.get(path)
+    requests = client.get("/metrics").json()["requests"]
+    assert requests["unmatched"] == 3
+    assert not {"/nope", "/wp-login.php", "/.env"} & set(requests)
+
+
+def test_a_default_record_id_never_collides_with_a_given_one(client):
+    body = {"attribute": "city", "candidates": [{"value": "Wolfsburg", "source": "forbes"},
+                                                {"value": "Berlin", "source": "dbpedia", "record_id": "forbes_0"}]}
+    ids = [c["record_id"] for c in client.post("/predict", json=body).json()["candidates"]]
+    assert len(set(ids)) == 2 and "forbes_0" in ids
+
+
+def test_the_industry_taxonomy_is_read_once(client):
+    from fusion_engine import industry
+
+    industry.read_taxonomy.cache_clear()
+    body = {"attribute": "industry", "candidates": [{"value": "Banks", "source": "forbes"},
+                                                    {"value": "Banks", "source": "dbpedia"}]}
+    for _ in range(3):
+        assert client.post("/predict", json=body).status_code == 200
+    assert industry.read_taxonomy.cache_info().misses == 1

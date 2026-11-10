@@ -91,13 +91,16 @@ account, so rotating the key needs no rebuild, and the key is never a job argume
 `fusion-serve` puts a model folder from `fusion-train` behind a small HTTP API (FastAPI), with the same code as
 `fusion-run --method calibrated`: the tuned rules pick the value, the model gives its confidence, and the frozen
 threshold decides. The model folder is self-contained: `model.joblib`, `model.json`, `tuned_rules.json` and
-`schema/` (the benchmark's value checks).
+`schema/` (the benchmark's value checks, which `fusion-train` copies from `--bench`). A folder without `schema/` is
+refused at startup: the model was trained with those checks, and without them every value would count as valid.
+`fusion-train --bench <folder>` stops if that folder has no benchmark; without `--bench` it tries `/data/raw/madi`
+and only warns.
 
 | Endpoint | Input | Output |
 |---|---|---|
-| `GET /health` | | `status`, `model_version`, `tolerance`, `threshold` |
-| `POST /predict` | `attribute` (one of the 8) and 1–50 `candidates`: `value`, `source`, optional `record_id`, `match_probability` | `value` (chosen), `confidence`, `decision` (`accept`, `review`, `unresolved`), `threshold`, `reason`, `model_version`, and each candidate's `score` |
-| `GET /metrics` | | Requests per route, decisions and their shares, `/predict` latency p50/p95, server errors, since the instance started |
+| `GET /health` | | `status`, `model_version`, `tolerance`, `threshold`, `schema` (the value checks are loaded) |
+| `POST /predict` | `attribute` (one of the 8) and 1–50 `candidates`: `value`, `source`, optional `record_id` (default `req_<n>_<source>`), `match_probability` | `value` (chosen), `confidence`, `decision` (`accept`, `review`, `unresolved`), `threshold`, `reason`, `model_version`, and each candidate's `score` |
+| `GET /metrics` | | Requests per route (paths no route serves are counted together as `unmatched`), decisions and their shares, `/predict` latency p50/p95, server errors, since the instance started |
 | `GET /docs` | | Interactive OpenAPI documentation |
 
 ```bash
@@ -118,7 +121,9 @@ docker run --rm -p 8080:8080 -v "$PWD/data:/data:ro" -e TM_MODEL_DIR=/data/runs/
 |---|---|---|
 | `TM_MODEL_DIR` | Model folder | `/models/current` |
 | `TM_TOLERANCE` | `0.01`, `0.02` or `0.05`: which frozen threshold decides | the model's (`0.05`) |
-| `TM_LOG_FORMAT` | `json`: one JSON object per log line (route, status, latency_ms, model_version, decision), which Cloud Logging parses; candidate values are never logged | text |
+| `TM_LOG_FORMAT` | `json`: one JSON object per log line (route, path, status, latency_ms, model_version, decision), which Cloud Logging parses; candidate values are never logged | text |
+| `TM_ALLOW_NO_SCHEMA` | `1`: serve a model folder without `schema/` anyway (every value counts as valid; `/health` says `"schema": false`) | refuse |
+| `TM_TOLERANCE` (invalid) | Any value other than 0.01, 0.02 or 0.05 stops the service at startup, so a bad setting fails the deploy instead of serving | |
 | `PORT` | Port (Cloud Run sets it) | `8080` |
 
 A value with confidence 0.0 (no candidate supports it, e.g. only ambiguous industry labels) is never accepted.

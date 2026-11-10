@@ -1,6 +1,7 @@
 """Calibrated confidence model (fusion_engine.model, fusion_engine.train) on small synthetic data."""
 
 import json
+from pathlib import Path
 
 import joblib
 import numpy as np
@@ -18,6 +19,8 @@ from fusion_engine.model import (
     reliability_table,
 )
 from fusion_engine.train import choose_per_cell, chosen_confidence, train
+
+BENCH = Path(__file__).resolve().parents[3] / "data" / "raw" / "madi"  # tracked in Git
 
 SOURCES = ["forbes", "dbpedia", "fullcontact"]
 ATTRS = ["name", "city", "founded"]
@@ -193,3 +196,17 @@ def test_no_support_is_never_auto_accepted_even_at_threshold_zero():
     # 120 unsupported but correct values: the 0.0 row would meet a 5% bound (0 of 120 wrong), yet it is never chosen
     cells = pd.DataFrame({"confidence": [0.0] * 120, "correct": [True] * 120})
     assert threshold_for_tolerance(accuracy_coverage_curve(cells), 0.05)["threshold"] is None
+
+
+def test_train_copies_the_value_checks_into_the_model_folder(tmp_path):
+    run = write_run(tmp_path / "run")
+    train(run, kind="logreg", folds=4, n_boot=50, bench=BENCH)
+    for name in ("target_schema.json", "CLDR_Country_Taxonomy.csv", "GICS_Industry_Taxonomy.csv"):
+        assert (run / "model" / "schema" / name).is_file(), name
+
+
+def test_train_stops_when_a_given_bench_has_no_value_checks(tmp_path):
+    # A mistyped --bench in the cloud must not quietly produce a model the service would score differently
+    run = write_run(tmp_path / "run")
+    with pytest.raises(FileNotFoundError, match="MaDI-Bench"):
+        train(run, kind="logreg", folds=4, n_boot=50, bench=tmp_path / "no-bench")

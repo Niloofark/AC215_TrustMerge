@@ -12,6 +12,8 @@ mounted read-only from gs://trustmerge-models. Settings (environment):
     TM_MODEL_DIR    model folder (default /models/current)
     TM_TOLERANCE    0.01, 0.02 or 0.05: which frozen threshold decides (default: the model's, 0.05)
     TM_LOG_FORMAT   json: one JSON object per log line on stdout, which Cloud Logging parses (set on Cloud Run)
+    TM_ALLOW_NO_SCHEMA  1: serve a model folder without schema/ (every value then counts as valid, unlike in
+                    training); otherwise such a folder is refused at startup
     PORT            port to listen on (Cloud Run sets it; default 8080)
 
 Each request writes one log line with route, status, latency_ms, model_version and, for /predict, the decision.
@@ -28,12 +30,13 @@ import sys
 import threading
 import time
 from collections import Counter, deque
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
 import pandas as pd
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response
 from pydantic import BaseModel, Field
 
 from . import __version__
@@ -49,7 +52,8 @@ log = logging.getLogger("trustmerge.fusion.serve")
 DEFAULT_MODEL_DIR = "/models/current"
 LATENCY_WINDOW = 1000
 Attribute = Literal["name", "founded", "country", "city", "industry", "assets", "revenue", "keypeople"]
-assert list(Attribute.__args__) == ATTRIBUTES
+if list(Attribute.__args__) != ATTRIBUTES:  # an explicit check, not an assert: it must hold under python -O too
+    raise RuntimeError(f"serve.Attribute {Attribute.__args__} differs from config.ATTRIBUTES {ATTRIBUTES}")
 
 
 # ---------------------------------------------------------------- request and response shapes
@@ -57,7 +61,8 @@ assert list(Attribute.__args__) == ATTRIBUTES
 class CandidateIn(BaseModel):
     value: str = Field(min_length=1, max_length=2000, description="the value as the source gives it")
     source: str = Field(min_length=1, max_length=64, description="forbes, dbpedia or fullcontact")
-    record_id: str | None = Field(None, max_length=512, description="the source record; default <source>_<n>")
+    record_id: str | None = Field(None, max_length=512,
+                                  description="the source record; default req_<n>_<source>, which no given ID uses")
     match_probability: float | None = Field(None, ge=0, le=1, description="from matching, if known")
 
 
@@ -95,7 +100,10 @@ class Health(BaseModel):
     model_version: str
     tolerance: float
     threshold: float | None
+    schema_: bool = Field(alias="schema", description="the value checks (schema/) are loaded")
     fusion_engine: str
+
+    model_config = {"populate_by_name": True}
 
 
 # ---------------------------------------------------------------- the predictor
@@ -103,16 +111,21 @@ class Health(BaseModel):
 class Predictor:
     """Model folder loaded once; predict() fuses one field exactly as fusion-run --method calibrated does."""
 
-    def __init__(self, model_dir: str | Path, tolerance: float | None = None):
+    def __init__(self, model_dir: str | Path, tolerance: float | None = None, allow_no_schema: bool = False):
         model_dir = Path(model_dir)
         self.model, self.meta = load(model_dir)
         self.choices, _ = load_choices(model_dir / "tuned_rules.json")
         schema = model_dir / "schema"
-        self.checks = SchemaChecks.from_folder(schema) if schema.is_dir() else None
-        self.taxonomy = schema / "GICS_Industry_Taxonomy.csv" if schema.is_dir() else None
-        if self.checks is None:
-            log.warning("no schema/ in %s: every value counts as valid", model_dir)
-        self.tolerance = tolerance if tolerance is not None else self.meta.get("tolerance", 0.05)
+        self.has_schema = schema.is_dir()
+        if not self.has_schema:
+            # Training scored values with these checks; without them every value counts as valid, a silent skew
+            if not allow_no_schema:
+                raise FileNotFoundError(f"{schema} not found: train the model with fusion-train --bench <MaDI-Bench> "
+                                        "(set TM_ALLOW_NO_SCHEMA=1 to serve it anyway, every value counting as valid)")
+            log.warning("no schema/ in %s: every value counts as valid (TM_ALLOW_NO_SCHEMA)", model_dir)
+        self.checks = SchemaChecks.from_folder(schema) if self.has_schema else None
+        self.taxonomy = schema / "GICS_Industry_Taxonomy.csv" if self.has_schema else None
+        self.tolerance = float(tolerance if tolerance is not None else self.meta.get("tolerance", 0.05))
         if self.tolerance not in TOLERANCES:
             raise ValueError(f"tolerance must be one of {TOLERANCES}")
         self.threshold = (self.meta.get("thresholds") or {}).get(str(self.tolerance))
@@ -120,7 +133,7 @@ class Predictor:
 
     def predict(self, req: PredictIn) -> PredictOut:
         rows = [{"cluster_id": "request", "attribute": req.attribute, "source": c.source.strip().lower(),
-                 "record_id": c.record_id or f"{c.source.strip().lower()}_{i}", "value": c.value.strip(),
+                 "record_id": c.record_id or f"req_{i}_{c.source.strip().lower()}", "value": c.value.strip(),
                  "source_date": None, "match_probability": c.match_probability}
                 for i, c in enumerate(req.candidates)]
         cands = map_industry_candidates(pd.DataFrame(rows), self.taxonomy, "flagged")
@@ -147,9 +160,9 @@ class Metrics:
     def __init__(self, window: int = LATENCY_WINDOW):
         self.lock = threading.Lock()
         self.started = datetime.now(UTC)
-        self.requests: Counter = Counter()
+        self.requests: Counter[str] = Counter()
         self.errors = 0
-        self.decisions: Counter = Counter()
+        self.decisions: Counter[str] = Counter()
         self.latencies: deque[float] = deque(maxlen=window)
 
     def observe(self, route: str, status: int, latency_ms: float, decision: str | None) -> None:
@@ -161,7 +174,7 @@ class Metrics:
             if route == "/predict":
                 self.latencies.append(latency_ms)
 
-    def snapshot(self, model_version: str) -> dict:
+    def snapshot(self, model_version: str) -> dict[str, object]:
         with self.lock:
             lat = sorted(self.latencies)
             total = sum(self.decisions.values())
@@ -204,11 +217,14 @@ def configure_logging(json_logs: bool) -> None:
 
 # ---------------------------------------------------------------- the app
 
-def create_app(model_dir: str | Path | None = None, tolerance: float | None = None) -> FastAPI:
+def create_app(model_dir: str | Path | None = None, tolerance: float | None = None,
+               allow_no_schema: bool | None = None) -> FastAPI:
     model_dir = model_dir or os.environ.get("TM_MODEL_DIR", DEFAULT_MODEL_DIR)
     if tolerance is None and os.environ.get("TM_TOLERANCE"):
         tolerance = float(os.environ["TM_TOLERANCE"])
-    predictor = Predictor(model_dir, tolerance)
+    if allow_no_schema is None:
+        allow_no_schema = os.environ.get("TM_ALLOW_NO_SCHEMA") == "1"
+    predictor = Predictor(model_dir, tolerance, allow_no_schema)
     metrics = Metrics()
     app = FastAPI(title="TrustMerge prediction service", version=__version__,
                   description="Calibrated confidence for fused company values (MS3). See fusion_engine/serve.py.")
@@ -216,7 +232,7 @@ def create_app(model_dir: str | Path | None = None, tolerance: float | None = No
              predictor.tolerance, predictor.threshold)
 
     @app.middleware("http")
-    async def observe(request: Request, call_next):
+    async def observe(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
         start = time.perf_counter()
         status, decision = 500, None
         try:
@@ -226,19 +242,21 @@ def create_app(model_dir: str | Path | None = None, tolerance: float | None = No
             return response
         finally:
             latency = round((time.perf_counter() - start) * 1000, 2)
-            route = request.url.path
+            # The route template, so paths nobody serves (scanners, typos) share one bucket instead of each
+            # adding a key to /metrics for as long as the instance runs
+            route = getattr(request.scope.get("route"), "path", None) or "unmatched"
             metrics.observe(route, status, latency, decision)
-            fields = {"route": route, "method": request.method, "status": status, "latency_ms": latency,
-                      "model_version": predictor.version}
+            fields = {"route": route, "path": request.url.path, "method": request.method, "status": status,
+                      "latency_ms": latency, "model_version": predictor.version}
             if decision:
                 fields.update(decision=decision, attribute=getattr(request.state, "attribute", None))
             log.log(logging.ERROR if status >= 500 else logging.INFO, "%s %s %s %.1f ms", request.method, route,
                     status, latency, extra={"fields": fields})
 
-    @app.get("/health", response_model=Health, tags=["meta"])
+    @app.get("/health", response_model=Health, response_model_by_alias=True, tags=["meta"])
     def health() -> Health:
         return Health(status="ok", model_version=predictor.version, tolerance=predictor.tolerance,
-                      threshold=predictor.threshold, fusion_engine=__version__)
+                      threshold=predictor.threshold, schema=predictor.has_schema, fusion_engine=__version__)
 
     @app.post("/predict", response_model=PredictOut, tags=["predict"])
     def predict(body: PredictIn, request: Request) -> PredictOut:
@@ -247,7 +265,7 @@ def create_app(model_dir: str | Path | None = None, tolerance: float | None = No
         return out
 
     @app.get("/metrics", tags=["meta"])
-    def get_metrics() -> dict:
+    def get_metrics() -> dict[str, object]:
         return metrics.snapshot(predictor.version)
 
     return app

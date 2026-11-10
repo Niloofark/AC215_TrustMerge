@@ -17,9 +17,8 @@ tuned_rules.json is copied into the model folder, so `fusion-run --method calibr
 everything it needs: rules, model and frozen thresholds.
 
 Outputs in <out> (default <run>/model/): model.joblib, model.json, tuned_rules.json, schema/ (value checks for
-serving), metrics.json,
-oof_candidates.csv, oof_cells.csv, curve.csv, curve_rules_pick.csv, reliability.csv, coefficients.csv, and
-reliability.png when matplotlib is installed.
+serving), metrics.json, oof_candidates.csv, oof_cells.csv, curve.csv, curve_rules_pick.csv, reliability.csv,
+coefficients.csv, and reliability.png when matplotlib is installed.
 """
 
 from __future__ import annotations
@@ -125,11 +124,17 @@ def compare(cells: pd.DataFrame, n_boot: int) -> dict:
 SCHEMA_FILES = ("target_schema.json", "CLDR_Country_Taxonomy.csv", "GICS_Industry_Taxonomy.csv")
 
 
-def copy_schema(bench: str | Path, dest: Path) -> bool:
-    """Copy the benchmark's value checks into the model folder, so serving needs only that folder."""
+def copy_schema(bench: str | Path, dest: Path, required: bool = False) -> bool:
+    """Copy the benchmark's value checks into the model folder, so serving needs only that folder.
+
+    required: stop if the benchmark is missing (a --bench given on purpose); otherwise warn and copy nothing, and
+    fusion-serve then refuses the folder unless told to serve it without checks."""
     try:
         src = task_dir(bench) / "input" / "schemamatching"
-    except FileNotFoundError:
+    except FileNotFoundError as e:
+        if required:
+            raise FileNotFoundError(f"MaDI-Bench not found at {bench}: --bench must point at the benchmark, whose "
+                                    "value checks go into the model folder for fusion-serve") from e
         log.warning("MaDI-Bench not found at %s: the model folder has no schema files", bench)
         return False
     dest.mkdir(parents=True, exist_ok=True)
@@ -179,7 +184,7 @@ def save_plot(table: pd.DataFrame, path: Path) -> bool:
 
 def train(run_dir: str | Path, out_dir: str | Path | None = None, kind: str = "logreg", folds: int = N_FOLDS,
           tolerance: float = DEFAULT_TOLERANCE, seed: int = SEED, n_boot: int = 2000, use_wandb: bool = False,
-          bench: str | Path = DEFAULT_BENCH) -> dict:
+          bench: str | Path | None = None) -> dict:
     run_dir = Path(run_dir)
     out = Path(out_dir) if out_dir else run_dir / "model"
     out.mkdir(parents=True, exist_ok=True)
@@ -220,7 +225,8 @@ def train(run_dir: str | Path, out_dir: str | Path | None = None, kind: str = "l
     coefs = model.coefficients()
     if len(coefs):
         coefs.rename("weight").to_csv(out / "coefficients.csv", index_label="input")
-    copy_schema(bench, out / "schema")
+    # A bench given on purpose must hold the checks; the default one may be missing (a warning, as before)
+    copy_schema(bench if bench is not None else DEFAULT_BENCH, out / "schema", required=bench is not None)
     if (run_dir / "tuned_rules.json").is_file():
         shutil.copyfile(run_dir / "tuned_rules.json", out / "tuned_rules.json")
     else:
@@ -284,7 +290,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--folds", type=int, default=N_FOLDS)
     ap.add_argument("--tolerance", type=float, choices=TOLERANCES, default=DEFAULT_TOLERANCE)
     ap.add_argument("--seed", type=int, default=SEED)
-    ap.add_argument("--bench", default=DEFAULT_BENCH, help="MaDI-Bench folder (schema files copied into the model)")
+    ap.add_argument("--bench", default=None,
+                    help=f"MaDI-Bench folder whose value checks are copied into the model folder for fusion-serve; "
+                         f"given, a missing one stops training (default {DEFAULT_BENCH}, skipped with a warning)")
     ap.add_argument("--n-boot", type=int, default=2000)
     ap.add_argument("--wandb", action="store_true",
                     help="log the run to Weights & Biases (WANDB_API_KEY, WANDB_ENTITY, WANDB_PROJECT from the environment)")
