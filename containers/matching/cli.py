@@ -1,11 +1,13 @@
 """TrustMerge matching:
 
-    python cli.py [--normalized-dir DIR] [--schema FILE] [--cutoff 0.01] [--out-dir DIR]
+    python cli.py [--normalized-dir DIR] [--schema FILE] [--cutoff 0.01] [--min-training-pairs 100] [--out-dir DIR]
 
     Step 1: read the attribute types from the target schema
     Step 2: load every normalized CSV; each one is a source
     Step 3: for each pair of sources, build Splink settings from the shared columns
-    Step 4: train each pair's model without labels and score the candidate pairs
+    Step 4: train each pair's model without labels and score the candidate pairs; a pair counts as trained only
+            if Splink raised no error, both training passes saw at least --min-training-pairs pairs, and no
+            comparison level was left untrained (0 turns the size checks off)
     Step 5: keep pairs at or above --cutoff, then one-to-one cleanup (PyDI) [from MaDI P1]
     Step 6: join the links into clusters (connected components) [from MaDI P1]
     Step 7: write pairs.csv, membership.csv, metrics.json, manifest.json
@@ -18,7 +20,8 @@ Comments marked [from MaDI P1] copy MaDI-Bench's human-designed PyDI pipeline; e
 Outputs (team guide 5.3 and 5.4; fusion reads both with --clusters pipeline):
     /data/matching/pairs.csv        record_id_l, record_id_r, match_probability (pairs scored >= MIN_PAIR_PROBABILITY)
     /data/matching/membership.csv   record_id, source, cluster_id (every record once; unmatched records alone)
-    /data/matching/metrics.json     per pair: shared columns, comparisons, blocking, cutoff, links kept
+    /data/matching/metrics.json     per pair: shared columns, comparisons, blocking, cutoff, links kept, and how
+                                    it was trained (mode, training pairs, untrained levels, prior, reason)
     /data/matching/models/          each pair's trained Splink model, for inspecting the learned weights
     /data/matching/manifest.json    versions, parameters and the sha256 of every file read and written
 """
@@ -38,6 +41,7 @@ import pandas as pd
 import splink.comparison_level_library as cll
 from PyDI.entitymatching import GreedyOneToOneMatchingAlgorithm
 from splink import DuckDBAPI, Linker, SettingsCreator, block_on
+from splink.blocking_analysis import count_comparisons_from_blocking_rule
 from splink.comparison_library import CustomComparison
 
 # This script's own logger; its lines go to the screen and to run.log
@@ -63,6 +67,10 @@ MIN_PAIR_PROBABILITY = 0.01
 U_SAMPLE_PAIRS = 100_000_000
 # Random seed, only used if Splink ever has to sample
 SEED = 0
+# Fewest record pairs each training pass must see for a pair's model to count as trained. Splink asks for "at
+# least a few hundred"; the benchmark's pairs see 312 to 7,750 (change with --min-training-pairs; 0 turns the size
+# checks off)
+DEFAULT_MIN_TRAINING_PAIRS = 100
 
 
 # ---------------------------------------------------------------- Step 1
@@ -258,6 +266,14 @@ def train_and_score(a, b, left, right, kinds):
         input_table_aliases=[a, b],
     )
 
+    # How many pairs each training pass below will see, to judge afterwards whether the model is worth using
+    rules = [block_on(block)] + ([block_on(settings["train_col"], f"{block}_prefix")] if settings["train_col"] else [])
+    counts = [count_comparisons_from_blocking_rule(
+        table_or_tables=[left, right], blocking_rule=rule, link_type="link_only", db_api=DuckDBAPI(),
+        unique_id_column_name="unique_id", source_dataset_column_name="source",
+    )["number_of_comparisons_to_be_scored_post_filter_conditions"] for rule in rules]
+    training_pairs = [int(n) for n in counts] + ([] if settings["train_col"] else [None])
+
     log.info("Step 4: train %s-%s", a, b)
     # How likely two random records are the same entity, from pairs with an identical identifier
     linker.training.estimate_probability_two_random_records_match([block_on(block)], recall=0.7)
@@ -283,9 +299,35 @@ def train_and_score(a, b, left, right, kinds):
     # Splink returns pairs in no fixed order; fix it, so ties in the one-to-one step break the same way every run
     pairs = pairs.sort_values(["score", "id1", "id2"], ascending=[False, True, True], ignore_index=True)
     log.info("  %d pairs scored >= %s", len(pairs), MIN_PAIR_PROBABILITY)
+    model = linker.misc.save_model_to_json()
     info = {"compared_columns": settings["shared"], "blocking_column": block,
-            "candidate_pairs_written": len(pairs)}
+            "candidate_pairs_written": len(pairs), "training_pairs": training_pairs,
+            "untrained_levels": untrained_levels(model), "prior": model["probability_two_random_records_match"]}
     return pairs, linker, info
+
+
+def untrained_levels(model):
+    """Comparison levels training never estimated: non-null levels without an m or u value in the saved model."""
+    return sum(1 for comparison in model["comparisons"] for level in comparison["comparison_levels"]
+               if not level.get("is_null_level") and ("m_probability" not in level or "u_probability" not in level))
+
+
+def training_verdict(training_pairs, untrained, error, min_pairs):
+    """None when a pair's model counts as trained, else the reason it does not. min_pairs 0: size checks off."""
+    if error:
+        return f"Splink stopped: {error}"
+    if min_pairs > 0:
+        for number, n in enumerate(training_pairs or [], start=1):
+            if n is not None and n < min_pairs:
+                return f"training pass {number} saw {n} pairs (fewer than {min_pairs})"
+        if untrained:
+            return f"{untrained} comparison levels untrained"
+    return None
+
+
+def has_names(df):
+    """Whether any record of a source has a name to block on."""
+    return BLOCK_COL in df.columns and bool(df[BLOCK_COL].notna().any())
 
 
 # ---------------------------------------------------------------- Step 5
@@ -367,6 +409,9 @@ def main(argv=None):
     ap.add_argument("--schema", default=str(SCHEMA_PATH), help="target_schema.json with the attribute types")
     ap.add_argument("--cutoff", type=float, default=DEFAULT_CUTOFF,
                     help="link pairs at or above this match probability (default %(default)s)")
+    ap.add_argument("--min-training-pairs", type=int, default=DEFAULT_MIN_TRAINING_PAIRS,
+                    help="fewest pairs each training pass must see for a pair to count as trained; 0 turns the "
+                         "size checks off (default %(default)s)")
     ap.add_argument("--out-dir", default=str(OUTPUT_DIR))
     args = ap.parse_args(argv)
 
@@ -390,8 +435,27 @@ def main(argv=None):
     scored, linkers, metrics = {}, {}, {}
     for a, b in itertools.combinations(sorted(raw), 2):
         name = f"{a}__{b}"
-        pairs, linker, info = train_and_score(a, b, prepared[a].copy(), prepared[b].copy(), kinds)
-        scored[(a, b)], linkers[name], metrics[name] = pairs, linker, info
+        if not (has_names(prepared[a]) and has_names(prepared[b])):
+            side = a if not has_names(prepared[a]) else b
+            metrics[name] = {"mode": "skipped", "reason": f"{side} has no record with a name",
+                             "training_pairs": None, "untrained_levels": None, "prior": None}
+            log.warning("Step 4: %s skipped: %s", name, metrics[name]["reason"])
+            continue
+        try:
+            pairs, linker, info = train_and_score(a, b, prepared[a].copy(), prepared[b].copy(), kinds)
+            error = None
+        except Exception as e:  # Splink stops when a training block has no pairs, among others
+            pairs, linker, info = None, None, {"training_pairs": None, "untrained_levels": None, "prior": None}
+            error = f"{type(e).__name__}: {str(e).splitlines()[0] if str(e) else ''}".rstrip(": ")
+        reason = training_verdict(info["training_pairs"], info["untrained_levels"], error, args.min_training_pairs)
+        metrics[name] = {**info, "mode": "trained" if reason is None else "untrained", "reason": reason}
+        if reason is None:
+            scored[(a, b)], linkers[name] = pairs, linker
+        else:
+            log.warning("Step 4: %s not trained: %s", name, reason)
+    if not scored:
+        raise ValueError("no pair of sources could be trained: "
+                         + "; ".join(f"{name}: {m['reason']}" for name, m in metrics.items()))
 
     # Step 5
     kept = []

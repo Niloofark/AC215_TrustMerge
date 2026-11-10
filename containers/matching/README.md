@@ -28,6 +28,7 @@ Options (each has a default that works inside the container):
 | `--normalized-dir` | `/data/normalized` | Folder of normalized CSVs; each one is a source |
 | `--schema` | `/data/raw/madi/use cases/companies/base/input/schemamatching/target_schema.json` | Gives each column's type |
 | `--cutoff` | `0.01` | Link pairs whose match probability is at or above this. Values below 0.01 behave like 0.01, because pairs under 0.01 are never scored (step 4) |
+| `--min-training-pairs` | `100` | Fewest record pairs each training pass must see for a pair's model to count as trained (step 4). `0` turns the size checks off, as the tests on 12 companies do |
 | `--out-dir` | `/data/matching` | Where the outputs go |
 
 ## Steps
@@ -37,7 +38,7 @@ Options (each has a default that works inside the container):
 | 1. Read the schema | Reads `target_schema.json` and labels each column by type: text (name, city), category (country, industry), date (founded), number (assets, revenue) or list (keypeople). |
 | 2. Load sources | Loads every `*.csv` in `data/normalized/` except `schema_mapping.csv`. Each file is a source named after the file, and its `record_id` must be unique. Makes the cleaned columns Splink compares: lowercase text and its word list, lowercase categories, the year of each date, numbers, and parsed lists. |
 | 3. Set up each pair of sources | 3 sources give 3 pairs. For each pair, compares only the columns both sources fill in, and blocks on `name`. Each column gets similarity levels from its type:<br>**text**: exact, word overlap ≥ 0.6, Jaro-Winkler ≥ 0.88, any shared word<br>**category**: same<br>**date**: same year, within 2 years<br>**number**: within 1%, 5%, 10%<br>**list**: at least one item shared<br>Every column also has "missing" (no evidence either way) and "else" (evidence against). |
-| 4. Train and score | One Splink model per pair, with no labels. Blocking: only records that share a name word of 2+ letters are compared. Training: the share of matches is estimated from identical names; u values (how often non-matches agree by chance) from all possible pairs; m values (how often matches agree) by EM, run twice, on identical names and then on the same category plus the same first 3 letters of the name. Every candidate pair gets a match probability, and pairs under 0.01 are dropped. |
+| 4. Train and score | One Splink model per pair, with no labels. Blocking: only records that share a name word of 2+ letters are compared. Training: the share of matches is estimated from identical names; u values (how often non-matches agree by chance) from all possible pairs; m values (how often matches agree) by EM, run twice, on identical names and then on the same category plus the same first 3 letters of the name. Every candidate pair gets a match probability, and pairs under 0.01 are dropped. A pair counts as **trained** only if Splink raised no error, both training passes saw at least `--min-training-pairs` pairs (Splink asks for "at least a few hundred"; the benchmark's pairs see 312 to 7,750), and no similarity level was left untrained; a pair whose source has no names is **skipped**. Only trained pairs give links. When no pair can be trained, matching stops and says why. |
 | 5. Cutoff and one-to-one | Keeps pairs at or above `--cutoff`, then runs PyDI's `GreedyOneToOneMatchingAlgorithm`: strongest pair first, and each record keeps only its best link to the other source. |
 | 6. Clusters | Records joined by any chain of links share a cluster (connected components). Unlinked records are clusters of one. Cluster IDs (`c00000`…) are numbered by each cluster's smallest `record_id`, so reruns give the same IDs. |
 | 7. Write | The files below, plus `run.log`. |
@@ -48,7 +49,7 @@ Options (each has a default that works inside the container):
 |---|---|
 | `membership.csv` | `record_id, source, cluster_id`: every record exactly once. Fusion merges each cluster into one company. |
 | `pairs.csv` | `record_id_l, record_id_r, match_probability`: every pair scored 0.01 or higher, linked or not. Fusion reads it but doesn't use the probabilities yet. |
-| `metrics.json` | Per pair of sources: the columns compared, the blocking column, the cutoff and the links kept. |
+| `metrics.json` | Per pair of sources: the columns compared, the blocking column, the cutoff and the links kept, and how the pair was trained: `mode` (`trained`, `untrained` or `skipped`), `training_pairs` (pairs each training pass saw), `untrained_levels`, `prior` (the learned chance that two random records match) and `reason` (why it is not trained, else null). |
 | `models/` | Each pair's trained Splink model, with its learned weights. |
 | `manifest.json` | Library versions, settings and the sha256 of every file read and of `pairs.csv`, `membership.csv` and `metrics.json` (not `models/`). |
 

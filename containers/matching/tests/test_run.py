@@ -77,7 +77,10 @@ def normalized(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def _match(normalized: Path, schema: Path, out: Path, *options: str) -> Path:
-    cli.main(["--normalized-dir", str(normalized), "--schema", str(schema), "--out-dir", str(out), *options])
+    # The 12-company sources are far too small for the size checks (they leave some levels untrained): 0 turns
+    # them off, so these tests run matching as it ran before the checks
+    cli.main(["--normalized-dir", str(normalized), "--schema", str(schema), "--out-dir", str(out),
+              "--min-training-pairs", "0", *options])
     return out
 
 
@@ -151,3 +154,19 @@ def test_a_rerun_gives_the_same_files(run: Path, normalized: Path, schema: Path)
     again = _match(normalized, schema, normalized.parent / "again")
     for name in ("pairs.csv", "membership.csv", "metrics.json"):
         assert (again / name).read_bytes() == (run / name).read_bytes(), name
+
+
+def test_metrics_record_how_each_pair_was_trained(run: Path) -> None:
+    for pair, m in json.loads((run / "metrics.json").read_text()).items():
+        assert m["mode"] == "trained", pair
+        assert m["reason"] is None
+        assert len(m["training_pairs"]) == 2 and all(n > 0 for n in m["training_pairs"]), pair
+        assert 0 < m["prior"] < 1
+        assert isinstance(m["untrained_levels"], int)
+
+
+def test_no_trainable_pair_stops_with_a_clear_message(normalized: Path, schema: Path, tmp_path: Path,
+                                                       restore_logging: None) -> None:
+    with pytest.raises(ValueError, match="no pair of sources could be trained: dbpedia__forbes: training pass 1"):
+        cli.main(["--normalized-dir", str(normalized), "--schema", str(schema), "--out-dir", str(tmp_path / "o"),
+                  "--min-training-pairs", "1000"])
