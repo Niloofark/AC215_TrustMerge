@@ -120,10 +120,9 @@ docker run --rm -p 8080:8080 -v "$PWD/data:/data:ro" -e TM_MODEL_DIR=/data/runs/
 | Setting | Meaning | Default |
 |---|---|---|
 | `TM_MODEL_DIR` | Model folder | `/models/current` |
-| `TM_TOLERANCE` | `0.01`, `0.02` or `0.05`: which frozen threshold decides | the model's (`0.05`) |
+| `TM_TOLERANCE` | `0.01`, `0.02` or `0.05`: which frozen threshold decides. Any other value stops the service at startup, so a bad setting fails the deploy instead of serving | the model's (`0.05`) |
 | `TM_LOG_FORMAT` | `json`: one JSON object per log line (route, path, status, latency_ms, model_version, decision), which Cloud Logging parses; candidate values are never logged | text |
 | `TM_ALLOW_NO_SCHEMA` | `1`: serve a model folder without `schema/` anyway (every value counts as valid; `/health` says `"schema": false`) | refuse |
-| `TM_TOLERANCE` (invalid) | Any value other than 0.01, 0.02 or 0.05 stops the service at startup, so a bad setting fails the deploy instead of serving | |
 | `PORT` | Port (Cloud Run sets it) | `8080` |
 
 A value with confidence 0.0 (no candidate supports it, e.g. only ambiguous industry labels) is never accepted.

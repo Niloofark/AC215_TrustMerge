@@ -124,18 +124,31 @@ def compare(cells: pd.DataFrame, n_boot: int) -> dict:
 SCHEMA_FILES = ("target_schema.json", "CLDR_Country_Taxonomy.csv", "GICS_Industry_Taxonomy.csv")
 
 
-def copy_schema(bench: str | Path, dest: Path, required: bool = False) -> bool:
-    """Copy the benchmark's value checks into the model folder, so serving needs only that folder.
+def schema_source(bench: str | Path, required: bool = False) -> Path | None:
+    """The benchmark folder that holds the value checks, or None (with a warning) if it is missing.
 
-    required: stop if the benchmark is missing (a --bench given on purpose); otherwise warn and copy nothing, and
-    fusion-serve then refuses the folder unless told to serve it without checks."""
+    required: stop instead (a --bench given on purpose). train() calls this before training, so a wrong --bench
+    fails at once rather than after the training job has run; fusion-serve refuses a model folder without them."""
     try:
         src = task_dir(bench) / "input" / "schemamatching"
     except FileNotFoundError as e:
-        if required:
-            raise FileNotFoundError(f"MaDI-Bench not found at {bench}: --bench must point at the benchmark, whose "
-                                    "value checks go into the model folder for fusion-serve") from e
-        log.warning("MaDI-Bench not found at %s: the model folder has no schema files", bench)
+        src, problem = None, e
+    else:
+        missing = [name for name in SCHEMA_FILES if not (src / name).is_file()]
+        problem = FileNotFoundError(f"{', '.join(missing)} not in {src}") if missing else None
+    if problem is None:
+        return src
+    if required:
+        raise FileNotFoundError(f"MaDI-Bench not found at {bench}: --bench must point at the benchmark, whose "
+                                "value checks go into the model folder for fusion-serve") from problem
+    log.warning("MaDI-Bench not found at %s: the model folder has no schema files", bench)
+    return None
+
+
+def copy_schema(bench: str | Path, dest: Path, required: bool = False) -> bool:
+    """Copy the benchmark's value checks into the model folder, so serving needs only that folder."""
+    src = schema_source(bench, required)
+    if src is None:
         return False
     dest.mkdir(parents=True, exist_ok=True)
     for name in SCHEMA_FILES:
@@ -185,6 +198,9 @@ def save_plot(table: pd.DataFrame, path: Path) -> bool:
 def train(run_dir: str | Path, out_dir: str | Path | None = None, kind: str = "logreg", folds: int = N_FOLDS,
           tolerance: float = DEFAULT_TOLERANCE, seed: int = SEED, n_boot: int = 2000, use_wandb: bool = False,
           bench: str | Path | None = None) -> dict:
+    # A bench given on purpose must hold the checks, and is checked before any training; the default one may be
+    # missing (a warning, as before)
+    schema_bench = schema_source(bench if bench is not None else DEFAULT_BENCH, required=bench is not None)
     run_dir = Path(run_dir)
     out = Path(out_dir) if out_dir else run_dir / "model"
     out.mkdir(parents=True, exist_ok=True)
@@ -225,8 +241,10 @@ def train(run_dir: str | Path, out_dir: str | Path | None = None, kind: str = "l
     coefs = model.coefficients()
     if len(coefs):
         coefs.rename("weight").to_csv(out / "coefficients.csv", index_label="input")
-    # A bench given on purpose must hold the checks; the default one may be missing (a warning, as before)
-    copy_schema(bench if bench is not None else DEFAULT_BENCH, out / "schema", required=bench is not None)
+    if schema_bench is not None:
+        (out / "schema").mkdir(exist_ok=True)
+        for name in SCHEMA_FILES:
+            shutil.copyfile(schema_bench / name, out / "schema" / name)
     if (run_dir / "tuned_rules.json").is_file():
         shutil.copyfile(run_dir / "tuned_rules.json", out / "tuned_rules.json")
     else:

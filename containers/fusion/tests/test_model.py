@@ -210,3 +210,5 @@ def test_train_stops_when_a_given_bench_has_no_value_checks(tmp_path):
     run = write_run(tmp_path / "run")
     with pytest.raises(FileNotFoundError, match="MaDI-Bench"):
         train(run, kind="logreg", folds=4, n_boot=50, bench=tmp_path / "no-bench")
+    # Checked before training, so a cloud job fails at once and leaves no half-written model folder behind
+    assert not (run / "model" / "model.joblib").exists()

@@ -50,8 +50,7 @@ def model_dir(fixtures, tmp_path):
         "model_version": "test-model", "tolerance": 0.05,
         "thresholds": {"0.01": None, "0.02": 0.9, "0.05": THRESHOLD}}))
     shutil.copyfile(fixtures / "validation_run" / "tuned_rules.json", folder / "tuned_rules.json")
-    if BENCH.is_dir():
-        copy_schema(BENCH, folder / "schema")
+    copy_schema(BENCH, folder / "schema", required=True)  # the inputs are in Git, so this never skips
     return folder
 
 
