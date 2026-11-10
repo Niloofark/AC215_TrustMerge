@@ -550,7 +550,7 @@ Every part can be developed without installing Python, uv or Node. You need Git,
 - **Windows:** Docker Desktop with the WSL 2 backend, and a WSL terminal. Turn on *Settings → Resources → WSL integration* for your distribution, and clone the repository inside WSL rather than onto `C:\`, where file access from containers is slow. For matching, give WSL 12 GB of memory or more with `memory=12GB` under `[wsl2]` in `%UserProfile%\.wslconfig`, then run `wsl --shutdown`.
 - **Linux:** Docker Engine with your user in the `docker` group (not `sudo`, rootless Docker or Podman, which map file ownership differently), or Docker Desktop.
 
-Each container has a `docker-shell.sh` that builds a development image (the part's image plus its test tools) and opens a shell in it. Run it from any folder:
+Each container has a `docker-shell.sh` that builds a development image (the part's image plus its test tools, Git and the GitHub CLI) and opens a shell in it. Run it from any folder:
 
 | Part | Start the shell | Container (to attach an editor) | In the shell | Python interpreter | Port |
 |---|---|---|---|---|---|
@@ -561,7 +561,7 @@ Each container has a `docker-shell.sh` that builds a development image (the part
 | Fusion | `containers/fusion/docker-shell.sh` | `trustmerge-fusion-dev` | `fusion-run`, `pytest -q` | `/home/app/.venv/bin/python` | |
 | Evaluation | `containers/evaluation/docker-shell.sh` | `trustmerge-evaluation-dev` | `tm-eval ...`, `pytest -q` | `/home/app/.venv/bin/python` | |
 
-The shell starts in `/repo/containers/<part>`. The whole repository is mounted at `/repo`, so edits on your computer and in the container are the same files, and the repository's `data/` folder is also at `/data`, where the pipeline steps read and write by default. `data/raw` and the repository's `.git` folder are read-only in the container, so commit from your computer. Leaving the shell with `exit` stops and removes the container. Arguments run a one-off command instead of a shell, for example `containers/fusion/docker-shell.sh pytest -q`; in ingestion and matching, a first argument that is a `.py` file or a Python option goes to Python, as in `containers/matching/docker-shell.sh -m pytest -q` or `cli.py`. The scripts build for your machine's processor; `PLATFORM=linux/amd64 containers/fusion/docker-shell.sh` builds for Intel, like the course VM, which is emulated and slower on ARM machines.
+The shell starts in `/repo/containers/<part>`. The whole repository is mounted at `/repo`, so edits on your computer and in the container are the same files, and the repository's `data/` folder is also at `/data`, where the pipeline steps read and write by default. `data/raw` is read-only in the container. You can commit, push and open pull requests from the shell ([Git, GitHub and Claude Code in the shell](#git-github-and-claude-code-in-the-shell)). Leaving the shell with `exit` stops and removes the container. Arguments run a one-off command instead of a shell, for example `containers/fusion/docker-shell.sh pytest -q`; in ingestion and matching, a first argument that is a `.py` file or a Python option goes to Python, as in `containers/matching/docker-shell.sh -m pytest -q` or `cli.py`. The scripts build for your machine's processor; `PLATFORM=linux/amd64 containers/fusion/docker-shell.sh` builds for Intel, like the course VM, which is emulated and slower on ARM machines.
 
 Code changes need no rebuild. Save a file and rerun the command in the open shell; `uvicorn_server` and `npm run dev` reload on their own. From another terminal on your computer, or from a coding agent such as Claude Code, run a command in the open shell with `docker exec`, for example `docker exec trustmerge-fusion-dev pytest -q`. The script itself rebuilds the image only when the Dockerfile or the dependencies change. The Compose app (`scripts/app.sh up`) is different: it runs the code copied into its images, so it picks up code changes only when you run `scripts/app.sh up` again.
 
@@ -581,7 +581,7 @@ For autocomplete, debugging and running tests from the editor, VS Code and Curso
 
 For the frontend, skip steps 4 and 5: VS Code's built-in TypeScript support works in the container.
 
-The window works inside the container, as over SSH but without an SSH server: its terminal, autocomplete, debugger and test panel all use the container's tools. Edits you make there are saved to your clone, because `/repo` is your clone mounted into the container. Files saved anywhere else in the container are lost when the shell exits. To skip steps 3 and 4 next time, run **Dev Containers: Open Attached Container Configuration File** while attached and save the folder and extensions, as here for the API. VS Code keeps the file for that image:
+The window works inside the container, as over SSH but without an SSH server: its terminal, autocomplete, debugger and test panel all use the container's tools. Edits you make there are saved to your clone, because `/repo` is your clone mounted into the container. Files saved anywhere else in the container, except your home folder `/devhome`, are lost when the shell exits. To skip steps 3 and 4 next time, run **Dev Containers: Open Attached Container Configuration File** while attached and save the folder and extensions, as here for the API. VS Code keeps the file for that image:
 
 ```json
 {
@@ -590,7 +590,19 @@ The window works inside the container, as over SSH but without an SSH server: it
 }
 ```
 
-Commit from a window on your computer, not the attached one: `.git` is read-only in the container, so commit, pull and fetch fail there. Every development image includes Git, so the attached window still shows the Source Control view, changed lines in the margin, diffs and history. The part's folder is inside the repository, so VS Code first asks whether to open the repository in the parent folders; choose **Always** once, or **Yes** each time. In a `git worktree` checkout, Git does not work in the container, because its `.git` file points to a path on your computer. Leaving the shell with `exit`, or closing its terminal, stops the container and disconnects the window.
+Every development image includes Git, so the attached window's Source Control view shows changed lines in the margin, diffs and history, and commits and pushes once you have signed in to GitHub ([below](#git-github-and-claude-code-in-the-shell)). The part's folder is inside the repository, so VS Code first asks whether to open the repository in the parent folders; choose **Always** once, or **Yes** each time. In a `git worktree` checkout, Git does not work in the container, because its `.git` file points to a path on your computer. Leaving the shell with `exit`, or closing its terminal, stops the container and disconnects the window.
+
+### Git, GitHub and Claude Code in the shell
+
+You can commit, push and open pull requests from any part's shell, or from a window attached to it. Each shell's home folder is `/devhome`, a Docker volume named `trustmerge-devhome` that every part's shell shares and that outlives the container, so you sign in once. One-off commands, such as `scripts/check.sh` and CI, don't get this volume. The development images include Git and the GitHub CLI (`gh`), which is also Git's login for github.com; the images Compose builds don't include `gh` or `/devhome`. In the shells, github.com SSH addresses (`git@github.com:...`) go over HTTPS with that login, because the images have no SSH; your clone's settings on your computer stay as they are. Shells opened with `PLATFORM` use their own home volume, such as `trustmerge-devhome-linux-amd64`, so you sign in there separately.
+
+Once per person, in any part's shell:
+
+1. **Git name and email.** The shell uses the ones set on your computer (`git config --global user.name "Your Name"` and `user.email` there). If your computer has none, run the same commands in the shell; they are saved in `/devhome`. When both are set, your computer's are used.
+2. **GitHub.** Run `gh auth login`, choose **GitHub.com** and **HTTPS**, then **Login with a web browser**: open the address it shows on your computer and enter the code. You can paste a token at the same prompt instead. After that, `git push` and `gh pr create` work in every part's shell.
+3. **Claude Code (optional).** In VS Code, install the Claude Code extension in the attached window (**Install in Container**) and sign in. VS Code keeps its server and extensions in your home folder, `/devhome`, so the extension and your login are there in every part's shell. Without VS Code, `curl -fsSL https://claude.ai/install.sh | bash` installs the command-line version into `/devhome` the same way. Nothing is installed if you skip this step.
+
+Anything that runs in the shell, including the project's dependencies and Claude Code, can use these logins, and a `gh auth login` login reaches every repository your GitHub account can access. GitHub's tokens limited to one repository don't work for collaborators on a personal repository like this one. Code in the shell can also change files in `.git` that Git on your computer runs, such as hooks and settings, and those changes don't show in `git status`. To sign out everywhere, close every shell and run `docker volume rm trustmerge-devhome`.
 
 ## Development and checks
 

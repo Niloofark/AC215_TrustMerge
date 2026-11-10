@@ -93,10 +93,11 @@ container when it starts, so the container reads and writes your real files:
 
 | On your computer | In the container | Access | Used for |
 |---|---|---|---|
-| the repository | `/repo` | read/write (`.git` read-only) | the code; the shell starts in `/repo/containers/ingestion`, edits on your computer show up right away, and PyDI's scratch files go to its `output/` folder |
+| the repository | `/repo` | read/write | the code; the shell starts in `/repo/containers/ingestion`, edits on your computer show up right away, and PyDI's scratch files go to its `output/` folder |
 | `containers/ingestion/` | `/app` | read/write | the same folder at the image's code path |
 | `data/` (repo root) | `/data` | read/write | `cli.py` writes its results to `/data/normalized` |
 | `data/raw/` | `/data/raw` and `/repo/data/raw` | read-only | the source data, so the pipeline can't change it |
+| the `trustmerge-devhome` Docker volume (the shell only) | `/devhome`, the shell's home folder | read/write | your GitHub and Claude Code logins and Git settings, shared by every part's shell ([root README](../../README.md#git-github-and-claude-code-in-the-shell)) |
 | your GCP key (only if `GOOGLE_APPLICATION_CREDENTIALS` is set) | `/secrets/gcp-key.json` | read-only | Gemini login for schema matching |
 
 Because these are mounts, not copies, results appear in `data/normalized/` on your computer as soon as the run finishes,
