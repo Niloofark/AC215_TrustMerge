@@ -48,6 +48,7 @@ import splink.comparison_level_library as cll
 from PyDI.entitymatching import GreedyOneToOneMatchingAlgorithm
 from splink import DuckDBAPI, Linker, SettingsCreator, block_on
 from splink.blocking_analysis import count_comparisons_from_blocking_rule
+from splink.internals.exceptions import SplinkException
 from splink.comparison_library import CustomComparison
 
 # This script's own logger; its lines go to the screen and to run.log
@@ -539,7 +540,10 @@ def main(argv=None):
         try:
             pairs, linker, info = train_and_score(a, b, prepared[a].copy(), prepared[b].copy(), kinds)
             error = None
-        except Exception as e:  # Splink stops when a training block has no pairs, among others
+        except (SplinkException, ValueError) as e:
+            # Splink refusing to train: a training block with no pairs (EMTrainingException) or estimates it rejects
+            # (ValueError). Any other error is a real failure and stops the run.
+            log.warning("Step 4: %s: Splink could not train", name, exc_info=True)
             pairs, linker, info = None, None, {"training_pairs": None, "untrained_levels": None, "prior": None}
             error = f"{type(e).__name__}: {str(e).splitlines()[0] if str(e) else ''}".rstrip(": ")
         reason = training_verdict(info["training_pairs"], info["untrained_levels"], error, args.min_training_pairs)

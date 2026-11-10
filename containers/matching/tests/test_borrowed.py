@@ -92,3 +92,14 @@ def test_an_empty_or_one_row_source_does_not_crash(rows, mode, normalized: Path,
     assert {m["mode"] for p, m in metrics.items() if "upload" in p} == {mode}
     membership = pd.read_csv(out / "membership.csv", dtype=str)
     assert set(membership["record_id"]) >= {r[0] for r in rows}
+
+
+def test_an_error_that_is_not_splink_refusing_to_train_stops_the_run(normalized: Path, schema: Path, tmp_path: Path,
+                                                                     restore_logging: None, monkeypatch) -> None:
+    # A bug or an I/O error must not pass for "too small to train" and quietly borrow a model
+    def broken(*args, **kwargs):
+        raise KeyError("compared_columns")
+
+    monkeypatch.setattr(cli, "train_and_score", broken)
+    with pytest.raises(KeyError, match="compared_columns"):
+        _match(normalized, schema, tmp_path / "out")
