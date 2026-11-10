@@ -13,6 +13,14 @@ describe("defaultRun", () => {
     expect(defaultRun([sample, stored, older])).toBe(older);
   });
 
+  it("never opens a run that added a source through the upload pipeline", () => {
+    // Anyone with the API's URL can add a source; such a run must not become what every visitor sees first
+    const upload = { run_id: "upload-20261111-153012-ab12", method: "Fusion calibrated", created_at: "2026-11-11T15:45:00+00:00", is_sample: false };
+    expect(defaultRun([sample, older, newer, upload])).toBe(newer);
+    expect(defaultRun([sample, upload])).toBe(sample);
+    expect(defaultRun([upload])).toBe(upload);
+  });
+
   it("falls back to the sample, and to list order without dates", () => {
     expect(defaultRun([sample])).toBe(sample);
     expect(defaultRun([])).toBeUndefined();
