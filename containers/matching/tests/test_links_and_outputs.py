@@ -97,3 +97,22 @@ def test_outputs_use_fusions_column_names_and_record_where_they_came_from(
     assert manifest["inputs"] == {str(source): hashlib.sha256(source.read_bytes()).hexdigest()}
     assert manifest["outputs"] == {str(out / name): hashlib.sha256((out / name).read_bytes()).hexdigest()
                                    for name in ("pairs.csv", "membership.csv", "metrics.json")}
+
+
+def test_a_borrowed_link_never_gives_a_company_two_records_of_one_source() -> None:
+    raw = _sources(dbpedia=["d1", "d2"], forbes=["f1", "f2"], upload=["u1"])
+    trained = _pairs([("d1", "f1", 0.9), ("d2", "f2", 0.9)])
+    borrowed = pd.DataFrame({"id1": ["d1", "f2"], "id2": ["u1", "u1"], "score": [0.8, 0.7],
+                             "pair": ["dbpedia__upload", "forbes__upload"]})
+    accepted, dropped = cli.add_borrowed_links(raw, trained, borrowed)
+    # u1 joins d1's company (d1, f1); joining f2 as well would put f1 and f2 in one company
+    assert accepted[["id1", "id2"]].values.tolist() == [["d1", "u1"]]
+    assert dropped == {"forbes__upload": 1}
+
+
+def test_borrowed_links_may_join_records_of_different_sources() -> None:
+    raw = _sources(dbpedia=["d1"], forbes=["f1"], upload=["u1"])
+    borrowed = pd.DataFrame({"id1": ["d1", "f1"], "id2": ["u1", "u1"], "score": [0.8, 0.7],
+                             "pair": ["dbpedia__upload", "forbes__upload"]})
+    accepted, dropped = cli.add_borrowed_links(raw, _pairs([]), borrowed)
+    assert len(accepted) == 2 and dropped == {}

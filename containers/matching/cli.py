@@ -1,15 +1,19 @@
 """TrustMerge matching:
 
-    python cli.py [--normalized-dir DIR] [--schema FILE] [--cutoff 0.01] [--min-training-pairs 100] [--out-dir DIR]
+    python cli.py [--normalized-dir DIR] [--schema FILE] [--cutoff 0.01] [--min-training-pairs 100]
+                  [--borrowed-cutoff 0.5] [--match-share 1] [--out-dir DIR]
 
     Step 1: read the attribute types from the target schema
     Step 2: load every normalized CSV; each one is a source
     Step 3: for each pair of sources, build Splink settings from the shared columns
     Step 4: train each pair's model without labels and score the candidate pairs; a pair counts as trained only
             if Splink raised no error, both training passes saw at least --min-training-pairs pairs, and no
-            comparison level was left untrained (0 turns the size checks off)
+            comparison level was left untrained (0 turns the size checks off). A pair that is not trained (a
+            source too small, like a pasted excerpt) borrows a model trained in this run: the donor's weights
+            as they are, a starting chance of --match-share / the larger table's size, and --borrowed-cutoff
     Step 5: keep pairs at or above --cutoff, then one-to-one cleanup (PyDI) [from MaDI P1]
-    Step 6: join the links into clusters (connected components) [from MaDI P1]
+    Step 6: join the links into clusters (connected components) [from MaDI P1]; a borrowed link that would put two
+            records of one source into one company is dropped
     Step 7: write pairs.csv, membership.csv, metrics.json, manifest.json
 
 Nothing here knows the sources: every CSV in --normalized-dir is a source, named after its file, and what
@@ -27,12 +31,14 @@ Outputs (team guide 5.3 and 5.4; fusion reads both with --clusters pipeline):
 """
 
 import argparse
+import copy
 import hashlib
 import itertools
 import json
 import logging
 import os
 import re
+from collections import Counter
 from importlib.metadata import version
 from pathlib import Path
 
@@ -71,6 +77,12 @@ SEED = 0
 # least a few hundred"; the benchmark's pairs see 312 to 7,750 (change with --min-training-pairs; 0 turns the size
 # checks off)
 DEFAULT_MIN_TRAINING_PAIRS = 100
+# A pair that borrows another pair's model links only pairs at or above this: the borrowed weights describe other
+# sources and the starting chance is an upper bound, so the trained pairs' 0.01 would link made-up companies to real
+# ones (change with --borrowed-cutoff)
+DEFAULT_BORROWED_CUTOFF = 0.5
+# Share of the new source's records expected in the other source, for a borrowed pair's starting chance
+DEFAULT_MATCH_SHARE = 1.0
 
 
 # ---------------------------------------------------------------- Step 1
@@ -208,11 +220,15 @@ def coverage(df, col):
     return df[col].notna().mean()
 
 
+def shared_columns(left, right, kinds):
+    """Columns both sources have and fill in, in schema order."""
+    return [c for c in kinds if c in left.columns and c in right.columns
+            and coverage(left, c) > 0 and coverage(right, c) > 0]
+
+
 def build_pair_settings(left, right, kinds):
     """Comparisons and blocking for one pair of sources, chosen from the columns both of them have."""
-    # Columns both sources have and fill in
-    shared = [c for c in kinds if c in left.columns and c in right.columns
-              and coverage(left, c) > 0 and coverage(right, c) > 0]
+    shared = shared_columns(left, right, kinds)
     # [from MaDI P1] block on the name column, which every source must have
     if BLOCK_COL not in shared:
         raise ValueError(f"both sources need a filled-in {BLOCK_COL!r} column to block on")
@@ -325,6 +341,73 @@ def training_verdict(training_pairs, untrained, error, min_pairs):
     return None
 
 
+def choose_donor(shared, trained):
+    """The trained pair whose model compares the most of these shared columns; ties go to the first by name."""
+    return min(trained, key=lambda name: (-len(set(shared) & set(trained[name])), name))
+
+
+def borrowed_prior(n_left, n_right, share):
+    """A borrowed pair's chance that two random records match: Splink's expected matches / (n_left * n_right),
+    with share * min(n_left, n_right) matches expected (each record matches at most one record)."""
+    return share / max(n_left, n_right)
+
+
+def score_with_model(a, b, left, right, kinds, model):
+    """Score the pair (a, b) with another pair's trained model, used as it is (no weights re-estimated)."""
+    compared = [c["output_column_name"] for c in model["comparisons"]]
+    keep = ["unique_id", "source", *compared, *(f"{c}_words" for c in compared if kinds[c] == "text")]
+    tables = []
+    for df in (left, right):
+        df = df.copy()
+        for col in keep:
+            if col not in df.columns:
+                df[col] = None  # a column the source lacks lands on the comparison's "missing" level: no evidence
+        tables.append(df[keep])
+    linker = Linker(tables, model, db_api=DuckDBAPI(), input_table_aliases=[a, b])
+    scored = linker.inference.predict(threshold_match_probability=MIN_PAIR_PROBABILITY).as_pandas_dataframe()
+    flip = scored["source_l"] != a
+    pairs = pd.DataFrame({
+        "id1": scored["unique_id_l"].where(~flip, scored["unique_id_r"]),
+        "id2": scored["unique_id_r"].where(~flip, scored["unique_id_l"]),
+        "score": scored["match_probability"].astype(float),
+    })
+    pairs = pairs.sort_values(["score", "id1", "id2"], ascending=[False, True, True], ignore_index=True)
+    return pairs, linker
+
+
+def add_borrowed_links(raw, trained_links, borrowed_links):
+    """Borrowed links that keep every company to at most one record per source, strongest first.
+
+    Companies are the clusters the trained links make; a borrowed link that would join two companies sharing a
+    source is dropped. Returns the accepted links and the number dropped per pair."""
+    source = {rid: s for s, df in raw.items() for rid in df["record_id"]}
+    graph = nx.Graph()
+    graph.add_nodes_from(source)
+    graph.add_edges_from(zip(trained_links["id1"], trained_links["id2"]))
+    components = list(nx.connected_components(graph))
+    company = {rid: i for i, ids in enumerate(components) for rid in ids}
+    sources = {i: {source[r] for r in ids} for i, ids in enumerate(components)}
+    parent: dict[int, int] = {}
+
+    def root(i):
+        while parent.get(i, i) != i:
+            i = parent[i]
+        return i
+
+    accepted, dropped = [], Counter()
+    ordered = borrowed_links.sort_values(["score", "id1", "id2"], ascending=[False, True, True])
+    for link in ordered.itertuples(index=False):
+        x, y = root(company[link.id1]), root(company[link.id2])
+        if x != y and sources[x] & sources[y]:
+            dropped[link.pair] += 1
+            continue
+        if x != y:
+            parent[y] = x
+            sources[x] |= sources[y]
+        accepted.append(link)
+    return pd.DataFrame(accepted, columns=borrowed_links.columns), dict(dropped)
+
+
 def has_names(df):
     """Whether any record of a source has a name to block on."""
     return BLOCK_COL in df.columns and bool(df[BLOCK_COL].notna().any())
@@ -403,6 +486,14 @@ def write_outputs(out_dir, all_pairs, membership, metrics, linkers, inputs, cuto
 # ---------------------------------------------------------------- main
 
 
+def share_value(text):
+    """A number in (0, 1], for argparse."""
+    value = float(text)
+    if not 0 < value <= 1:
+        raise argparse.ArgumentTypeError(f"must be above 0 and at most 1, got {text}")
+    return value
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--normalized-dir", default=str(NORMALIZED_DIR))
@@ -412,6 +503,10 @@ def main(argv=None):
     ap.add_argument("--min-training-pairs", type=int, default=DEFAULT_MIN_TRAINING_PAIRS,
                     help="fewest pairs each training pass must see for a pair to count as trained; 0 turns the "
                          "size checks off (default %(default)s)")
+    ap.add_argument("--borrowed-cutoff", type=share_value, default=DEFAULT_BORROWED_CUTOFF,
+                    help="link pairs scored with a borrowed model at or above this (default %(default)s)")
+    ap.add_argument("--match-share", type=share_value, default=DEFAULT_MATCH_SHARE,
+                    help="share of a borrowing source's records expected in the other source (default %(default)s)")
     ap.add_argument("--out-dir", default=str(OUTPUT_DIR))
     args = ap.parse_args(argv)
 
@@ -456,16 +551,46 @@ def main(argv=None):
     if not scored:
         raise ValueError("no pair of sources could be trained: "
                          + "; ".join(f"{name}: {m['reason']}" for name, m in metrics.items()))
+    trained = {name: metrics[name]["compared_columns"] for name in linkers}
 
-    # Step 5
+    # Step 5, trained pairs
     kept = []
     for (a, b), pairs in scored.items():
         clean = one_to_one(pairs, args.cutoff)
         metrics[f"{a}__{b}"].update(cutoff=args.cutoff, links_after_one_to_one=len(clean))
         log.info("Step 5: %s-%s keeps %d links at cutoff %s", a, b, len(clean), args.cutoff)
         kept.append(clean[["id1", "id2", "score"]])
+    trained_links = pd.concat(kept, ignore_index=True)
+
+    # Steps 4 and 5 again for the pairs that could not be trained: they borrow a trained pair's model
+    borrowed = []
+    for name, m in list(metrics.items()):
+        if m["mode"] != "untrained":
+            continue
+        a, b = name.split("__")
+        donor = choose_donor(shared_columns(prepared[a], prepared[b], kinds), trained)
+        model = copy.deepcopy(linkers[donor].misc.save_model_to_json())
+        prior = borrowed_prior(len(prepared[a]), len(prepared[b]), args.match_share)
+        model["probability_two_random_records_match"] = prior
+        pairs, linker = score_with_model(a, b, prepared[a].copy(), prepared[b].copy(), kinds, model)
+        clean = one_to_one(pairs, args.borrowed_cutoff)
+        scored[(a, b)], linkers[name] = pairs, linker
+        m.update(mode="borrowed", borrowed_from=donor, prior=prior, cutoff=args.borrowed_cutoff,
+                 compared_columns=trained[donor], candidate_pairs_written=len(pairs),
+                 links_after_one_to_one=len(clean))
+        log.info("Step 5: %s borrows %s's model and keeps %d links at cutoff %s", name, donor, len(clean),
+                 args.borrowed_cutoff)
+        borrowed.append(clean[["id1", "id2", "score"]].assign(pair=name))
+    links = trained_links
+    if borrowed:
+        accepted, dropped = add_borrowed_links(raw, trained_links, pd.concat(borrowed, ignore_index=True))
+        for name, m in metrics.items():
+            if m["mode"] == "borrowed":
+                m["borrowed_links_dropped"] = dropped.get(name, 0)
+        if not accepted.empty:
+            links = pd.concat([trained_links, accepted[["id1", "id2", "score"]]], ignore_index=True)
     # Step 6
-    membership = build_clusters(raw, pd.concat(kept, ignore_index=True))
+    membership = build_clusters(raw, links)
 
     # Step 7
     inputs = [schema_path] + [Path(args.normalized_dir) / f"{s}.csv" for s in raw]
