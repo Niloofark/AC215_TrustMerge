@@ -80,6 +80,12 @@ An industry value backed only by ambiguously mapped labels (`weak`) gets confide
 the same in training, in `fusion-run` and in the app.
 `--model gbm` (shallow gradient boosting) is an ablation only.
 
+`fusion-train --wandb` logs the run to Weights & Biases (`tracking.py`). Locally the key comes from the repo's
+git-ignored `.env`. On Vertex AI, the training job of the Agent Platform training pipeline
+(`containers/ml-workflow`) gets `WANDB_API_KEY_SECRET=projects/trustmerge/secrets/wandb-api-key/versions/latest`
+instead of the key: `tracking.py` reads the secret's latest version when the run starts, as the job's service
+account, so rotating the key needs no rebuild, and the key is never a job argument, a log line or part of the image.
+
 ### Why naive uses Forbes > DBpedia > FullContact
 
 - **Same order as the benchmark's anchor priority** (`ANCHOR_PRIORITY` in `_madi/fusion_gold.py`): gold records are keyed on the Forbes record when there is one.
