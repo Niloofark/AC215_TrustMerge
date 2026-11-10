@@ -77,7 +77,9 @@ def normalized(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def _match(normalized: Path, schema: Path, out: Path, *options: str) -> Path:
-    cli.main(["--normalized-dir", str(normalized), "--schema", str(schema), "--out-dir", str(out), *options])
+    # No labelled pairs here, so the read-only checks are skipped
+    cli.main(["--normalized-dir", str(normalized), "--schema", str(schema), "--out-dir", str(out),
+              "--labels-dir", str(out / "no-labels"), *options])
     return out
 
 
@@ -105,15 +107,21 @@ def test_each_company_ends_up_in_one_cluster_and_the_rest_alone(run: Path) -> No
 def test_pairs_put_the_first_source_on_the_left(run: Path) -> None:
     pairs = pd.read_csv(run / "pairs.csv", dtype={"record_id_l": str, "record_id_r": str})
     assert pairs.columns.tolist() == ["record_id_l", "record_id_r", "match_probability"]
-    assert pairs["match_probability"].between(cli.MIN_PAIR_PROBABILITY, 1).all()
+    assert pairs["match_probability"].between(cli.DEFAULT_CUTOFF, 1).all()
     source = pd.read_csv(run / "membership.csv", dtype=str).set_index("record_id")["source"]
     sides = set(zip(pairs["record_id_l"].map(source), pairs["record_id_r"].map(source)))
     # Sources are paired in alphabetical order, and each pair's left record comes from the first source
     assert sides == {("dbpedia", "forbes"), ("dbpedia", "fullcontact"), ("forbes", "fullcontact")}
 
 
+def _pair_metrics(out: Path) -> dict:
+    metrics = json.loads((out / "metrics.json").read_text())
+    metrics.pop("validation_checks")
+    return metrics
+
+
 def test_each_pair_compares_the_columns_both_sources_have(run: Path) -> None:
-    metrics = json.loads((run / "metrics.json").read_text())
+    metrics = _pair_metrics(run)
     compared = {pair: m["compared_columns"] for pair, m in metrics.items()}
     # In schema order
     assert compared == {"dbpedia__forbes": ["name", "country", "industry", "assets", "revenue"],
@@ -123,13 +131,14 @@ def test_each_pair_compares_the_columns_both_sources_have(run: Path) -> None:
 
 
 def test_one_to_one_leaves_one_link_per_shared_company(run: Path) -> None:
-    metrics = json.loads((run / "metrics.json").read_text())
+    metrics = _pair_metrics(run)
     pairs = pd.read_csv(run / "pairs.csv", dtype=str)
     source = pd.read_csv(run / "membership.csv", dtype=str).set_index("record_id")["source"]
     written = (pairs["record_id_l"].map(source) + "__" + pairs["record_id_r"].map(source)).value_counts()
     for pair, m in metrics.items():
         assert m["cutoff"] == cli.DEFAULT_CUTOFF
-        assert m["candidate_pairs_written"] == written[pair]
+        assert m["pairs_at_or_above_cutoff"] == written[pair]
+        assert m["candidate_pairs"] >= written[pair]
         # Twelve companies are in both sources of every pair
         assert m["links_after_one_to_one"] == len(COMPANIES), pair
     # Toyota Industries scores against FullContact's Toyota Motor, so it is a candidate there; one-to-one drops it
@@ -142,12 +151,38 @@ def test_the_cutoff_decides_which_pairs_can_link(run: Path, normalized: Path, sc
     assert pairs["match_probability"].max() < 1  # so a cutoff of 1 links nothing
     out = _match(normalized, schema, normalized.parent / "cutoff_1", "--cutoff", "1")
     assert all(len(cluster) == 1 for cluster in _clusters(out))
-    metrics = json.loads((out / "metrics.json").read_text())
+    metrics = _pair_metrics(out)
     assert {pair: (m["cutoff"], m["links_after_one_to_one"]) for pair, m in metrics.items()} == {
         "dbpedia__forbes": (1.0, 0), "dbpedia__fullcontact": (1.0, 0), "forbes__fullcontact": (1.0, 0)}
 
 
 def test_a_rerun_gives_the_same_files(run: Path, normalized: Path, schema: Path) -> None:
     again = _match(normalized, schema, normalized.parent / "again")
-    for name in ("pairs.csv", "membership.csv", "metrics.json"):
+    for name in ("candidates.csv", "pairs.csv", "membership.csv", "metrics.json"):
         assert (again / name).read_bytes() == (run / name).read_bytes(), name
+
+
+def test_the_stages_one_at_a_time_write_what_all_writes(run: Path, normalized: Path, schema: Path) -> None:
+    out = normalized.parent / "stages"
+    for stage in ("block", "score", "cluster"):
+        _match(normalized, schema, out, stage)
+    for name in ("candidates.csv", "pairs.csv", "membership.csv", "metrics.json"):
+        assert (out / name).read_bytes() == (run / name).read_bytes(), name
+
+
+def test_cluster_alone_tries_a_stricter_cutoff_but_not_a_looser_one(run: Path, normalized: Path, schema: Path) -> None:
+    out = normalized.parent / "recluster"
+    _match(normalized, schema, out)
+    scored = (out / "pairs.csv").read_bytes()
+    # A stricter cutoff reuses the scored pairs: pairs.csv is untouched, and nothing links at 1
+    _match(normalized, schema, out, "cluster", "--cutoff", "1")
+    assert (out / "pairs.csv").read_bytes() == scored
+    assert all(len(cluster) == 1 for cluster in _clusters(out))
+    # A looser one needs pairs that were never written
+    with pytest.raises(ValueError, match="rerun `python cli.py score --cutoff 0.001`"):
+        _match(normalized, schema, out, "cluster", "--cutoff", "0.001")
+
+
+def test_a_stage_without_the_earlier_files_says_which_to_run(normalized: Path, schema: Path) -> None:
+    with pytest.raises(FileNotFoundError, match="run the earlier stage first"):
+        _match(normalized, schema, normalized.parent / "empty", "score")
