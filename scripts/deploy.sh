@@ -210,7 +210,8 @@ case "$command" in
         docker logout "$REGISTRY_URL" >/dev/null
         trap - EXIT
         echo "pushed the pipeline images with tag $tag"
-        # The upload pipeline, compiled with this tag; the API submits it from the bucket (TM_PIPELINE_TEMPLATE)
+        # The upload pipeline, compiled with this tag, for the API to submit once it starts runs (after MS3; not yet
+        # read). Uploads from the terminal compile their own, with the images of the current commit
         ml_workflow bash -c "python cli.py --upload_pipeline --compile_only && \
             gcloud storage cp compiled/upload_pipeline.yaml gs://$RUNS_BUCKET/pipeline/templates/$tag.yaml" ;;
     upload)

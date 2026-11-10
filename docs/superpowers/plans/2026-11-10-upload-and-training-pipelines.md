@@ -16,7 +16,7 @@
 - Never build or run a `trustmerge-*:dev` or Compose tag (other sessions share them): local test runs use the host-tool forms the READMEs document (`uv run --locked pytest` in the container folder; `npm test` / `npm run build` in `containers/frontend`); the ml-workflow shell is built only as `trustmerge-ml-workflow:<tag>`; do not run `scripts/check.sh`, `scripts/openapi.sh` or `scripts/pipeline.sh` locally (CI runs `scripts/check.sh <part>`).
 - Pipelines: `dsl.ContainerSpec(image=..., command=[], args=[...])`, one argument per list item, `.set_display_name()`, order by `.after()`, `set_caching_options(False)` on every task, and `aip.PipelineJob(..., pipeline_root="gs://trustmerge-data/pipeline_root", enable_caching=False)`.
 - Time limit 60 minutes: each container step runs under `timeout 3600`, the training job gets `timeout=3600`, and the API cancels an upload run older than 60 minutes.
-- Upload pipeline model folder (a setting in `cli.py`): `gs://trustmerge-models/20261026-2241_tuned_validation_pipeline__logreg/`.
+- Upload pipeline model folder (a setting in `cli.py`): `gs://trustmerge-models/20261026-2241_tuned_validation_pipeline__logreg/`. Superseded by PR #35, which set it to `20261110-190909_tuned_validation_pipeline__logreg` (retrained on the three-stage matcher).
 - W&B: secret `wandb-api-key` (read as `projects/trustmerge/secrets/wandb-api-key/versions/latest`), `WANDB_ENTITY=niloofar_karimi-harvard-university`, `WANDB_PROJECT=trustmerge`; the key is never a pipeline parameter, job argument, environment value passed from the pipeline, log line, image layer or repo file.
 - Key file `~/Harvard/CSCIE115/secrets/trustmerge-178282467af2.json` is passed only as `GOOGLE_APPLICATION_CREDENTIALS`, mounted read-only; never printed, copied or committed.
 - API limits (settings): one pipeline run at a time, 10 runs a day (rolling 24 hours), uploads up to 25 MB and 20,000 rows, pastes up to 20,000 characters, extractions capped per hour in memory (30).
@@ -543,7 +543,7 @@ def test_started_from_needs_an_added_source():
 - Test: `containers/ml-workflow/tests/test_cli.py`
 
 **Interfaces:**
-- `UPLOAD_MODEL = "20261026-2241_tuned_validation_pipeline__logreg"`, `RUNS = "/gcs/trustmerge-data/runs"`.
+- `UPLOAD_MODEL = "20261026-2241_tuned_validation_pipeline__logreg"` (superseded by PR #35), `RUNS = "/gcs/trustmerge-data/runs"`.
 - `steps(tag).fusion_calibrated(normalized_dir, matching_dir, run_id, source_name, started_from)`: `fusion-run --method calibrated --model /gcs/trustmerge-models/20261026-2241_tuned_validation_pipeline__logreg --split validation --clusters pipeline --bench BENCH --normalized-dir ... --membership ... --pairs ... --out-root /gcs/trustmerge-data/runs --run-id {run_id} --added-source {source_name} --started-from {started_from}`.
 - `upload_pipeline(tag: str)`: `@dsl.pipeline(name="trustmerge-upload-pipeline")` with parameters `run_id: str`, `source_name: str`, `started_from: str = "terminal"`; `work = f"{WORK}/{run_id}"`; Ingestion (`{work}/input/data`, `{work}/input/schema_mapping.csv`, `{work}/normalized`) -> Matching (`{work}/normalized`, `{work}/matching`) -> Fusion.
 - `new_run_id(now: datetime, suffix: str) -> str` = `f"upload-{now:%Y%m%d-%H%M%S}-{suffix}"` (suffix: 4 lowercase hex); the API uses the same format (Task 13).

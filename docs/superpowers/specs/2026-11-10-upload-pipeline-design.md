@@ -106,7 +106,7 @@ only (no uploaded source), and is started from the terminal, not from the app.
 - **Output**: the model folder in `gs://trustmerge-models/<model_version>/`, like the existing
   `20261026-2241_tuned_validation_pipeline__logreg/`. The upload pipeline keeps using the model folder named in
   its settings; switching to a newly trained one is a deliberate settings change, never automatic. **Claude's
-  call.**
+  call.** (PR #35 made that change: `20261110-190909_tuned_validation_pipeline__logreg`.)
 - **W&B**: live logging to Niloofar's W&B project with her key, kept in Secret Manager as `wandb-api-key`
   (**Reported** as Farzin's choice over offline-then-sync and over his own account). The training step reads the
   secret's latest version when it runs, so changing the key needs no rebuild. The key is never a pipeline
