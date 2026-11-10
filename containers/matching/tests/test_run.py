@@ -216,6 +216,21 @@ def test_score_removes_models_of_pairs_that_no_longer_exist(run: Path, normalize
         "dbpedia__forbes.json", "dbpedia__fullcontact.json", "forbes__fullcontact.json"]
 
 
+def test_a_score_that_fails_keeps_the_earlier_models(run: Path, normalized: Path, schema: Path, tmp_path: Path,
+                                                      monkeypatch: pytest.MonkeyPatch) -> None:
+    out = tmp_path / "out"
+    shutil.copytree(run, out)
+    before = sorted(p.name for p in (out / "models").iterdir())
+
+    def broken(*args, **kwargs):
+        raise KeyError("compared_columns")
+
+    monkeypatch.setattr(cli, "train_and_score", broken)
+    with pytest.raises(KeyError):
+        _match(normalized, schema, out, "score")
+    assert sorted(p.name for p in (out / "models").iterdir()) == before
+
+
 def test_a_stage_without_the_earlier_files_says_which_to_run(normalized: Path, schema: Path) -> None:
     with pytest.raises(FileNotFoundError, match="run the earlier stage first"):
         _match(normalized, schema, normalized.parent / "empty", "score")

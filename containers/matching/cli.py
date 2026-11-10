@@ -643,10 +643,7 @@ def run_score(args: argparse.Namespace, kinds: dict[str, str], raw: dict[str, pd
     inputs = input_hashes(args, raw)
     check_inputs(read_json(args.out_dir / "block.json"), inputs, "block")
     candidates = read_pairs(args.out_dir / "candidates.csv", ["record_id_l", "record_id_r"])
-    # Models of an earlier run go, so models/ holds only this run's pairs (a removed source leaves none behind)
     (args.out_dir / "models").mkdir(exist_ok=True)
-    for old in (args.out_dir / "models").glob("*.json"):
-        old.unlink()
     source = pd.concat([df[["record_id", "source"]] for df in raw.values()]).set_index("record_id")["source"]
 
     def candidates_of(a, b):
@@ -702,6 +699,10 @@ def run_score(args: argparse.Namespace, kinds: dict[str, str], raw: dict[str, pd
                  len(mine), args.cutoff)
         out.append(pairs)
 
+    # Models of an earlier run go only now, once every pair has a model: models/ then holds only this run's pairs
+    # (a removed source leaves none behind), and a run that fails keeps the earlier ones
+    for old in (args.out_dir / "models").glob("*.json"):
+        old.unlink()
     for name, linker in linkers.items():
         linker.misc.save_model_to_json(str(args.out_dir / "models" / f"{name}.json"), overwrite=True)
     pairs = pd.concat(out, ignore_index=True).sort_values(["record_id_l", "record_id_r"])
