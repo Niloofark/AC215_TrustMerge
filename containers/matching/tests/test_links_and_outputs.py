@@ -81,12 +81,17 @@ def test_the_manifest_records_settings_and_file_hashes(tmp_path: Path, monkeypat
     out.mkdir()
     for name in ("candidates.csv", "pairs.csv", "membership.csv", "metrics.json"):
         (out / name).write_text(name)
-    args = argparse.Namespace(out_dir=out, schema=str(schema), normalized_dir=str(tmp_path), cutoff=0.2)
-    cli.write_manifest(args, {"forbes": None})
+    args = argparse.Namespace(out_dir=out, schema=str(schema), normalized_dir=str(tmp_path), cutoff=0.2,
+                              borrowed_cutoff=0.6)
+    # The score stage's own settings come from score.json: it may have run with other options than cluster
+    cli.write_manifest(args, {"forbes": None}, {"cutoff": 0.1, "min_training_pairs": 50, "match_share": 0.5})
 
     manifest = json.loads((out / "manifest.json").read_text())
     assert manifest["git_sha"] == "abc123"
-    assert manifest["params"]["cutoff"] == 0.2
+    assert {k: manifest["params"][k] for k in ("cutoff", "borrowed_cutoff", "score_cutoff", "min_training_pairs",
+                                               "match_share")} == {"cutoff": 0.2, "borrowed_cutoff": 0.6,
+                                                                   "score_cutoff": 0.1, "min_training_pairs": 50,
+                                                                   "match_share": 0.5}
     assert manifest["inputs"] == {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in (schema, source)}
     assert manifest["outputs"] == {str(out / name): hashlib.sha256((out / name).read_bytes()).hexdigest()
                                    for name in ("candidates.csv", "pairs.csv", "membership.csv", "metrics.json")}
@@ -105,3 +110,22 @@ def test_label_checks_count_true_pairs_and_non_matches_kept(tmp_path: Path) -> N
     # No labels: no check, and matching runs as before
     assert cli.load_labels(tmp_path / "missing") == {}
     assert cli.label_check("score", {}, kept) is None
+
+
+def test_a_borrowed_link_never_gives_a_company_two_records_of_one_source() -> None:
+    raw = _sources(dbpedia=["d1", "d2"], forbes=["f1", "f2"], upload=["u1"])
+    trained = _pairs([("d1", "f1", 0.9), ("d2", "f2", 0.9)])
+    borrowed = pd.DataFrame({"id1": ["d1", "f2"], "id2": ["u1", "u1"], "score": [0.8, 0.7],
+                             "pair": ["dbpedia__upload", "forbes__upload"]})
+    accepted, dropped = cli.add_borrowed_links(raw, trained, borrowed)
+    # u1 joins d1's company (d1, f1); joining f2 as well would put f1 and f2 in one company
+    assert accepted[["id1", "id2"]].values.tolist() == [["d1", "u1"]]
+    assert dropped == {"forbes__upload": 1}
+
+
+def test_borrowed_links_may_join_records_of_different_sources() -> None:
+    raw = _sources(dbpedia=["d1"], forbes=["f1"], upload=["u1"])
+    borrowed = pd.DataFrame({"id1": ["d1", "f1"], "id2": ["u1", "u1"], "score": [0.8, 0.7],
+                             "pair": ["dbpedia__upload", "forbes__upload"]})
+    accepted, dropped = cli.add_borrowed_links(raw, _pairs([]), borrowed)
+    assert len(accepted) == 2 and dropped == {}

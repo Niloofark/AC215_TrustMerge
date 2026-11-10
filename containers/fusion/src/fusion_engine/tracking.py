@@ -4,6 +4,9 @@ Settings come from the environment (the repo's git-ignored .env, passed in by do
 Vertex AI). The API key is never logged or printed.
 
     WANDB_API_KEY   the key (secret)
+    WANDB_API_KEY_SECRET  optional, on Vertex AI: a Secret Manager version name, e.g.
+                    projects/trustmerge/secrets/wandb-api-key/versions/latest. When WANDB_API_KEY is unset, the key is
+                    read from it when the run starts, as the job's service account (so rotating it needs no rebuild)
     WANDB_ENTITY    team or user, e.g. niloofar_karimi-harvard-university
     WANDB_PROJECT   project, default trustmerge
     WANDB_MODE      optional: offline (log to disk, sync later) or disabled (tests)
@@ -17,21 +20,54 @@ artifact (`confidence-model-<clusters>:vN`), so every fusion run can say which m
 
 from __future__ import annotations
 
+import base64
+import json
 import logging
 import os
 import tempfile
+import urllib.error
+import urllib.request
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 
 log = logging.getLogger(__name__)
 DEFAULT_PROJECT = "trustmerge"
+# The job's own service-account token, from the metadata server every Google Cloud machine has
+METADATA_TOKEN_URL = "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token"
+
+
+def read_secret(name: str, urlopen: Callable[..., Any] = urllib.request.urlopen) -> str:
+    """The value of a Secret Manager version, read with the machine's service account (standard library only)."""
+    request = urllib.request.Request(METADATA_TOKEN_URL, headers={"Metadata-Flavor": "Google"})
+    with urlopen(request, timeout=10) as response:
+        token = json.load(response)["access_token"]
+    request = urllib.request.Request(f"https://secretmanager.googleapis.com/v1/{name}:access",
+                                     headers={"Authorization": f"Bearer {token}"})
+    with urlopen(request, timeout=10) as response:
+        return base64.b64decode(json.load(response)["payload"]["data"]).decode()
+
+
+def ensure_api_key(urlopen: Callable[..., Any] = urllib.request.urlopen) -> None:
+    """Set WANDB_API_KEY from Secret Manager when it is unset and WANDB_API_KEY_SECRET names a secret version."""
+    name = os.environ.get("WANDB_API_KEY_SECRET")
+    if os.environ.get("WANDB_API_KEY") or not name:
+        return
+    try:
+        os.environ["WANDB_API_KEY"] = read_secret(name, urlopen=urlopen)
+    except urllib.error.HTTPError as e:
+        # The error names the secret, never its value
+        raise RuntimeError(f"could not read the W&B key from {name}: HTTP {e.code}") from None
+    log.info("W&B key read from Secret Manager (%s)", name)
 
 
 def log_training_run(out: Path, meta: dict, metrics: dict, config: dict, tags: list[str]) -> str | None:
     """Log one fusion-train run; returns the run URL (None in offline or disabled mode)."""
     import wandb  # imported here so the rest of the container works without it
 
+    ensure_api_key()
     run = wandb.init(entity=os.environ.get("WANDB_ENTITY") or None,
                      project=os.environ.get("WANDB_PROJECT") or DEFAULT_PROJECT,
                      name=meta["model_version"], job_type="train", tags=tags, config=config,

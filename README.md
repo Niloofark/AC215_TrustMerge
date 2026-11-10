@@ -8,20 +8,20 @@ Ingestion (which also normalizes the source tables), matching, fusion, evaluatio
 
 ## Milestone 3 deliverables
 
-The [Milestone 3 page](https://harvard-iacs.github.io/2026-AC215/milestone3/) asks for the model integrated into a running system: training, deployment, an API, and monitoring. It is due on 12 November as the `milestone3` branch. Each requirement, its status on 2 November, and where to find it:
+The [Milestone 3 page](https://harvard-iacs.github.io/2026-AC215/milestone3/) asks for the model integrated into a running system: training, deployment, an API, and monitoring. It is due on 12 November as the `milestone3` branch. Each requirement, its status on 10 November, and where to find it:
 
 | Requirement | Status | Where |
 |---|---|---|
 | Experiment tracking with W&B or an equivalent | Done: `fusion-train --wandb` logs settings, out-of-fold scores, the reliability diagram, accuracy-coverage curves, model weights and the model files (versioned artifact) to the W&B project `trustmerge` | [Train the confidence model](#train-the-confidence-model) |
-| A serverless training run on Vertex AI, logged and reproducible | Not started. Matching trains its Splink models and fusion tunes its rules on the local machine only | [Run the whole pipeline](#run-the-whole-pipeline) |
+| A serverless training run on Vertex AI, logged and reproducible | Done: the training pipeline's last step trains the confidence model as a Vertex AI custom training job on the fusion image (`fusion-train --wandb`), logged in W&B with the key read from Secret Manager. The cloud-trained model reproduces the local one: the same 992 candidates, threshold 0.957 and 135 values auto-accepted at 5% error (out-of-fold on the validation companies) | [The training pipeline](#the-training-pipeline) |
 | Multi-GPU or distributed training, if applicable | Not planned: Splink runs on DuckDB on the CPU, and the planned confidence model is a logistic regression on about 2,000 candidate rows ([plan](docs/plan.md#7-roadmap-after-ms2)) | |
-| An automated ML pipeline on Vertex AI Pipelines or an equivalent, covering preprocessing, training, or evaluation | Not started. `scripts/pipeline.sh run` chains ingestion, matching, and fusion with Docker Compose on the local machine | [Run the whole pipeline](#run-the-whole-pipeline) |
+| An automated ML pipeline on Vertex AI Pipelines or an equivalent, covering preprocessing, training, or evaluation | Done: two Kubeflow pipelines on Agent Platform (Vertex AI) Pipelines run the team's containers. The training pipeline: ingestion (preprocessing), matching (trains its pair models), fusion with benchmark scores (evaluation), features, then training. The upload pipeline adds a company source and produces a new run that the deployed API serves; a local rerun of a cloud run gives an identical result | [Run the pipelines on Agent Platform](#run-the-pipelines-on-agent-platform) |
 | The model or API deployed on Cloud Run or Cloud Functions, reachable by the teaching staff, with how to redeploy | Done: the API runs on Cloud Run at <https://trustmerge-api-587577989771.us-central1.run.app>, open to anyone without signing in (try `curl https://trustmerge-api-587577989771.us-central1.run.app/api/health`). `scripts/deploy.sh api` builds the image, pushes it to Artifact Registry, and redeploys | [Deploy the API to Cloud Run](#deploy-the-api-to-cloud-run) |
 | Monitoring: at least logging with Cloud Logging, what is monitored, and how to see the logs | Done: one structured Cloud Logging entry per request (severity, route, run ID, status, latency, request ID), shown by `scripts/deploy.sh logs` or a Logs Explorer query, plus `GET /api/metrics` and Cloud Run's request and latency charts | [Monitoring](#monitoring) |
 | A working API that exposes the model's predictions | Done: every fused value with its confidence, its status (auto-accepted, needs review, or unresolved), and its candidate values with their sources | [Call the API](#call-the-api) |
 | API documentation: endpoints, input and output format, example requests | Done | [Call the API](#call-the-api) and the [endpoint table](containers/api/README.md#endpoints) |
 | API tests | Done: the API test suite (`scripts/check.sh api`), which CI runs on every pull request and on `main` | [containers/api/tests](containers/api/tests) |
-| README: changes since MS2; how to reproduce training, deploy the service, run the ML pipeline, and call the API | Changes, training the confidence model, calling the API, and deploying it are written; the pipeline follows once it exists | [Changes since Milestone 2](#changes-since-milestone-2) |
+| README: changes since MS2; how to reproduce training, deploy the service, run the ML pipeline, and call the API | Done | [Changes since Milestone 2](#changes-since-milestone-2), [Run the pipelines on Agent Platform](#run-the-pipelines-on-agent-platform) |
 | Screenshots under `docs/`: a training run tracked in W&B, and the deployed service answering a request (for example a `curl` call) | Done: the W&B training runs, and the deployed service answering `curl` with its Cloud Logging entries and Cloud Run metrics | [docs/evidence/ms3-wandb](docs/evidence/ms3-wandb), [docs/evidence/ms3-cloud-run](docs/evidence/ms3-cloud-run) |
 
 ### Changes since Milestone 2
@@ -32,6 +32,9 @@ The `milestone2` branch is at `46cb7fd`. Since then:
 - [Call the API](#call-the-api) documents the endpoints with example requests and responses.
 - Fusion has a calibrated confidence model ([Train the confidence model](#train-the-confidence-model)): `fusion-features`, `fusion-train` (with W&B tracking) and `fusion-run --method calibrated`, which writes the `score` column the API already reads ([fusion README](containers/fusion/README.md#calibrated-confidence-ms3)).
 - `scripts/deploy.sh` deploys the API to Cloud Run with only Docker on the computer, and the API writes structured request logs for Cloud Logging and serves `GET /api/metrics` ([Deploy the API to Cloud Run](#deploy-the-api-to-cloud-run), [Monitoring](#monitoring)).
+- Two pipelines run the containers on Agent Platform (Vertex AI) Pipelines, from the new `containers/ml-workflow/`, laid out like the course's `ml-workflow`: a training pipeline whose last step is a Vertex AI training job logged in W&B, and an upload pipeline that adds a company source ([Run the pipelines on Agent Platform](#run-the-pipelines-on-agent-platform)).
+- Matching (Andrew's) runs in three stages that can be rerun one at a time (block, score, cluster), measures the country and industry weights from records with identical names instead of letting EM learn them, and links at 0.001: the share of true validation pairs that end up in the same cluster rose from 0.806 to 0.878 ([matching README](containers/matching/README.md#performance-companies-base-validation)). Each stage logs how many labelled validation pairs it kept, a check it never learns from.
+- Ingestion takes its folders as arguments and asks Gemini only about sources the saved mapping does not cover; matching borrows a trained model for a pair of sources too small to train on ([evidence](docs/evidence/ms3-matching-fallback/README.md)); fusion reads every source in the normalized folder and records an added source in `run.json`.
 
 ## Milestone 2 deliverables
 
@@ -61,11 +64,12 @@ TrustMerge works on tables, not text or images, so the course's track for vision
 | `containers/fusion` | Fusion baselines, per-value confidence, accept/review decisions, thresholds, and error analysis ([README](containers/fusion/README.md)) |
 | `containers/evaluation` | The grader: scores fusion runs and matching output against the MaDI-Bench gold with the benchmark's own scorer ([README](containers/evaluation/README.md)) |
 | `containers/matching` | Entity matching: a Splink model per pair of sources, then clusters of records of the same company ([README](containers/matching/README.md)) |
+| `containers/ml-workflow` | Kubeflow pipelines that run the containers above on Agent Platform (Vertex AI): the training pipeline and the upload pipeline ([README](containers/ml-workflow/README.md)) |
 | `containers/api` | FastAPI service: runs, review queue, decisions, provenance export ([README](containers/api/README.md)) |
 | `containers/frontend` | React review app ([README](containers/frontend/README.md)) |
 | `data/raw/madi/` | Committed MaDI-Bench inputs at the team-pinned revision ([provenance](data/raw/madi/SOURCE.md)) |
 | `data/normalized/` | Committed source CSVs and the cached schema mapping |
-| `data/matching/` | Matching output: `membership.csv`, `pairs.csv`, `metrics.json`, the trained models, and a manifest; ignored by Git and not yet versioned with DVC |
+| `data/matching/` | Matching output: `candidates.csv`, `pairs.csv`, `membership.csv`, `metrics.json`, the trained models, and a manifest; ignored by Git and versioned with DVC (`data/matching.dvc`) |
 | `data/eval/` | Evaluation results, one JSON file per graded run or membership; ignored by Git |
 | `data/runs/<run_id>/` | Runs read by the API: fusion runs from `scripts/pipeline.sh run` and imported runs such as `p1_stored`; versioned with DVC through `data/runs.dvc` ([Data versioning](#data-versioning)) |
 | `data/reviews/<run_id>.jsonl` | Append-only reviewer decision logs, in the team's review format; ignored by Git |
@@ -196,7 +200,7 @@ Open http://localhost:3000 for the app and http://localhost:9000/docs for the AP
 
 ## Call the API
 
-The API is a FastAPI service. With the app running (`scripts/app.sh up`), its base URL is http://localhost:9000, its interactive documentation is at http://localhost:9000/docs, and its OpenAPI schema is at http://localhost:9000/openapi.json. The [API README](containers/api/README.md#endpoints) lists every endpoint and its parameters. Requests and responses are JSON, except the CSV upload and the two downloads (CSV and JSON Lines). The endpoints that sort values into auto-accepted, needs review, and unresolved take an optional `threshold` between 0 and 1; the default is 0.75.
+The API is a FastAPI service. With the app running (`scripts/app.sh up`), its base URL is http://localhost:9000, its interactive documentation is at http://localhost:9000/docs, and its OpenAPI schema is at http://localhost:9000/openapi.json. The [API README](containers/api/README.md#endpoints) lists every endpoint and its parameters. Requests and responses are JSON, except the CSV upload and the two downloads (CSV and JSON Lines). The endpoints that sort values into auto-accepted, needs review, and unresolved take an optional `threshold` between 0 and 1. Without it, each run uses its own default: the threshold fusion's decisions used, recorded in the run's `run.json` (0.957 for the calibrated run), or 0.75 for runs that record none (`GET /api/runs` lists each run's default).
 
 The examples use `p1_sample`, the 39-company sample run that ships with the API, so they work from a clean clone. The responses below were recorded on 2 November and are shortened where marked.
 
@@ -268,7 +272,11 @@ containers/fusion/docker-shell.sh fusion-train --run $RUN --wandb       # $RUN/m
 containers/fusion/docker-shell.sh fusion-run --method calibrated --model $RUN/model --split validation --clusters pipeline
 ```
 
-Every candidate is scored out-of-fold (5 folds split by company), so no company is scored by a model that saw it. The other choices were made on the same data: the tuned rules and the 5% threshold were both selected on these 100 validation companies, so the numbers below are validation results. The test split is run once, with rules, model and threshold frozen, in MS5. On matching's clusters (validation split, MaDI-Bench fusion gold v2, 614 graded values), MS2's agreement confidence cannot auto-accept anything at a 5% error bound (one-sided 95% upper bound); the model accepts 155 values with 3 wrong (bound 4.9%), at the same accuracy (0.783, tuned rules), with calibration error (ECE) 0.038.
+The calibrated run's `run.json` records the model's frozen threshold (and `model_version`), and the app and the API use it as that run's default auto-accept threshold, so their counts match fusion's own decisions.
+
+Every candidate is scored out-of-fold (5 folds split by company), so no company is scored by a model that saw it. The other choices were made on the same data: the tuned rules and the 5% threshold were both selected on these 100 validation companies, so the numbers below are validation results. The test split is run once, with rules, model and threshold frozen, in MS5. On matching's clusters (validation split, MaDI-Bench fusion gold v2, 614 graded values), MS2's agreement confidence cannot auto-accept anything at a 5% error bound (one-sided 95% upper bound); Niloofar's model (trained on the validation run `20261026-2205_tuned_validation_pipeline`, the one in the W&B screenshots below) accepts 155 values with 3 wrong (bound 4.9%), at the same accuracy (0.783, tuned rules), with calibration error (ECE) 0.038.
+
+The model folder of that run was not shared, so the model recorded in DVC and served by the API was retrained with the same code on the validation run `20261026-2241_tuned_validation_pipeline` (the same 614 graded values): at a 5% error bound it accepts 135 values with 2 wrong (bound 4.6%), at accuracy 0.777, with ECE 0.029. Its folder is `data/runs/20261026-2241_tuned_validation_pipeline/model/` (DVC) and `gs://trustmerge-models/20261026-2241_tuned_validation_pipeline__logreg/`.
 
 **W&B setup.** Put three lines in the repo's `.env` (git-ignored); `docker-shell.sh` passes only these into the container, by name:
 
@@ -288,7 +296,7 @@ More screenshots: [main run charts](docs/evidence/ms3-wandb/wandb-main-run-chart
 
 `scripts/deploy.sh` deploys the API to Cloud Run in the project `trustmerge` (region `us-central1`). It needs only Docker: gcloud runs in Google's container image, signed in as the team's service account with the key file that `GOOGLE_APPLICATION_CREDENTIALS` points to. The key is mounted read-only and is never copied into an image or printed. On Cloud Run, the API runs as its own service account, `tm-run`, so the deployed service holds no key at all.
 
-The service is live at <https://trustmerge-api-587577989771.us-central1.run.app> (interactive docs at [`/docs`](https://trustmerge-api-587577989771.us-central1.run.app/docs)). It serves the bundled `p1_sample` run and the pipeline run `20261026-2241_tuned_validation_pipeline`. Its first request after an idle period takes a few seconds while an instance starts.
+The service is live at <https://trustmerge-api-587577989771.us-central1.run.app> (interactive docs at [`/docs`](https://trustmerge-api-587577989771.us-central1.run.app/docs)). It serves the bundled `p1_sample` run, the pipeline run `20261026-2241_tuned_validation_pipeline` (agreement confidence), and `20261109-2214_calibrated_validation_pipeline`, the same clusters with the MS3 model's calibrated confidence. That run records the model's auto-accept threshold, 0.957, which the API uses as the run's default ([Train the confidence model](#train-the-confidence-model)). Its first request after an idle period takes a few seconds while an instance starts.
 
 ![curl calls to the deployed API: /api/health, then one cell of the pipeline run with its X-Request-ID header](docs/evidence/ms3-cloud-run/curl.png)
 
@@ -365,6 +373,119 @@ Cloud Run also logs every request itself, and the service's **Metrics** tab in t
 
 Locally, `scripts/app.sh logs` shows uvicorn's plain-text access log instead. To see the lines as Cloud Run stores them, run the image with `TM_LOG_FORMAT=json`, for example `docker run --rm -p 127.0.0.1:9000:9000 -e TM_LOG_FORMAT=json trustmerge-api`.
 
+## Run the pipelines on Agent Platform
+
+Two Kubeflow pipelines run the team's containers on Agent Platform (formerly Vertex AI) Pipelines: a training
+pipeline that trains the confidence model as a Vertex AI custom training job logged in W&B, and an upload pipeline
+that adds a company source and produces a new run for review. Their code is in
+[`containers/ml-workflow/`](containers/ml-workflow/), laid out like the course's
+[`ml-workflow`](https://github.com/dlops-io/ml-workflow) (`src/workflow`). The design is in
+[`docs/superpowers/specs/2026-11-10-upload-pipeline-design.md`](docs/superpowers/specs/2026-11-10-upload-pipeline-design.md).
+
+### Once: owner setup and the W&B key
+
+| Who | What | Needed for |
+|---|---|---|
+| A project owner (Farzin) | Run `bash scripts/owner-setup.sh` in [Cloud Shell](https://shell.cloud.google.com) | every pipeline run |
+| Niloofar | Check that the key in the secret `wandb-api-key` is hers, or add hers (below) | the training run's W&B log |
+
+`scripts/owner-setup.sh` turns on the Agent Platform and Secret Manager services, creates the pipelines' service
+account `tm-train` if it is missing, gives `tm-train` and the team's deploy account the roles the pipelines need
+(listed in the script; the API's `tm-run` gets the roles to start runs only with `WITH_API_UPLOADS=1`, once the API
+does that), lets `tm-train` read the secret `wandb-api-key` and nothing else in
+Secret Manager, and sets a bucket rule that deletes upload runs (`runs/upload-*`, `pipeline/upload-*`) after 30
+days. It can be rerun safely. A good run prints each binding it added, the secret's versions, the bucket's
+lifecycle rule, and `owner setup done` as its last line. With `NILOOFAR_EMAIL=<her Google account>` set, it also
+lets her add versions of the secret.
+
+The W&B key is added by its owner, from her own machine or Cloud Shell, so it passes through nobody else:
+
+```bash
+printf %s "$WANDB_API_KEY" | gcloud secrets versions add wandb-api-key --project=trustmerge --data-file=-
+```
+
+The training job reads the secret's latest version when it starts, so changing the key needs no rebuild. The key is
+never a pipeline parameter, a log line or part of an image.
+
+### Build and deploy
+
+From the repo root, with Docker running and the team's key outside the repo:
+
+```bash
+export GOOGLE_APPLICATION_CREDENTIALS=/path/to/trustmerge-key.json
+scripts/deploy.sh pipeline-smoke   # optional: one step on the deployed API image, to check permissions and the bucket mount
+scripts/deploy.sh bench            # once: upload the benchmark files the pipelines read to gs://trustmerge-data/bench/
+scripts/deploy.sh pipelines        # build the ingestion, matching and fusion images for linux/amd64, push them tagged
+                                   # with the commit, and upload the compiled upload pipeline for that commit
+```
+
+Images are tagged with the commit (`-dirty` when a container has uncommitted changes), so a pipeline always runs the
+code of one commit. The pipelines run as the service account `tm-train`; every step and the training job get the
+two buckets mounted at `/gcs/trustmerge-data` and `/gcs/trustmerge-models`, and share files through them.
+
+### The training pipeline
+
+```bash
+scripts/deploy.sh train            # the images of the current commit; about 25 minutes
+```
+
+| Step | Container | What it does |
+|---|---|---|
+| Ingestion | ingestion | Maps and normalizes the three benchmark sources with the saved mapping (preprocessing) |
+| Matching | matching | Trains one Splink model per pair of sources and clusters the records |
+| Fusion | fusion | `fusion-run --method tuned --split validation`: tunes the rules and scores the run against the benchmark's gold answers (evaluation) |
+| Features | fusion | `fusion-features`: one row per candidate value, with its label |
+| Training | fusion, as a Vertex AI custom training job | `fusion-train --wandb`: trains the calibrated confidence model, logs it to W&B and writes `gs://trustmerge-models/<stamp>_tuned_validation_pipeline__logreg/` |
+
+As in the course's pipeline, the training step is a small Python component that starts a Vertex AI custom training
+job and waits for it, so the training shows under **Agent Platform › Training** as a serverless run of its own. The
+job runs the fusion image itself rather than a separately packaged trainer, so the cloud trains with the same code as
+the container. It gets the W&B secret's name, never the key; fusion reads the key from Secret Manager when the job
+starts. A new model is not used by anything until someone points the upload pipeline at it (`UPLOAD_MODEL` in
+[`containers/ml-workflow/cli.py`](containers/ml-workflow/cli.py)).
+
+`UPLOAD_MODEL` is still the model trained on the clusters of the matcher before Andrew's three-stage version (cutoff
+0.01, weights all learned by EM). It reads matching's probabilities and cluster sizes, so its 0.957 threshold and 5%
+error bound were measured on those clusters, not on the new ones: rerun the training pipeline and point
+`UPLOAD_MODEL` at the new model.
+
+The first cloud run, `train-20261110-0242`, trained a model that matches the one trained locally from the same code:
+992 labelled candidates, threshold 0.957, 135 values auto-accepted at 5% error, calibration error (ECE) 0.029
+([evidence](docs/evidence/ms3-pipelines/README.md)). These are out-of-fold scores on the benchmark's validation
+companies, the same companies the threshold was frozen and the rules tuned on, so they are validation results, not
+held-out ones (the test split is run once, at MS5).
+
+### The upload pipeline
+
+The upload pipeline adds a source of companies to the three benchmark sources and makes a new run to review:
+ingestion maps and normalizes all four, matching pairs the new source with each of the others, and calibrated fusion
+writes the run to `gs://trustmerge-data/runs/upload-<time>-<id>/`, where the deployed API lists it. From the terminal:
+
+```bash
+scripts/deploy.sh upload <csv> <source> [<mapping.csv>]   # paths from the repo root
+scripts/deploy.sh upload docs/evidence/ms3-pipelines/sample_upload.csv sample_upload \
+    docs/evidence/ms3-pipelines/sample_upload_mapping.csv     # the sample: ten companies, about 15 minutes
+```
+
+The mapping file (ingestion's format) says which column is which attribute; without it, Gemini maps the new source's
+columns. A source named like a benchmark source (`forbes`) replaces it in that run. A new source is usually too small
+for matching to train a model on, so its pairs borrow one trained in the same run, with a stricter cutoff
+([matching README](containers/matching/README.md#when-a-pair-of-sources-cant-be-trained)). Upload runs and their work
+folders are deleted after 30 days, and the app never opens one by default. Starting such runs from the app, and
+pasting an excerpt for Gemini to extract, come after MS3
+([design](docs/superpowers/specs/2026-11-10-upload-pipeline-design.md)).
+
+### Cloud and local runs
+
+```bash
+scripts/deploy.sh local-check <run_id>
+```
+
+downloads a cloud upload run's inputs, the benchmark files and the model, reruns its three steps on this machine
+with the same images and arguments, and compares the two `fused.csv` files. For the first cloud upload run,
+`upload-20261110-024317-0d48`, they are identical (11,169 rows;
+[output](docs/evidence/ms3-pipelines/local-check.txt)).
+
 ## Run the whole pipeline
 
 From the root of a Git clone, with Git available and Docker running:
@@ -394,7 +515,7 @@ git add data/runs.dvc          # commit this pointer with the corresponding chan
 
 It also refuses a fusion folder containing `run.log` without its completion manifest, `manifest.json`; imported runs without `run.log` are allowed. After a failed fusion run, inspect the incomplete folder and manually remove it or move it outside `data/runs/` before recording. Cleanup is manual. See [Data versioning](#data-versioning) for setup.
 
-`scripts/pipeline.sh run` is the full MS2 pipeline. The oracle comparison is intentionally separate: run `scripts/pipeline.sh ingest` to refresh normalized inputs, `scripts/pipeline.sh fusion` to measure fusion alone with the benchmark's gold clusters, and `scripts/app.sh up` when you need the review app. The gold clusters are not a perfect oracle: some also hold records of other companies ([evidence](docs/evidence/ms2-run/README.md#gold-clusters-are-not-clean)). Matching's output, `data/matching/`, is not versioned with DVC yet, so a pipeline run's `manifest.json` records the sha256 of the `membership.csv` it read. `scripts/pipeline.sh match` reruns matching alone on the committed `data/normalized/`, and `scripts/pipeline.sh eval matching --membership /data/matching/membership.csv` grades its clusters.
+`scripts/pipeline.sh run` is the full MS2 pipeline. The oracle comparison is intentionally separate: run `scripts/pipeline.sh ingest` to refresh normalized inputs, `scripts/pipeline.sh fusion` to measure fusion alone with the benchmark's gold clusters, and `scripts/app.sh up` when you need the review app. The gold clusters are not a perfect oracle: some also hold records of other companies ([evidence](docs/evidence/ms2-run/README.md#gold-clusters-are-not-clean)). Matching's output, `data/matching/`, is versioned with DVC (`data/matching.dvc`), and a pipeline run's `manifest.json` also records the sha256 of the `membership.csv` it read. `scripts/pipeline.sh match` reruns matching alone on the committed `data/normalized/`, and `scripts/pipeline.sh eval matching --membership /data/matching/membership.csv` grades its clusters.
 
 Each stage is a plain Docker Compose command; [scripts/pipeline.sh](scripts/pipeline.sh) lists them.
 
@@ -519,7 +640,7 @@ scripts/data.sh push                          # upload before pushing the commit
 | Container | Reads | Version recorded in |
 |---|---|---|
 | ingestion | `data/raw/madi/use cases/companies/base/input/` and the cached `data/normalized/schema_mapping.csv` | `data/raw/madi/SOURCE.md` and `data/normalized/manifest.json` |
-| matching | `data/normalized/*.csv` and, from `data/raw/madi/`, the target schema | `data/matching/manifest.json`: library versions, settings (cutoff, minimum pair probability, seed, sample size), the Git commit (`GIT_SHA`, set by `scripts/pipeline.sh run` and `scripts/pipeline.sh match`), and the sha256 of every input and of `membership.csv`, `pairs.csv`, and `metrics.json` (not the saved models). `metrics.json` records the blocking. A fusion run on these clusters records the sha256 of the `membership.csv` and `pairs.csv` it read |
+| matching | `data/normalized/*.csv` and, from `data/raw/madi/`, the target schema | `data/matching/manifest.json`: library versions, settings (cutoff, minimum training pairs, borrowed cutoff, match share, seed, sample size), the Git commit (`GIT_SHA`, set by `scripts/pipeline.sh run` and `scripts/pipeline.sh match`), and the sha256 of every input and of `candidates.csv`, `pairs.csv`, `membership.csv`, and `metrics.json` (not the saved models). `metrics.json` records the blocking and how each pair of sources was trained. A fusion run on these clusters records the sha256 of the `membership.csv` and `pairs.csv` it read |
 | fusion | `data/normalized/*.csv`, `sources.json`, and, from `data/raw/madi/`, the gold clusters, the gold labels, the GICS taxonomy, and the raw source tables (only to classify errors); with `--clusters pipeline` (as used by `scripts/pipeline.sh run`), matching's `data/matching/membership.csv` replaces the gold clusters | A `manifest.json` in each run folder ([team guide](docs/team_guide.md), section 5.6): code version, Git commit, MaDI-Bench commit and gold version, split, method, clusters, parameters, and the sha256 of every normalized input. The run folders are versioned through `data/runs.dvc` |
 | evaluation | A run folder (`fused.csv`, `membership.csv`) or a `membership.csv`, and the MaDI-Bench gold in `data/raw/madi/` | Each result in `data/eval/` records the evaluation version, the MaDI-Bench commit, the Git commit, and the sha256 of every input |
 | api | Stored fusion runs and its own reviewer decisions under `data/`, plus a bundled P1 sample run committed with its code; the [API README](containers/api/README.md) has the layout | Not recorded by the API itself: it serves whichever run folders exist. `data/runs/`, which holds the fusion and imported runs, is tracked by DVC; the decision logs are not yet. Its code, the sample, and its dependencies are fixed by the Git commit and `containers/api/uv.lock` |

@@ -13,12 +13,34 @@ describe("defaultRun", () => {
     expect(defaultRun([sample, stored, older])).toBe(older);
   });
 
+  it("never opens a run that added a source through the upload pipeline", () => {
+    // Anyone with the API's URL can add a source; such a run must not become what every visitor sees first
+    const upload = { run_id: "upload-20261111-153012-ab12", method: "Fusion calibrated", created_at: "2026-11-11T15:45:00+00:00", is_sample: false };
+    expect(defaultRun([sample, older, newer, upload])).toBe(newer);
+    expect(defaultRun([sample, upload])).toBe(sample);
+    expect(defaultRun([upload])).toBe(upload);
+  });
+
   it("falls back to the sample, and to list order without dates", () => {
     expect(defaultRun([sample])).toBe(sample);
     expect(defaultRun([])).toBeUndefined();
     expect(defaultRun(undefined)).toBeUndefined();
     const undated = { ...older, created_at: null };
     expect(defaultRun([sample, undated, { ...newer, created_at: "not a date" }])).toBe(undated);
+  });
+});
+
+describe("runs that added a source", () => {
+  const added = { run_id: "20261111-1530_calibrated_validation_pipeline", method: "Fusion calibrated", created_at: "2026-11-11T15:45:00+00:00", is_sample: false, added_source: "acme", started_from: "app" as const };
+
+  it("never opens one by default, whatever its run ID", () => {
+    expect(defaultRun([sample, older, newer, added])).toBe(newer);
+  });
+
+  it("labels them with the source they added and where they were started", () => {
+    expect(runLabel(added)).toBe("Fusion calibrated · 20261111-1530_calibrated_validation_pipeline · adds acme (from the app)");
+    expect(runLabel({ ...added, started_from: "terminal" as const })).toBe(
+      "Fusion calibrated · 20261111-1530_calibrated_validation_pipeline · adds acme");
   });
 });
 

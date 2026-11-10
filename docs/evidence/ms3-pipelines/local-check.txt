@@ -1,0 +1,8 @@
+scripts/deploy.sh local-check upload-20261110-024317-0d48 sample_upload   (2026-11-10, images 4236b3310387)
+== downloading the run's inputs, the benchmark files, model 20261026-2241_tuned_validation_pipeline__logreg and the cloud results (tag 4236b3310387)
+== how the cloud run matched sample_upload
+  dbpedia__sample_upload: borrowed (borrowed from dbpedia__fullcontact)
+  forbes__sample_upload: borrowed (borrowed from dbpedia__forbes)
+  fullcontact__sample_upload: borrowed (borrowed from dbpedia__fullcontact)
+== rerunning the three steps locally with the images tagged 4236b3310387
+fused.csv: identical (11169 rows)

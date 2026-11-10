@@ -8,9 +8,15 @@
     Step 1: read the attribute types from the target schema
     Step 2: load every normalized CSV; each one is a source
     Step 3: for each pair of sources, list candidate pairs: records whose names share a word [from MaDI P1]
-    Step 4: train each pair's Splink model without labels and score its candidates
-    Step 5: keep pairs at or above --cutoff, then one-to-one cleanup (PyDI) [from MaDI P1]
-    Step 6: join the links into clusters (connected components) [from MaDI P1]
+    Step 4: train each pair's Splink model without labels and score its candidates. A pair counts as trained only
+            if Splink raised no error, both training passes saw at least --min-training-pairs pairs, and no
+            comparison level was left untrained (0 turns both checks off). A pair that is not trained (a
+            source too small, like an uploaded excerpt) borrows a model trained in this run: the donor's weights
+            as they are and a starting chance of --match-share / the larger table's size
+    Step 5: keep pairs at or above --cutoff (a borrowed pair: --borrowed-cutoff), then one-to-one cleanup (PyDI)
+            [from MaDI P1]
+    Step 6: join the links into clusters (connected components) [from MaDI P1]; a borrowed link that would put two
+            records of one source into one company is dropped
     Step 7: write membership.csv, metrics.json, manifest.json
 
 Each stage reads the previous stage's files from --out-dir, so a change to scoring reruns only `score` and
@@ -26,21 +32,25 @@ Comments marked [from MaDI P1] copy MaDI-Bench's human-designed PyDI pipeline; e
 Outputs in --out-dir (fusion reads membership.csv and pairs.csv with --clusters pipeline):
     candidates.csv   record_id_l, record_id_r              every pair that shares a name word      (block)
     pairs.csv        record_id_l, record_id_r, match_probability   candidates scored >= --cutoff   (score)
-    models/          each pair's trained Splink model, to inspect its weights                     (score)
+    models/          the Splink model that scored each pair, to inspect its weights (borrowed: the   (score)
+                     donor's, with the borrowed prior)
     membership.csv   record_id, source, cluster_id         every record once; unlinked ones alone  (cluster)
-    metrics.json     per pair: columns, candidates, category weights, links; plus the label checks (cluster)
+    metrics.json     per pair: columns, candidates, category weights, how it was trained (mode, training pairs,
+                     untrained levels, prior, reason, donor), links; plus the label checks            (cluster)
     manifest.json    versions, parameters and the sha256 of every file read and written            (cluster)
     block.json, score.json   each stage's own report, which cluster gathers into metrics.json
     run.log          the log of every stage since the last `all`
 """
 
 import argparse
+import copy
 import hashlib
 import itertools
 import json
 import logging
 import os
 import re
+from collections import Counter
 from importlib.metadata import version
 from pathlib import Path
 
@@ -49,7 +59,9 @@ import pandas as pd
 import splink.comparison_level_library as cll
 from PyDI.entitymatching import GreedyOneToOneMatchingAlgorithm
 from splink import DuckDBAPI, Linker, SettingsCreator, block_on
+from splink.blocking_analysis import count_comparisons_from_blocking_rule
 from splink.comparison_library import CustomComparison
+from splink.internals.exceptions import SplinkException
 
 # This script's own logger; its lines go to the screen and to run.log
 log = logging.getLogger("matching")
@@ -79,6 +91,16 @@ MIN_SAME_NAME_PAIRS = 30
 U_SAMPLE_PAIRS = 100_000_000
 # Random seed, only used if Splink ever has to sample
 SEED = 0
+# Fewest record pairs each training pass must see for a pair's model to count as trained. Splink asks for "at
+# least a few hundred"; the benchmark's pairs see 312 to 7,750 (change with --min-training-pairs; 0 turns the size
+# checks off)
+DEFAULT_MIN_TRAINING_PAIRS = 100
+# A pair that borrows another pair's model links only pairs at or above this: the borrowed weights describe other
+# sources and the starting chance is an upper bound, so the trained pairs' cutoff would link made-up companies to
+# real ones (change with --borrowed-cutoff)
+DEFAULT_BORROWED_CUTOFF = 0.5
+# Share of the new source's records expected in the other source, for a borrowed pair's starting chance
+DEFAULT_MATCH_SHARE = 1.0
 
 STAGES = ("block", "score", "cluster")
 
@@ -257,11 +279,15 @@ def same_name_mismatch_rate(left, right, col, block=BLOCK_COL):
     return min(max(rate, 0.01), 0.99)
 
 
+def shared_columns(left, right, kinds):
+    """Columns both sources have and fill in, in schema order."""
+    return [c for c in kinds if c in left.columns and c in right.columns
+            and coverage(left, c) > 0 and coverage(right, c) > 0]
+
+
 def build_pair_settings(left, right, kinds):
     """Comparisons and blocking for one pair of sources, chosen from the columns both of them have."""
-    # Columns both sources have and fill in
-    shared = [c for c in kinds if c in left.columns and c in right.columns
-              and coverage(left, c) > 0 and coverage(right, c) > 0]
+    shared = shared_columns(left, right, kinds)
     # [from MaDI P1] block on the name column, which every source must have
     if BLOCK_COL not in shared:
         raise ValueError(f"both sources need a filled-in {BLOCK_COL!r} column to block on")
@@ -283,8 +309,36 @@ def quiet_splink():
             logging.getLogger(name).setLevel(logging.WARNING)
 
 
+class TrainingRefused(Exception):
+    """Splink would not train a pair's model: a training block with no pairs, or estimates it rejects."""
+
+
+def add_candidate_ids(left, right, candidates):
+    """Each record lists the candidate pairs it is in, so Splink compares exactly step 3's pairs."""
+    ids = pd.Series(range(len(candidates)))
+    for df, side in ((left, "record_id_l"), (right, "record_id_r")):
+        lists = df["unique_id"].map(ids.groupby(candidates[side].values).agg(list))
+        df["candidate_ids"] = [v if isinstance(v, list) else [] for v in lists]
+
+
+def scored_pairs(linker, a, cutoff):
+    """The candidates the linker scores at or above the cutoff, with the left record from source a."""
+    # Splink can't take a threshold of 1, which it turns into an infinite match weight; filter that case here
+    scored = linker.inference.predict(threshold_match_probability=min(cutoff, 0.999)).as_pandas_dataframe()
+    scored = scored[scored["match_probability"] >= cutoff]
+    # Keep the left record from source a, whichever way round Splink returned it
+    flip = scored["source_l"] != a
+    return pd.DataFrame({
+        "record_id_l": scored["unique_id_l"].where(~flip, scored["unique_id_r"]),
+        "record_id_r": scored["unique_id_r"].where(~flip, scored["unique_id_l"]),
+        "match_probability": scored["match_probability"].astype(float).round(6),
+    })
+
+
 def train_and_score(a, b, left, right, kinds, candidates, cutoff):
-    """Fit one Splink model for the pair (a, b) without labels and score its candidate pairs (step 3's list)."""
+    """Fit one Splink model for the pair (a, b) without labels and score its candidate pairs (step 3's list).
+
+    Raises TrainingRefused when Splink's own training calls refuse (too small to train); any other error stops."""
     settings = build_pair_settings(left, right, kinds)
     block = settings["block_col"]
     log.info("Step 4: %s-%s compares %s; category mismatch rates %s", a, b, settings["shared"],
@@ -292,11 +346,7 @@ def train_and_score(a, b, left, right, kinds, candidates, cutoff):
     # First three letters, a tighter key for unsupervised training (see below)
     for df in (left, right):
         df[f"{block}_prefix"] = df[block].str[:3]
-    # Each record lists the candidate pairs it is in, so Splink compares exactly step 3's pairs
-    ids = pd.Series(range(len(candidates)))
-    for df, side in ((left, "record_id_l"), (right, "record_id_r")):
-        lists = df["unique_id"].map(ids.groupby(candidates[side].values).agg(list))
-        df["candidate_ids"] = [v if isinstance(v, list) else [] for v in lists]
+    add_candidate_ids(left, right, candidates)
     # Splink stacks the two tables, so both keep exactly the same columns: the ones this pair compares
     keep = ["unique_id", "source", *settings["shared"], f"{block}_prefix", "candidate_ids"]
     keep += [f"{c}_words" for c in settings["shared"] if kinds[c] == "text"]
@@ -319,34 +369,128 @@ def train_and_score(a, b, left, right, kinds, candidates, cutoff):
         input_table_aliases=[a, b],
     )
 
-    # How likely two random records are the same entity, from pairs with an identical identifier
-    linker.training.estimate_probability_two_random_records_match([block_on(block)], recall=0.7)
-    # How often non-matches agree by chance (u values), from random pairs
-    linker.training.estimate_u_using_random_sampling(max_pairs=U_SAMPLE_PAIRS, seed=SEED)
-    # How often true matches agree (m values), by EM. It runs twice: blocked on identical identifiers
-    # (learns the other columns), then on the same category plus the identifier's first letters (learns
-    # the identifier). Category m values measured in build_pair_settings stay fixed
-    linker.training.estimate_parameters_using_expectation_maximisation(block_on(block))
-    if settings["train_col"]:
-        linker.training.estimate_parameters_using_expectation_maximisation(
-            block_on(settings["train_col"], f"{block}_prefix"))
+    # How many pairs each training pass below will see, to judge afterwards whether the model is worth using
+    rules = [block_on(block)] + ([block_on(settings["train_col"], f"{block}_prefix")] if settings["train_col"] else [])
+    counts = [count_comparisons_from_blocking_rule(
+        table_or_tables=[left, right], blocking_rule=rule, link_type="link_only", db_api=DuckDBAPI(),
+        unique_id_column_name="unique_id", source_dataset_column_name="source",
+    )["number_of_comparisons_to_be_scored_post_filter_conditions"] for rule in rules]
+    training_pairs = [int(n) for n in counts] + ([] if settings["train_col"] else [None])
+
+    # Only Splink's own training calls are guarded: their refusal (SplinkException, or a ValueError from its
+    # estimates) means "too small to train"; any other error, here or elsewhere, stops the run
+    try:
+        # How likely two random records are the same entity, from pairs with an identical identifier
+        linker.training.estimate_probability_two_random_records_match([block_on(block)], recall=0.7)
+        # How often non-matches agree by chance (u values), from random pairs
+        linker.training.estimate_u_using_random_sampling(max_pairs=U_SAMPLE_PAIRS, seed=SEED)
+        # How often true matches agree (m values), by EM. It runs twice: blocked on identical identifiers
+        # (learns the other columns), then on the same category plus the identifier's first letters (learns
+        # the identifier). Category m values measured in build_pair_settings stay fixed
+        linker.training.estimate_parameters_using_expectation_maximisation(block_on(block))
+        if settings["train_col"]:
+            linker.training.estimate_parameters_using_expectation_maximisation(
+                block_on(settings["train_col"], f"{block}_prefix"))
+    except (SplinkException, ValueError) as e:
+        raise TrainingRefused(f"{type(e).__name__}: {str(e).splitlines()[0] if str(e) else ''}".rstrip(": ")) from e
 
     # Score the candidates and keep those at or above the cutoff
-    # (Splink can't take a threshold of 1, which it turns into an infinite match weight; filter that case here)
-    scored = linker.inference.predict(threshold_match_probability=min(cutoff, 0.999)).as_pandas_dataframe()
-    scored = scored[scored["match_probability"] >= cutoff]
-    # Keep the left record from source a, whichever way round Splink returned it
-    flip = scored["source_l"] != a
-    pairs = pd.DataFrame({
-        "record_id_l": scored["unique_id_l"].where(~flip, scored["unique_id_r"]),
-        "record_id_r": scored["unique_id_r"].where(~flip, scored["unique_id_l"]),
-        "match_probability": scored["match_probability"].astype(float).round(6),
-    })
+    pairs = scored_pairs(linker, a, cutoff)
     log.info("  %d of %d candidates scored >= %s", len(pairs), len(candidates), cutoff)
+    model = linker.misc.save_model_to_json()
     info = {"compared_columns": settings["shared"], "blocking_column": block,
             "category_mismatch_rates": settings["category_mismatch_rates"],
-            "pairs_at_or_above_cutoff": len(pairs)}
+            "pairs_at_or_above_cutoff": len(pairs), "training_pairs": training_pairs,
+            "untrained_levels": untrained_levels(model), "prior": model["probability_two_random_records_match"]}
     return pairs, linker, info
+
+
+def untrained_levels(model):
+    """Comparison levels training never estimated: non-null levels without an m or u value in the saved model."""
+    return sum(1 for comparison in model["comparisons"] for level in comparison["comparison_levels"]
+               if not level.get("is_null_level") and ("m_probability" not in level or "u_probability" not in level))
+
+
+def training_verdict(training_pairs, untrained, error, min_pairs):
+    """None when a pair's model counts as trained, else the reason it does not. min_pairs 0: both checks off."""
+    if error:
+        return f"Splink stopped: {error}"
+    if min_pairs > 0:
+        for number, n in enumerate(training_pairs or [], start=1):
+            if n is not None and n < min_pairs:
+                return f"training pass {number} saw {n} pairs (fewer than {min_pairs})"
+        if untrained:
+            return f"{untrained} comparison levels untrained"
+    return None
+
+
+def choose_donor(shared, trained):
+    """The trained pair whose model compares the most of these shared columns; ties go to the first by name."""
+    return min(trained, key=lambda name: (-len(set(shared) & set(trained[name])), name))
+
+
+def borrowed_prior(n_left, n_right, share):
+    """A borrowed pair's chance that two random records match: Splink's expected matches / (n_left * n_right),
+    with share * min(n_left, n_right) matches expected (each record matches at most one record)."""
+    return share / max(n_left, n_right)
+
+
+def score_with_model(a, b, left, right, kinds, candidates, cutoff, model):
+    """Score the pair (a, b)'s candidates with another pair's trained model, used as it is (nothing re-estimated).
+
+    The donor's settings already compare records that share a candidate pair id, so this pair's own candidates.csv
+    rows are what gets scored."""
+    compared = [c["output_column_name"] for c in model["comparisons"]]
+    add_candidate_ids(left, right, candidates)
+    keep = ["unique_id", "source", *compared, *(f"{c}_words" for c in compared if kinds[c] == "text"),
+            "candidate_ids"]
+    tables = []
+    for df in (left, right):
+        df = df.copy()
+        for col in keep:
+            if col not in df.columns:
+                df[col] = None  # a column the source lacks lands on the comparison's "missing" level: no evidence
+        tables.append(df[keep])
+    linker = Linker(tables, model, db_api=DuckDBAPI(), input_table_aliases=[a, b])
+    return scored_pairs(linker, a, cutoff), linker
+
+
+def add_borrowed_links(raw, trained_links, borrowed_links):
+    """Borrowed links that keep every company to at most one record per source, strongest first.
+
+    Companies are the clusters the trained links make; a borrowed link that would join two companies sharing a
+    source is dropped. Returns the accepted links and the number dropped per pair."""
+    source = {rid: s for s, df in raw.items() for rid in df["record_id"]}
+    graph = nx.Graph()
+    graph.add_nodes_from(source)
+    graph.add_edges_from(zip(trained_links["id1"], trained_links["id2"]))
+    components = list(nx.connected_components(graph))
+    company = {rid: i for i, ids in enumerate(components) for rid in ids}
+    sources = {i: {source[r] for r in ids} for i, ids in enumerate(components)}
+    parent: dict[int, int] = {}
+
+    def root(i):
+        while parent.get(i, i) != i:
+            i = parent[i]
+        return i
+
+    accepted, dropped = [], Counter()
+    ordered = borrowed_links.sort_values(["score", "id1", "id2"], ascending=[False, True, True])
+    for link in ordered.itertuples(index=False):
+        x, y = root(company[link.id1]), root(company[link.id2])
+        if x != y and sources[x] & sources[y]:
+            dropped[link.pair] += 1
+            continue
+        if x != y:
+            parent[y] = x
+            sources[x] |= sources[y]
+        accepted.append(link)
+    return pd.DataFrame(accepted, columns=borrowed_links.columns), dict(dropped)
+
+
+def has_names(df):
+    """Whether any record of a source has a name to block on."""
+    return BLOCK_COL in df.columns and bool(df[BLOCK_COL].notna().any())
 
 
 # ---------------------------------------------------------------- Step 5: one-to-one links
@@ -447,8 +591,14 @@ def read_pairs(path, columns):
 def run_block(args, kinds, raw, prepared, labels):
     """Steps 1-3: write candidates.csv (every cross-source pair that shares a name word) and block.json."""
     log.info("Step 3: list candidate pairs (names share a word)")
-    out, report = [], {}
+    out, report = [pd.DataFrame(columns=["record_id_l", "record_id_r"])], {}
     for a, b in source_pairs(raw):
+        if not (has_names(prepared[a]) and has_names(prepared[b])):
+            # A source with no names (an empty upload, say) has nothing to block on; score skips the pair
+            report[f"{a}__{b}"] = {"candidate_pairs": 0}
+            log.warning("  %s-%s: no candidate pairs, %s has no record with a name", a, b,
+                        a if not has_names(prepared[a]) else b)
+            continue
         pairs = candidate_pairs(prepared[a], prepared[b])
         report[f"{a}__{b}"] = {"candidate_pairs": len(pairs)}
         log.info("  %s-%s: %d candidate pairs", a, b, len(pairs))
@@ -460,22 +610,73 @@ def run_block(args, kinds, raw, prepared, labels):
 
 
 def run_score(args, kinds, raw, prepared, labels):
-    """Step 4: train one Splink model per pair of sources, score its candidates, write pairs.csv and models/."""
+    """Step 4: train one Splink model per pair of sources, score its candidates, write pairs.csv and models/.
+
+    A pair that can't be trained borrows a trained pair's model (see the module docstring)."""
     candidates = read_pairs(args.out_dir / "candidates.csv", ["record_id_l", "record_id_r"])
     (args.out_dir / "models").mkdir(exist_ok=True)
     source = pd.concat([df[["record_id", "source"]] for df in raw.values()]).set_index("record_id")["source"]
-    out, report = [], {}
+
+    def candidates_of(a, b):
+        mine = candidates[(candidates["record_id_l"].map(source) == a) & (candidates["record_id_r"].map(source) == b)]
+        return mine.reset_index(drop=True)
+
+    out, report, linkers, untrained = [], {}, {}, []
     for a, b in source_pairs(raw):
         name = f"{a}__{b}"
-        mine = candidates[(candidates["record_id_l"].map(source) == a) & (candidates["record_id_r"].map(source) == b)]
-        pairs, linker, info = train_and_score(a, b, prepared[a].copy(), prepared[b].copy(), kinds,
-                                              mine.reset_index(drop=True), args.cutoff)
-        linker.misc.save_model_to_json(str(args.out_dir / "models" / f"{name}.json"), overwrite=True)
-        report[name] = info
+        if not (has_names(prepared[a]) and has_names(prepared[b])):
+            side = a if not has_names(prepared[a]) else b
+            report[name] = {"mode": "skipped", "reason": f"{side} has no record with a name",
+                            "training_pairs": None, "untrained_levels": None, "prior": None}
+            log.warning("Step 4: %s skipped: %s", name, report[name]["reason"])
+            continue
+        try:
+            pairs, linker, info = train_and_score(a, b, prepared[a].copy(), prepared[b].copy(), kinds,
+                                                  candidates_of(a, b), args.cutoff)
+            error = None
+        except TrainingRefused as e:
+            log.warning("Step 4: %s: Splink could not train", name, exc_info=True)
+            pairs, linker, info = None, None, {"training_pairs": None, "untrained_levels": None, "prior": None}
+            error = str(e)
+        reason = training_verdict(info["training_pairs"], info["untrained_levels"], error, args.min_training_pairs)
+        report[name] = {**info, "mode": "trained" if reason is None else "untrained", "reason": reason}
+        if reason is None:
+            linkers[name] = linker
+            out.append(pairs)
+        else:
+            log.warning("Step 4: %s not trained: %s", name, reason)
+            untrained.append((a, b))
+    if not linkers:
+        raise ValueError("no pair of sources could be trained: "
+                         + "; ".join(f"{name}: {m['reason']}" for name, m in report.items()))
+
+    # The pairs that could not be trained borrow the model of the trained pair that compares most of their columns
+    trained = {name: report[name]["compared_columns"] for name in linkers}
+    for a, b in untrained:
+        name = f"{a}__{b}"
+        donor = choose_donor(shared_columns(prepared[a], prepared[b], kinds), trained)
+        model = copy.deepcopy(linkers[donor].misc.save_model_to_json())
+        prior = borrowed_prior(len(prepared[a]), len(prepared[b]), args.match_share)
+        model["probability_two_random_records_match"] = prior
+        mine = candidates_of(a, b)
+        pairs, linkers[name] = score_with_model(a, b, prepared[a].copy(), prepared[b].copy(), kinds, mine,
+                                                args.cutoff, model)
+        # The donor's settings, not those of a model this pair trained and the checks threw away
+        report[name].update(mode="borrowed", borrowed_from=donor, prior=prior, compared_columns=trained[donor],
+                            blocking_column=report[donor]["blocking_column"],
+                            category_mismatch_rates=report[donor]["category_mismatch_rates"],
+                            pairs_at_or_above_cutoff=len(pairs))
+        log.info("Step 4: %s borrows %s's model: %d of %d candidates scored >= %s", name, donor, len(pairs),
+                 len(mine), args.cutoff)
         out.append(pairs)
+
+    for name, linker in linkers.items():
+        linker.misc.save_model_to_json(str(args.out_dir / "models" / f"{name}.json"), overwrite=True)
     pairs = pd.concat(out, ignore_index=True).sort_values(["record_id_l", "record_id_r"])
     pairs.to_csv(args.out_dir / "pairs.csv", index=False)
-    write_json(args.out_dir / "score.json", {"cutoff": args.cutoff, "pairs": report,
+    # The score settings go in score.json too, so the manifest records them even when cluster runs on its own
+    write_json(args.out_dir / "score.json", {"cutoff": args.cutoff, "min_training_pairs": args.min_training_pairs,
+                                            "match_share": args.match_share, "pairs": report,
                                             "check": label_check("score", labels, pair_set(pairs))})
 
 
@@ -489,18 +690,38 @@ def run_cluster(args, kinds, raw, prepared, labels):
     pairs = read_pairs(args.out_dir / "pairs.csv", ["record_id_l", "record_id_r", "match_probability"])
     source = pd.concat([df[["record_id", "source"]] for df in raw.values()]).set_index("record_id")["source"]
 
-    # Step 5: one-to-one within each pair of sources
-    links, metrics = [], {}
+    # Step 5: one-to-one within each pair of sources; a pair with a borrowed model links only at --borrowed-cutoff
+    links, borrowed, metrics = [], [], {}
     for a, b in source_pairs(raw):
         name = f"{a}__{b}"
+        info = scored["pairs"].get(name, {})
+        mode = info.get("mode", "trained")
+        if mode == "skipped":
+            metrics[name] = {**blocked["pairs"].get(name, {}), **info}
+            continue
+        # Never looser than --cutoff, which the trained pairs use
+        cutoff = max(args.borrowed_cutoff, args.cutoff) if mode == "borrowed" else args.cutoff
         mine = pairs[(pairs["record_id_l"].map(source) == a) & (pairs["record_id_r"].map(source) == b)]
-        clean = one_to_one(mine.set_axis(["id1", "id2", "score"], axis=1), args.cutoff)
-        log.info("Step 5: %s-%s keeps %d links at cutoff %s", a, b, len(clean), args.cutoff)
-        links.append(clean[["id1", "id2", "score"]])
-        metrics[name] = {**blocked["pairs"].get(name, {}), **scored["pairs"].get(name, {}),
-                         "cutoff": args.cutoff, "links_after_one_to_one": len(clean)}
+        clean = one_to_one(mine.set_axis(["id1", "id2", "score"], axis=1), cutoff)
+        log.info("Step 5: %s-%s keeps %d links at cutoff %s%s", a, b, len(clean), cutoff,
+                 " (borrowed model)" if mode == "borrowed" else "")
+        if mode == "borrowed":
+            borrowed.append(clean[["id1", "id2", "score"]].assign(pair=name))
+        else:
+            links.append(clean[["id1", "id2", "score"]])
+        metrics[name] = {**blocked["pairs"].get(name, {}), **info,
+                         "cutoff": cutoff, "links_after_one_to_one": len(clean)}
+    links = pd.concat(links, ignore_index=True)
+    # Borrowed links last, and only those that keep each company to one record per source
+    if borrowed:
+        accepted, dropped = add_borrowed_links(raw, links, pd.concat(borrowed, ignore_index=True))
+        for name, m in metrics.items():
+            if m.get("mode") == "borrowed":
+                m["borrowed_links_dropped"] = dropped.get(name, 0)
+        if not accepted.empty:
+            links = pd.concat([links, accepted[["id1", "id2", "score"]]], ignore_index=True)
     # Step 6
-    membership = build_clusters(raw, pd.concat(links, ignore_index=True))
+    membership = build_clusters(raw, links)
 
     # Label checks: same cluster counts as matched, as fusion sees it
     cluster = membership.set_index("record_id")["cluster_id"].to_dict()
@@ -512,19 +733,24 @@ def run_cluster(args, kinds, raw, prepared, labels):
     # Step 7
     membership.to_csv(args.out_dir / "membership.csv", index=False)
     write_json(args.out_dir / "metrics.json", {**metrics, "validation_checks": checks})
-    write_manifest(args, raw)
+    write_manifest(args, raw, scored)
     log.info("Step 7: wrote membership.csv, metrics.json, manifest.json in %s", args.out_dir)
 
 
-def write_manifest(args, raw):
-    """manifest.json: versions, settings and file hashes, to trace a result back."""
+def write_manifest(args, raw, scored):
+    """manifest.json: versions, settings and file hashes, to trace a result back.
+
+    scored: score.json, for the settings the score stage used (it may have run with other options)."""
     inputs = [Path(args.schema)] + [Path(args.normalized_dir) / f"{s}.csv" for s in raw]
     outputs = [args.out_dir / f for f in ("candidates.csv", "pairs.csv", "membership.csv", "metrics.json")]
     write_json(args.out_dir / "manifest.json", {
         "container": "matching",
         "git_sha": os.environ.get("GIT_SHA", ""),
         "versions": {p: version(p) for p in ("splink", "duckdb", "uma-pydi", "pandas")},
-        "params": {"cutoff": args.cutoff, "min_same_name_pairs": MIN_SAME_NAME_PAIRS,
+        # Every setting that decides which links are made
+        "params": {"cutoff": args.cutoff, "borrowed_cutoff": args.borrowed_cutoff,
+                   "score_cutoff": scored["cutoff"], "min_training_pairs": scored.get("min_training_pairs"),
+                   "match_share": scored.get("match_share"), "min_same_name_pairs": MIN_SAME_NAME_PAIRS,
                    "u_sample_pairs": U_SAMPLE_PAIRS, "seed": SEED},
         "inputs": {str(p): sha256(p) for p in inputs},
         "outputs": {str(p): sha256(p) for p in outputs},
@@ -532,6 +758,14 @@ def write_manifest(args, raw):
 
 
 # ---------------------------------------------------------------- main
+
+
+def share_value(text):
+    """A number in (0, 1], for argparse."""
+    value = float(text)
+    if not 0 < value <= 1:
+        raise argparse.ArgumentTypeError(f"must be above 0 and at most 1, got {text}")
+    return value
 
 
 def main(argv=None):
@@ -542,6 +776,15 @@ def main(argv=None):
     ap.add_argument("--schema", default=str(SCHEMA_PATH), help="target_schema.json with the attribute types")
     ap.add_argument("--cutoff", type=float, default=DEFAULT_CUTOFF,
                     help="keep and link pairs at or above this match probability (default %(default)s)")
+    ap.add_argument("--min-training-pairs", type=int, default=DEFAULT_MIN_TRAINING_PAIRS,
+                    help="score: fewest pairs each training pass must see for a pair to count as trained; 0 turns "
+                         "the size and untrained-level checks off (default %(default)s)")
+    ap.add_argument("--match-share", type=share_value, default=DEFAULT_MATCH_SHARE,
+                    help="score: share of a borrowing source's records expected in the other source "
+                         "(default %(default)s)")
+    ap.add_argument("--borrowed-cutoff", type=share_value, default=DEFAULT_BORROWED_CUTOFF,
+                    help="cluster: link pairs scored with a borrowed model at or above this, never below --cutoff "
+                         "(default %(default)s)")
     ap.add_argument("--labels-dir", default=str(LABELS_DIR),
                     help="folder with MaDI's labelled *_val.csv pairs, for the read-only checks (skipped if absent)")
     ap.add_argument("--out-dir", default=str(OUTPUT_DIR))

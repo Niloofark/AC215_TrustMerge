@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { referenceForSource } from "./sourceCatalog";
+import { columnsForSource, referenceForSource } from "./sourceCatalog";
 
 describe("referenceForSource", () => {
   it.each([
@@ -24,4 +24,19 @@ describe("referenceForSource", () => {
     "does not expose inherited object properties through %j",
     (name) => expect(referenceForSource(name)).toBeUndefined(),
   );
+});
+
+describe("columnsForSource", () => {
+  it("shows the columns a run's added source was uploaded with, and the bundled reference otherwise", () => {
+    const added = { name: "sample_upload", n_records: 10, columns: [{ name: "ref", attribute: "id" }, { name: "ceo", attribute: "keypeople" }] };
+    expect(columnsForSource(added)).toEqual([
+      { name: "ref", attribute: "id", examples: [] },
+      { name: "ceo", attribute: "keypeople", examples: [] },
+    ]);
+    expect(columnsForSource({ name: "forbes", n_records: 2000, columns: null })).toBe(referenceForSource("forbes"));
+    expect(columnsForSource({ name: "unknown", n_records: 3, columns: null })).toBeUndefined();
+    // A mapping with no rows for the source says nothing: fall back as if there were none
+    expect(columnsForSource({ name: "forbes", n_records: 2000, columns: [] })).toBe(referenceForSource("forbes"));
+    expect(columnsForSource({ name: "unknown", n_records: 3, columns: [] })).toBeUndefined();
+  });
 });

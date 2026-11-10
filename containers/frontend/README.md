@@ -18,9 +18,15 @@ The Export **Highlight** control emphasizes statuses without hiding records.
 Loaded-source column mappings and examples in `src/data/sourceCatalog.ts` are
 reference metadata from the bundled MaDI base input files and
 `data/normalized/schema_mapping.csv`; record counts come from the selected run.
-Uploaded CSV previews use the API's actual response. The primary source-page
-action opens the selected run for review; launching a pipeline is not exposed
-by the API. Run metadata and benchmark scores remain under **Run details**.
+A source that a run added through the upload pipeline shows its own columns and
+the mapping it ran with, from the run summary. Uploaded CSV previews use the
+API's actual response; a preview is not stored anywhere. The primary source-page
+action opens the selected run for review; starting the upload pipeline from the
+app is not exposed by the API yet (it runs from the terminal: see the root
+README, "Run the pipelines on Agent Platform"). The run picker labels a run that
+added a source (`… · adds <source>`, plus "from the app" when it was started
+there), and the app never opens such a run by default. Run metadata and
+benchmark scores remain under **Run details**.
 
 Built with React 18, TypeScript, Vite and react-router. API types are generated
 from `openapi.json`; the client is in `src/api/client.ts`.
@@ -113,8 +119,8 @@ are unchanged.
 | Change | Reason in the repo | Code |
 |---|---|---|
 | React 18, TypeScript, and Vite instead of Streamlit. | The plan weighed Streamlit (fast, Python only) against React (used by the course reference project, better for the MS4 review UI) and recommended Streamlit until MS3 ([plan](../../docs/plan.md), section 3). The [team guide](../../docs/TrustMerge_Team_Guide.pdf), section 11, lists keeping React as still to confirm. No reason is recorded for choosing React for MS2. | `package.json` |
-| Every fused value (one company and one attribute) has a confidence from 0 to 1. An **Auto-accept threshold** slider (0.50 to 0.95; the API default is 0.75) splits values into auto-accepted, needs review, and unresolved. The queue holds the values below the threshold instead of rows where sources disagree. | The project goal is "Values above a threshold are accepted automatically. The rest go to a reviewer" ([README](../../README.md)), and the plan's MS3 roadmap has the three-way decision "accept if conf ≥ t; unresolved if no valid candidate or top probability below a floor; otherwise review" ([plan](../../docs/plan.md), section 7). No reason is recorded for building this queue in MS2 instead of the planned disagreement queue. Confidence is source agreement, smoothed "so that one source cannot look certain". P1's own resolver confidence is not reused because it reports 1.0 for most choices, including a wrong merge ([API README](../api/README.md), "How confidence works in MS2"). | `src/pages/ReviewPage.tsx`, `src/components/TriageBar.tsx` |
-| Loaded sources keep a static mapping, labelled **Reference columns**. An uploaded CSV also gets a suggested mapping from the API (`POST /api/sources/preview`). | The static mapping follows the plan, and the page says the reference examples "do not show this run’s rows". No reason is recorded for adding the upload preview. | `src/data/sourceCatalog.ts`, `src/components/SourceUpload.tsx` |
+| Every fused value (one company and one attribute) has a confidence from 0 to 1. An **Auto-accept threshold** slider (0.50 to 1.00; it starts at the run's own default, the threshold fusion's decisions used, or 0.75 for runs that record none, and **Use the run's default** returns to it) splits values into auto-accepted, needs review, and unresolved. The queue holds the values below the threshold instead of rows where sources disagree. | The project goal is "Values above a threshold are accepted automatically. The rest go to a reviewer" ([README](../../README.md)), and the plan's MS3 roadmap has the three-way decision "accept if conf ≥ t; unresolved if no valid candidate or top probability below a floor; otherwise review" ([plan](../../docs/plan.md), section 7). No reason is recorded for building this queue in MS2 instead of the planned disagreement queue. Confidence is source agreement, smoothed "so that one source cannot look certain". P1's own resolver confidence is not reused because it reports 1.0 for most choices, including a wrong merge ([API README](../api/README.md), "How confidence works in MS2"). | `src/pages/ReviewPage.tsx`, `src/components/TriageBar.tsx` |
+| Loaded sources keep a static mapping, labelled **Reference columns**. A source that a run added through the upload pipeline shows its own columns and the mapping it ran with instead (from the run summary). An uploaded CSV also gets a suggested mapping from the API (`POST /api/sources/preview`); the preview stores nothing. | The static mapping follows the plan, and the page says the reference examples "do not show this run’s rows". No reason is recorded for adding the upload preview. | `src/data/sourceCatalog.ts`, `src/components/SourceUpload.tsx` |
 
 ### Compared with the 2026-10-18 design
 

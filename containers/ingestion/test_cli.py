@@ -1,5 +1,7 @@
 """Offline ingestion tests. Run with `scripts/check.sh ingestion` from the repo root."""
 
+import json
+import shutil
 from pathlib import Path
 
 import numpy as np
@@ -77,11 +79,44 @@ def test_stale_cache_rejected_when_input_columns_change(cached_mapping):
         cli.match_schemas(sources, {}, target)
 
 
-def test_cache_rejected_when_new_source_has_no_mapping(cached_mapping):
-    sources, target, _, _ = cached_mapping
+def test_a_confirmed_mapping_needs_no_gemini_call(cached_mapping, monkeypatch, tmp_path):
+    sources, target, _, path = cached_mapping
+    monkeypatch.setattr(cli, "gemini_matcher", lambda *_: pytest.fail("Gemini was called"))
+    mapping = cli.match_schemas(sources, {}, target, output_dir=tmp_path / "out")
+    assert mapping.attrs["gemini_sources"] == []
+    assert (tmp_path / "out/schema_mapping.csv").read_text() == path.read_text()
+
+
+def test_a_source_the_mapping_does_not_cover_goes_to_gemini(cached_mapping, monkeypatch, tmp_path):
+    sources, target, _, path = cached_mapping
     sources["new_source"] = sources["example"].copy()
-    with pytest.raises(ValueError, match="new_source: no mapping"):
-        cli.match_schemas(sources, {}, target)
+    sources["new_source"].attrs["dataset_name"] = "new_source"
+    asked = []
+
+    class FakeMatcher:
+        def match(self, df, df_target):
+            asked.append(df.attrs["dataset_name"])
+            return pd.DataFrame([("new_source", "uri", "target_schema", "id"),
+                                 ("new_source", "company", "target_schema", "name")],
+                                columns=["source_dataset", "source_column", "target_dataset", "target_column"])
+
+    monkeypatch.setattr(cli, "gemini_matcher", lambda *_: FakeMatcher())
+    before = path.read_text()
+    mapping = cli.match_schemas(sources, {}, target, output_dir=tmp_path / "out")
+    assert asked == ["new_source"]
+    assert set(mapping["source_dataset"]) == {"example", "new_source"}
+    assert mapping.attrs["gemini_sources"] == ["new_source"]
+    assert len(pd.read_csv(tmp_path / "out/schema_mapping.csv")) == 4
+    assert path.read_text() == before  # the confirmed mapping it started from is left as it was
+
+
+def test_the_default_saved_mapping_is_never_rewritten(cached_mapping, monkeypatch):
+    sources, target, _, path = cached_mapping
+    monkeypatch.setattr(cli, "gemini_matcher", lambda *_: pytest.fail("Gemini was called"))
+    before = path.stat().st_mtime_ns
+    mapping = cli.match_schemas(sources, {}, target, output_dir=path.parent)
+    assert mapping.attrs["gemini_sources"] == []
+    assert path.stat().st_mtime_ns == before
 
 
 @pytest.mark.parametrize(
@@ -129,3 +164,50 @@ def test_committed_mapping_matches_base_but_rejects_hard(monkeypatch):
         else:
             with pytest.raises(ValueError, match="missing source column"):
                 cli.match_schemas(sources, schema, target)
+
+
+REPO_DATA = Path(__file__).resolve().parents[2] / "data"
+BASE_INPUT = Path("madi/use cases/companies/base/input")
+
+
+def test_defaults_are_todays_paths():
+    args = cli.parse_args([])
+    assert (args.input_dir, args.data_dir, args.mapping, args.output_dir) == (
+        cli.INPUT_DIR, cli.INPUT_DIR / "data", cli.MAPPING_PATH, cli.OUTPUT_DIR)
+
+
+def test_main_reads_and_writes_the_given_folders(tmp_path):
+    # The benchmark's schema in one folder, as on the bucket's bench/; the sources and mapping in a work folder
+    bench_input = tmp_path / BASE_INPUT
+    shutil.copytree(REPO_DATA / "raw" / BASE_INPUT / "schemamatching", bench_input / "schemamatching")
+    shutil.copy(REPO_DATA / "raw/madi/SOURCE.md", tmp_path / "madi/SOURCE.md")
+    work = tmp_path / "work"
+    (work / "input/data").mkdir(parents=True)
+    (work / "input/data/example.csv").write_text("uri,company\nexample:1,Example Inc.\n")
+    pd.DataFrame(
+        [("example", "uri", "target_schema", "id"), ("example", "company", "target_schema", "name")],
+        columns=["source_dataset", "source_column", "target_dataset", "target_column"],
+    ).to_csv(work / "input/schema_mapping.csv", index=False)
+
+    cli.main(["--input-dir", str(bench_input), "--data-dir", str(work / "input/data"),
+              "--mapping", str(work / "input/schema_mapping.csv"), "--output-dir", str(work / "normalized")])
+
+    written = pd.read_csv(work / "normalized/example.csv")
+    assert written.to_dict("records") == [{"record_id": "example:1", "source": "example", "name": "Example"}]
+    manifest = json.loads((work / "normalized/manifest.json").read_text())
+    assert all(key.startswith("data/") for key in manifest["inputs"])
+
+
+def test_relative_and_absolute_folders_can_be_mixed(tmp_path, monkeypatch):
+    bench_input = tmp_path / BASE_INPUT
+    shutil.copytree(REPO_DATA / "raw" / BASE_INPUT / "schemamatching", bench_input / "schemamatching")
+    shutil.copy(REPO_DATA / "raw/madi/SOURCE.md", tmp_path / "madi/SOURCE.md")
+    (tmp_path / "work/input/data").mkdir(parents=True)
+    (tmp_path / "work/input/data/example.csv").write_text("uri,company\nexample:1,Example Inc.\n")
+    pd.DataFrame([("example", "uri", "target_schema", "id"), ("example", "company", "target_schema", "name")],
+                 columns=["source_dataset", "source_column", "target_dataset", "target_column"]).to_csv(
+        tmp_path / "work/input/schema_mapping.csv", index=False)
+    monkeypatch.chdir(tmp_path / "work")
+    cli.main(["--input-dir", str(bench_input), "--data-dir", "input/data", "--mapping", "input/schema_mapping.csv",
+              "--output-dir", "normalized"])
+    assert (tmp_path / "work/normalized/example.csv").is_file()

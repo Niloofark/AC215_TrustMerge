@@ -4,6 +4,7 @@ import {
   formatConfidence,
   formatMoney,
   formatPercent,
+  formatThreshold,
   formatValue,
   rawIfDifferent,
   shortRecordId,
@@ -81,5 +82,14 @@ describe("shortRecordId", () => {
 
   it("leaves ids that are not URLs alone", () => {
     expect(shortRecordId("fullcontact_142")).toBe("fullcontact_142");
+  });
+});
+
+describe("formatThreshold", () => {
+  it("shows two decimals for whole hundredths and three otherwise", () => {
+    expect(formatThreshold(0.75)).toBe("0.75");
+    expect(formatThreshold(1)).toBe("1.00");
+    expect(formatThreshold(0.9571906453635743)).toBe("0.957");
+    expect(formatThreshold(2 / 3)).toBe("0.667");
   });
 });

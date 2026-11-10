@@ -7,6 +7,7 @@ export type RunInfo = Schemas["RunInfo"];
 export type RunSummary = Schemas["RunSummary"];
 export type SchemaAttribute = Schemas["SchemaAttribute"];
 export type SourcePreview = Schemas["SourcePreview"];
+export type SourceCount = Schemas["SourceCount"];
 export type Cell = Schemas["CellOut"];
 export type CellDetail = Schemas["CellDetail"];
 export type CellPage = Schemas["CellPage"];

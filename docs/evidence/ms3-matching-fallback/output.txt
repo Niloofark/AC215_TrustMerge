@@ -1,0 +1,15 @@
+
+New source: 20 Forbes records with a gold DBpedia match, 5 made-up companies
+Pairs:
+  dbpedia__fullcontact: trained; training pairs [530, 5306], cutoff 0.001
+  dbpedia__upload: borrowed; borrowed from dbpedia__fullcontact, prior 9.92e-05, cutoff 0.5, links 16, dropped 0; reason: training pass 1 saw 15 pairs (fewer than 100)
+  fullcontact__upload: borrowed; borrowed from dbpedia__fullcontact, prior 0.000518, cutoff 0.5, links 6, dropped 0; reason: training pass 1 saw 6 pairs (fewer than 100)
+Links of the uploaded Forbes records, read from the clusters, against the gold matches:
+  upload-dbpedia: 16 links, 16 correct, 20 gold matches; precision 1.00, recall 0.80
+  upload-fullcontact: 8 links, 7 correct, 11 gold matches; precision 0.88, recall 0.64
+Made-up companies:
+  Blue Harbor Bank: alone (not linked)
+  Pinecrest Energy Holdings: alone (not linked)
+  Northwind Motor Group: alone (not linked)
+  Contoso Pharmaceuticals: alone (not linked)
+  Sakura Steel Industries: alone (not linked)

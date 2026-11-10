@@ -200,3 +200,24 @@ def test_pair_settings_measure_each_category_from_identical_names() -> None:
     right = pd.DataFrame({"name": names, "country": ["y"] * 8 + ["x"] * 32})
     settings = cli.build_pair_settings(left, right, {"name": "text", "country": "category"})
     assert settings["category_mismatch_rates"] == {"country": pytest.approx(0.2)}
+
+
+@pytest.mark.parametrize(("pairs", "untrained", "error", "minimum", "verdict"), [
+    ([312, 7750], 0, None, 100, None),
+    ([150, None], 0, None, 100, None),  # no shared category: one training pass
+    ([3, 40], 0, None, 100, "training pass 1 saw 3 pairs (fewer than 100)"),
+    ([150, 40], 0, None, 100, "training pass 2 saw 40 pairs (fewer than 100)"),
+    ([150, 150], 2, None, 100, "2 comparison levels untrained"),
+    (None, None, "EMTrainingException: no record pairs", 100, "Splink stopped: EMTrainingException: no record pairs"),
+    ([3, 40], 2, None, 0, None),  # 0: the size checks are off, as for the 12-company test sources
+    (None, None, "boom", 0, "Splink stopped: boom"),
+])
+def test_training_verdict(pairs, untrained, error, minimum, verdict) -> None:
+    assert cli.training_verdict(pairs, untrained, error, minimum) == verdict
+
+
+def test_untrained_levels_are_levels_without_m_or_u() -> None:
+    model = {"comparisons": [{"comparison_levels": [
+        {"is_null_level": True}, {"m_probability": 0.9, "u_probability": 0.1},
+        {"u_probability": 0.2}, {"m_probability": 0.1}]}]}
+    assert cli.untrained_levels(model) == 2

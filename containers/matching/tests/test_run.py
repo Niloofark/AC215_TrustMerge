@@ -77,9 +77,11 @@ def normalized(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def _match(normalized: Path, schema: Path, out: Path, *options: str) -> Path:
-    # No labelled pairs here, so the read-only checks are skipped
+    # No labelled pairs here, so the read-only checks are skipped. The 12-company sources are far too small for
+    # the size checks (they leave some levels untrained): 0 turns them off, so these tests run matching as it ran
+    # before the checks
     cli.main(["--normalized-dir", str(normalized), "--schema", str(schema), "--out-dir", str(out),
-              "--labels-dir", str(out / "no-labels"), *options])
+              "--labels-dir", str(out / "no-labels"), "--min-training-pairs", "0", *options])
     return out
 
 
@@ -186,3 +188,29 @@ def test_cluster_alone_tries_a_stricter_cutoff_but_not_a_looser_one(run: Path, n
 def test_a_stage_without_the_earlier_files_says_which_to_run(normalized: Path, schema: Path) -> None:
     with pytest.raises(FileNotFoundError, match="run the earlier stage first"):
         _match(normalized, schema, normalized.parent / "empty", "score")
+
+
+def test_metrics_record_how_each_pair_was_trained(run: Path) -> None:
+    pairs = {p: m for p, m in json.loads((run / "metrics.json").read_text()).items() if "__" in p}
+    assert len(pairs) == 3
+    for pair, m in pairs.items():
+        assert m["mode"] == "trained", pair
+        assert m["reason"] is None
+        assert len(m["training_pairs"]) == 2 and all(n > 0 for n in m["training_pairs"]), pair
+        assert 0 < m["prior"] < 1
+        assert isinstance(m["untrained_levels"], int)
+
+
+def test_no_trainable_pair_stops_with_a_clear_message(normalized: Path, schema: Path, tmp_path: Path,
+                                                       restore_logging: None) -> None:
+    with pytest.raises(ValueError, match="no pair of sources could be trained: dbpedia__forbes: training pass 1"):
+        cli.main(["--normalized-dir", str(normalized), "--schema", str(schema), "--out-dir", str(tmp_path / "o"),
+                  "--min-training-pairs", "1000"])
+
+
+def test_the_manifest_records_every_setting_that_decides_the_links(run: Path) -> None:
+    params = json.loads((run / "manifest.json").read_text())["params"]
+    assert params["cutoff"] == cli.DEFAULT_CUTOFF
+    assert params["min_training_pairs"] == 0  # the tests' value
+    assert params["borrowed_cutoff"] == cli.DEFAULT_BORROWED_CUTOFF
+    assert params["match_share"] == cli.DEFAULT_MATCH_SHARE

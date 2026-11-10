@@ -56,9 +56,18 @@ class SchemaAttribute(BaseModel):
     required: bool
 
 
+class SourceColumn(BaseModel):
+    name: str = Field(description="The column's name in the source's CSV.")
+    attribute: str | None = Field(description='The attribute it was mapped to ("id" for record IDs).')
+
+
 class SourceCount(BaseModel):
     name: str
     n_records: int
+    columns: list[SourceColumn] | None = Field(
+        default=None,
+        description="For the source a run added with the upload pipeline: its columns and their attributes.",
+    )
 
 
 class Counts(BaseModel):
@@ -99,7 +108,19 @@ class RunInfo(BaseModel):
     n_cells: int
     confidence_source: ConfidenceSource
     threshold: float = Field(
-        description="In /runs: the server's default threshold. In /runs/{id}: the threshold applied."
+        description=(
+            "In /runs: the run's default threshold (its run.json `threshold`, else the server's default). "
+            "In /runs/{id}: the threshold applied."
+        )
+    )
+    default_threshold: float = Field(
+        description="The run's own default threshold, applied when a request passes none (see `threshold`)."
+    )
+    added_source: str | None = Field(
+        default=None, description="The source the upload pipeline added to make this run, if it did."
+    )
+    started_from: Literal["app", "terminal"] | None = Field(
+        default=None, description="Where that upload run was started."
     )
 
 
@@ -163,7 +184,7 @@ class DecisionOut(BaseModel):
     value: str | None
     previous_value: str
     fusion_decision: Literal["accept", "review", "unresolved"] = Field(
-        description="The run's own label for the cell when the reviewer acted, at the default threshold."
+        description="The run's own label for the cell when the reviewer acted, at its default threshold."
     )
     reviewer: str
     note: str | None

@@ -92,6 +92,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                          f"default {DEFAULT_TOLERANCE}, or the model's tolerance for --method calibrated")
     ap.add_argument("--out-root", default=DEFAULT_OUT_ROOT)
     ap.add_argument("--run-id", default=None)
+    ap.add_argument("--added-source", default=None,
+                    help="the source the upload pipeline added (recorded in run.json, with how matching paired it)")
+    ap.add_argument("--started-from", choices=["app", "terminal"], default=None,
+                    help="where the upload run was started (needs --added-source; default terminal)")
     ap.add_argument("--n-boot", type=int, default=N_BOOT)
     ap.add_argument("--industry-map", choices=INDUSTRY_MODES, default="flagged",
                     help="how industry labels are mapped to GICS (see industry.py); 'none' for before/after comparisons")
@@ -114,7 +118,44 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         ap.error("--split none (no gold) needs --from-run <validation run> for rules and thresholds")
     if args.split == "none" and args.clusters == "gold":
         ap.error("gold clusters exist only for a gold split")
+    if args.started_from and not args.added_source:
+        ap.error("--started-from needs --added-source")
+    if args.added_source and not args.started_from:
+        args.started_from = "terminal"
     return args
+
+
+MATCHING_FIELDS = ("mode", "borrowed_from", "cutoff", "prior", "training_pairs")
+
+
+def _matching_pairs(membership_path: Path, source: str) -> dict[str, dict[str, object]]:
+    """How matching paired the added source: its pairs' entries of metrics.json next to the membership file."""
+    metrics_path = membership_path.parent / "metrics.json"
+    if not metrics_path.is_file():
+        return {}
+    metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
+    return {pair: {k: m.get(k) for k in MATCHING_FIELDS} for pair, m in sorted(metrics.items())
+            if source in pair.split("__")}
+
+
+def _added_source_columns(normalized_dir: Path, source: str) -> list[dict[str, str]]:
+    """The added source's columns and the attributes they were mapped to, from the schema mapping ingestion wrote
+    next to the normalized sources (empty when there is none), so the app can show them."""
+    path = normalized_dir / "schema_mapping.csv"
+    if not path.is_file():
+        return []
+    mapping = pd.read_csv(path, dtype=str, keep_default_na=False)
+    if not {"source_dataset", "source_column", "target_column"} <= set(mapping.columns):
+        return []
+    rows = mapping[mapping["source_dataset"] == source]
+    return [{"name": r.source_column, "attribute": r.target_column} for r in rows.itertuples(index=False)]
+
+
+def _added_source_text(source: str, started_from: str, pairs: dict[str, dict[str, object]]) -> str:
+    """One more sentence for run.json's description, e.g. 'Adds the source acme (from the app); ...'."""
+    where = "from the app" if started_from == "app" else "from the terminal"
+    borrowed = [f"{pair}: borrowed from {m['borrowed_from']}" for pair, m in pairs.items() if m["mode"] == "borrowed"]
+    return f"Adds the source {source} ({where})" + ("; " + ", ".join(borrowed) if borrowed else "") + "."
 
 
 def run_label(method: str, clusters: str, membership: str, created: datetime) -> str:
@@ -300,7 +341,7 @@ def main(argv: list[str] | None = None) -> Path:
         cells.to_csv(out / "cells.csv", index=False)
         log.info("accuracy (cells) %.4f | official all-gold %.4f | oracle ceiling %.4f",
                  metrics["accuracy_cells"], official["overall_accuracy_all_gold"], metrics["oracle_ceiling"])
-        log.info("at the app threshold %.2f: %s", APP_THRESHOLD, metrics["at_app_threshold"])
+        log.info("at %.2f (the MS2 app default): %s", APP_THRESHOLD, metrics["at_app_threshold"])
         log.info("auto-accept at %.0f%% (UCB): %s", 100 * args.tolerance,
                  next(t for t in thresholds["ucb"] if t["tolerance"] == args.tolerance))
     else:
@@ -316,11 +357,14 @@ def main(argv: list[str] | None = None) -> Path:
             counts[d.decision] += 1
             f.write(d.to_json() + "\n")
     metrics["decision_counts"] = counts
-    # the app's split over every value (clusters x 8 attributes) at its default threshold
+    # the app's split over every value (clusters x 8 attributes) at its default for this run: run.json's threshold,
+    # and 1.0 (accept nothing, like the decisions) when no threshold meets the tolerance
+    app_threshold = ACCEPT_NOTHING if threshold is None else threshold
     n_values = fused["_id"].nunique() * len(ATTRIBUTES)
-    app_accept = sum(1 for d in decisions.values() if d.chosen_value is not None and (d.confidence or 0) >= APP_THRESHOLD)
+    app_accept = sum(1 for d in decisions.values()
+                     if d.chosen_value is not None and (d.confidence or 0) >= app_threshold)
     app_review = sum(1 for d in decisions.values() if d.chosen_value is not None) - app_accept
-    metrics["app_view"] = {"threshold": APP_THRESHOLD, "values": n_values, "auto_accepted": app_accept,
+    metrics["app_view"] = {"threshold": app_threshold, "values": n_values, "auto_accepted": app_accept,
                            "needs_review": app_review, "unresolved": n_values - app_accept - app_review}
     metrics["decision_threshold"] = {"tolerance": args.tolerance, "threshold": threshold}
     (out / "metrics.json").write_text(json.dumps(metrics, indent=2, default=str), encoding="utf-8")
@@ -333,8 +377,20 @@ def main(argv: list[str] | None = None) -> Path:
         "created_at": created.isoformat(timespec="seconds"),
         "split": args.split, "clusters": args.clusters, "industry_map": args.industry_map,
         "rules": {a: c.label for a, c in choices.items()},
+        # The threshold the decisions in fusion_decisions.jsonl used (null when no threshold meets the
+        # tolerance, so nothing was auto-accepted). The API uses it as this run's default auto-accept threshold.
+        "threshold": threshold, "tolerance": args.tolerance,
         "fusion_engine": __version__, "madi_commit": MADI_COMMIT,
     }
+    if model is not None:
+        run_info["model_version"] = model_meta.get("model_version")
+    if args.added_source:
+        run_info.update(added_source=args.added_source, started_from=args.started_from,
+                        matching_pairs=_matching_pairs(Path(membership_path), args.added_source)
+                        if membership_path else {},
+                        added_source_columns=_added_source_columns(Path(args.normalized_dir), args.added_source))
+        run_info["description"] += " " + _added_source_text(args.added_source, args.started_from,
+                                                            run_info["matching_pairs"])
     (out / "run.json").write_text(json.dumps(run_info, indent=2), encoding="utf-8")
 
     manifest = {
@@ -369,6 +425,10 @@ _METHOD_TEXT = {
     "tuned": "Tuned rules (best rule per attribute on validation)",
     "calibrated": "Tuned rules with calibrated confidence (MS3 model)",
 }
+
+
+# The API's default for a run whose run.json has "threshold": null (containers/api, runs.ACCEPT_NOTHING).
+ACCEPT_NOTHING = 1.0
 
 
 def _model_threshold(meta: dict, tolerance: float) -> float | None:
