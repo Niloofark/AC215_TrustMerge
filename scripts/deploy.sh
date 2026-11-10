@@ -29,6 +29,12 @@ Usage: scripts/deploy.sh <command>   (-h for this help)
   logs [n]                 show the service's last n request log entries (default 20)
   pipeline-smoke           run a one-step pipeline on Agent Platform with the deployed API image: it lists
                            runs/ and writes a file under pipeline/smoke/ through the /gcs/ mount
+  bench                    upload the benchmark files the pipelines read (MaDI-Bench companies/base input,
+                           SOURCE.md, the saved schema mapping) to gs://<runs bucket>/bench/; safe to rerun
+  pipelines                build the ingestion, matching and fusion images for linux/amd64, tag them with the
+                           commit (-dirty when a container has uncommitted changes) and push them
+  train                    run the training pipeline on Agent Platform with the images of this commit
+                           (ingestion, matching, fusion, features, then a Vertex AI training job logged in W&B)
 
 Settings (environment): TM_GCP_PROJECT (trustmerge), TM_GCP_REGION (us-central1), TM_SERVICE (trustmerge-api),
 TM_REGISTRY_REPO (trustmerge), TM_RUNS_BUCKET (trustmerge-data), TM_RUNTIME_SA (tm-run@<project>...).
@@ -169,6 +175,32 @@ case "$command" in
         image="$(gcloud_run gcloud run services describe "$SERVICE" --region "$REGION" \
             --format='value(spec.template.spec.containers[0].image)')"
         ml_workflow python cli.py --smoke --image "$image" ;;
+    bench)
+        if [ "$#" -gt 0 ]; then usage; exit 2; fi
+        bench="gs://$RUNS_BUCKET/bench"
+        gcloud_run gcloud storage cp /data/raw/madi/SOURCE.md "$bench/madi/SOURCE.md"
+        gcloud_run gcloud storage cp -r "/data/raw/madi/use cases/companies/base/input" \
+            "$bench/madi/use cases/companies/base/"
+        gcloud_run gcloud storage cp /data/normalized/schema_mapping.csv "$bench/schema_mapping.csv" ;;
+    pipelines)
+        if [ "$#" -gt 0 ]; then usage; exit 2; fi
+        require_key
+        tag="$(image_tag)"
+        registry_login
+        for part in ingestion matching fusion; do
+            image="$REGION-docker.pkg.dev/$PROJECT/$REPOSITORY/$part:$tag"
+            target=()
+            # Fusion's Dockerfile has a dev and a runtime stage; the pipelines run the runtime one
+            if grep -q ' AS runtime' "containers/$part/Dockerfile"; then target=(--target runtime); fi
+            docker build --platform linux/amd64 ${target[@]+"${target[@]}"} -t "$image" "containers/$part"
+            docker push "$image"
+        done
+        docker logout "$REGISTRY_URL" >/dev/null
+        trap - EXIT
+        echo "pushed the pipeline images with tag $tag" ;;
+    train)
+        if [ "$#" -gt 0 ]; then usage; exit 2; fi
+        ml_workflow python cli.py --training_pipeline ;;
     url)
         service_url ;;
     smoke)
