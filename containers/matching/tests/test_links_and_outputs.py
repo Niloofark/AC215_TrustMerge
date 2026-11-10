@@ -31,6 +31,22 @@ def test_a_pair_at_the_cutoff_is_linked_and_one_below_it_is_not() -> None:
     assert _links(cli.one_to_one(pairs, cutoff=0.5)) == {("a1", "b1"), ("a3", "b3")}
 
 
+def test_tied_scores_link_the_same_records_whatever_the_input_order() -> None:
+    # Rounded to 6 decimals, many scores tie (on the benchmark, 16,236 records have two partners at one score). The
+    # links must not depend on how a sort orders those ties, which differs between machines: ties go by record ID
+    n = 1500
+    rows = [(f"a{i:04d}", f"b{(i * 7 + k) % n:04d}", 0.5) for i in range(n) for k in (0, 1)]
+    pairs = _pairs(rows)
+    # The greedy step by hand: highest score first, then record IDs; a pair is kept if neither record is linked yet
+    expected, used = set(), set()
+    for a, b, _ in sorted(rows, key=lambda r: (-r[2], r[0], r[1])):
+        if a not in used and b not in used:
+            expected.add((a, b))
+            used |= {a, b}
+    for seed in range(3):
+        assert _links(cli.one_to_one(pairs.sample(frac=1, random_state=seed), cutoff=0.1)) == expected, seed
+
+
 def test_nothing_at_or_above_the_cutoff_gives_no_links() -> None:
     kept = cli.one_to_one(_pairs([("a1", "b1", 0.2)]), cutoff=0.5)
     assert kept.empty

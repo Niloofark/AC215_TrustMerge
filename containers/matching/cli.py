@@ -57,7 +57,6 @@ from pathlib import Path
 import networkx as nx
 import pandas as pd
 import splink.comparison_level_library as cll
-from PyDI.entitymatching import GreedyOneToOneMatchingAlgorithm
 from splink import DuckDBAPI, Linker, SettingsCreator, block_on
 from splink.blocking_analysis import count_comparisons_from_blocking_rule
 from splink.comparison_library import CustomComparison
@@ -497,15 +496,21 @@ def has_names(df):
 
 
 def one_to_one(pairs, cutoff):
-    """PyDI's greedy one-to-one cleanup on the pairs at or above the cutoff. [from MaDI P1]
+    """Greedy one-to-one cleanup on the pairs at or above the cutoff. [from MaDI P1] PyDI's
+    GreedyOneToOneMatchingAlgorithm, with ties broken by record ID.
 
-    pairs: id1, id2, score. Strongest first; each record keeps only its best link to the other source."""
-    # Fixed order, so ties break the same way every run; PyDI expects a "notes" column
-    kept = pairs[pairs["score"] >= cutoff].sort_values(["score", "id1", "id2"], ascending=[False, True, True])
-    kept = kept.assign(notes="")
-    if kept.empty:
-        return kept
-    return GreedyOneToOneMatchingAlgorithm().cluster(kept)
+    pairs: id1, id2, score. Strongest first; each record keeps only its best link to the other source. PyDI sorts by
+    score alone with an unstable sort, so among tied scores (16,236 records on the benchmark have two partners at
+    one score) the links it kept depended on how the machine's sort ordered them: a Mac and the cloud could
+    cluster the same pairs differently. Here the order is score, then record IDs, on every machine."""
+    kept = pairs[pairs["score"] >= cutoff].sort_values(["score", "id1", "id2"], ascending=[False, True, True],
+                                                       kind="stable")
+    linked, chosen = set(), []
+    for position, (id1, id2) in enumerate(zip(kept["id1"], kept["id2"])):
+        if id1 not in linked and id2 not in linked:
+            chosen.append(position)
+            linked.update((id1, id2))
+    return kept.iloc[chosen].reset_index(drop=True)
 
 
 # ---------------------------------------------------------------- Step 6: clusters
