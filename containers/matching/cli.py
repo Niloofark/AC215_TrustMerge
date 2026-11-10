@@ -252,6 +252,10 @@ def quiet_splink():
             logging.getLogger(name).setLevel(logging.WARNING)
 
 
+class TrainingRefused(Exception):
+    """Splink would not train a pair's model: a training block with no pairs, or estimates it rejects."""
+
+
 def train_and_score(a, b, left, right, kinds):
     """Fit one Splink model for the pair (a, b) without labels and score every candidate pair."""
     settings = build_pair_settings(left, right, kinds)
@@ -292,17 +296,22 @@ def train_and_score(a, b, left, right, kinds):
     training_pairs = [int(n) for n in counts] + ([] if settings["train_col"] else [None])
 
     log.info("Step 4: train %s-%s", a, b)
-    # How likely two random records are the same entity, from pairs with an identical identifier
-    linker.training.estimate_probability_two_random_records_match([block_on(block)], recall=0.7)
-    # How often non-matches agree by chance (u values), from random pairs
-    linker.training.estimate_u_using_random_sampling(max_pairs=U_SAMPLE_PAIRS, seed=SEED)
-    # How often true matches agree (m values), by EM. It runs twice: blocked on identical identifiers
-    # (learns the other columns), then on the same category plus the identifier's first letters (learns
-    # the identifier; a category alone, like country, gives mostly non-matches and EM learns nonsense)
-    linker.training.estimate_parameters_using_expectation_maximisation(block_on(block))
-    if settings["train_col"]:
-        linker.training.estimate_parameters_using_expectation_maximisation(
-            block_on(settings["train_col"], f"{block}_prefix"))
+    # Only Splink's own training calls are guarded: their refusal (SplinkException, or a ValueError from its
+    # estimates) means "too small to train"; any other error, here or elsewhere, stops the run
+    try:
+        # How likely two random records are the same entity, from pairs with an identical identifier
+        linker.training.estimate_probability_two_random_records_match([block_on(block)], recall=0.7)
+        # How often non-matches agree by chance (u values), from random pairs
+        linker.training.estimate_u_using_random_sampling(max_pairs=U_SAMPLE_PAIRS, seed=SEED)
+        # How often true matches agree (m values), by EM. It runs twice: blocked on identical identifiers
+        # (learns the other columns), then on the same category plus the identifier's first letters (learns
+        # the identifier; a category alone, like country, gives mostly non-matches and EM learns nonsense)
+        linker.training.estimate_parameters_using_expectation_maximisation(block_on(block))
+        if settings["train_col"]:
+            linker.training.estimate_parameters_using_expectation_maximisation(
+                block_on(settings["train_col"], f"{block}_prefix"))
+    except (SplinkException, ValueError) as e:
+        raise TrainingRefused(f"{type(e).__name__}: {str(e).splitlines()[0] if str(e) else ''}".rstrip(": ")) from e
 
     # Score every candidate pair
     scored = linker.inference.predict(threshold_match_probability=MIN_PAIR_PROBABILITY).as_pandas_dataframe()
@@ -455,7 +464,7 @@ def sha256(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def write_outputs(out_dir, all_pairs, membership, metrics, linkers, inputs, cutoff):
+def write_outputs(out_dir, all_pairs, membership, metrics, linkers, inputs, cutoff, settings=None):
     """Write every output file into out_dir (default /data/matching)."""
     out_dir = Path(out_dir)
     (out_dir / "models").mkdir(parents=True, exist_ok=True)
@@ -475,8 +484,10 @@ def write_outputs(out_dir, all_pairs, membership, metrics, linkers, inputs, cuto
         "container": "matching",
         "git_sha": os.environ.get("GIT_SHA", ""),
         "versions": {p: version(p) for p in ("splink", "duckdb", "uma-pydi", "pandas")},
+        # Every setting that decides which links are made (settings: --min-training-pairs, --borrowed-cutoff,
+        # --match-share)
         "params": {"cutoff": cutoff, "min_pair_probability": MIN_PAIR_PROBABILITY,
-                   "u_sample_pairs": U_SAMPLE_PAIRS, "seed": SEED},
+                   "u_sample_pairs": U_SAMPLE_PAIRS, "seed": SEED, **(settings or {})},
         "inputs": {str(p): sha256(p) for p in inputs},
         "outputs": {str(p): sha256(p) for p in outputs},
     }
@@ -540,12 +551,10 @@ def main(argv=None):
         try:
             pairs, linker, info = train_and_score(a, b, prepared[a].copy(), prepared[b].copy(), kinds)
             error = None
-        except (SplinkException, ValueError) as e:
-            # Splink refusing to train: a training block with no pairs (EMTrainingException) or estimates it rejects
-            # (ValueError). Any other error is a real failure and stops the run.
+        except TrainingRefused as e:
             log.warning("Step 4: %s: Splink could not train", name, exc_info=True)
             pairs, linker, info = None, None, {"training_pairs": None, "untrained_levels": None, "prior": None}
-            error = f"{type(e).__name__}: {str(e).splitlines()[0] if str(e) else ''}".rstrip(": ")
+            error = str(e)
         reason = training_verdict(info["training_pairs"], info["untrained_levels"], error, args.min_training_pairs)
         metrics[name] = {**info, "mode": "trained" if reason is None else "untrained", "reason": reason}
         if reason is None:
@@ -599,7 +608,8 @@ def main(argv=None):
     # Step 7
     inputs = [schema_path] + [Path(args.normalized_dir) / f"{s}.csv" for s in raw]
     write_outputs(out_dir, pd.concat(scored.values(), ignore_index=True), membership, metrics, linkers,
-                  inputs, args.cutoff)
+                  inputs, args.cutoff, {"min_training_pairs": args.min_training_pairs,
+                                        "borrowed_cutoff": args.borrowed_cutoff, "match_share": args.match_share})
 
 
 if __name__ == "__main__":

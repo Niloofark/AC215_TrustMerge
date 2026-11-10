@@ -170,3 +170,11 @@ def test_no_trainable_pair_stops_with_a_clear_message(normalized: Path, schema: 
     with pytest.raises(ValueError, match="no pair of sources could be trained: dbpedia__forbes: training pass 1"):
         cli.main(["--normalized-dir", str(normalized), "--schema", str(schema), "--out-dir", str(tmp_path / "o"),
                   "--min-training-pairs", "1000"])
+
+
+def test_the_manifest_records_every_setting_that_decides_the_links(run: Path) -> None:
+    params = json.loads((run / "manifest.json").read_text())["params"]
+    assert params["cutoff"] == cli.DEFAULT_CUTOFF
+    assert params["min_training_pairs"] == 0  # the tests' value
+    assert params["borrowed_cutoff"] == cli.DEFAULT_BORROWED_CUTOFF
+    assert params["match_share"] == cli.DEFAULT_MATCH_SHARE

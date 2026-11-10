@@ -103,3 +103,42 @@ def test_an_error_that_is_not_splink_refusing_to_train_stops_the_run(normalized:
     monkeypatch.setattr(cli, "train_and_score", broken)
     with pytest.raises(KeyError, match="compared_columns"):
         _match(normalized, schema, tmp_path / "out")
+
+
+def test_a_value_error_outside_splink_training_stops_the_run(normalized: Path, schema: Path, tmp_path: Path,
+                                                            restore_logging: None, monkeypatch) -> None:
+    # pandas and DuckDB raise ValueError for real bugs too; only Splink refusing to train may lead to borrowing
+    def broken(*args, **kwargs):
+        raise ValueError("shape mismatch outside training")
+
+    monkeypatch.setattr(cli, "build_pair_settings", broken)
+    with pytest.raises(ValueError, match="^shape mismatch outside training$"):
+        _match(normalized, schema, tmp_path / "out")
+
+
+def test_a_pair_that_trains_on_too_few_pairs_borrows_instead(normalized: Path, schema: Path, tmp_path: Path,
+                                                             restore_logging: None, monkeypatch) -> None:
+    # Names equal to the benchmark's, so Splink does train the new pairs, but on 2 or 3 pairs: the size check says no
+    folder = tmp_path / "normalized"
+    shutil.copytree(normalized, folder)
+    _write_upload(folder, [("upload:1", "Exelon", "United States", "Chicago", "Electric Utilities"),
+                           ("upload:2", "Siemens", "Germany", "Munich", "Industrial Conglomerates"),
+                           ("upload:3", "Gannett", "United States", "McLean", "Publishing")])
+    real = cli.train_and_score
+
+    def benchmark_pairs_pass(a, b, *args, **kwargs):
+        pairs, linker, info = real(a, b, *args, **kwargs)
+        if "upload" not in (a, b):  # 12 companies are too few for the checks; let the benchmark pairs pass them
+            info = {**info, "training_pairs": [500, 500], "untrained_levels": 0}
+        return pairs, linker, info
+
+    monkeypatch.setattr(cli, "train_and_score", benchmark_pairs_pass)
+    out = _match(folder, schema, tmp_path / "out", "--min-training-pairs", "100")
+    metrics = json.loads((out / "metrics.json").read_text())
+    for pair in ("dbpedia__upload", "forbes__upload", "fullcontact__upload"):
+        assert metrics[pair]["mode"] == "borrowed", pair
+        assert metrics[pair]["reason"].startswith("training pass 1 saw"), metrics[pair]["reason"]
+        assert metrics[pair]["borrowed_from"] in EXISTING
+    assert {metrics[p]["mode"] for p in EXISTING} == {"trained"}
+    cluster = pd.read_csv(out / "membership.csv", dtype=str).set_index("record_id")["cluster_id"]
+    assert cluster["upload:1"] == cluster["forbes_0"]  # Exelon still joins Exelon
