@@ -221,6 +221,7 @@ def test_a_score_that_fails_keeps_the_earlier_models(run: Path, normalized: Path
     out = tmp_path / "out"
     shutil.copytree(run, out)
     before = sorted(p.name for p in (out / "models").iterdir())
+    assert before  # otherwise an empty folder would pass
 
     def broken(*args, **kwargs):
         raise KeyError("compared_columns")
