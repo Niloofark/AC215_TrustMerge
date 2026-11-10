@@ -9,6 +9,7 @@ It is laid out like the course's [`ml-workflow`](https://github.com/dlops-io/ml-
 | File | What it holds |
 |---|---|
 | `cli.py` | The container components, the pipelines, and one flag per pipeline that compiles it to `compiled/<name>.yaml` and submits it as `tm-train`, with caching off |
+| `model.py` | The Python component that starts the training as a Vertex AI custom training job and waits for it |
 | `Dockerfile`, `docker-shell.sh`, `docker-entrypoint.sh` | The image this runs in: Python 3.12, the Google Cloud CLI, `kfp` and `google-cloud-aiplatform` |
 | `tests/` | The pipelines compile to the shape Agent Platform runs |
 
@@ -37,9 +38,39 @@ The permissions come from `scripts/owner-setup.sh`, run once by a project owner 
 
 | Flag | Pipeline |
 |---|---|
+| `--training_pipeline` | Ingestion → Matching → Fusion (`fusion-run --method tuned --split validation --clusters pipeline`) → Features (`fusion-features`) → Training: a Vertex AI custom training job on the fusion image (`fusion-train --wandb`), logged in W&B |
+| `--ingestion`, `--matching`, `--fusion`, `--features`, `--training` | One step of the training pipeline as a pipeline of its own, as in the course. Every step but `--ingestion` needs `--work_id train-<stamp>`, the work folder the earlier steps wrote |
 | `--smoke --image <image>` | One step on an existing image: lists `runs/` and writes a file under `pipeline/smoke/` through the `/gcs/` mount. `scripts/deploy.sh pipeline-smoke` runs it on the deployed API image |
 
-Every flag takes `--compile_only`: write the YAML, submit nothing.
+Every flag takes `--compile_only` (write the YAML, submit nothing) and `--tag`, the tag of the team's images
+(default `$IMAGE_TAG`).
+
+Two kinds of steps, as in the course: **container components** run the ingestion, matching and fusion images with
+`command=[]`, so each image's entrypoint runs the arguments; the **Python component** in `model.py` starts the
+training job. The training job runs as `tm-train` on an `n1-standard-4` (CPU) machine and gets the W&B secret's
+name (`WANDB_API_KEY_SECRET`), never the key: fusion reads the key from Secret Manager when the job starts.
+
+### Work folders
+
+The steps share files through the Cloud Storage mount Agent Platform gives every step and job (`/gcs/<bucket>/`),
+not through KFP artifacts. So KFP sees no dependency between them: their order is set with `.after()`, and caching
+is off, because a cached step would write nothing.
+
+```
+gs://trustmerge-data/bench/madi/...               the benchmark files (uploaded once: scripts/deploy.sh bench)
+gs://trustmerge-data/bench/schema_mapping.csv     the saved schema mapping of the three benchmark sources
+gs://trustmerge-data/pipeline/train-<stamp>/
+    normalized/                                   ingestion's output
+    matching/                                     matching's output
+    runs/<stamp>_tuned_validation_pipeline/       the tuned fusion run, with features.csv
+gs://trustmerge-models/<stamp>_tuned_validation_pipeline__logreg/   the trained model folder
+gs://trustmerge-data/pipeline_root/               KFP's own run records
+```
+
+### Time limit
+
+KFP on Agent Platform has no time limit per task, so every container step runs under `timeout 3600` and the
+training job gets `timeout=3600`: a stuck step fails after an hour instead of running on.
 
 ## Tests
 
