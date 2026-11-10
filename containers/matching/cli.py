@@ -68,7 +68,7 @@ NOT_SOURCES = {"schema_mapping.csv"}
 
 # One setting decides both which scored pairs are kept (pairs.csv) and which can become links (one-to-one).
 # `cluster` may use a higher cutoff than `score` did, but not a lower one: those pairs were never written
-DEFAULT_CUTOFF = 0.01
+DEFAULT_CUTOFF = 0.001
 # Column to block on: records are compared only if they share a word in it
 BLOCK_COL = "name"
 # A category's weights are measured on cross-source pairs with identical names (step 4), if there are at least this many

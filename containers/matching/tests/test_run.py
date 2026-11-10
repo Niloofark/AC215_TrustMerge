@@ -179,8 +179,8 @@ def test_cluster_alone_tries_a_stricter_cutoff_but_not_a_looser_one(run: Path, n
     assert (out / "pairs.csv").read_bytes() == scored
     assert all(len(cluster) == 1 for cluster in _clusters(out))
     # A looser one needs pairs that were never written
-    with pytest.raises(ValueError, match="rerun `python cli.py score --cutoff 0.001`"):
-        _match(normalized, schema, out, "cluster", "--cutoff", "0.001")
+    with pytest.raises(ValueError, match="rerun `python cli.py score --cutoff 0.0001`"):
+        _match(normalized, schema, out, "cluster", "--cutoff", "0.0001")
 
 
 def test_a_stage_without_the_earlier_files_says_which_to_run(normalized: Path, schema: Path) -> None:

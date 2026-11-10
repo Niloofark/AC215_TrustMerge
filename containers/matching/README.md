@@ -35,12 +35,12 @@ exit                                     # return to the host shell
 ```
 
 The checks only count: matching never reads the labels, and they're skipped when the label files aren't there.
-They show where true pairs drop out, for example on the Companies validation pairs (cutoff 0.01):
+They show where true pairs drop out, for example on the Companies validation pairs (default cutoff 0.001):
 
 ```
 check (validation labels, not used to match): block keeps 319 of 335 true pairs (0.952); 146 labelled non-matches
-check (validation labels, not used to match): score keeps 301 of 335 true pairs (0.899); 80 labelled non-matches
-check (validation labels, not used to match): cluster (same cluster) keeps 285 of 335 true pairs (0.851); 12 labelled non-matches
+check (validation labels, not used to match): score keeps 318 of 335 true pairs (0.949); 128 labelled non-matches
+check (validation labels, not used to match): cluster (same cluster) keeps 294 of 335 true pairs (0.878); 13 labelled non-matches
 ```
 
 Options (each has a default that works inside the container):
@@ -50,7 +50,7 @@ Options (each has a default that works inside the container):
 | Stage (first argument) | `all` | `block`, `score`, `cluster` or `all` |
 | `--normalized-dir` | `/data/normalized` | Folder of normalized CSVs; each one is a source |
 | `--schema` | `/data/raw/madi/use cases/companies/base/input/schemamatching/target_schema.json` | Gives each column's type |
-| `--cutoff` | `0.01` | Keep (`score`) and link (`cluster`) pairs whose match probability is at or above this. `cluster` can use a higher cutoff than `score` did, not a lower one: rerun `score` for that |
+| `--cutoff` | `0.001` | Keep (`score`) and link (`cluster`) pairs whose match probability is at or above this. `cluster` can use a higher cutoff than `score` did, not a lower one: rerun `score` for that |
 | `--labels-dir` | `/data/raw/madi/use cases/companies/base/input/entitymatching` | MaDI's labelled pairs; only the `*_val.csv` files are read, for the printed checks |
 | `--out-dir` | `/data/matching` | Where the outputs go, and where each stage reads the previous stage's |
 
@@ -103,22 +103,24 @@ measured rates are in `metrics.json`; for pairs with more columns they are close
 
 Recall here is the share of MaDI's 335 true validation pairs (Forbes↔DBpedia and Forbes↔FullContact) that end
 up in the same cluster, as fusion sees them; the last column counts labelled non-matches put in one cluster.
-Same normalized data, cutoff 0.01:
+Same normalized data:
 
 | Version | Recall | Labelled non-matches in one cluster |
 |---|---|---|
-| MS2 (EM learns every weight) | 0.806 (270) | 10 |
-| Categories measured | **0.851 (285)** | 12 |
+| MS2 (EM learns every weight, cutoff 0.01) | 0.806 (270) | 10 |
+| Categories measured, cutoff 0.01 | 0.851 (285) | 12 |
+| **Categories measured, cutoff 0.001 (default)** | **0.878 (294)** | 13 |
 
-The cutoff is still 0.01, a floor rather than a tuned optimum. On the same validation pairs, with categories
-measured (`score --cutoff 0.001`, then `cluster` at each cutoff):
+The default cutoff is 0.001, chosen on these validation pairs (`score --cutoff 0.001`, then `cluster` at each
+cutoff); the test pairs are scored once, at the end, with it fixed:
 
 | Cutoff | 0.001 | 0.01 | 0.05 | 0.2 |
 |---|---|---|---|---|
 | Recall | 0.878 | 0.851 | 0.815 | 0.761 |
 | Labelled non-matches in one cluster | 13 | 12 | 5 | 3 |
 
-- 14,016 records in 11,055 clusters, 2,008 of them with more than one record (cutoff 0.01).
+- 14,016 records in 10,543 clusters, 2,021 of them with more than one record (cutoff 0.001; 11,055 and 2,008 at 0.01).
+  The lower cutoff adds about 550 links, so some clusters grow by chaining; fusion's evaluation shows whether that helps.
 - MaDI's labels only cover a sample of pairs, so wrong links outside it aren't counted here; fusion's
   evaluation shows their effect. The test pairs are not read.
 - MaDI has no labelled pairs for DBpedia↔FullContact, so that pair isn't checked.
@@ -152,7 +154,7 @@ accepts a stricter cutoff and refuses a looser one. CI runs them as the `Matchin
 
 ## Known gaps / next steps
 
-- The cutoff is not tuned yet (see the table above); lowering it raises recall and adds a few wrong links.
+- The 0.001 cutoff was picked on the validation pairs, so validation numbers at it are in-sample.
 - Blocking loses 16 true validation pairs whose names share no word. About 12 are renamed or acquired companies
   (France Telecom / Orange) that no name rule can catch.
 - Fusion only loads `forbes`, `dbpedia` and `fullcontact` (`SOURCES` in fusion's `config.py`), so records from
