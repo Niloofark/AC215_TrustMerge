@@ -1,0 +1,102 @@
+# ML workflow: the team's containers as Agent Platform pipelines
+
+This folder turns the containers in `containers/` into Kubeflow (KFP v2) pipelines and runs them on Agent
+Platform Pipelines (Google renamed Vertex AI to Gemini Enterprise Agent Platform in 2026; the API, the
+`google-cloud-aiplatform` and `kfp` SDKs and the console's Pipelines and Training pages work as before).
+
+It is laid out like the course's [`ml-workflow`](https://github.com/dlops-io/ml-workflow) (`src/workflow`):
+
+| File | What it holds |
+|---|---|
+| `cli.py` | The container components, the pipelines, and one flag per pipeline that compiles it to `compiled/<name>.yaml` and submits it as `tm-train`, with caching off |
+| `model.py` | The Python component that starts the training as a Vertex AI custom training job and waits for it |
+| `Dockerfile`, `docker-shell.sh`, `docker-entrypoint.sh` | The image this runs in: Python 3.12, the Google Cloud CLI, `kfp` and `google-cloud-aiplatform` |
+| `tests/` | The pipelines compile to the shape Agent Platform runs |
+
+What differs from the course, on purpose:
+
+- The step images are in the project's Artifact Registry (`us-central1-docker.pkg.dev/trustmerge/trustmerge`),
+  not Docker Hub, and are named by commit tag, so a pipeline always runs the code of one commit.
+  `scripts/deploy.sh` builds and pushes them, instead of a `docker-build-push.sh` in each container.
+- There is no step that deploys a model to a Vertex AI endpoint: the API serves the model from its folder.
+
+## Open the shell
+
+```bash
+export GOOGLE_APPLICATION_CREDENTIALS=/path/to/trustmerge-key.json   # outside the repo; mounted read-only
+containers/ml-workflow/docker-shell.sh                  # a shell in /repo/containers/ml-workflow
+containers/ml-workflow/docker-shell.sh python cli.py -h # or one command
+```
+
+The shell sets `GCP_PROJECT=trustmerge`, `GCS_BUCKET_NAME=trustmerge-data`,
+`GCS_SERVICE_ACCOUNT=tm-train@trustmerge.iam.gserviceaccount.com` and `GCP_REGION=us-central1`, and `IMAGE_TAG`,
+the tag of the team's images the pipelines run (the commit, `-dirty` when a container has uncommitted changes).
+The permissions come from `scripts/owner-setup.sh`, run once by a project owner (see the root README,
+"Run the pipelines on Agent Platform").
+
+## Flags
+
+| Flag | Pipeline |
+|---|---|
+| `--training_pipeline` | Ingestion → Matching → Fusion (`fusion-run --method tuned --split validation --clusters pipeline`) → Features (`fusion-features`) → Training: a Vertex AI custom training job on the fusion image (`fusion-train --bench <the bucket's benchmark> --wandb`), logged in W&B; the model folder includes `schema/`, so `fusion-serve` can serve it |
+| `--upload_pipeline --csv FILE --source NAME [--mapping FILE]` | Ingestion → Matching → Fusion (`fusion-run --method calibrated` with the model in `UPLOAD_MODEL`) on the three benchmark sources plus a new one. Checks the name (letters, digits and single underscores, lowercased; not `schema_mapping`), writes the work folder, submits with the run ID `upload-<time>-<id>` (also the Vertex AI job ID), and the run lands in `runs/<run_id>/`. Without `--mapping`, Gemini maps the new source |
+| `--local_commands --template FILE --run_id ID --source_name NAME [--started_from terminal]` | Prints the `docker run` commands that rerun a compiled upload pipeline's steps on this machine, with `$LOCAL_GCS` in place of the bucket mount (used by `scripts/deploy.sh local-check`) |
+| `--ingestion`, `--matching`, `--fusion`, `--features`, `--training` | One step of the training pipeline as a pipeline of its own, as in the course. Every step but `--ingestion` needs `--work_id train-<stamp>`, the work folder the earlier steps wrote |
+| `--smoke --image <image>` | One step on an existing image: lists `runs/` and the model folders, and writes a file under `pipeline/smoke/` through the `/gcs/` mount. `scripts/deploy.sh pipeline-smoke` runs it on the deployed API image |
+
+Every flag takes `--compile_only` (write the YAML, submit nothing) and `--tag`, the tag of the team's images
+(default `$IMAGE_TAG`).
+
+Two kinds of steps, as in the course: **container components** run the ingestion, matching and fusion images with
+`command=[]`, so each image's entrypoint runs the arguments; the **Python component** in `model.py` starts the
+training job. The training job runs as `tm-train` on an `n1-standard-4` (CPU) machine and gets the W&B secret's
+name (`WANDB_API_KEY_SECRET`), never the key: fusion reads the key from Secret Manager when the job starts.
+
+### Work folders
+
+The steps share files through the Cloud Storage mount Agent Platform gives every step and job (`/gcs/<bucket>/`),
+not through KFP artifacts. So KFP sees no dependency between them: their order is set with `.after()`, and caching
+is off, because a cached step would write nothing.
+
+```
+gs://trustmerge-data/bench/madi/...               the benchmark files (uploaded once: scripts/deploy.sh bench)
+gs://trustmerge-data/bench/schema_mapping.csv     the saved schema mapping of the three benchmark sources
+gs://trustmerge-data/pipeline/train-<stamp>/
+    normalized/                                   ingestion's output
+    matching/                                     matching's output
+    runs/<stamp>_tuned_validation_pipeline/       the tuned fusion run, with features.csv
+gs://trustmerge-models/<stamp>_tuned_validation_pipeline__logreg/   the trained model folder
+gs://trustmerge-data/pipeline/upload-<time>-<id>/
+    input/data/<source>.csv (+ <source>_metadata.json)   the new source and the benchmark sources it does not replace
+    input/schema_mapping.csv                      the benchmark mapping plus the new source's (if given)
+    normalized/, matching/                        as above
+gs://trustmerge-data/runs/upload-<time>-<id>/     the upload run's fusion run: the deployed API lists it
+gs://trustmerge-data/pipeline/templates/<commit>.yaml   the compiled upload pipeline of each pushed commit
+gs://trustmerge-data/pipeline_root/               KFP's own run records
+```
+
+Upload runs and their work folders (`runs/upload-*`, `pipeline/upload-*`) are deleted after 30 days by a bucket rule.
+
+### From the repo root
+
+`scripts/deploy.sh` wraps these flags, with the images of the current commit:
+
+| Command | What it does |
+|---|---|
+| `scripts/deploy.sh pipeline-smoke` | `--smoke` on the deployed API image |
+| `scripts/deploy.sh bench` | Uploads the benchmark files to `gs://trustmerge-data/bench/` (once) |
+| `scripts/deploy.sh pipelines` | Builds and pushes the three images tagged with the commit, and uploads the compiled upload pipeline |
+| `scripts/deploy.sh train` | `--training_pipeline` |
+| `scripts/deploy.sh upload <csv> <source> [<mapping.csv>]` | `--upload_pipeline` |
+| `scripts/deploy.sh local-check <run_id>` | Reruns a cloud upload run's steps locally and compares `fused.csv` |
+
+### Time limit
+
+KFP on Agent Platform has no time limit per task, so every container step runs under `timeout 3600` and the
+training job gets `timeout=3600`: a stuck step fails after an hour instead of running on.
+
+## Tests
+
+```bash
+cd containers/ml-workflow && uv run --locked pytest -q   # or: scripts/check.sh ml-workflow (in the container)
+```

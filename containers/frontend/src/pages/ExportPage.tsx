@@ -4,7 +4,7 @@ import { api, decisionLogUrl, exportCsvUrl, type RecordOut } from "../api/client
 import { LoadError } from "../components/LoadError";
 import { Pager } from "../components/Pager";
 import { ProvenancePanel } from "../components/ProvenancePanel";
-import { formatConfidence, formatCount, formatValue } from "../utils/format";
+import { formatConfidence, formatCount, formatThreshold, formatValue } from "../utils/format";
 import { useApi, useAttributeTitles, useDebouncedValue } from "../utils/hooks";
 import { defaultProvenanceCell } from "../utils/provenance";
 import { useThreshold } from "../utils/routes";
@@ -32,7 +32,7 @@ export function ExportPage() {
   const [selection, setSelection] = useState<{ runId: string; cellId: string }>();
   const run = summary.data;
   const attributes = run?.attributes ?? [];
-  const activeThreshold = threshold ?? run?.threshold;
+  const activeThreshold = threshold ?? run?.default_threshold;
   const items = records.data?.items ?? [];
   const defaultCell = defaultProvenanceCell(items, attributes);
   const selectedIsVisible = selection?.runId === runId && items.some((record) =>
@@ -49,7 +49,7 @@ export function ExportPage() {
         <h1 id="export-title" className="visually-hidden">Export consolidated data</h1>
         <p className="head-summary">
           {run
-            ? `${formatCount(run.n_entities)} records · ${formatCount(run.n_cells)} values · threshold ${activeThreshold?.toFixed(2)}`
+            ? `${formatCount(run.n_entities)} records · ${formatCount(run.n_cells)} values · threshold ${activeThreshold === undefined ? "" : formatThreshold(activeThreshold)}`
             : "Loading consolidated records…"}
         </p>
       </header>

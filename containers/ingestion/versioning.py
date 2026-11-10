@@ -91,8 +91,8 @@ def source_details(metadata_path: Path) -> dict[str, str | None]:
     }
 
 
-def files_read(input_dir: Path, target_schema: dict[str, Any], source_names: list[str], mapping_path: Path,
-               mapping_cached: bool) -> list[Path]:
+def files_read(input_dir: Path, sources_dir: Path, target_schema: dict[str, Any], source_names: list[str],
+               mapping_path: Path, mapping_cached: bool) -> list[Path]:
     """The files cli.py steps 1-6 read: schema, its taxonomies, gold mapping, cached mapping, source CSVs."""
     schemamatching = input_dir / "schemamatching"
     paths = [schemamatching / "target_schema.json"]
@@ -104,7 +104,7 @@ def files_read(input_dir: Path, target_schema: dict[str, Any], source_names: lis
         paths.append(schemamatching / "sm_mapping_gold.json")
     if mapping_cached:
         paths.append(mapping_path)
-    paths += [input_dir / "data" / f"{name}.csv" for name in source_names]
+    paths += [sources_dir / f"{name}.csv" for name in source_names]
     return paths
 
 
@@ -130,18 +130,18 @@ def recorded_mapping_model(manifest_path: Path, mapping_key: str, mapping_digest
     return model if isinstance(model, str) else None
 
 
-def write_versioning(*, data_dir: Path, input_dir: Path, output_dir: Path, mapping_path: Path,
+def write_versioning(*, data_dir: Path, input_dir: Path, sources_dir: Path, output_dir: Path, mapping_path: Path,
                      mapping_cached: bool, gemini_model: str, target_schema: dict[str, Any],
                      source_names: list[str]) -> None:
     """Write sources.json, then manifest.json with the hashes of every file read and written."""
     print("Step 8: write sources.json and manifest.json")
-    metadata_paths = [input_dir / "data" / f"{name}_metadata.json" for name in source_names]
+    metadata_paths = [sources_dir / f"{name}_metadata.json" for name in source_names]
     sources_path = output_dir / "sources.json"
     write_json(sources_path, {name: source_details(path) for name, path in zip(source_names, metadata_paths)})
 
     madi, source_md = madi_commit(input_dir)
     code_version, pydi = project_versions()
-    inputs = files_read(input_dir, target_schema, source_names, mapping_path, mapping_cached)
+    inputs = files_read(input_dir, sources_dir, target_schema, source_names, mapping_path, mapping_cached)
     inputs += [path for path in metadata_paths if path.is_file()] + [source_md]
     outputs = [output_dir / f"{name}.csv" for name in source_names]
     outputs += ([] if mapping_cached else [mapping_path]) + [sources_path]

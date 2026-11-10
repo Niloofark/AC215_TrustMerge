@@ -66,9 +66,9 @@ class TestRuns:
         assert (per["country"]["auto_accepted"], per["country"]["needs_review"]) == (1, 1)
         assert per["keypeople"]["unresolved"] == 2
         assert body["sources"] == [
-            {"name": "dbpedia", "n_records": 2},
-            {"name": "forbes", "n_records": 2},
-            {"name": "fullcontact", "n_records": 1},
+            {"name": "dbpedia", "n_records": 2, "columns": None},
+            {"name": "forbes", "n_records": 2, "columns": None},
+            {"name": "fullcontact", "n_records": 1, "columns": None},
         ]
 
     def test_summary_types_scores(self, client):
@@ -96,6 +96,108 @@ class TestRuns:
     def test_unknown_run_and_bad_threshold(self, client):
         assert client.get("/api/runs/nope").status_code == 404
         assert client.get("/api/runs/tiny", params={"threshold": 1.5}).status_code == 422
+
+
+class TestAddedSource:
+    """A run made by the upload pipeline says which source it added; the API passes that on for the app."""
+
+    @staticmethod
+    def write_meta(runs_dir, **meta):
+        (runs_dir / "tiny" / "run.json").write_text(json.dumps({"method": "Tiny test run", **meta}))
+
+    def test_the_run_list_and_summary_name_the_added_source_and_its_columns(self, client, runs_dir):
+        columns = [{"name": "ref", "attribute": "id"}, {"name": "company_name", "attribute": "name"}]
+        self.write_meta(
+            runs_dir, added_source="fullcontact", started_from="app", added_source_columns=columns
+        )
+        (info,) = client.get("/api/runs").json()
+        assert (info["added_source"], info["started_from"]) == ("fullcontact", "app")
+        sources = {s["name"]: s for s in client.get("/api/runs/tiny").json()["sources"]}
+        assert sources["fullcontact"]["columns"] == columns
+        assert sources["forbes"]["columns"] is None
+
+    def test_a_run_without_them_has_none(self, client):
+        (info,) = client.get("/api/runs").json()
+        assert (info["added_source"], info["started_from"]) == (None, None)
+        assert all(s["columns"] is None for s in client.get("/api/runs/tiny").json()["sources"])
+
+    def test_malformed_values_are_dropped_and_the_run_stays_valid(self, client, runs_dir):
+        self.write_meta(runs_dir, added_source=5, started_from="somewhere", added_source_columns="ref")
+        (info,) = client.get("/api/runs").json()
+        assert (info["added_source"], info["started_from"]) == (None, None)
+        self.write_meta(runs_dir, added_source="fullcontact", added_source_columns=[{"name": 1}, "x"])
+        sources = {s["name"]: s for s in client.get("/api/runs/tiny").json()["sources"]}
+        assert sources["fullcontact"]["columns"] == []
+
+
+class TestRunThreshold:
+    """run.json's `threshold` is the run's default; a threshold in the request still wins."""
+
+    @staticmethod
+    def set_threshold(runs_dir, value):
+        (runs_dir / "tiny" / "run.json").write_text(
+            json.dumps({"method": "Tiny test run", "threshold": value})
+        )
+
+    def test_is_the_default_for_the_list_summary_and_queue(self, client, runs_dir):
+        self.set_threshold(runs_dir, 0.5)
+        assert client.get("/api/runs").json()[0]["threshold"] == 0.5
+        body = client.get("/api/runs/tiny").json()
+        assert body["threshold"] == 0.5
+        # the same counts as asking for 0.5 explicitly (TestRuns.test_summary_lower_threshold_accepts_more)
+        counts = body["counts"]
+        assert (counts["auto_accepted"], counts["needs_review"], counts["unresolved"]) == (10, 1, 5)
+        assert client.get("/api/runs/tiny/cells").json()["total"] == 1
+
+    def test_a_request_threshold_wins(self, client, runs_dir):
+        self.set_threshold(runs_dir, 0.5)
+        body = client.get("/api/runs/tiny", params={"threshold": 0.75}).json()
+        assert body["threshold"] == 0.75
+        assert body["counts"]["auto_accepted"] == 3
+        # The run's own default stays visible next to the applied threshold, for the app's reset button.
+        assert body["default_threshold"] == 0.5
+        assert client.get("/api/runs").json()[0]["default_threshold"] == 0.5
+
+    def test_without_the_key_the_server_default_applies(self, client):
+        # The fixture's run.json has no threshold, like runs written before fusion recorded one.
+        assert client.get("/api/runs/tiny").json()["threshold"] == 0.75
+
+    def test_null_accepts_nothing_like_fusion_s_own_decisions(self, client, runs_dir):
+        self.set_threshold(runs_dir, None)  # no threshold met the run's tolerance
+        body = client.get("/api/runs/tiny").json()
+        assert body["threshold"] == 1.0
+        assert body["counts"]["auto_accepted"] == 0
+
+    def test_records_cell_detail_and_export_use_it(self, client, runs_dir):
+        # Acme's country (confidence 0.8) is auto-accepted at the server default, 0.75.
+        cid = cell_id(client, "tiny", "Acme", "country")
+        assert client.get(f"/api/runs/tiny/cells/{cid}").json()["auto_status"] == "auto_accepted"
+        self.set_threshold(runs_dir, None)
+        assert client.get(f"/api/runs/tiny/cells/{cid}").json()["auto_status"] == "needs_review"
+        records = client.get("/api/runs/tiny/records").json()["items"]
+        assert all(c["status"] != "auto_accepted" for r in records for c in r["cells"].values())
+        export = client.get("/api/runs/tiny/export.csv").text
+        assert "auto_accepted" not in export and "needs_review" in export
+
+    def test_a_decision_records_the_run_s_own_label(self, client, runs_dir):
+        self.set_threshold(runs_dir, 1.0)  # the run auto-accepts nothing
+        page = client.get(
+            "/api/runs/tiny/cells", params={"status": "auto_accepted", "threshold": 0.75}
+        ).json()
+        cid = page["items"][0]["cell_id"]  # accepted at the server default, not at the run's 1.0
+        r = client.post(
+            "/api/runs/tiny/decisions", json={"cell_id": cid, "action": "accept", "reviewer": "t"}
+        )
+        assert r.status_code == 201
+        assert r.json()["fusion_decision"] == "review"
+
+    @pytest.mark.parametrize("bad", ['"high"', "1.5", "-0.1", "true", "[0.9]", "NaN", "Infinity"])
+    def test_an_invalid_threshold_makes_the_run_invalid(self, client, runs_dir, bad):
+        (runs_dir / "tiny" / "run.json").write_text('{"method": "Tiny test run", "threshold": ' + bad + "}")
+        assert client.get("/api/runs").json() == []
+        r = client.get("/api/runs/tiny")
+        assert r.status_code == 422
+        assert "threshold" in r.json()["detail"]
 
 
 class TestQueue:

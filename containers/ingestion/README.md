@@ -29,12 +29,29 @@ exit                                   # return to the host shell
 ```
 
 Results land in `data/normalized/` at the repo root.
+
+The folders are arguments, so the Agent Platform pipelines (`containers/ml-workflow`) can read the benchmark from
+one folder and a run's sources from another. With no arguments, the paths are the ones above:
+
+| Argument | Default | What it is |
+|---|---|---|
+| `--input-dir` | `/data/raw/madi/use cases/companies/base/input` | The benchmark input folder: `schemamatching/` (target schema, taxonomies, gold mapping) |
+| `--data-dir` | `<input-dir>/data` | The source CSVs, one per source, and their `<name>_metadata.json` |
+| `--mapping` | `/data/normalized/schema_mapping.csv` | The saved schema mapping (written there when Gemini makes one) |
+| `--output-dir` | `/data/normalized` | Where the normalized CSVs, `sources.json` and `manifest.json` go |
+
+The manifest's paths are relative to the folder these four share (`/data` for the defaults, so they read
+`data/...` as before).
 The source tables, normalized CSVs and cached schema mapping are intentionally committed so teammates can
 use them from a clean clone. After changing normalization, regenerate and commit the affected CSVs together
 with the code, `manifest.json` and `sources.json`. Other pipeline artifacts remain ignored unless explicitly
 tracked with DVC.
 
-Gemini is only called when `data/normalized/schema_mapping.csv` doesn't exist. `scripts/pipeline.sh ingest` passes no
+Gemini is only called for sources the saved mapping does not cover: all of them when
+`data/normalized/schema_mapping.csv` doesn't exist, and only a new source when it does (the pipelines' upload run
+passes the person's confirmed mapping, so it calls Gemini only for a source started from the terminal without
+one). The mapping used is written to the output folder; the saved mapping at the default path is never rewritten
+unless Gemini added a source to it. `scripts/pipeline.sh ingest` passes no
 credentials, so it fails at step 3 without that file. To re-run matching, delete that
 file and export the path to a GCP service-account key before running `docker-shell.sh`:
 `export GOOGLE_APPLICATION_CREDENTIALS=/path/to/key.json`. Keep the key outside the repo.
@@ -66,7 +83,7 @@ committed files; run `scripts/pipeline.sh ingest` and commit `data/normalized` t
 |---|---|
 | 1. Load schema | Reads `target_schema.json` (9 columns: id, name, founded, country, city, industry, assets, revenue, keypeople) and builds PyDI's NormalizationSpec from it. |
 | 2. Load sources | Loads every `*.csv` in `<input>/data/`. Each file is a source named after the file. |
-| 3. Schema matching | PyDI `LLMBasedSchemaMatcher` on Gemini 2.5 Pro (Vertex AI, temperature 0, 40 sample rows per source), or the saved mapping. |
+| 3. Schema matching | The saved mapping; PyDI `LLMBasedSchemaMatcher` on Gemini 2.5 Pro (Vertex AI, temperature 0, 40 sample rows per source) for every source it does not cover. |
 | 4. Evaluate | Scores the mapping against `sm_mapping_gold.json` when the input has one. |
 | 5. Rename | Renames source columns to target columns and drops the rest. |
 | 6. Normalize | PyDI's type rules from the schema, then per column (missing values stay missing):<br>**`name`**: legal form removed, e.g. `Deutsche Börse AG` → `Deutsche Börse`, `Gannett Co., Inc.` → `Gannett` (Group, Holdings, Company kept)<br>**`founded`**: `YYYY-MM-DD`<br>**`country`**: the schema's CLDR name, e.g. `Korea, Republic of` → `South Korea`<br>**`industry`**: GICS name on an exact match, otherwise kept as is (full mapping left for fusion)<br>**`assets`, `revenue`**: commas removed, not rounded, so a value like `2.8` stays visible<br>**`keypeople`**: JSON list, e.g. `["A", "B"]` or `["A"]` |
@@ -93,10 +110,11 @@ container when it starts, so the container reads and writes your real files:
 
 | On your computer | In the container | Access | Used for |
 |---|---|---|---|
-| the repository | `/repo` | read/write (`.git` and `.githooks` read-only) | the code; the shell starts in `/repo/containers/ingestion`, edits on your computer show up right away, and PyDI's scratch files go to its `output/` folder |
+| the repository | `/repo` | read/write | the code; the shell starts in `/repo/containers/ingestion`, edits on your computer show up right away, and PyDI's scratch files go to its `output/` folder |
 | `containers/ingestion/` | `/app` | read/write | the same folder at the image's code path |
 | `data/` (repo root) | `/data` | read/write | `cli.py` writes its results to `/data/normalized` |
 | `data/raw/` | `/data/raw` and `/repo/data/raw` | read-only | the source data, so the pipeline can't change it |
+| the `trustmerge-devhome` Docker volume (the shell only) | `/devhome`, the shell's home folder | read/write | your GitHub and Claude Code logins and Git settings, shared by every part's shell ([root README](../../README.md#git-github-and-claude-code-in-the-shell)) |
 | your GCP key (only if `GOOGLE_APPLICATION_CREDENTIALS` is set) | `/secrets/gcp-key.json` | read-only | Gemini login for schema matching |
 
 Because these are mounts, not copies, results appear in `data/normalized/` on your computer as soon as the run finishes,

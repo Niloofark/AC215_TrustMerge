@@ -38,6 +38,7 @@ from .models import (
     RunInfo,
     RunSummary,
     SchemaAttribute,
+    SourceColumn,
     SourceCount,
     SourcePreview,
     SplitScores,
@@ -81,8 +82,11 @@ class Services:
         except InvalidRun as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from None
 
-    def threshold(self, value: float | None) -> float:
-        return self.settings.default_threshold if value is None else value
+    def threshold(self, value: float | None, run: Run) -> float:
+        """The request's threshold, else the run's own (run.json), else the server default."""
+        if value is not None:
+            return value
+        return self.settings.default_threshold if run.threshold is None else run.threshold
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -118,7 +122,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             n_entities=len(run.entities),
             n_cells=len(run.cells),
             confidence_source=run.confidence_source,
-            threshold=services.settings.default_threshold,
+            threshold=services.threshold(None, run),
+            default_threshold=services.threshold(None, run),
+            added_source=run.added_source,
+            started_from=run.started_from,
         )
 
     def live_decisions(svc: Services, run: Run) -> dict[str, dict]:
@@ -247,7 +254,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         run_id: str, threshold: float | None = ThresholdQuery, svc: Services = Depends(get_services)
     ) -> RunSummary:
         run = svc.run(run_id)
-        t = svc.threshold(threshold)
+        t = svc.threshold(threshold, run)
         decisions = live_decisions(svc, run)
         cells = list(run.cells.values())
         per_attr = [
@@ -257,7 +264,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return RunSummary(
             **{**run_info(run), "threshold": t},
             attributes=run.attributes,
-            sources=[SourceCount(name=s, n_records=n) for s, n in run.source_counts.items()],
+            sources=[
+                SourceCount(
+                    name=s,
+                    n_records=n,
+                    columns=[SourceColumn(name=c, attribute=a) for c, a in run.added_source_columns]
+                    if s == run.added_source and run.added_source_columns is not None
+                    else None,
+                )
+                for s, n in run.source_counts.items()
+            ],
             counts=Counts(**counts(cells, t, decisions)),
             per_attribute=per_attr,
             scores=split_scores(run),
@@ -278,7 +294,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     ) -> CellPage:
         """The review queue. By default: cells below the threshold, least confident first."""
         run = svc.run(run_id)
-        t = svc.threshold(threshold)
+        t = svc.threshold(threshold, run)
         decisions = live_decisions(svc, run)
         needle = (q or "").casefold().strip()
         rows = []
@@ -316,7 +332,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         cell = run.cells.get(cell_id)
         if cell is None:
             raise HTTPException(status_code=404, detail=f"cell '{cell_id}' not found")
-        t = svc.threshold(threshold)
+        t = svc.threshold(threshold, run)
         history = [d for d in svc.reviews.all(run_id) if d["cell_id"] == cell_id]
         current = history[-1] if history and is_current(cell, history[-1]) else None
         base = cell_out(run, cell, t, current, entity_name(run, cell))
@@ -363,7 +379,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 action=body.action,
                 final_value=value,
                 fusion_chosen_value=cell.fused_value or None,
-                fusion_decision=FUSION_DECISION[auto_status(cell, svc.threshold(None))],
+                fusion_decision=FUSION_DECISION[auto_status(cell, svc.threshold(None, run))],
                 reviewer=body.reviewer,
                 comment=body.note,
             )
@@ -391,7 +407,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     ) -> RecordPage:
         """Consolidated records, one per entity, with the status of every value."""
         run = svc.run(run_id)
-        t = svc.threshold(threshold)
+        t = svc.threshold(threshold, run)
         decisions = live_decisions(svc, run)
         needle = (q or "").casefold().strip()
         entities = [e for e in run.entities if not needle or needle in e.name.casefold()]
@@ -424,7 +440,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         from .export import export_csv
 
         run = svc.run(run_id)
-        body = export_csv(run, svc.threshold(threshold), live_decisions(svc, run))
+        body = export_csv(run, svc.threshold(threshold, run), live_decisions(svc, run))
         return Response(
             content=body,
             media_type="text/csv",

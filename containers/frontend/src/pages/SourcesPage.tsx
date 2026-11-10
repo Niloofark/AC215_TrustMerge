@@ -3,10 +3,10 @@ import { Link, useSearchParams } from "react-router-dom";
 import { api, readScores, type SourcePreview } from "../api/client";
 import { LoadError } from "../components/LoadError";
 import { SourceUpload } from "../components/SourceUpload";
-import { referenceForSource } from "../data/sourceCatalog";
+import { columnsForSource } from "../data/sourceCatalog";
 import { formatAccuracy, formatCount, formatDateTime } from "../utils/format";
 import { useApi } from "../utils/hooks";
-import { parseThreshold, runPagePath } from "../utils/routes";
+import { parseThreshold, runPagePath, withRun } from "../utils/routes";
 import { defaultRun as newestRun, runLabel } from "../utils/runs";
 
 type DisplayColumn = {
@@ -29,15 +29,7 @@ export function SourcesPage() {
   const defaultRun = newestRun(runs.data);
   const runId = params.get("run") ?? defaultRun?.run_id;
   const summary = useApi(() => (runId ? api.summary(runId, threshold) : Promise.resolve(undefined)), [runId, threshold]);
-  const selectRun = (id: string) =>
-    setParams(
-      (current) => {
-        const next = new URLSearchParams(current);
-        next.set("run", id);
-        return next;
-      },
-      { replace: true },
-    );
+  const selectRun = (id: string) => setParams((current) => withRun(current, id), { replace: true });
   useEffect(() => {
     if (!params.get("run") && defaultRun) selectRun(defaultRun.run_id);
   }, [params, defaultRun]);
@@ -54,7 +46,8 @@ export function SourcesPage() {
   });
   const selectedIsPreview = selectedSource === "preview" && !!preview;
   const selected = sources.find((source) => `source:${source.name}` === selectedSource) ?? sources[0];
-  const referenceColumns = selected ? referenceForSource(selected.name) : undefined;
+  const referenceColumns = selected ? columnsForSource(selected) : undefined;
+  const selectedIsAdded = !selectedIsPreview && !!selected?.columns?.length;
   const columns: DisplayColumn[] | undefined = selectedIsPreview
     ? preview?.columns.map((column) => ({
         name: column.name,
@@ -66,7 +59,7 @@ export function SourcesPage() {
   const selectedFilename = selectedIsPreview ? preview?.filename : selected ? sourceFilename(selected.name) : undefined;
   const totalRecords = sources.reduce((count, source) => count + source.n_records, 0);
   const scores = readScores(run?.scores ?? null);
-  const knownSources = sources.filter((source) => referenceForSource(source.name));
+  const knownSources = sources.filter((source) => columnsForSource(source));
 
   function receivePreview(value: SourcePreview) {
     setPreview(value);
@@ -105,7 +98,7 @@ export function SourcesPage() {
           <div className="source-column">
             <ul className="source-list" aria-label="Sources">
               {sources.map((source) => {
-                const metadata = referenceForSource(source.name);
+                const metadata = columnsForSource(source);
                 const isSelected = !selectedIsPreview && source.name === selected?.name;
                 return (
                   <li key={source.name}>
@@ -148,7 +141,7 @@ export function SourcesPage() {
 
           <section className="mapping-column" aria-labelledby="mapping-title">
             <h2 id="mapping-title" className="label">
-              {selectedFilename ? `${selectedIsPreview ? "Columns" : "Reference columns"} in ${selectedFilename}` : "Source columns"}
+              {selectedFilename ? `${selectedIsPreview || selectedIsAdded ? "Columns" : "Reference columns"} in ${selectedFilename}` : "Source columns"}
             </h2>
             {columns ? (
               <>
@@ -157,7 +150,7 @@ export function SourcesPage() {
                     <thead>
                       <tr>
                         <th scope="col">Column</th>
-                        <th scope="col">{selectedIsPreview ? "Sample values" : "Reference examples"}</th>
+                        {!selectedIsAdded && <th scope="col">{selectedIsPreview ? "Sample values" : "Reference examples"}</th>}
                         <th scope="col">Target attribute</th>
                       </tr>
                     </thead>
@@ -165,7 +158,7 @@ export function SourcesPage() {
                       {columns.map((column) => (
                         <tr key={column.name}>
                           <th scope="row" className="mono">{column.name}</th>
-                          <td className="samples">{column.examples.slice(0, 2).join(", ") || "—"}</td>
+                          {!selectedIsAdded && <td className="samples">{column.examples.slice(0, 2).join(", ") || "—"}</td>}
                           <td>
                             {column.attribute ? (
                               <>{titleOf(column.attribute)}{column.score !== undefined && <span className="mapping-score"> ({column.score.toFixed(2)})</span>}</>
@@ -177,7 +170,11 @@ export function SourcesPage() {
                   </table>
                 </div>
                 <p className="hint">
-                  {selectedIsPreview ? "Suggested mappings use the uploaded file’s column names." : "Reference examples and mappings are from the bundled MaDI base files; they do not show this run’s rows."}
+                  {selectedIsPreview
+                    ? "Suggested mappings use the uploaded file’s column names."
+                    : selectedIsAdded
+                      ? "This run added this source through the upload pipeline: its own columns and the mapping it ran with."
+                      : "Reference examples and mappings are from the bundled MaDI base files; they do not show this run’s rows."}
                 </p>
               </>
             ) : (
@@ -195,8 +192,8 @@ export function SourcesPage() {
           {schema.loading && !schema.data && <p className="hint" role="status">Loading target schema…</p>}
           <ul className="schema-chips">
             {schema.data?.map((attribute) => {
-              const mapped = knownSources.filter((source) => referenceForSource(source.name)?.some((column) => column.attribute === attribute.name));
-              const mappingNames = mapped.map((source) => `${source.name}: ${referenceForSource(source.name)?.find((column) => column.attribute === attribute.name)?.name}`);
+              const mapped = knownSources.filter((source) => columnsForSource(source)?.some((column) => column.attribute === attribute.name));
+              const mappingNames = mapped.map((source) => `${source.name}: ${columnsForSource(source)?.find((column) => column.attribute === attribute.name)?.name}`);
               return (
                 <li
                   key={attribute.name}
@@ -208,11 +205,11 @@ export function SourcesPage() {
               );
             })}
           </ul>
-          {knownSources.length !== sources.length && <p className="hint">Coverage includes the {knownSources.length} sources with bundled reference mappings.</p>}
+          {knownSources.length !== sources.length && <p className="hint">Coverage includes the {knownSources.length} sources with a known mapping.</p>}
         </section>
 
         {run && (
-          <Link className="button primary block" to={runPagePath(run.run_id, "review", threshold ?? run.threshold)}>
+          <Link className="button primary block" to={runPagePath(run.run_id, "review", threshold)}>
             Review this run
           </Link>
         )}

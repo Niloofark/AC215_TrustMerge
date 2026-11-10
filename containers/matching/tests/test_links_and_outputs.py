@@ -1,5 +1,6 @@
 """Steps 5 to 7: the cutoff and one-to-one step, clusters, and the files fusion reads."""
 
+import argparse
 import hashlib
 import json
 from pathlib import Path
@@ -28,6 +29,22 @@ def test_each_record_keeps_only_its_strongest_link() -> None:
 def test_a_pair_at_the_cutoff_is_linked_and_one_below_it_is_not() -> None:
     pairs = _pairs([("a1", "b1", 0.5), ("a2", "b2", 0.4999), ("a3", "b3", 0.9)])
     assert _links(cli.one_to_one(pairs, cutoff=0.5)) == {("a1", "b1"), ("a3", "b3")}
+
+
+def test_tied_scores_link_the_same_records_whatever_the_input_order() -> None:
+    # Rounded to 6 decimals, many scores tie (on the benchmark, 16,236 records have two partners at one score). The
+    # links must not depend on how a sort orders those ties, which differs between machines: ties go by record ID
+    n = 1500
+    rows = [(f"a{i:04d}", f"b{(i * 7 + k) % n:04d}", 0.5) for i in range(n) for k in (0, 1)]
+    pairs = _pairs(rows)
+    # The greedy step by hand: highest score first, then record IDs; a pair is kept if neither record is linked yet
+    expected, used = set(), set()
+    for a, b, _ in sorted(rows, key=lambda r: (-r[2], r[0], r[1])):
+        if a not in used and b not in used:
+            expected.add((a, b))
+            used |= {a, b}
+    for seed in range(3):
+        assert _links(cli.one_to_one(pairs.sample(frac=1, random_state=seed), cutoff=0.1)) == expected, seed
 
 
 def test_nothing_at_or_above_the_cutoff_gives_no_links() -> None:
@@ -71,29 +88,61 @@ def test_without_links_every_record_is_its_own_cluster() -> None:
     assert membership["cluster_id"].tolist() == ["c00000", "c00001", "c00002"]
 
 
-def test_outputs_use_fusions_column_names_and_record_where_they_came_from(
-        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_manifest_records_settings_and_file_hashes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("GIT_SHA", "abc123")
-    source = tmp_path / "forbes.csv"
+    source, schema = tmp_path / "forbes.csv", tmp_path / "schema.json"
     source.write_text("record_id,source\nf1,forbes\n")
-    pairs = pd.DataFrame({"id1": ["d2", "d1"], "id2": ["f1", "f2"], "score": [0.12345678, 0.9]})
-    membership = pd.DataFrame({"record_id": ["d1", "f2"], "source": ["dbpedia", "forbes"],
-                               "cluster_id": ["c00000", "c00000"]})
-    metrics = {"dbpedia__forbes": {"cutoff": 0.2, "links_after_one_to_one": 1}}
+    schema.write_text("{}")
     out = tmp_path / "out"
-    cli.write_outputs(out, pairs, membership, metrics, {}, [source], 0.2)
-
-    written = pd.read_csv(out / "pairs.csv")
-    # The names fusion reads with --clusters pipeline; sorted by record, probabilities to 6 decimals
-    assert written.columns.tolist() == ["record_id_l", "record_id_r", "match_probability"]
-    assert written.values.tolist() == [["d1", "f2", 0.9], ["d2", "f1", 0.123457]]
-    pd.testing.assert_frame_equal(pd.read_csv(out / "membership.csv"), membership)
-    assert json.loads((out / "metrics.json").read_text()) == metrics
+    out.mkdir()
+    for name in ("candidates.csv", "pairs.csv", "membership.csv", "metrics.json", "block.json", "score.json"):
+        (out / name).write_text(name)
+    args = argparse.Namespace(out_dir=out, schema=str(schema), normalized_dir=str(tmp_path), cutoff=0.2,
+                              borrowed_cutoff=0.6)
+    # The score stage's own settings come from score.json: it may have run with other options than cluster
+    cli.write_manifest(args, {"forbes": None}, {"cutoff": 0.1, "min_training_pairs": 50, "match_share": 0.5})
 
     manifest = json.loads((out / "manifest.json").read_text())
     assert manifest["git_sha"] == "abc123"
-    assert manifest["params"]["cutoff"] == 0.2
-    assert manifest["params"]["min_pair_probability"] == cli.MIN_PAIR_PROBABILITY
-    assert manifest["inputs"] == {str(source): hashlib.sha256(source.read_bytes()).hexdigest()}
+    assert {k: manifest["params"][k] for k in ("cutoff", "borrowed_cutoff", "score_cutoff", "min_training_pairs",
+                                               "match_share")} == {"cutoff": 0.2, "borrowed_cutoff": 0.6,
+                                                                   "score_cutoff": 0.1, "min_training_pairs": 50,
+                                                                   "match_share": 0.5}
+    assert manifest["inputs"] == {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in (schema, source)}
     assert manifest["outputs"] == {str(out / name): hashlib.sha256((out / name).read_bytes()).hexdigest()
-                                   for name in ("pairs.csv", "membership.csv", "metrics.json")}
+                                   for name in ("candidates.csv", "pairs.csv", "membership.csv", "metrics.json",
+                                                "block.json", "score.json")}
+
+
+def test_label_checks_count_true_pairs_and_non_matches_kept(tmp_path: Path) -> None:
+    labels = tmp_path / "labels"
+    labels.mkdir()
+    (labels / "a_2_b_val.csv").write_text("a1,b1,True\na2,b2,True\na3,b3,False\n")
+    (labels / "a_2_b_test.csv").write_text("a9,b9,True\n")  # the test split is never read
+    loaded = cli.load_labels(labels)
+    assert loaded == {frozenset({"a1", "b1"}): True, frozenset({"a2", "b2"}): True, frozenset({"a3", "b3"}): False}
+    kept = {frozenset({"b1", "a1"}), frozenset({"a3", "b3"}), frozenset({"a4", "b4"})}  # either order counts
+    assert cli.label_check("score", loaded, kept) == {
+        "true_pairs_kept": 1, "true_pairs": 2, "share": 0.5, "labelled_non_matches_kept": 1}
+    # No labels: no check, and matching runs as before
+    assert cli.load_labels(tmp_path / "missing") == {}
+    assert cli.label_check("score", {}, kept) is None
+
+
+def test_a_borrowed_link_never_gives_a_company_two_records_of_one_source() -> None:
+    raw = _sources(dbpedia=["d1", "d2"], forbes=["f1", "f2"], upload=["u1"])
+    trained = _pairs([("d1", "f1", 0.9), ("d2", "f2", 0.9)])
+    borrowed = pd.DataFrame({"id1": ["d1", "f2"], "id2": ["u1", "u1"], "score": [0.8, 0.7],
+                             "pair": ["dbpedia__upload", "forbes__upload"]})
+    accepted, dropped = cli.add_borrowed_links(raw, trained, borrowed)
+    # u1 joins d1's company (d1, f1); joining f2 as well would put f1 and f2 in one company
+    assert accepted[["id1", "id2"]].values.tolist() == [["d1", "u1"]]
+    assert dropped == {"forbes__upload": 1}
+
+
+def test_borrowed_links_may_join_records_of_different_sources() -> None:
+    raw = _sources(dbpedia=["d1"], forbes=["f1"], upload=["u1"])
+    borrowed = pd.DataFrame({"id1": ["d1", "f1"], "id2": ["u1", "u1"], "score": [0.8, 0.7],
+                             "pair": ["dbpedia__upload", "forbes__upload"]})
+    accepted, dropped = cli.add_borrowed_links(raw, _pairs([]), borrowed)
+    assert len(accepted) == 2 and dropped == {}

@@ -163,3 +163,61 @@ def test_a_pair_needs_names_on_both_sides() -> None:
     right = pd.DataFrame({"name": ["a", "b"], "country": ["x", "y"]})
     with pytest.raises(ValueError, match="'name'"):
         cli.build_pair_settings(left, right, {"name": "text", "country": "category"})
+
+
+def test_candidates_are_the_pairs_whose_names_share_a_word() -> None:
+    left = cli.prepare(pd.DataFrame({"record_id": ["l1", "l2", "l3"], "source": "a",
+                                     "name": ["Toyota Motor", "Gannett Co.", "Exelon"]}), {"name": "text"})
+    right = cli.prepare(pd.DataFrame({"record_id": ["r1", "r2"], "source": "b",
+                                      "name": ["Toyota Industries Motor", "Gannett"]}), {"name": "text"})
+    # Two shared words still give one pair; Exelon shares nothing
+    assert cli.candidate_pairs(left, right).values.tolist() == [["l1", "r1"], ["l2", "r2"]]
+
+
+def test_the_category_mismatch_rate_comes_from_identical_names() -> None:
+    names = [f"company {i}" for i in range(40)]
+    left = pd.DataFrame({"name": names, "country": ["x"] * 40})
+    # 4 of the 40 identical-name pairs disagree on country
+    right = pd.DataFrame({"name": names, "country": ["y"] * 4 + ["x"] * 36})
+    assert cli.same_name_mismatch_rate(left, right, "country") == pytest.approx(0.1)
+    # Too few identical names to measure: EM learns it instead
+    assert cli.same_name_mismatch_rate(left[:10], right[:10], "country") is None
+    # Never 0 or 1, so neither level becomes proof on its own
+    assert cli.same_name_mismatch_rate(left, left, "country") == 0.01
+
+
+def test_a_measured_mismatch_rate_is_fixed_in_the_category_levels() -> None:
+    levels = cli.comparison("x", "category", mismatch_rate=0.1).get_comparison("duckdb").as_dict()
+    fixed = {level["label_for_charts"]: (level.get("m_probability"), level.get("fix_m_probability"))
+             for level in levels["comparison_levels"]}
+    assert fixed["Exact match on x"] == (pytest.approx(0.9), True)
+    assert fixed["All other comparisons"] == (pytest.approx(0.1), True)
+
+
+def test_pair_settings_measure_each_category_from_identical_names() -> None:
+    names = [f"company {i}" for i in range(40)]
+    left = pd.DataFrame({"name": names, "country": ["x"] * 40})
+    right = pd.DataFrame({"name": names, "country": ["y"] * 8 + ["x"] * 32})
+    settings = cli.build_pair_settings(left, right, {"name": "text", "country": "category"})
+    assert settings["category_mismatch_rates"] == {"country": pytest.approx(0.2)}
+
+
+@pytest.mark.parametrize(("pairs", "untrained", "error", "minimum", "verdict"), [
+    ([312, 7750], 0, None, 100, None),
+    ([150, None], 0, None, 100, None),  # no shared category: one training pass
+    ([3, 40], 0, None, 100, "training pass 1 saw 3 pairs (fewer than 100)"),
+    ([150, 40], 0, None, 100, "training pass 2 saw 40 pairs (fewer than 100)"),
+    ([150, 150], 2, None, 100, "2 comparison levels untrained"),
+    (None, None, "EMTrainingException: no record pairs", 100, "Splink stopped: EMTrainingException: no record pairs"),
+    ([3, 40], 2, None, 0, None),  # 0: the size checks are off, as for the 12-company test sources
+    (None, None, "boom", 0, "Splink stopped: boom"),
+])
+def test_training_verdict(pairs, untrained, error, minimum, verdict) -> None:
+    assert cli.training_verdict(pairs, untrained, error, minimum) == verdict
+
+
+def test_untrained_levels_are_levels_without_m_or_u() -> None:
+    model = {"comparisons": [{"comparison_levels": [
+        {"is_null_level": True}, {"m_probability": 0.9, "u_probability": 0.1},
+        {"u_probability": 0.2}, {"m_probability": 0.1}]}]}
+    assert cli.untrained_levels(model) == 2

@@ -1,11 +1,11 @@
 #!/bin/bash
-# Run the project's checks, the same ones CI and the pre-push hook run, inside each part's development
+# Run the project's checks, the same ones CI runs, inside each part's development
 # container (containers/<part>/docker-shell.sh). Runs from any folder and needs only Docker.
 # Stops at the first failing check.
 if [ -z "$BASH_VERSION" ]; then exec bash "$0" "$@"; fi  # started as `sh check.sh`
 set -eo pipefail
 
-ALL_PARTS="ingestion matching fusion evaluation api frontend compose"
+ALL_PARTS="ingestion matching fusion evaluation ml-workflow api frontend compose"
 
 usage() {
     cat >&2 <<EOF
@@ -24,7 +24,7 @@ cd "$ROOT"
 check() {
     echo "== $1" >&2
     case "$1" in
-        ingestion | matching | fusion | evaluation)
+        ingestion | matching | fusion | evaluation | ml-workflow)
             "containers/$1/docker-shell.sh" bash -c "uv lock --check && pytest -q" ;;
         api)
             containers/api/docker-shell.sh bash -c \

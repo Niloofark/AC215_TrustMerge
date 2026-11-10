@@ -1,7 +1,8 @@
 #!/bin/bash
 # Build the fusion dev image and run it with the repo mounted at /repo, starting in /repo/containers/fusion.
 # This folder is also at /app (the installed package points there) and the repo's data/ folder at /data.
-# data/raw and the repo's .git and .githooks are read-only in the container.
+# data/raw is read-only in the container. The shell can commit, push and open pull requests; its home
+# folder is the trustmerge-devhome Docker volume, shared by every part's shell, which keeps your logins.
 # No arguments: open a shell. Arguments: run them as a one-off command, e.g.
 #   ./docker-shell.sh fusion-run --method naive  |  ./docker-shell.sh pytest -q
 # Works from any folder. PLATFORM=linux/amd64 builds for Intel, like the course VM (emulated, so slower, on ARM).
@@ -41,10 +42,8 @@ RUN_ARGS=(--rm "${PLATFORM_ARGS[@]}" --network "$NETWORK"
     -v "$REPO_DIR/data/raw":/data/raw:ro
     -w /repo/containers/fusion
     -e GIT_SHA="$GIT_SHA")
-# Read-only in the container: the source data, and Git's settings and hooks, which run on your computer.
-for path in data/raw .git .githooks; do
-    if [ -e "$REPO_DIR/$path" ]; then RUN_ARGS+=(-v "$REPO_DIR/$path:/repo/$path:ro"); fi
-done
+# Read-only in the container: the source data.
+if [ -e "$REPO_DIR/data/raw" ]; then RUN_ARGS+=(-v "$REPO_DIR/data/raw:/repo/data/raw:ro"); fi
 # W&B experiment tracking (fusion-train --wandb): only the WANDB_* settings from the repo's git-ignored .env are
 # passed in, by name, so the key never appears on the command line. A value already set in your shell wins.
 if [ -f "$REPO_DIR/.env" ]; then
@@ -61,6 +60,17 @@ if [ -t 0 ] && [ -t 1 ]; then RUN_ARGS+=(-it); fi  # no terminal in CI or when o
 # still run while the shell is open.
 if [ "$#" -eq 0 ]; then
     RUN_ARGS+=(--name trustmerge-fusion-dev)
+    # The shell's home folder is the trustmerge-devhome volume, shared by every part's shell, so your GitHub and
+    # Claude Code logins and Git settings are kept. Shells built with PLATFORM get their own volume, because the
+    # programs kept there, such as VS Code's server, are built for one processor type. Commits use the Git name
+    # and email set on your computer.
+    DEVHOME_VOLUME=trustmerge-devhome
+    if [ -n "$PLATFORM" ]; then DEVHOME_VOLUME="trustmerge-devhome-${PLATFORM//\//-}"; fi
+    RUN_ARGS+=(-v "$DEVHOME_VOLUME":/devhome -e HOME=/devhome)
+    GIT_NAME="$(git -C "$REPO_DIR" config user.name 2>/dev/null || true)"
+    GIT_EMAIL="$(git -C "$REPO_DIR" config user.email 2>/dev/null || true)"
+    if [ -n "$GIT_NAME" ]; then RUN_ARGS+=(-e GIT_AUTHOR_NAME="$GIT_NAME" -e GIT_COMMITTER_NAME="$GIT_NAME"); fi
+    if [ -n "$GIT_EMAIL" ]; then RUN_ARGS+=(-e GIT_AUTHOR_EMAIL="$GIT_EMAIL" -e GIT_COMMITTER_EMAIL="$GIT_EMAIL"); fi
     set -- bash  # with no arguments the entrypoint would run the default pipeline step
 fi
 

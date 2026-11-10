@@ -1,3 +1,5 @@
+import type { SourceCount } from "../api/client";
+
 /**
  * Reference metadata from data/raw/madi/use cases/companies/base/input/data
  * and data/normalized/schema_mapping.csv. Examples are the first two distinct
@@ -44,4 +46,11 @@ const sourceCatalog: Record<string, SourceReference[]> = {
 export function referenceForSource(name: string): SourceReference[] | undefined {
   const key = name.toLowerCase().replace(/\.csv$/, "");
   return Object.hasOwn(sourceCatalog, key) ? sourceCatalog[key] : undefined;
+}
+
+/** The columns to show for a run's source: the ones a source added through the upload pipeline came with (and the
+ * attribute each was mapped to, without examples), else the bundled MaDI reference, else none. */
+export function columnsForSource(source: SourceCount): SourceReference[] | undefined {
+  if (source.columns?.length) return source.columns.map((column) => ({ name: column.name, attribute: column.attribute, examples: [] }));
+  return referenceForSource(source.name);
 }

@@ -28,14 +28,22 @@ log = logging.getLogger(__name__)
 CANDIDATE_COLUMNS = ["cluster_id", "attribute", "record_id", "source", "value", "source_date", "match_probability"]
 
 
+# Files in the normalized folder that aren't sources
+NOT_SOURCES = {"schema_mapping.csv"}
+
+
 def load_normalized(normalized_dir: str | Path) -> pd.DataFrame:
-    """All normalized source tables stacked: record_id, source, <attributes>."""
-    frames = []
+    """All normalized source tables stacked: record_id, source, <attributes>.
+
+    The benchmark sources first, in SOURCES order, then every other CSV in the folder by name: a source added by
+    the upload pipeline. With only the benchmark sources the result is as before."""
+    folder = Path(normalized_dir)
     for source in SOURCES:
-        path = Path(normalized_dir) / f"{source}.csv"
-        if not path.is_file():
-            log.warning("normalized table missing: %s", path)
-            continue
+        if not (folder / f"{source}.csv").is_file():
+            log.warning("normalized table missing: %s", folder / f"{source}.csv")
+    added = sorted(p for p in folder.glob("*.csv") if p.stem not in SOURCES and p.name not in NOT_SOURCES)
+    frames = []
+    for path in [folder / f"{s}.csv" for s in SOURCES if (folder / f"{s}.csv").is_file()] + added:
         df = pd.read_csv(path, dtype=str, keep_default_na=False)
         missing = {"record_id", "source"} - set(df.columns)
         if missing:

@@ -1336,7 +1336,7 @@
                             "unresolved"
                         ],
                         "title": "Fusion Decision",
-                        "description": "The run's own label for the cell when the reviewer acted, at the default threshold."
+                        "description": "The run's own label for the cell when the reviewer acted, at its default threshold."
                     },
                     "reviewer": {
                         "type": "string",
@@ -1737,7 +1737,40 @@
                     "threshold": {
                         "type": "number",
                         "title": "Threshold",
-                        "description": "In /runs: the server's default threshold. In /runs/{id}: the threshold applied."
+                        "description": "In /runs: the run's default threshold (its run.json `threshold`, else the server's default). In /runs/{id}: the threshold applied."
+                    },
+                    "default_threshold": {
+                        "type": "number",
+                        "title": "Default Threshold",
+                        "description": "The run's own default threshold, applied when a request passes none (see `threshold`)."
+                    },
+                    "added_source": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Added Source",
+                        "description": "The source the upload pipeline added to make this run, if it did."
+                    },
+                    "started_from": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "enum": [
+                                    "app",
+                                    "terminal"
+                                ]
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Started From",
+                        "description": "Where that upload run was started."
                     }
                 },
                 "type": "object",
@@ -1750,7 +1783,8 @@
                     "n_entities",
                     "n_cells",
                     "confidence_source",
-                    "threshold"
+                    "threshold",
+                    "default_threshold"
                 ],
                 "title": "RunInfo"
             },
@@ -1802,7 +1836,40 @@
                     "threshold": {
                         "type": "number",
                         "title": "Threshold",
-                        "description": "In /runs: the server's default threshold. In /runs/{id}: the threshold applied."
+                        "description": "In /runs: the run's default threshold (its run.json `threshold`, else the server's default). In /runs/{id}: the threshold applied."
+                    },
+                    "default_threshold": {
+                        "type": "number",
+                        "title": "Default Threshold",
+                        "description": "The run's own default threshold, applied when a request passes none (see `threshold`)."
+                    },
+                    "added_source": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Added Source",
+                        "description": "The source the upload pipeline added to make this run, if it did."
+                    },
+                    "started_from": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "enum": [
+                                    "app",
+                                    "terminal"
+                                ]
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Started From",
+                        "description": "Where that upload run was started."
                     },
                     "attributes": {
                         "items": {
@@ -1855,6 +1922,7 @@
                     "n_cells",
                     "confidence_source",
                     "threshold",
+                    "default_threshold",
                     "attributes",
                     "sources",
                     "counts",
@@ -1896,6 +1964,33 @@
                 ],
                 "title": "SchemaAttribute"
             },
+            "SourceColumn": {
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "title": "Name",
+                        "description": "The column's name in the source's CSV."
+                    },
+                    "attribute": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Attribute",
+                        "description": "The attribute it was mapped to (\"id\" for record IDs)."
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "name",
+                    "attribute"
+                ],
+                "title": "SourceColumn"
+            },
             "SourceCount": {
                 "properties": {
                     "name": {
@@ -1905,6 +2000,21 @@
                     "n_records": {
                         "type": "integer",
                         "title": "N Records"
+                    },
+                    "columns": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/SourceColumn"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Columns",
+                        "description": "For the source a run added with the upload pipeline: its columns and their attributes."
                     }
                 },
                 "type": "object",

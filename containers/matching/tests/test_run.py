@@ -2,6 +2,7 @@
 
 import json
 import logging
+import shutil
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -77,7 +78,11 @@ def normalized(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def _match(normalized: Path, schema: Path, out: Path, *options: str) -> Path:
-    cli.main(["--normalized-dir", str(normalized), "--schema", str(schema), "--out-dir", str(out), *options])
+    # No labelled pairs here, so the read-only checks are skipped. The 12-company sources are far too small for
+    # the size checks (they leave some levels untrained): 0 turns them off, so these tests run matching as it ran
+    # before the checks
+    cli.main(["--normalized-dir", str(normalized), "--schema", str(schema), "--out-dir", str(out),
+              "--labels-dir", str(out / "no-labels"), "--min-training-pairs", "0", *options])
     return out
 
 
@@ -105,15 +110,24 @@ def test_each_company_ends_up_in_one_cluster_and_the_rest_alone(run: Path) -> No
 def test_pairs_put_the_first_source_on_the_left(run: Path) -> None:
     pairs = pd.read_csv(run / "pairs.csv", dtype={"record_id_l": str, "record_id_r": str})
     assert pairs.columns.tolist() == ["record_id_l", "record_id_r", "match_probability"]
-    assert pairs["match_probability"].between(cli.MIN_PAIR_PROBABILITY, 1).all()
+    assert pairs["match_probability"].between(cli.DEFAULT_CUTOFF, 1).all()
+    # Fusion reads the probabilities rounded to 6 decimals
+    text = (run / "pairs.csv").read_text().splitlines()[1:]
+    assert all(len(line.rsplit(",", 1)[1].partition(".")[2]) <= 6 for line in text)
     source = pd.read_csv(run / "membership.csv", dtype=str).set_index("record_id")["source"]
     sides = set(zip(pairs["record_id_l"].map(source), pairs["record_id_r"].map(source)))
     # Sources are paired in alphabetical order, and each pair's left record comes from the first source
     assert sides == {("dbpedia", "forbes"), ("dbpedia", "fullcontact"), ("forbes", "fullcontact")}
 
 
+def _pair_metrics(out: Path) -> dict:
+    metrics = json.loads((out / "metrics.json").read_text())
+    metrics.pop("validation_checks")
+    return metrics
+
+
 def test_each_pair_compares_the_columns_both_sources_have(run: Path) -> None:
-    metrics = json.loads((run / "metrics.json").read_text())
+    metrics = _pair_metrics(run)
     compared = {pair: m["compared_columns"] for pair, m in metrics.items()}
     # In schema order
     assert compared == {"dbpedia__forbes": ["name", "country", "industry", "assets", "revenue"],
@@ -123,13 +137,14 @@ def test_each_pair_compares_the_columns_both_sources_have(run: Path) -> None:
 
 
 def test_one_to_one_leaves_one_link_per_shared_company(run: Path) -> None:
-    metrics = json.loads((run / "metrics.json").read_text())
+    metrics = _pair_metrics(run)
     pairs = pd.read_csv(run / "pairs.csv", dtype=str)
     source = pd.read_csv(run / "membership.csv", dtype=str).set_index("record_id")["source"]
     written = (pairs["record_id_l"].map(source) + "__" + pairs["record_id_r"].map(source)).value_counts()
     for pair, m in metrics.items():
         assert m["cutoff"] == cli.DEFAULT_CUTOFF
-        assert m["candidate_pairs_written"] == written[pair]
+        assert m["pairs_at_or_above_cutoff"] == written[pair]
+        assert m["candidate_pairs"] >= written[pair]
         # Twelve companies are in both sources of every pair
         assert m["links_after_one_to_one"] == len(COMPANIES), pair
     # Toyota Industries scores against FullContact's Toyota Motor, so it is a candidate there; one-to-one drops it
@@ -142,12 +157,107 @@ def test_the_cutoff_decides_which_pairs_can_link(run: Path, normalized: Path, sc
     assert pairs["match_probability"].max() < 1  # so a cutoff of 1 links nothing
     out = _match(normalized, schema, normalized.parent / "cutoff_1", "--cutoff", "1")
     assert all(len(cluster) == 1 for cluster in _clusters(out))
-    metrics = json.loads((out / "metrics.json").read_text())
+    metrics = _pair_metrics(out)
     assert {pair: (m["cutoff"], m["links_after_one_to_one"]) for pair, m in metrics.items()} == {
         "dbpedia__forbes": (1.0, 0), "dbpedia__fullcontact": (1.0, 0), "forbes__fullcontact": (1.0, 0)}
 
 
 def test_a_rerun_gives_the_same_files(run: Path, normalized: Path, schema: Path) -> None:
     again = _match(normalized, schema, normalized.parent / "again")
-    for name in ("pairs.csv", "membership.csv", "metrics.json"):
+    for name in ("candidates.csv", "pairs.csv", "membership.csv", "metrics.json"):
         assert (again / name).read_bytes() == (run / name).read_bytes(), name
+
+
+def test_the_stages_one_at_a_time_write_what_all_writes(run: Path, normalized: Path, schema: Path) -> None:
+    out = normalized.parent / "stages"
+    for stage in ("block", "score", "cluster"):
+        _match(normalized, schema, out, stage)
+    for name in ("candidates.csv", "pairs.csv", "membership.csv", "metrics.json"):
+        assert (out / name).read_bytes() == (run / name).read_bytes(), name
+
+
+def test_cluster_alone_tries_a_stricter_cutoff_but_not_a_looser_one(run: Path, normalized: Path, schema: Path) -> None:
+    out = normalized.parent / "recluster"
+    _match(normalized, schema, out)
+    scored = (out / "pairs.csv").read_bytes()
+    # A stricter cutoff reuses the scored pairs: pairs.csv is untouched, and nothing links at 1
+    _match(normalized, schema, out, "cluster", "--cutoff", "1")
+    assert (out / "pairs.csv").read_bytes() == scored
+    assert all(len(cluster) == 1 for cluster in _clusters(out))
+    # A looser one needs pairs that were never written
+    with pytest.raises(ValueError, match="rerun `python cli.py score --cutoff 0.0001`"):
+        _match(normalized, schema, out, "cluster", "--cutoff", "0.0001")
+
+
+@pytest.mark.parametrize(("ran", "stage", "earlier"), [(("block",), "score", "block"),
+                                                      (("block", "score"), "cluster", "score")])
+def test_a_stage_refuses_sources_that_changed_since_the_stage_before(
+        ran: tuple[str, ...], stage: str, earlier: str, normalized: Path, schema: Path, tmp_path: Path,
+        restore_logging: None) -> None:
+    folder = tmp_path / "normalized"
+    shutil.copytree(normalized, folder)
+    out = tmp_path / "out"
+    for step in ran:
+        _match(folder, schema, out, step)
+    # A source changes (re-ingested, or an upload added) between the stages
+    forbes = folder / "forbes.csv"
+    forbes.write_text(forbes.read_text() + "forbes_99,forbes,Acme Corp,United States,Retail,,\n")
+    with pytest.raises(ValueError, match=f"changed since `{earlier}` ran: rerun `python cli.py {earlier}`"):
+        _match(folder, schema, out, stage)
+
+
+def test_score_removes_models_of_pairs_that_no_longer_exist(run: Path, normalized: Path, schema: Path,
+                                                             tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    shutil.copytree(run, out)
+    (out / "models" / "dbpedia__upload.json").write_text("{}")  # from a run with an upload source
+    _match(normalized, schema, out, "score")
+    assert sorted(p.name for p in (out / "models").iterdir()) == [
+        "dbpedia__forbes.json", "dbpedia__fullcontact.json", "forbes__fullcontact.json"]
+
+
+def test_a_score_that_fails_keeps_the_earlier_models(run: Path, normalized: Path, schema: Path, tmp_path: Path,
+                                                      monkeypatch: pytest.MonkeyPatch) -> None:
+    out = tmp_path / "out"
+    shutil.copytree(run, out)
+    before = sorted(p.name for p in (out / "models").iterdir())
+    assert before  # otherwise an empty folder would pass
+
+    def broken(*args, **kwargs):
+        raise KeyError("compared_columns")
+
+    monkeypatch.setattr(cli, "train_and_score", broken)
+    with pytest.raises(KeyError):
+        _match(normalized, schema, out, "score")
+    assert sorted(p.name for p in (out / "models").iterdir()) == before
+
+
+def test_a_stage_without_the_earlier_files_says_which_to_run(normalized: Path, schema: Path) -> None:
+    with pytest.raises(FileNotFoundError, match="run the earlier stage first"):
+        _match(normalized, schema, normalized.parent / "empty", "score")
+
+
+def test_metrics_record_how_each_pair_was_trained(run: Path) -> None:
+    pairs = {p: m for p, m in json.loads((run / "metrics.json").read_text()).items() if "__" in p}
+    assert len(pairs) == 3
+    for pair, m in pairs.items():
+        assert m["mode"] == "trained", pair
+        assert m["reason"] is None
+        assert len(m["training_pairs"]) == 2 and all(n > 0 for n in m["training_pairs"]), pair
+        assert 0 < m["prior"] < 1
+        assert isinstance(m["untrained_levels"], int)
+
+
+def test_no_trainable_pair_stops_with_a_clear_message(normalized: Path, schema: Path, tmp_path: Path,
+                                                       restore_logging: None) -> None:
+    with pytest.raises(ValueError, match="no pair of sources could be trained: dbpedia__forbes: training pass 1"):
+        cli.main(["--normalized-dir", str(normalized), "--schema", str(schema), "--out-dir", str(tmp_path / "o"),
+                  "--min-training-pairs", "1000"])
+
+
+def test_the_manifest_records_every_setting_that_decides_the_links(run: Path) -> None:
+    params = json.loads((run / "manifest.json").read_text())["params"]
+    assert params["cutoff"] == cli.DEFAULT_CUTOFF
+    assert params["min_training_pairs"] == 0  # the tests' value
+    assert params["borrowed_cutoff"] == cli.DEFAULT_BORROWED_CUTOFF
+    assert params["match_share"] == cli.DEFAULT_MATCH_SHARE
