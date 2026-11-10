@@ -16,7 +16,8 @@ The tuned rules still pick each value (option B, decided 6 Nov); the model gives
 tuned_rules.json is copied into the model folder, so `fusion-run --method calibrated --model <folder>` has
 everything it needs: rules, model and frozen thresholds.
 
-Outputs in <out> (default <run>/model/): model.joblib, model.json, tuned_rules.json, metrics.json,
+Outputs in <out> (default <run>/model/): model.joblib, model.json, tuned_rules.json, schema/ (value checks for
+serving), metrics.json,
 oof_candidates.csv, oof_cells.csv, curve.csv, curve_rules_pick.csv, reliability.csv, coefficients.csv, and
 reliability.png when matplotlib is installed.
 """
@@ -39,7 +40,8 @@ import pandas as pd
 
 from . import __version__
 from .agreement import accuracy_coverage_curve, bootstrap_ratio, threshold_for_tolerance
-from .config import MADI_COMMIT, SEED, TOLERANCES
+from .benchmark_adapter import task_dir
+from .config import DEFAULT_BENCH, MADI_COMMIT, SEED, TOLERANCES
 from .model import (
     CATEGORICAL,
     KINDS,
@@ -120,6 +122,22 @@ def compare(cells: pd.DataFrame, n_boot: int) -> dict:
     return out
 
 
+SCHEMA_FILES = ("target_schema.json", "CLDR_Country_Taxonomy.csv", "GICS_Industry_Taxonomy.csv")
+
+
+def copy_schema(bench: str | Path, dest: Path) -> bool:
+    """Copy the benchmark's value checks into the model folder, so serving needs only that folder."""
+    try:
+        src = task_dir(bench) / "input" / "schemamatching"
+    except FileNotFoundError:
+        log.warning("MaDI-Bench not found at %s: the model folder has no schema files", bench)
+        return False
+    dest.mkdir(parents=True, exist_ok=True)
+    for name in SCHEMA_FILES:
+        shutil.copyfile(src / name, dest / name)
+    return True
+
+
 def git_sha() -> str | None:
     """The commit of the code (GIT_SHA from docker-shell.sh, else git), recorded with each W&B run."""
     if os.environ.get("GIT_SHA"):
@@ -160,7 +178,8 @@ def save_plot(table: pd.DataFrame, path: Path) -> bool:
 
 
 def train(run_dir: str | Path, out_dir: str | Path | None = None, kind: str = "logreg", folds: int = N_FOLDS,
-          tolerance: float = DEFAULT_TOLERANCE, seed: int = SEED, n_boot: int = 2000, use_wandb: bool = False) -> dict:
+          tolerance: float = DEFAULT_TOLERANCE, seed: int = SEED, n_boot: int = 2000, use_wandb: bool = False,
+          bench: str | Path = DEFAULT_BENCH) -> dict:
     run_dir = Path(run_dir)
     out = Path(out_dir) if out_dir else run_dir / "model"
     out.mkdir(parents=True, exist_ok=True)
@@ -201,6 +220,7 @@ def train(run_dir: str | Path, out_dir: str | Path | None = None, kind: str = "l
     coefs = model.coefficients()
     if len(coefs):
         coefs.rename("weight").to_csv(out / "coefficients.csv", index_label="input")
+    copy_schema(bench, out / "schema")
     if (run_dir / "tuned_rules.json").is_file():
         shutil.copyfile(run_dir / "tuned_rules.json", out / "tuned_rules.json")
     else:
@@ -264,6 +284,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--folds", type=int, default=N_FOLDS)
     ap.add_argument("--tolerance", type=float, choices=TOLERANCES, default=DEFAULT_TOLERANCE)
     ap.add_argument("--seed", type=int, default=SEED)
+    ap.add_argument("--bench", default=DEFAULT_BENCH, help="MaDI-Bench folder (schema files copied into the model)")
     ap.add_argument("--n-boot", type=int, default=2000)
     ap.add_argument("--wandb", action="store_true",
                     help="log the run to Weights & Biases (WANDB_API_KEY, WANDB_ENTITY, WANDB_PROJECT from the environment)")
@@ -275,4 +296,4 @@ def cli(argv: list[str] | None = None) -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     a = parse_args(argv)
     np.seterr(over="ignore")
-    train(a.run, a.out, a.model, a.folds, a.tolerance, a.seed, a.n_boot, use_wandb=a.wandb)
+    train(a.run, a.out, a.model, a.folds, a.tolerance, a.seed, a.n_boot, use_wandb=a.wandb, bench=a.bench)

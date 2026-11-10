@@ -83,7 +83,12 @@ class SchemaChecks:
 
     @classmethod
     def from_bench(cls, bench: str | Path) -> SchemaChecks:
-        folder = task_dir(bench) / "input" / "schemamatching"
+        return cls.from_folder(task_dir(bench) / "input" / "schemamatching")
+
+    @classmethod
+    def from_folder(cls, folder: str | Path) -> SchemaChecks:
+        """target_schema.json, CLDR_Country_Taxonomy.csv and GICS_Industry_Taxonomy.csv in one folder."""
+        folder = Path(folder)
         schema = json.loads((folder / "target_schema.json").read_text(encoding="utf-8"))
         country_cols = ["Country Name", "Country Short Name", "Country Variant Name"]
         countries = {row[c].strip() for row in _read_csv(folder / "CLDR_Country_Taxonomy.csv")
