@@ -40,7 +40,7 @@ They show where true pairs drop out, for example on the Companies validation pai
 ```
 check (validation labels, not used to match): block keeps 319 of 335 true pairs (0.952); 146 labelled non-matches
 check (validation labels, not used to match): score keeps 318 of 335 true pairs (0.949); 128 labelled non-matches
-check (validation labels, not used to match): cluster (same cluster) keeps 294 of 335 true pairs (0.878); 13 labelled non-matches
+check (validation labels, not used to match): cluster (same cluster) keeps 295 of 335 true pairs (0.881); 9 labelled non-matches
 ```
 
 Options (each has a default that works inside the container):
@@ -136,19 +136,23 @@ Same normalized data:
 | Version | Recall | Labelled non-matches in one cluster |
 |---|---|---|
 | MS2 (EM learns every weight, cutoff 0.01) | 0.806 (270) | 10 |
-| Categories measured, cutoff 0.01 | 0.851 (285) | 12 |
-| **Categories measured, cutoff 0.001 (default)** | **0.878 (294)** | 13 |
+| Categories measured, cutoff 0.01 | 0.860 (288) | 8 |
+| **Categories measured, cutoff 0.001 (default)** | **0.881 (295)** | 9 |
+
+The last two rows break tied scores by record ID in the one-to-one step (step 5). Measured before that, with
+PyDI's own tie order on a Mac, they were 0.851 (285) with 12 and 0.878 (294) with 13; the MS2 row is from then.
 
 The default cutoff is 0.001, chosen on these validation pairs (`score --cutoff 0.001`, then `cluster` at each
 cutoff); the test pairs are scored once, at the end, with it fixed:
 
 | Cutoff | 0.001 | 0.01 | 0.05 | 0.2 |
 |---|---|---|---|---|
-| Recall | 0.878 | 0.851 | 0.815 | 0.761 |
-| Labelled non-matches in one cluster | 13 | 12 | 5 | 3 |
+| Recall | 0.881 | 0.860 | 0.821 | 0.761 |
+| Labelled non-matches in one cluster | 9 | 8 | 5 | 4 |
 
-- 14,016 records in 10,543 clusters, 2,021 of them with more than one record (cutoff 0.001; 11,055 and 2,008 at 0.01).
-  The lower cutoff adds about 550 links, so some clusters grow by chaining; fusion's evaluation shows whether that helps.
+- 14,016 records in 10,554 clusters, 2,019 of them with more than one record (cutoff 0.001; 11,061 and 2,003 at 0.01).
+  The lower cutoff adds 549 links (3,712 against 3,163), so some clusters grow by chaining; fusion's evaluation shows
+  whether that helps.
 - MaDI's labels only cover a sample of pairs, so wrong links outside it aren't counted here; fusion's
   evaluation shows their effect. The test pairs are not read.
 - MaDI has no labelled pairs for DBpedia↔FullContact, so that pair isn't checked.
@@ -192,6 +196,11 @@ all of them as the `Matching (pytest)` job.
 ## Known gaps / next steps
 
 - The 0.001 cutoff was picked on the validation pairs, so validation numbers at it are in-sample.
+- Most scores tie: pairs that agree on the same columns in the same way get exactly the same probability. The
+  one-to-one step breaks those ties by record ID, which is the same on every machine but arbitrary: it moved about
+  1,000 clusters compared with the machine's sort order, for better (validation non-matches 13 → 9) and for worse
+  (three extra wrong FullContact links in the [fallback evidence](../../docs/evidence/ms3-matching-fallback/README.md)).
+  A tie-break that uses the evidence, such as name similarity, would be better.
 - Blocking loses 16 true validation pairs whose names share no word. About 12 are renamed or acquired companies
   (France Telecom / Orange) that no name rule can catch.
 - A cluster can hold two records from the same source, as in MaDI. Sometimes that's right (DBpedia has duplicate
