@@ -236,7 +236,10 @@ case "$command" in
         # The source and origin as the run recorded them (the source name was normalized when the run started)
         read -r source started_from < <(python3 -c 'import json, sys
 info = json.load(open(sys.argv[1]))
-print(info["added_source"], info["started_from"])' "$work/cloud/run.json")
+if not info.get("added_source"):
+    sys.exit(f"{sys.argv[2]} has no added_source in run.json: not an upload run")
+print(info["added_source"], info.get("started_from") or "terminal")' "$work/cloud/run.json" "$run_id")
+        if [ -z "$source" ]; then exit 1; fi
         echo "== how the cloud run matched $source"
         python3 - "$work/cloud/metrics.json" "$source" <<'PY'
 import json
