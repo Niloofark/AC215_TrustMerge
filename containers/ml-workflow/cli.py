@@ -437,7 +437,7 @@ def main(argv=None):
 
             run_id = new_run_id(datetime.now(UTC), secrets.token_hex(2))
             prepare_work_folder(storage.Client(project=GCP_PROJECT), run_id, args.csv, args.source, args.mapping)
-            print(f"run {run_id}: input in gs://{GCS_BUCKET_NAME}/pipeline/{run_id}/input/")
+            print(f"run {run_id}, source {args.source}: input in gs://{GCS_BUCKET_NAME}/pipeline/{run_id}/input/")
             submit(path, f"trustmerge-upload-pipeline-{run_id}", job_id=run_id,
                    parameter_values={"run_id": run_id, "source_name": args.source, "started_from": "terminal"},
                    labels={"tm_pipeline": "upload", "tm_source": args.source, "tm_started_from": "terminal"})

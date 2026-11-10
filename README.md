@@ -472,7 +472,7 @@ pasting an excerpt for Gemini to extract, come after MS3
 ### Cloud and local runs
 
 ```bash
-scripts/deploy.sh local-check <run_id> <source>
+scripts/deploy.sh local-check <run_id>
 ```
 
 downloads a cloud upload run's inputs, the benchmark files and the model, reruns its three steps on this machine

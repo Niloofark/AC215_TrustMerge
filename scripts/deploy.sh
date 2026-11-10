@@ -37,7 +37,7 @@ Usage: scripts/deploy.sh <command>   (-h for this help)
   upload <csv> <source> [<mapping.csv>]
                            run the upload pipeline from the terminal with a new source (paths from the repo
                            root); without a mapping, Gemini maps its columns. The run lands in runs/upload-...
-  local-check <run_id> <source>
+  local-check <run_id>
                            rerun a cloud upload run's three steps on this machine with the same images and
                            inputs, and compare its fused.csv with the cloud one
   train                    run the training pipeline on Agent Platform with the images of this commit
@@ -219,8 +219,8 @@ case "$command" in
         if [ "$#" -eq 3 ]; then args+=(--mapping "/repo/$3"); fi
         ml_workflow python cli.py --upload_pipeline "${args[@]}" ;;
     local-check)
-        if [ "$#" -ne 2 ]; then usage; exit 2; fi
-        run_id="$1"; source="$2"; tag="$(image_tag)"
+        if [ "$#" -ne 1 ]; then usage; exit 2; fi
+        run_id="$1"; tag="$(image_tag)"
         model="$(sed -n 's/^UPLOAD_MODEL = "\(.*\)"$/\1/p' containers/ml-workflow/cli.py)"
         work="$(mktemp -d)"
         gcs="$work/gcs"
@@ -233,6 +233,10 @@ case "$command" in
         gcloud_run gcloud storage cp "gs://$RUNS_BUCKET/runs/$run_id/fused.csv" "gs://$RUNS_BUCKET/runs/$run_id/run.json" \
             "gs://$RUNS_BUCKET/pipeline/$run_id/matching/metrics.json" /out/cloud/
         unset GCLOUD_OUT_DIR
+        # The source and origin as the run recorded them (the source name was normalized when the run started)
+        read -r source started_from < <(python3 -c 'import json, sys
+info = json.load(open(sys.argv[1]))
+print(info["added_source"], info["started_from"])' "$work/cloud/run.json")
         echo "== how the cloud run matched $source"
         python3 - "$work/cloud/metrics.json" "$source" <<'PY'
 import json
@@ -243,8 +247,6 @@ for pair, m in sorted(json.load(open(sys.argv[1])).items()):
         donor = f" (borrowed from {m['borrowed_from']})" if m.get("borrowed_from") else ""
         print(f"  {pair}: {m['mode']}{donor}")
 PY
-        started_from="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["started_from"])' \
-            "$work/cloud/run.json")"
         echo "== rerunning the three steps locally with the images tagged $tag"
         # The values are arguments of bash -c, never part of its script
         commands="$(ml_workflow bash -c 'python cli.py --upload_pipeline --compile_only >/dev/null &&

@@ -88,7 +88,7 @@ Upload runs and their work folders (`runs/upload-*`, `pipeline/upload-*`) are de
 | `scripts/deploy.sh pipelines` | Builds and pushes the three images tagged with the commit, and uploads the compiled upload pipeline |
 | `scripts/deploy.sh train` | `--training_pipeline` |
 | `scripts/deploy.sh upload <csv> <source> [<mapping.csv>]` | `--upload_pipeline` |
-| `scripts/deploy.sh local-check <run_id> <source>` | Reruns a cloud upload run's steps locally and compares `fused.csv` |
+| `scripts/deploy.sh local-check <run_id>` | Reruns a cloud upload run's steps locally and compares `fused.csv` |
 
 ### Time limit
 
