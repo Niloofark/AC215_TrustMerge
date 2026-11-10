@@ -97,6 +97,10 @@ if [[ "$current" == *'"rule"'* && "$current" != *upload-* ]]; then
     echo "The bucket has other lifecycle rules: merge them by hand" >&2
     exit 1
 fi
-gcloud storage buckets update "$DATA_BUCKET" --lifecycle-file=<(printf '%s' "$LIFECYCLE")
+# A real file: gcloud in Cloud Shell cannot read a <(...) pipe
+rule_file="$(mktemp)"
+trap 'rm -f "$rule_file"' EXIT
+printf '%s' "$LIFECYCLE" > "$rule_file"
+gcloud storage buckets update "$DATA_BUCKET" --lifecycle-file="$rule_file"
 
 echo "owner setup done"
