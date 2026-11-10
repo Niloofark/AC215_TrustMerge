@@ -32,7 +32,14 @@ Usage: scripts/deploy.sh <command>   (-h for this help)
   bench                    upload the benchmark files the pipelines read (MaDI-Bench companies/base input,
                            SOURCE.md, the saved schema mapping) to gs://<runs bucket>/bench/; safe to rerun
   pipelines                build the ingestion, matching and fusion images for linux/amd64, tag them with the
-                           commit (-dirty when a container has uncommitted changes) and push them
+                           commit (-dirty when a container has uncommitted changes), push them, and upload the
+                           compiled upload pipeline to gs://<runs bucket>/pipeline/templates/<tag>.yaml
+  upload <csv> <source> [<mapping.csv>]
+                           run the upload pipeline from the terminal with a new source (paths from the repo
+                           root); without a mapping, Gemini maps its columns. The run lands in runs/upload-...
+  local-check <run_id> <source>
+                           rerun a cloud upload run's three steps on this machine with the same images and
+                           inputs, and compare its fused.csv with the cloud one
   train                    run the training pipeline on Agent Platform with the images of this commit
                            (ingestion, matching, fusion, features, then a Vertex AI training job logged in W&B)
 
@@ -59,10 +66,15 @@ require_key() {
 }
 
 # Run gcloud in its container as the service account. The key is mounted read-only and never printed;
-# the data folder is mounted read-only for upload-run.
+# the data folder is mounted read-only for upload-run. With GCLOUD_OUT_DIR set, that folder is mounted read-write
+# at /out and gcloud runs as you, so the files it downloads there belong to you.
 gcloud_run() {
     require_key
-    docker run --rm -i \
+    local out=()
+    if [ -n "$GCLOUD_OUT_DIR" ]; then
+        out=(-v "$GCLOUD_OUT_DIR":/out --user "$(id -u):$(id -g)" -e HOME=/tmp -e CLOUDSDK_CONFIG=/tmp/gcloud)
+    fi
+    docker run --rm -i ${out[@]+"${out[@]}"} \
         -v "$GOOGLE_APPLICATION_CREDENTIALS":/secrets/gcp-key.json:ro \
         -v "$ROOT/data":/data:ro \
         -e CLOUDSDK_CORE_PROJECT="$PROJECT" \
@@ -197,7 +209,58 @@ case "$command" in
         done
         docker logout "$REGISTRY_URL" >/dev/null
         trap - EXIT
-        echo "pushed the pipeline images with tag $tag" ;;
+        echo "pushed the pipeline images with tag $tag"
+        # The upload pipeline, compiled with this tag; the API submits it from the bucket (TM_PIPELINE_TEMPLATE)
+        ml_workflow bash -c "python cli.py --upload_pipeline --compile_only && \
+            gcloud storage cp compiled/upload_pipeline.yaml gs://$RUNS_BUCKET/pipeline/templates/$tag.yaml" ;;
+    upload)
+        if [ "$#" -lt 2 ] || [ "$#" -gt 3 ]; then usage; exit 2; fi
+        args=(--csv "/repo/$1" --source "$2")
+        if [ "$#" -eq 3 ]; then args+=(--mapping "/repo/$3"); fi
+        ml_workflow python cli.py --upload_pipeline "${args[@]}" ;;
+    local-check)
+        if [ "$#" -ne 2 ]; then usage; exit 2; fi
+        run_id="$1"; source="$2"; tag="$(image_tag)"
+        model="$(sed -n 's/^UPLOAD_MODEL = "\(.*\)"$/\1/p' containers/ml-workflow/cli.py)"
+        work="$(mktemp -d)"
+        gcs="$work/gcs"
+        mkdir -p "$gcs/trustmerge-data/pipeline/$run_id" "$gcs/trustmerge-data/runs" "$gcs/trustmerge-models" "$work/cloud"
+        echo "== downloading the run's inputs, the benchmark files, model $model and the cloud results (tag $tag)"
+        export GCLOUD_OUT_DIR="$work"
+        gcloud_run gcloud storage cp -r "gs://$RUNS_BUCKET/pipeline/$run_id/input" "/out/gcs/trustmerge-data/pipeline/$run_id/"
+        gcloud_run gcloud storage cp -r "gs://$RUNS_BUCKET/bench" /out/gcs/trustmerge-data/
+        gcloud_run gcloud storage cp -r "gs://trustmerge-models/$model" /out/gcs/trustmerge-models/
+        gcloud_run gcloud storage cp "gs://$RUNS_BUCKET/runs/$run_id/fused.csv" "gs://$RUNS_BUCKET/runs/$run_id/run.json" \
+            "gs://$RUNS_BUCKET/pipeline/$run_id/matching/metrics.json" /out/cloud/
+        unset GCLOUD_OUT_DIR
+        echo "== how the cloud run matched $source"
+        python3 - "$work/cloud/metrics.json" "$source" <<'PY'
+import json
+import sys
+
+for pair, m in sorted(json.load(open(sys.argv[1])).items()):
+    if sys.argv[2] in pair.split("__"):
+        donor = f" (borrowed from {m['borrowed_from']})" if m.get("borrowed_from") else ""
+        print(f"  {pair}: {m['mode']}{donor}")
+PY
+        started_from="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["started_from"])' \
+            "$work/cloud/run.json")"
+        echo "== rerunning the three steps locally with the images tagged $tag"
+        commands="$(ml_workflow bash -c "python cli.py --upload_pipeline --compile_only >/dev/null && \
+            python cli.py --local_commands --template compiled/upload_pipeline.yaml --run_id $run_id \
+                --source_name $source --started_from $started_from")"
+        registry_login
+        LOCAL_GCS="$gcs" bash -ec "$commands"
+        docker logout "$REGISTRY_URL" >/dev/null
+        trap - EXIT
+        local_fused="$gcs/trustmerge-data/runs/$run_id/fused.csv"
+        if diff <(sort "$work/cloud/fused.csv") <(sort "$local_fused") >"$work/fused.diff"; then
+            echo "fused.csv: identical ($(($(wc -l < "$local_fused") - 1)) rows)"
+        else
+            echo "fused.csv: differs (cloud < , local >):"
+            head -40 "$work/fused.diff"
+        fi
+        echo "local copies kept in $work" ;;
     train)
         if [ "$#" -gt 0 ]; then usage; exit 2; fi
         ml_workflow python cli.py --training_pipeline ;;

@@ -196,3 +196,18 @@ def test_main_reads_and_writes_the_given_folders(tmp_path):
     assert written.to_dict("records") == [{"record_id": "example:1", "source": "example", "name": "Example"}]
     manifest = json.loads((work / "normalized/manifest.json").read_text())
     assert all(key.startswith("data/") for key in manifest["inputs"])
+
+
+def test_relative_and_absolute_folders_can_be_mixed(tmp_path, monkeypatch):
+    bench_input = tmp_path / BASE_INPUT
+    shutil.copytree(REPO_DATA / "raw" / BASE_INPUT / "schemamatching", bench_input / "schemamatching")
+    shutil.copy(REPO_DATA / "raw/madi/SOURCE.md", tmp_path / "madi/SOURCE.md")
+    (tmp_path / "work/input/data").mkdir(parents=True)
+    (tmp_path / "work/input/data/example.csv").write_text("uri,company\nexample:1,Example Inc.\n")
+    pd.DataFrame([("example", "uri", "target_schema", "id"), ("example", "company", "target_schema", "name")],
+                 columns=["source_dataset", "source_column", "target_dataset", "target_column"]).to_csv(
+        tmp_path / "work/input/schema_mapping.csv", index=False)
+    monkeypatch.chdir(tmp_path / "work")
+    cli.main(["--input-dir", str(bench_input), "--data-dir", "input/data", "--mapping", "input/schema_mapping.csv",
+              "--output-dir", "normalized"])
+    assert (tmp_path / "work/normalized/example.csv").is_file()

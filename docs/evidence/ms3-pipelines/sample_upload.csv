@@ -1,0 +1,11 @@
+ref,company_name,hq_city,country,sector,founded_year,revenue_usd,ceo
+sample_upload:S01,Exelon Corporation,Chicago,United States,Electric Utilities,1999,23000000000,Calvin Butler
+sample_upload:S02,Siemens AG,Munich,Germany,Industrial Conglomerates,1847,90000000000,Roland Busch
+sample_upload:S03,Toyota Motor Corporation,Toyota City,Japan,Automobiles,1937,300000000000,Koji Sato
+sample_upload:S04,Deutsche Börse AG,Eschborn,Germany,Capital Markets,1992,6000000000,
+sample_upload:S05,"Banco Santander, S.A.",Santander,Spain,Banks,1857,60000000000,
+sample_upload:S06,"Samsung Electronics Co., Ltd.",Suwon,South Korea,Technology Hardware,1969,200000000000,
+sample_upload:S07,Blue Harbor Bank,Boston,United States,Banks,2004,120000000,Dana Whitfield
+sample_upload:S08,Pinecrest Energy Holdings,Houston,United States,Oil & Gas,2011,450000000,
+sample_upload:S09,Northwind Motor Group,Stuttgart,Germany,Automobiles,1998,2300000000,
+sample_upload:S10,Lakeside Analytics,Toronto,Canada,Software,2016,35000000,

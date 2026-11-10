@@ -438,6 +438,9 @@ def parse_args(argv=None):
     args = parser.parse_args(argv)
     if args.data_dir is None:
         args.data_dir = args.input_dir / "data"
+    # Absolute, so the manifest can name every file relative to the folder they share
+    for name in ("input_dir", "data_dir", "mapping", "output_dir"):
+        setattr(args, name, getattr(args, name).resolve())
     return args
 
 

@@ -1,6 +1,10 @@
 """The workflow CLI: pipelines compile to the shape Agent Platform runs, and runs are submitted as tm-train."""
 
+import csv
+import io
 import re
+from datetime import datetime
+from pathlib import Path
 
 import yaml
 
@@ -119,3 +123,113 @@ def test_nothing_in_the_pipeline_carries_the_wandb_key(tmp_path, monkeypatch):
     text = (tmp_path / "compiled/t.yaml").read_text()
     assert re.findall(r"WANDB_API_KEY(?!_SECRET)", text) == []
     assert "wandb-api-key/versions/latest" in text  # the secret's name, not its value
+
+
+REPO = Path(__file__).resolve().parents[3]
+
+
+def rows(text):
+    return list(csv.DictReader(io.StringIO(text)))
+RID = "upload-20261111-153012-ab12"
+MODEL = "/gcs/trustmerge-models/20261026-2241_tuned_validation_pipeline__logreg"
+
+
+def test_upload_pipeline_runs_ingestion_matching_fusion_in_order(tmp_path, monkeypatch):
+    spec = compiled(tmp_path, monkeypatch, cli.upload_pipeline(TAG), "u")
+    tasks = spec["root"]["dag"]["tasks"]
+    key = {t["taskInfo"]["name"]: k for k, t in tasks.items()}
+    assert set(key) == {"Ingestion", "Matching", "Fusion"}
+    assert tasks[key["Matching"]]["dependentTasks"] == [key["Ingestion"]]
+    assert tasks[key["Fusion"]]["dependentTasks"] == [key["Matching"]]
+    assert not any(t.get("cachingOptions", {}).get("enableCache") for t in tasks.values())
+    images = {c["image"] for c in container_executors(spec)}
+    assert images == {f"{REG}/ingestion:{TAG}", f"{REG}/matching:{TAG}", f"{REG}/fusion:{TAG}"}
+
+
+def test_upload_pipeline_takes_only_the_run_id_source_and_origin(tmp_path, monkeypatch):
+    spec = compiled(tmp_path, monkeypatch, cli.upload_pipeline(TAG), "u")
+    assert set(spec["root"]["inputDefinitions"]["parameters"]) == {"run_id", "source_name", "started_from"}
+
+
+def test_upload_fusion_uses_the_settings_model_and_writes_to_the_runs_folder(tmp_path, monkeypatch):
+    spec = compiled(tmp_path, monkeypatch, cli.upload_pipeline(TAG), "u")
+    values = {"run_id": RID, "source_name": "acme", "started_from": "terminal"}
+    commands = {name: args for name, _, args in cli.resolved_steps(spec, values)}
+    args = commands["Fusion"]
+    assert args[args.index("--model") + 1] == MODEL
+    assert args[args.index("--out-root") + 1] == "/gcs/trustmerge-data/runs"
+    assert args[args.index("--method") + 1] == "calibrated"
+    assert [args[args.index(f) + 1] for f in ("--run-id", "--added-source", "--started-from")] == [
+        RID, "acme", "terminal"]
+    ingestion = commands["Ingestion"]
+    assert ingestion[ingestion.index("--data-dir") + 1] == f"/gcs/trustmerge-data/pipeline/{RID}/input/data"
+    assert ingestion[ingestion.index("--mapping") + 1] == f"/gcs/trustmerge-data/pipeline/{RID}/input/schema_mapping.csv"
+
+
+def test_new_run_ids_fit_vertex_job_ids_and_run_folders():
+    run_id = cli.new_run_id(datetime(2026, 11, 11, 15, 30, 12), "ab12")
+    assert run_id == RID
+    assert re.fullmatch(r"[a-z0-9][a-z0-9-]{0,127}", run_id)
+
+
+def test_compose_mapping_replaces_an_existing_source():
+    bench = (REPO / "data/normalized/schema_mapping.csv").read_text()
+    extra = "source_dataset,source_column,target_dataset,target_column\nforbes,Company,target_schema,name\n"
+    out = rows(cli.compose_mapping(bench, "forbes", extra))
+    assert [r["source_column"] for r in out if r["source_dataset"] == "forbes"] == ["Company"]
+    assert sum(r["source_dataset"] == "dbpedia" for r in out) == 9
+    assert sum(r["source_dataset"] == "fullcontact" for r in out) == 6
+    assert list(out[0]) == ["source_dataset", "source_column", "target_dataset", "target_column", "score", "notes"]
+    # A new source without a mapping: the benchmark rows only, so ingestion asks Gemini for it
+    assert len(rows(cli.compose_mapping(bench, "acme", None))) == 21
+
+
+class FakeBlob:
+    def __init__(self, bucket, name):
+        self.bucket, self.name = bucket, name
+
+    def upload_from_filename(self, filename, **kwargs):
+        self.bucket.uploads[self.name] = Path(filename).read_bytes()
+
+    def upload_from_string(self, data, **kwargs):
+        self.bucket.uploads[self.name] = data.encode() if isinstance(data, str) else data
+
+    def download_as_text(self):
+        return self.bucket.files[self.name]
+
+
+class FakeBucket:
+    def __init__(self, files):
+        self.files, self.uploads, self.copies = files, {}, set()
+
+    def blob(self, name):
+        return FakeBlob(self, name)
+
+    def copy_blob(self, blob, destination_bucket, new_name):
+        self.copies.add(new_name)
+
+
+def test_prepare_work_folder_leaves_out_the_replaced_benchmark_source(tmp_path):
+    bucket = FakeBucket({"bench/schema_mapping.csv": (REPO / "data/normalized/schema_mapping.csv").read_text()})
+    client = type("Client", (), {"bucket": lambda self, name: bucket})()
+    csv = tmp_path / "forbes.csv"
+    csv.write_text("ref,Company\nforbes:1,Acme\n")
+    cli.prepare_work_folder(client, RID, csv, "forbes", None)
+    assert bucket.copies == {f"pipeline/{RID}/input/data/{n}" for n in
+                             ["dbpedia.csv", "dbpedia_metadata.json", "fullcontact.csv", "fullcontact_metadata.json"]}
+    assert set(bucket.uploads) == {f"pipeline/{RID}/input/data/forbes.csv", f"pipeline/{RID}/input/schema_mapping.csv"}
+    mapping = rows(bucket.uploads[f"pipeline/{RID}/input/schema_mapping.csv"].decode())
+    assert "forbes" not in {r["source_dataset"] for r in mapping}  # the replaced source's benchmark rows are gone
+
+
+def test_local_commands_repeat_the_cloud_arguments(tmp_path, monkeypatch):
+    spec = compiled(tmp_path, monkeypatch, cli.upload_pipeline(TAG), "u")
+    values = {"run_id": RID, "source_name": "acme", "started_from": "terminal"}
+    lines = cli.local_commands(spec, values)
+    assert len(lines) == 3
+    for line, (name, image, args) in zip(lines, cli.resolved_steps(spec, values), strict=True):
+        assert image in line and args[-1] in line
+        assert '-v "$LOCAL_GCS/trustmerge-data:/gcs/trustmerge-data"' in line
+        assert "{{" not in line
+    assert "upload-20261111-153012-ab12" in lines[2] and "acme" in lines[2]
+    assert lines[0].index("ingestion:") < len(lines[0]) and "fusion:" in lines[2]

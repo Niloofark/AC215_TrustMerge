@@ -8,6 +8,11 @@ submits it to Agent Platform Pipelines, running as tm-train.
                                                custom training job on the fusion image, logged in W&B
     python cli.py --ingestion | --matching | --fusion | --features | --training [--work_id train-<stamp>]
                                                one step of the training pipeline as a pipeline of its own
+    python cli.py --upload_pipeline --csv FILE --source NAME [--mapping FILE]
+                                               add a source: ingestion, matching, fusion (calibrated) on the three
+                                               benchmark sources plus this one; the run lands in runs/upload-...
+    python cli.py --local_commands --template FILE --run_id ID --source_name NAME [--started_from terminal]
+                                               print the docker commands that rerun a compiled upload pipeline locally
     python cli.py --smoke --image <image>      one step that lists runs/ and writes a file through the /gcs/ mount
 Every flag takes --compile_only (write the YAML, submit nothing) and --tag (the images' tag, default $IMAGE_TAG).
 
@@ -16,14 +21,19 @@ artifacts, so their order is set with .after() and caching is off (a cached step
 """
 
 import argparse
+import csv
+import io
 import os
 import random
+import secrets
+import shlex
 import string
 import types
 from datetime import UTC, datetime
 from pathlib import Path
 
 import google.cloud.aiplatform as aip
+import yaml
 from kfp import compiler, dsl
 
 from model import model_training
@@ -51,6 +61,11 @@ WANDB_SECRET = "projects/trustmerge/secrets/wandb-api-key/versions/latest"
 WANDB_ENTITY = "niloofar_karimi-harvard-university"
 WANDB_PROJECT = "trustmerge"
 TRAIN_MACHINE = "n1-standard-4"  # CPU: the model is a logistic regression
+# The upload pipeline's fusion: the confidence model it uses, changed only on purpose (not by a new training run)
+UPLOAD_MODEL = "20261026-2241_tuned_validation_pipeline__logreg"
+RUNS = "/gcs/trustmerge-data/runs"
+BENCHMARK_SOURCES = ("forbes", "dbpedia", "fullcontact")
+BENCH_DATA_PREFIX = "bench/madi/use cases/companies/base/input/data"
 
 # The smoke step: Agent Platform mounts Cloud Storage at /gcs/<bucket>/, which the pipelines use to share files
 SMOKE = (
@@ -129,8 +144,18 @@ def steps(tag: str) -> types.SimpleNamespace:
             image=image("fusion", tag), command=[],
             args=["timeout", TIME_LIMIT, "fusion-features", "--run", run_dir, "--bench", BENCH])
 
+    @dsl.container_component
+    def fusion_calibrated(normalized_dir: str, matching_dir: str, run_id: str, source_name: str, started_from: str):
+        return dsl.ContainerSpec(
+            image=image("fusion", tag), command=[],
+            args=["timeout", TIME_LIMIT, "fusion-run", "--method", "calibrated", "--model", f"{MODELS}/{UPLOAD_MODEL}",
+                  "--split", "validation", "--clusters", "pipeline", "--bench", BENCH,
+                  "--normalized-dir", normalized_dir, "--membership", f"{matching_dir}/membership.csv",
+                  "--pairs", f"{matching_dir}/pairs.csv", "--out-root", RUNS, "--run-id", run_id,
+                  "--added-source", source_name, "--started-from", started_from])
+
     return types.SimpleNamespace(ingestion=ingestion, matching=matching, fusion_tuned=fusion_tuned,
-                                 features=features)
+                                 features=features, fusion_calibrated=fusion_calibrated)
 
 
 def configure(task, name: str, tag: str, cpu: str = "4", memory: str = "16G"):
@@ -209,6 +234,109 @@ def training_step_pipeline(tag: str, stamp: str, step: str):
     return pipeline
 
 
+def new_run_id(now: datetime, suffix: str) -> str:
+    """An upload run's ID: the Vertex AI job ID, the work folder and the run folder (the API uses the same form)."""
+    return f"upload-{now:%Y%m%d-%H%M%S}-{suffix}"
+
+
+def upload_pipeline(tag: str):
+    """Ingestion -> Matching -> Fusion (calibrated) on the three benchmark sources plus the uploaded one."""
+    s = steps(tag)
+
+    @dsl.pipeline(name="trustmerge-upload-pipeline")
+    def pipeline(run_id: str, source_name: str, started_from: str = "terminal"):
+        work = f"{WORK}/{run_id}"
+        ingestion = configure(
+            s.ingestion(data_dir=f"{work}/input/data", mapping=f"{work}/input/schema_mapping.csv",
+                        output_dir=f"{work}/normalized"), "Ingestion", tag, cpu="2", memory="8G")
+        matching = configure(s.matching(normalized_dir=f"{work}/normalized", out_dir=f"{work}/matching"),
+                             "Matching", tag).after(ingestion)
+        configure(s.fusion_calibrated(normalized_dir=f"{work}/normalized", matching_dir=f"{work}/matching",
+                                      run_id=run_id, source_name=source_name, started_from=started_from),
+                  "Fusion", tag).after(matching)
+
+    return pipeline
+
+
+def compose_mapping(bench_csv: str, source: str, extra_csv: str | None) -> str:
+    """The benchmark sources' saved mapping without the rows of `source`, plus the rows of `extra_csv` (the
+    uploaded source's confirmed mapping). Without extra rows the source has none, so ingestion asks Gemini."""
+    bench = list(csv.DictReader(io.StringIO(bench_csv)))
+    fields = list(bench[0]) if bench else ["source_dataset", "source_column", "target_dataset", "target_column"]
+    out = [row for row in bench if row["source_dataset"] != source]
+    if extra_csv:
+        extra = list(csv.DictReader(io.StringIO(extra_csv)))
+        fields += [f for f in (extra[0] if extra else {}) if f not in fields]
+        out += extra
+    buffer = io.StringIO()
+    writer = csv.DictWriter(buffer, fieldnames=fields, restval="", lineterminator="\n")
+    writer.writeheader()
+    writer.writerows(out)
+    return buffer.getvalue()
+
+
+def prepare_work_folder(client, run_id: str, csv_path: Path, source: str, mapping_path: Path | None) -> None:
+    """Write an upload run's input: the new source, its mapping, and the benchmark sources it does not replace."""
+    bucket = client.bucket(GCS_BUCKET_NAME)
+    work = f"pipeline/{run_id}/input"
+    bucket.blob(f"{work}/data/{source}.csv").upload_from_filename(str(csv_path))
+    bench_mapping = bucket.blob("bench/schema_mapping.csv").download_as_text()
+    extra = Path(mapping_path).read_text() if mapping_path else None
+    bucket.blob(f"{work}/schema_mapping.csv").upload_from_string(compose_mapping(bench_mapping, source, extra),
+                                                                 content_type="text/csv")
+    for other in BENCHMARK_SOURCES:
+        if other == source:
+            continue  # an upload named like a benchmark source replaces it in this run
+        for name in (f"{other}.csv", f"{other}_metadata.json"):
+            bucket.copy_blob(bucket.blob(f"{BENCH_DATA_PREFIX}/{name}"), bucket, f"{work}/data/{name}")
+
+
+def resolved_steps(spec: dict, values: dict[str, str]) -> list[tuple[str, str, list[str]]]:
+    """A compiled pipeline's container steps in run order: (display name, image, arguments with every
+    placeholder replaced by the pipeline parameters in `values`)."""
+    tasks = spec["root"]["dag"]["tasks"]
+    order, done = [], set()
+    while len(order) < len(tasks):
+        ready = sorted(k for k, t in tasks.items() if k not in done and set(t.get("dependentTasks", [])) <= done)
+        if not ready:
+            raise ValueError("the pipeline's steps depend on each other in a cycle")
+        order += ready
+        done |= set(ready)
+
+    def fill(text: str) -> str:
+        for name, value in values.items():
+            text = text.replace("{{$.inputs.parameters['pipelinechannel--%s']}}" % name, str(value))
+        return text
+
+    out = []
+    for key in order:
+        task = tasks[key]
+        executor = spec["components"][task["componentRef"]["name"]]["executorLabel"]
+        container = spec["deploymentSpec"]["executors"][executor]["container"]
+        inputs = {}
+        for name, param in task.get("inputs", {}).get("parameters", {}).items():
+            if "componentInputParameter" in param:
+                inputs[name] = str(values[param["componentInputParameter"]])
+            else:
+                inputs[name] = fill(str(param["runtimeValue"]["constant"]))
+        args = []
+        for arg in container.get("args", []):
+            for name, value in inputs.items():
+                arg = arg.replace("{{$.inputs.parameters['%s']}}" % name, value)
+            args.append(arg)
+        out.append((task["taskInfo"]["name"], container["image"], args))
+    return out
+
+
+def local_commands(spec: dict, values: dict[str, str]) -> list[str]:
+    """`docker run` commands that rerun a compiled pipeline's steps on this machine, with $LOCAL_GCS standing in
+    for the Cloud Storage mount (its trustmerge-data and trustmerge-models folders)."""
+    mounts = ('-v "$LOCAL_GCS/trustmerge-data:/gcs/trustmerge-data" '
+              '-v "$LOCAL_GCS/trustmerge-models:/gcs/trustmerge-models:ro"')
+    return [f"docker run --rm --platform linux/amd64 {mounts} {shlex.join([image, *args])}"
+            for _, image, args in resolved_steps(spec, values)]
+
+
 def smoke_pipeline(image: str):
     """One step on an existing image: proves the image pull, the permissions and the /gcs/ mount."""
 
@@ -234,6 +362,18 @@ def main(argv=None):
     for flag, name in STEP_FLAGS.items():
         parser.add_argument(f"--{flag}", action="store_true", help=f"Run just the {name} step")
     parser.add_argument("--work_id", help="Work folder of the one-step flags, train-<stamp> (default: a new one)")
+    parser.add_argument("--upload_pipeline", action="store_true",
+                        help="Upload pipeline: add a source (--csv, --source, optional --mapping) and make a run")
+    parser.add_argument("--csv", type=Path, help="The new source's CSV, for --upload_pipeline")
+    parser.add_argument("--source", help="The new source's name, for --upload_pipeline")
+    parser.add_argument("--mapping", type=Path,
+                        help="The new source's schema mapping (ingestion's format); without it Gemini maps it")
+    parser.add_argument("--local_commands", action="store_true",
+                        help="Print docker commands that rerun a compiled upload pipeline (--template) locally")
+    parser.add_argument("--template", type=Path, help="Compiled pipeline YAML, for --local_commands")
+    parser.add_argument("--run_id", help="Run ID, for --local_commands")
+    parser.add_argument("--source_name", help="Source name, for --local_commands")
+    parser.add_argument("--started_from", default="terminal", help="app or terminal, for --local_commands")
     parser.add_argument("--smoke", action="store_true", help="One-step pipeline that checks the /gcs/ mount")
     parser.add_argument("--image", help="Image for --smoke, e.g. the deployed API image")
     parser.add_argument("--tag", default=IMAGE_TAG, help="Tag of the team's images (default $IMAGE_TAG)")
@@ -241,7 +381,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     steps_asked = [flag for flag in STEP_FLAGS if getattr(args, flag)]
 
-    if (args.training_pipeline or steps_asked) and not args.tag:
+    if (args.training_pipeline or steps_asked or args.upload_pipeline) and not args.tag:
         parser.error("set --tag or IMAGE_TAG to the tag of the team's images (scripts/deploy.sh pipelines prints it)")
 
     if args.training_pipeline:
@@ -266,6 +406,27 @@ def main(argv=None):
             print(f"compiled {path}; work folder {training_paths(stamp)['work']}")
             if not args.compile_only:
                 submit(path, f"trustmerge-{flag}-{stamp}-{generate_uuid(4)}", labels={"tm_pipeline": "training"})
+    elif args.upload_pipeline:
+        path = compile_pipeline(upload_pipeline(args.tag), "upload_pipeline")
+        print(f"compiled {path}")
+        if not args.compile_only:
+            if not (args.csv and args.source):
+                parser.error("--upload_pipeline needs --csv and --source (or --compile_only)")
+            from google.cloud import storage
+
+            run_id = new_run_id(datetime.now(UTC), secrets.token_hex(2))
+            prepare_work_folder(storage.Client(project=GCP_PROJECT), run_id, args.csv, args.source, args.mapping)
+            print(f"run {run_id}: input in gs://{GCS_BUCKET_NAME}/pipeline/{run_id}/input/")
+            submit(path, f"trustmerge-upload-pipeline-{run_id}", job_id=run_id,
+                   parameter_values={"run_id": run_id, "source_name": args.source, "started_from": "terminal"},
+                   labels={"tm_pipeline": "upload", "tm_source": args.source, "tm_started_from": "terminal"})
+            print(f"run {run_id} finished: gs://{GCS_BUCKET_NAME}/runs/{run_id}/")
+    elif args.local_commands:
+        if not (args.template and args.run_id and args.source_name):
+            parser.error("--local_commands needs --template, --run_id and --source_name")
+        spec = yaml.safe_load(args.template.read_text())
+        values = {"run_id": args.run_id, "source_name": args.source_name, "started_from": args.started_from}
+        print("\n".join(local_commands(spec, values)))
     elif args.smoke:
         if not args.image:
             parser.error("--smoke needs --image")
