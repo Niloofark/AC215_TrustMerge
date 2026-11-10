@@ -65,8 +65,9 @@ WANDB_ENTITY = "niloofar_karimi-harvard-university"
 WANDB_PROJECT = "trustmerge"
 TRAIN_MACHINE = "n1-standard-4"  # CPU: the model is a logistic regression
 # The upload pipeline's fusion: the confidence model it uses, changed only on purpose (not by a new training run).
-# Trained on the clusters of the matcher before the three-stage one; retrain and update it (see the README)
-UPLOAD_MODEL = "20261026-2241_tuned_validation_pipeline__logreg"
+# Trained by train-20261110-190909 on the three-stage matcher's clusters. No threshold meets any tolerance, so
+# upload runs accept nothing and every value goes to review (see the README)
+UPLOAD_MODEL = "20261110-190909_tuned_validation_pipeline__logreg"
 RUNS = "/gcs/trustmerge-data/runs"
 BENCHMARK_SOURCES = ("forbes", "dbpedia", "fullcontact")
 BENCH_DATA_PREFIX = "bench/madi/use cases/companies/base/input/data"
