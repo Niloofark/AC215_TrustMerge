@@ -120,6 +120,13 @@ def test_fusion_writes_its_run_in_the_work_folder_and_the_model_goes_to_the_mode
         "tuned", "validation", "pipeline", paths["run_id"]]
 
 
+def test_the_training_job_reads_the_benchmark_uploaded_to_the_bucket(tmp_path, monkeypatch):
+    spec = compiled(tmp_path, monkeypatch, cli.training_pipeline(TAG, STAMP), "t")
+    (task,) = [t for t in spec["root"]["dag"]["tasks"].values() if t["taskInfo"]["name"] == "Training"]
+    assert task["inputs"]["parameters"]["bench"]["runtimeValue"]["constant"] == cli.BENCH == \
+        "/gcs/trustmerge-data/bench/madi"
+
+
 def test_nothing_in_the_pipeline_carries_the_wandb_key(tmp_path, monkeypatch):
     compiled(tmp_path, monkeypatch, cli.training_pipeline(TAG, STAMP), "t")
     text = (tmp_path / "compiled/t.yaml").read_text()

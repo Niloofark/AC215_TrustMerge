@@ -37,12 +37,15 @@ def test_training_starts_a_container_job_on_the_fusion_image_without_the_key(mon
         run_dir="/gcs/trustmerge-data/pipeline/train-20261111-1530/runs/20261111-1530_tuned_validation_pipeline",
         model_dir="/gcs/trustmerge-models/20261111-1530_tuned_validation_pipeline__logreg",
         service_account="tm-train@trustmerge.iam.gserviceaccount.com", wandb_entity="niloofar_karimi-harvard-university",
-        wandb_project="trustmerge", wandb_secret="projects/trustmerge/secrets/wandb-api-key/versions/latest")
+        wandb_project="trustmerge", wandb_secret="projects/trustmerge/secrets/wandb-api-key/versions/latest",
+        bench="/gcs/trustmerge-data/bench/madi")
     job, run = recorded["job"], recorded["run"]
     assert job["container_uri"] == f"{REG}/fusion:{TAG}"
     assert job["command"][0] == "fusion-train" and "--wandb" in job["command"]
     assert job["command"][job["command"].index("--out") + 1] == \
         "/gcs/trustmerge-models/20261111-1530_tuned_validation_pipeline__logreg"
+    # fusion-train copies the benchmark's value checks into the model folder, so fusion-serve can serve it
+    assert job["command"][job["command"].index("--bench") + 1] == "/gcs/trustmerge-data/bench/madi"
     assert run["service_account"] == "tm-train@trustmerge.iam.gserviceaccount.com"
     assert run["sync"] is True and run["timeout"] == 3600
     assert run["environment_variables"]["WANDB_API_KEY_SECRET"].endswith("wandb-api-key/versions/latest")

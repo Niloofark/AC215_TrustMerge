@@ -38,6 +38,13 @@ def load_taxonomy(path: str | Path | None) -> tuple[set[str], dict[str, str]]:
     """(GICS Industry Names, sub-industry name -> industry name). Empty when no taxonomy file is given."""
     if not path or not Path(path).is_file():
         return set(), {}
+    return read_taxonomy(str(path))
+
+
+@lru_cache(maxsize=4)
+def read_taxonomy(path: str) -> tuple[set[str], dict[str, str]]:
+    """The taxonomy file, read once per path (fusion-serve maps every /predict request with it). Callers only read
+    the result, so the cached objects are shared."""
     with open(path, encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
     return {r["Industry Name"] for r in rows}, {r["Sub-Industry Name"].casefold(): r["Industry Name"] for r in rows}

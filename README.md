@@ -435,7 +435,7 @@ scripts/deploy.sh train            # the images of the current commit; about 25 
 | Matching | matching | Trains one Splink model per pair of sources and clusters the records |
 | Fusion | fusion | `fusion-run --method tuned --split validation`: tunes the rules and scores the run against the benchmark's gold answers (evaluation) |
 | Features | fusion | `fusion-features`: one row per candidate value, with its label |
-| Training | fusion, as a Vertex AI custom training job | `fusion-train --wandb`: trains the calibrated confidence model, logs it to W&B and writes `gs://trustmerge-models/<stamp>_tuned_validation_pipeline__logreg/` |
+| Training | fusion, as a Vertex AI custom training job | `fusion-train --wandb`: trains the calibrated confidence model, logs it to W&B and writes `gs://trustmerge-models/<stamp>_tuned_validation_pipeline__logreg/`, with the benchmark's value checks in `schema/` so `fusion-serve` can serve the folder |
 
 As in the course's pipeline, the training step is a small Python component that starts a Vertex AI custom training
 job and waits for it, so the training shows under **Agent Platform › Training** as a serverless run of its own. The

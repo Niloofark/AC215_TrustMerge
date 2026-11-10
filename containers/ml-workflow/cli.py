@@ -206,7 +206,7 @@ def training_tasks(tag: str, stamp: str, only: str | None = None) -> None:
         "Training": lambda: model_training(
             project=GCP_PROJECT, location=GCP_REGION, staging_bucket=PIPELINE_ROOT, image=image("fusion", tag),
             run_dir=p["run_dir"], model_dir=p["model_dir"], service_account=GCS_SERVICE_ACCOUNT,
-            wandb_entity=WANDB_ENTITY, wandb_project=WANDB_PROJECT, wandb_secret=WANDB_SECRET,
+            wandb_entity=WANDB_ENTITY, wandb_project=WANDB_PROJECT, wandb_secret=WANDB_SECRET, bench=BENCH,
             machine_type=TRAIN_MACHINE, timeout_seconds=int(TIME_LIMIT),
         ).set_display_name("Training").set_caching_options(False),
     }
