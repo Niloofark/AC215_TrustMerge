@@ -239,6 +239,8 @@ info = json.load(open(sys.argv[1]))
 if not info.get("added_source"):
     sys.exit(f"{sys.argv[2]} has no added_source in run.json: not an upload run")
 print(info["added_source"], info.get("started_from") or "terminal")' "$work/cloud/run.json" "$run_id")
+        # When the check above fails, `read` gets no line and returns 1, so `set -e` already stops here with the
+        # message on stderr; this line only matters if the script ever runs without `set -e`
         if [ -z "$source" ]; then exit 1; fi
         echo "== how the cloud run matched $source"
         python3 - "$work/cloud/metrics.json" "$source" <<'PY'
