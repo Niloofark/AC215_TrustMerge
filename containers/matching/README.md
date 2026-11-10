@@ -77,9 +77,9 @@ Options (each has a default that works inside the container):
 | `candidates.csv` | `record_id_l, record_id_r`: every pair whose names share a word (step 3). |
 | `pairs.csv` | `record_id_l, record_id_r, match_probability`: every candidate scored at or above `--cutoff`, linked or not. Fusion gives each record its highest probability within its cluster. |
 | `metrics.json` | Per pair of sources: the columns compared, candidates, category mismatch rates, pairs at or above the cutoff, the cutoff and the links kept, and how the pair was trained: `mode` (`trained`, `borrowed` or `skipped`), for a borrowed pair `borrowed_from` and `borrowed_links_dropped`, `training_pairs` (pairs each training pass saw), `untrained_levels`, `prior` (the chance that two random records match) and `reason` (why it is not trained, else null). Plus `validation_checks` from all three stages. |
-| `block.json`, `score.json` | Each stage's own report; `cluster` gathers them into `metrics.json`. |
+| `block.json`, `score.json` | Each stage's own report, with the sha256 of the schema and every source it read; `cluster` gathers them into `metrics.json`. If a source or the schema changed since, `score` and `cluster` stop and say which stage to rerun, so a single-stage rerun never mixes old pairs with new records. |
 | `models/` | The Splink model that scored each pair, with its weights. For a borrowed pair, the donor's model with the borrowed starting chance. |
-| `manifest.json` | Library versions, settings and the sha256 of every file read and of `candidates.csv`, `pairs.csv`, `membership.csv` and `metrics.json` (not `models/`). |
+| `manifest.json` | Library versions, settings and the sha256 of every file read and of `candidates.csv`, `pairs.csv`, `membership.csv`, `metrics.json`, `block.json` and `score.json` (not `models/`). |
 
 Record IDs are copied unchanged from the normalized files. For example, Exelon's three records share a cluster:
 
@@ -141,6 +141,10 @@ Same normalized data:
 
 The last two rows break tied scores by record ID in the one-to-one step (step 5). Measured before that, with
 PyDI's own tie order on a Mac, they were 0.851 (285) with 12 and 0.878 (294) with 13; the MS2 row is from then.
+
+The numbers in the last two rows come from the copy of `data/matching/` in DVC (`data/matching.dvc`): after
+`scripts/data.sh pull`, `validation_checks` in its `metrics.json` holds them, and its `manifest.json` names the commit
+that made it.
 
 The default cutoff is 0.001, chosen on these validation pairs (`score --cutoff 0.001`, then `cluster` at each
 cutoff); the test pairs are scored once, at the end, with it fixed:

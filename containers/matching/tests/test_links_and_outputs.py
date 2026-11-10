@@ -95,7 +95,7 @@ def test_the_manifest_records_settings_and_file_hashes(tmp_path: Path, monkeypat
     schema.write_text("{}")
     out = tmp_path / "out"
     out.mkdir()
-    for name in ("candidates.csv", "pairs.csv", "membership.csv", "metrics.json"):
+    for name in ("candidates.csv", "pairs.csv", "membership.csv", "metrics.json", "block.json", "score.json"):
         (out / name).write_text(name)
     args = argparse.Namespace(out_dir=out, schema=str(schema), normalized_dir=str(tmp_path), cutoff=0.2,
                               borrowed_cutoff=0.6)
@@ -110,7 +110,8 @@ def test_the_manifest_records_settings_and_file_hashes(tmp_path: Path, monkeypat
                                                                    "match_share": 0.5}
     assert manifest["inputs"] == {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in (schema, source)}
     assert manifest["outputs"] == {str(out / name): hashlib.sha256((out / name).read_bytes()).hexdigest()
-                                   for name in ("candidates.csv", "pairs.csv", "membership.csv", "metrics.json")}
+                                   for name in ("candidates.csv", "pairs.csv", "membership.csv", "metrics.json",
+                                                "block.json", "score.json")}
 
 
 def test_label_checks_count_true_pairs_and_non_matches_kept(tmp_path: Path) -> None:

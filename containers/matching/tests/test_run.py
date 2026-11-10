@@ -2,6 +2,7 @@
 
 import json
 import logging
+import shutil
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -110,6 +111,9 @@ def test_pairs_put_the_first_source_on_the_left(run: Path) -> None:
     pairs = pd.read_csv(run / "pairs.csv", dtype={"record_id_l": str, "record_id_r": str})
     assert pairs.columns.tolist() == ["record_id_l", "record_id_r", "match_probability"]
     assert pairs["match_probability"].between(cli.DEFAULT_CUTOFF, 1).all()
+    # Fusion reads the probabilities rounded to 6 decimals
+    text = (run / "pairs.csv").read_text().splitlines()[1:]
+    assert all(len(line.rsplit(",", 1)[1].partition(".")[2]) <= 6 for line in text)
     source = pd.read_csv(run / "membership.csv", dtype=str).set_index("record_id")["source"]
     sides = set(zip(pairs["record_id_l"].map(source), pairs["record_id_r"].map(source)))
     # Sources are paired in alphabetical order, and each pair's left record comes from the first source
@@ -183,6 +187,33 @@ def test_cluster_alone_tries_a_stricter_cutoff_but_not_a_looser_one(run: Path, n
     # A looser one needs pairs that were never written
     with pytest.raises(ValueError, match="rerun `python cli.py score --cutoff 0.0001`"):
         _match(normalized, schema, out, "cluster", "--cutoff", "0.0001")
+
+
+@pytest.mark.parametrize(("ran", "stage", "earlier"), [(("block",), "score", "block"),
+                                                      (("block", "score"), "cluster", "score")])
+def test_a_stage_refuses_sources_that_changed_since_the_stage_before(
+        ran: tuple[str, ...], stage: str, earlier: str, normalized: Path, schema: Path, tmp_path: Path,
+        restore_logging: None) -> None:
+    folder = tmp_path / "normalized"
+    shutil.copytree(normalized, folder)
+    out = tmp_path / "out"
+    for step in ran:
+        _match(folder, schema, out, step)
+    # A source changes (re-ingested, or an upload added) between the stages
+    forbes = folder / "forbes.csv"
+    forbes.write_text(forbes.read_text() + "forbes_99,forbes,Acme Corp,United States,Retail,,\n")
+    with pytest.raises(ValueError, match=f"changed since `{earlier}` ran: rerun `python cli.py {earlier}`"):
+        _match(folder, schema, out, stage)
+
+
+def test_score_removes_models_of_pairs_that_no_longer_exist(run: Path, normalized: Path, schema: Path,
+                                                             tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    shutil.copytree(run, out)
+    (out / "models" / "dbpedia__upload.json").write_text("{}")  # from a run with an upload source
+    _match(normalized, schema, out, "score")
+    assert sorted(p.name for p in (out / "models").iterdir()) == [
+        "dbpedia__forbes.json", "dbpedia__fullcontact.json", "forbes__fullcontact.json"]
 
 
 def test_a_stage_without_the_earlier_files_says_which_to_run(normalized: Path, schema: Path) -> None:

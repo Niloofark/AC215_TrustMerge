@@ -20,7 +20,8 @@
     Step 7: write membership.csv, metrics.json, manifest.json
 
 Each stage reads the previous stage's files from --out-dir, so a change to scoring reruns only `score` and
-`cluster`, and a stricter cutoff reruns only `cluster` (seconds, no retraining).
+`cluster`, and a stricter cutoff reruns only `cluster` (seconds, no retraining). block.json and score.json record the
+sha256 of the schema and every source; if one changed since, the next stage stops and says what to rerun.
 
 Nothing here knows the sources: every CSV in --normalized-dir is a source, named after its file, and what to
 compare comes from the column types in target_schema.json. No labels and no LLM are used to match. If MaDI's
@@ -53,6 +54,7 @@ import re
 from collections import Counter
 from importlib.metadata import version
 from pathlib import Path
+from typing import Any
 
 import networkx as nx
 import pandas as pd
@@ -495,7 +497,7 @@ def has_names(df):
 # ---------------------------------------------------------------- Step 5: one-to-one links
 
 
-def one_to_one(pairs, cutoff):
+def one_to_one(pairs: pd.DataFrame, cutoff: float) -> pd.DataFrame:
     """Greedy one-to-one cleanup on the pairs at or above the cutoff. [from MaDI P1] PyDI's
     GreedyOneToOneMatchingAlgorithm, with ties broken by record ID.
 
@@ -503,8 +505,7 @@ def one_to_one(pairs, cutoff):
     score alone with an unstable sort, so among tied scores (16,236 records on the benchmark have two partners at
     one score) the links it kept depended on how the machine's sort ordered them: a Mac and the cloud could
     cluster the same pairs differently. Here the order is score, then record IDs, on every machine."""
-    kept = pairs[pairs["score"] >= cutoff].sort_values(["score", "id1", "id2"], ascending=[False, True, True],
-                                                       kind="stable")
+    kept = pairs[pairs["score"] >= cutoff].sort_values(["score", "id1", "id2"], ascending=[False, True, True])
     linked, chosen = set(), []
     for position, (id1, id2) in enumerate(zip(kept["id1"], kept["id2"])):
         if id1 not in linked and id2 not in linked:
@@ -537,7 +538,7 @@ def build_clusters(raw, kept_pairs):
 # ---------------------------------------------------------------- Label checks (read-only)
 
 
-def load_labels(labels_dir):
+def load_labels(labels_dir: str | Path | None) -> dict[frozenset[str], bool]:
     """MaDI's labelled validation pairs as {frozenset(id1, id2): is_match}, or {} if there are none."""
     files = sorted(Path(labels_dir).glob(LABEL_FILES)) if labels_dir and Path(labels_dir).is_dir() else []
     labels = {}
@@ -548,7 +549,8 @@ def load_labels(labels_dir):
     return labels
 
 
-def label_check(stage, labels, kept):
+def label_check(stage: str, labels: dict[frozenset[str], bool],
+                kept: set[frozenset[str]]) -> dict[str, int | float] | None:
     """Log and return how many labelled true pairs `kept` (a set of frozensets) still holds after a stage."""
     if not labels:
         return None
@@ -573,27 +575,46 @@ def sha256(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def write_json(path, obj):
+def write_json(path: str | Path, obj: object) -> None:
     Path(path).write_text(json.dumps(obj, indent=2, sort_keys=True) + "\n")
 
 
-def read_json(path):
+def read_json(path: str | Path) -> dict[str, Any]:
     path = Path(path)
     if not path.is_file():
         raise FileNotFoundError(f"{path} not found: run the earlier stage first (python cli.py all runs them all)")
     return json.loads(path.read_text())
 
 
-def read_pairs(path, columns):
+def read_pairs(path: str | Path, columns: list[str]) -> pd.DataFrame:
     if not Path(path).is_file():
         raise FileNotFoundError(f"{path} not found: run the earlier stage first (python cli.py all runs them all)")
     return pd.read_csv(path, dtype={c: str for c in columns if c.startswith("record_id")})[columns]
 
 
+def input_hashes(args: argparse.Namespace, raw: dict[str, pd.DataFrame]) -> dict[str, str]:
+    """sha256 of the schema and of each source's normalized file, by file name (the folders differ in and out of
+    the container). block.json and score.json record them, so a later stage can tell the inputs changed."""
+    files = {"target_schema.json": Path(args.schema)}
+    files.update({f"{s}.csv": Path(args.normalized_dir) / f"{s}.csv" for s in sorted(raw)})
+    return {name: sha256(path) for name, path in files.items()}
+
+
+def check_inputs(report: dict[str, Any], current: dict[str, str], earlier: str) -> None:
+    """Stop if the sources or schema changed since the earlier stage wrote `report`: its files would describe other
+    records. A report without hashes (written before they were recorded) is trusted."""
+    recorded = report.get("inputs")
+    if recorded is not None and recorded != current:
+        changed = sorted(k for k in set(recorded) | set(current) if recorded.get(k) != current.get(k))
+        raise ValueError(f"{', '.join(changed)} changed since `{earlier}` ran: rerun `python cli.py {earlier}` "
+                         f"and the stages after it (or `python cli.py all`)")
+
+
 # ---------------------------------------------------------------- Stages
 
 
-def run_block(args, kinds, raw, prepared, labels):
+def run_block(args: argparse.Namespace, kinds: dict[str, str], raw: dict[str, pd.DataFrame],
+              prepared: dict[str, pd.DataFrame], labels: dict[frozenset[str], bool]) -> None:
     """Steps 1-3: write candidates.csv (every cross-source pair that shares a name word) and block.json."""
     log.info("Step 3: list candidate pairs (names share a word)")
     out, report = [pd.DataFrame(columns=["record_id_l", "record_id_r"])], {}
@@ -610,16 +631,22 @@ def run_block(args, kinds, raw, prepared, labels):
         out.append(pairs)
     candidates = pd.concat(out, ignore_index=True)
     candidates.to_csv(args.out_dir / "candidates.csv", index=False)
-    write_json(args.out_dir / "block.json",
-               {"pairs": report, "check": label_check("block", labels, pair_set(candidates))})
+    write_json(args.out_dir / "block.json", {"inputs": input_hashes(args, raw), "pairs": report,
+                                            "check": label_check("block", labels, pair_set(candidates))})
 
 
-def run_score(args, kinds, raw, prepared, labels):
+def run_score(args: argparse.Namespace, kinds: dict[str, str], raw: dict[str, pd.DataFrame],
+              prepared: dict[str, pd.DataFrame], labels: dict[frozenset[str], bool]) -> None:
     """Step 4: train one Splink model per pair of sources, score its candidates, write pairs.csv and models/.
 
     A pair that can't be trained borrows a trained pair's model (see the module docstring)."""
+    inputs = input_hashes(args, raw)
+    check_inputs(read_json(args.out_dir / "block.json"), inputs, "block")
     candidates = read_pairs(args.out_dir / "candidates.csv", ["record_id_l", "record_id_r"])
+    # Models of an earlier run go, so models/ holds only this run's pairs (a removed source leaves none behind)
     (args.out_dir / "models").mkdir(exist_ok=True)
+    for old in (args.out_dir / "models").glob("*.json"):
+        old.unlink()
     source = pd.concat([df[["record_id", "source"]] for df in raw.values()]).set_index("record_id")["source"]
 
     def candidates_of(a, b):
@@ -681,13 +708,15 @@ def run_score(args, kinds, raw, prepared, labels):
     pairs.to_csv(args.out_dir / "pairs.csv", index=False)
     # The score settings go in score.json too, so the manifest records them even when cluster runs on its own
     write_json(args.out_dir / "score.json", {"cutoff": args.cutoff, "min_training_pairs": args.min_training_pairs,
-                                            "match_share": args.match_share, "pairs": report,
+                                            "match_share": args.match_share, "inputs": inputs, "pairs": report,
                                             "check": label_check("score", labels, pair_set(pairs))})
 
 
-def run_cluster(args, kinds, raw, prepared, labels):
+def run_cluster(args: argparse.Namespace, kinds: dict[str, str], raw: dict[str, pd.DataFrame],
+                prepared: dict[str, pd.DataFrame], labels: dict[frozenset[str], bool]) -> None:
     """Steps 5-7: one-to-one links at --cutoff, clusters, then membership.csv, metrics.json and manifest.json."""
     scored = read_json(args.out_dir / "score.json")
+    check_inputs(scored, input_hashes(args, raw), "score")
     if args.cutoff < scored["cutoff"]:
         raise ValueError(f"--cutoff {args.cutoff} is below the {scored['cutoff']} that pairs.csv was scored at: "
                          f"rerun `python cli.py score --cutoff {args.cutoff}` first")
@@ -742,12 +771,13 @@ def run_cluster(args, kinds, raw, prepared, labels):
     log.info("Step 7: wrote membership.csv, metrics.json, manifest.json in %s", args.out_dir)
 
 
-def write_manifest(args, raw, scored):
+def write_manifest(args: argparse.Namespace, raw: dict[str, pd.DataFrame], scored: dict[str, Any]) -> None:
     """manifest.json: versions, settings and file hashes, to trace a result back.
 
     scored: score.json, for the settings the score stage used (it may have run with other options)."""
     inputs = [Path(args.schema)] + [Path(args.normalized_dir) / f"{s}.csv" for s in raw]
-    outputs = [args.out_dir / f for f in ("candidates.csv", "pairs.csv", "membership.csv", "metrics.json")]
+    outputs = [args.out_dir / f for f in ("candidates.csv", "pairs.csv", "membership.csv", "metrics.json",
+                                          "block.json", "score.json")]
     write_json(args.out_dir / "manifest.json", {
         "container": "matching",
         "git_sha": os.environ.get("GIT_SHA", ""),
