@@ -18,7 +18,7 @@ from fusion_engine.model import (
     reliability_bins,
     reliability_table,
 )
-from fusion_engine.train import choose_per_cell, chosen_confidence, train
+from fusion_engine.train import choose_per_cell, chosen_confidence, schema_source, train
 
 BENCH = Path(__file__).resolve().parents[3] / "data" / "raw" / "madi"  # tracked in Git
 
@@ -212,3 +212,15 @@ def test_train_stops_when_a_given_bench_has_no_value_checks(tmp_path):
         train(run, kind="logreg", folds=4, n_boot=50, bench=tmp_path / "no-bench")
     # Checked before training, so a cloud job fails at once and leaves no half-written model folder behind
     assert not (run / "model" / "model.joblib").exists()
+
+
+def test_a_bench_missing_one_value_check_file_is_refused_or_warned_about(tmp_path, caplog):
+    # task_dir accepts this folder, but the country and industry taxonomies are missing
+    folder = tmp_path / "bench" / "use cases" / "companies" / "base" / "input" / "schemamatching"
+    folder.mkdir(parents=True)
+    (folder / "target_schema.json").write_text("{}")
+    with pytest.raises(FileNotFoundError, match="MaDI-Bench"):
+        schema_source(tmp_path / "bench", required=True)
+    with caplog.at_level("WARNING"):
+        assert schema_source(tmp_path / "bench") is None
+    assert "CLDR_Country_Taxonomy.csv" in caplog.text  # the warning says which file is missing

@@ -139,10 +139,17 @@ def schema_source(bench: str | Path, required: bool = False) -> Path | None:
     if problem is None:
         return src
     if required:
-        raise FileNotFoundError(f"MaDI-Bench not found at {bench}: --bench must point at the benchmark, whose "
-                                "value checks go into the model folder for fusion-serve") from problem
-    log.warning("MaDI-Bench not found at %s: the model folder has no schema files", bench)
+        raise FileNotFoundError(f"MaDI-Bench not found at {bench} ({problem}): --bench must point at the benchmark, "
+                                "whose value checks go into the model folder for fusion-serve") from problem
+    log.warning("MaDI-Bench not found at %s (%s): the model folder has no schema files", bench, problem)
     return None
+
+
+def copy_schema_files(src: Path, dest: Path) -> None:
+    """The value-check files from a folder schema_source() found, into the model folder's schema/."""
+    dest.mkdir(parents=True, exist_ok=True)
+    for name in SCHEMA_FILES:
+        shutil.copyfile(src / name, dest / name)
 
 
 def copy_schema(bench: str | Path, dest: Path, required: bool = False) -> bool:
@@ -150,9 +157,7 @@ def copy_schema(bench: str | Path, dest: Path, required: bool = False) -> bool:
     src = schema_source(bench, required)
     if src is None:
         return False
-    dest.mkdir(parents=True, exist_ok=True)
-    for name in SCHEMA_FILES:
-        shutil.copyfile(src / name, dest / name)
+    copy_schema_files(src, dest)
     return True
 
 
@@ -242,9 +247,7 @@ def train(run_dir: str | Path, out_dir: str | Path | None = None, kind: str = "l
     if len(coefs):
         coefs.rename("weight").to_csv(out / "coefficients.csv", index_label="input")
     if schema_bench is not None:
-        (out / "schema").mkdir(exist_ok=True)
-        for name in SCHEMA_FILES:
-            shutil.copyfile(schema_bench / name, out / "schema" / name)
+        copy_schema_files(schema_bench, out / "schema")
     if (run_dir / "tuned_rules.json").is_file():
         shutil.copyfile(run_dir / "tuned_rules.json", out / "tuned_rules.json")
     else:
