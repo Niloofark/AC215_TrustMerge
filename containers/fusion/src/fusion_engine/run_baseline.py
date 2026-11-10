@@ -92,6 +92,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                          f"default {DEFAULT_TOLERANCE}, or the model's tolerance for --method calibrated")
     ap.add_argument("--out-root", default=DEFAULT_OUT_ROOT)
     ap.add_argument("--run-id", default=None)
+    ap.add_argument("--added-source", default=None,
+                    help="the source the upload pipeline added (recorded in run.json, with how matching paired it)")
+    ap.add_argument("--started-from", choices=["app", "terminal"], default=None,
+                    help="where the upload run was started (needs --added-source; default terminal)")
     ap.add_argument("--n-boot", type=int, default=N_BOOT)
     ap.add_argument("--industry-map", choices=INDUSTRY_MODES, default="flagged",
                     help="how industry labels are mapped to GICS (see industry.py); 'none' for before/after comparisons")
@@ -114,7 +118,44 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         ap.error("--split none (no gold) needs --from-run <validation run> for rules and thresholds")
     if args.split == "none" and args.clusters == "gold":
         ap.error("gold clusters exist only for a gold split")
+    if args.started_from and not args.added_source:
+        ap.error("--started-from needs --added-source")
+    if args.added_source and not args.started_from:
+        args.started_from = "terminal"
     return args
+
+
+MATCHING_FIELDS = ("mode", "borrowed_from", "cutoff", "prior", "training_pairs")
+
+
+def _matching_pairs(membership_path: Path, source: str) -> dict[str, dict[str, object]]:
+    """How matching paired the added source: its pairs' entries of metrics.json next to the membership file."""
+    metrics_path = membership_path.parent / "metrics.json"
+    if not metrics_path.is_file():
+        return {}
+    metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
+    return {pair: {k: m.get(k) for k in MATCHING_FIELDS} for pair, m in sorted(metrics.items())
+            if source in pair.split("__")}
+
+
+def _added_source_columns(normalized_dir: Path, source: str) -> list[dict[str, str]]:
+    """The added source's columns and the attributes they were mapped to, from the schema mapping ingestion wrote
+    next to the normalized sources (empty when there is none), so the app can show them."""
+    path = normalized_dir / "schema_mapping.csv"
+    if not path.is_file():
+        return []
+    mapping = pd.read_csv(path, dtype=str, keep_default_na=False)
+    if not {"source_dataset", "source_column", "target_column"} <= set(mapping.columns):
+        return []
+    rows = mapping[mapping["source_dataset"] == source]
+    return [{"name": r.source_column, "attribute": r.target_column} for r in rows.itertuples(index=False)]
+
+
+def _added_source_text(source: str, started_from: str, pairs: dict[str, dict[str, object]]) -> str:
+    """One more sentence for run.json's description, e.g. 'Adds the source acme (from the app); ...'."""
+    where = "from the app" if started_from == "app" else "from the terminal"
+    borrowed = [f"{pair}: borrowed from {m['borrowed_from']}" for pair, m in pairs.items() if m["mode"] == "borrowed"]
+    return f"Adds the source {source} ({where})" + ("; " + ", ".join(borrowed) if borrowed else "") + "."
 
 
 def run_label(method: str, clusters: str, membership: str, created: datetime) -> str:
@@ -343,6 +384,13 @@ def main(argv: list[str] | None = None) -> Path:
     }
     if model is not None:
         run_info["model_version"] = model_meta.get("model_version")
+    if args.added_source:
+        run_info.update(added_source=args.added_source, started_from=args.started_from,
+                        matching_pairs=_matching_pairs(Path(membership_path), args.added_source)
+                        if membership_path else {},
+                        added_source_columns=_added_source_columns(Path(args.normalized_dir), args.added_source))
+        run_info["description"] += " " + _added_source_text(args.added_source, args.started_from,
+                                                            run_info["matching_pairs"])
     (out / "run.json").write_text(json.dumps(run_info, indent=2), encoding="utf-8")
 
     manifest = {

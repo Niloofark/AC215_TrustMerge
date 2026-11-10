@@ -9,7 +9,7 @@ accuracy-coverage curve, tolerance thresholds and error analysis on the MaDI-Ben
 
 | Path | Description |
 |---|---|
-| `/data/normalized/<source>.csv` | Prepared source tables (`record_id`, `source`, target attributes) |
+| `/data/normalized/<source>.csv` | Prepared source tables (`record_id`, `source`, target attributes). Every CSV in the folder except `schema_mapping.csv` is a source: Forbes, DBpedia and FullContact first, then any other by name, such as a source the upload pipeline added |
 | `/data/normalized/sources.json` | Source dates (optional; falls back to the benchmark metadata) |
 | `/data/matching/membership.csv` | `record_id, source, cluster_id` (pipeline clusters only) |
 | `/data/matching/pairs.csv` | `record_id_l, record_id_r, match_probability` (optional) |
@@ -25,7 +25,7 @@ One folder per run, `/data/runs/<run_id>/` (versioned with DVC as part of `data/
 | `candidates.csv` | One row per candidate value: `cluster_id, attribute, record_id, source, value, source_date, match_probability, raw_value, industry_mapping, weak, fusion_value`. For a weak (ambiguous) industry label, `value` is the label as the source wrote it and `fusion_value` the GICS industry fusion used |
 | `membership.csv` | `record_id, source, cluster_id` of the clusters used |
 | `scores.json` | Benchmark scores (`score_fusion`), keyed by split (gold splits only) |
-| `run.json` | Method, description, rules, versions (shown in the app); `threshold` and `tolerance`, the auto-accept threshold the decisions used, which the app uses as the run's default (`null` when none meets the tolerance: the decisions accept nothing, and so does the app by default); `model_version` for calibrated runs |
+| `run.json` | Method, description, rules, versions (shown in the app); `threshold` and `tolerance`, the auto-accept threshold the decisions used, which the app uses as the run's default (`null` when none meets the tolerance: the decisions accept nothing, and so does the app by default); `model_version` for calibrated runs. A run made with `--added-source <name>` (the upload pipeline) also has `added_source`, `started_from` (`app` or `terminal`, from `--started-from`) `matching_pairs`: for each of matching's pairs with that source, its `mode` (trained or borrowed), `borrowed_from`, `cutoff`, `prior` and `training_pairs`, read from `metrics.json` next to the membership file; and `added_source_columns`: that source's columns and the attribute each was mapped to, from the `schema_mapping.csv` ingestion wrote next to the normalized sources (the app shows them). The description says the same in a sentence |
 | `fusion_decisions.jsonl` | One decision per cluster and attribute ([schema](../../docs/shared_formats/fusion_decision.schema.json)) |
 | `tuned_rules.json`, `rule_trials.csv` | Rule chosen per attribute, and every rule tried (tuned method) |
 | `metrics.json`, `curve.csv`, `cells.csv`, `errors_by_attribute.csv` | Accuracy, thresholds, bootstrap intervals, error categories (gold splits only) |
@@ -79,6 +79,12 @@ companies is in-sample (`metrics.json` says so); the out-of-fold numbers are in 
 An industry value backed only by ambiguously mapped labels (`weak`) gets confidence 0.0 and is never auto-accepted,
 the same in training, in `fusion-run` and in the app.
 `--model gbm` (shallow gradient boosting) is an ablation only.
+
+`fusion-train --wandb` logs the run to Weights & Biases (`tracking.py`). Locally the key comes from the repo's
+git-ignored `.env`. On Vertex AI, the training job of the Agent Platform training pipeline
+(`containers/ml-workflow`) gets `WANDB_API_KEY_SECRET=projects/trustmerge/secrets/wandb-api-key/versions/latest`
+instead of the key: `tracking.py` reads the secret's latest version when the run starts, as the job's service
+account, so rotating the key needs no rebuild, and the key is never a job argument, a log line or part of the image.
 
 ### Why naive uses Forbes > DBpedia > FullContact
 

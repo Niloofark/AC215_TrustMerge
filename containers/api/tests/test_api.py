@@ -66,9 +66,9 @@ class TestRuns:
         assert (per["country"]["auto_accepted"], per["country"]["needs_review"]) == (1, 1)
         assert per["keypeople"]["unresolved"] == 2
         assert body["sources"] == [
-            {"name": "dbpedia", "n_records": 2},
-            {"name": "forbes", "n_records": 2},
-            {"name": "fullcontact", "n_records": 1},
+            {"name": "dbpedia", "n_records": 2, "columns": None},
+            {"name": "forbes", "n_records": 2, "columns": None},
+            {"name": "fullcontact", "n_records": 1, "columns": None},
         ]
 
     def test_summary_types_scores(self, client):
@@ -96,6 +96,38 @@ class TestRuns:
     def test_unknown_run_and_bad_threshold(self, client):
         assert client.get("/api/runs/nope").status_code == 404
         assert client.get("/api/runs/tiny", params={"threshold": 1.5}).status_code == 422
+
+
+class TestAddedSource:
+    """A run made by the upload pipeline says which source it added; the API passes that on for the app."""
+
+    @staticmethod
+    def write_meta(runs_dir, **meta):
+        (runs_dir / "tiny" / "run.json").write_text(json.dumps({"method": "Tiny test run", **meta}))
+
+    def test_the_run_list_and_summary_name_the_added_source_and_its_columns(self, client, runs_dir):
+        columns = [{"name": "ref", "attribute": "id"}, {"name": "company_name", "attribute": "name"}]
+        self.write_meta(
+            runs_dir, added_source="fullcontact", started_from="app", added_source_columns=columns
+        )
+        (info,) = client.get("/api/runs").json()
+        assert (info["added_source"], info["started_from"]) == ("fullcontact", "app")
+        sources = {s["name"]: s for s in client.get("/api/runs/tiny").json()["sources"]}
+        assert sources["fullcontact"]["columns"] == columns
+        assert sources["forbes"]["columns"] is None
+
+    def test_a_run_without_them_has_none(self, client):
+        (info,) = client.get("/api/runs").json()
+        assert (info["added_source"], info["started_from"]) == (None, None)
+        assert all(s["columns"] is None for s in client.get("/api/runs/tiny").json()["sources"])
+
+    def test_malformed_values_are_dropped_and_the_run_stays_valid(self, client, runs_dir):
+        self.write_meta(runs_dir, added_source=5, started_from="somewhere", added_source_columns="ref")
+        (info,) = client.get("/api/runs").json()
+        assert (info["added_source"], info["started_from"]) == (None, None)
+        self.write_meta(runs_dir, added_source="fullcontact", added_source_columns=[{"name": 1}, "x"])
+        sources = {s["name"]: s for s in client.get("/api/runs/tiny").json()["sources"]}
+        assert sources["fullcontact"]["columns"] == []
 
 
 class TestRunThreshold:

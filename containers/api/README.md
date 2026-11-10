@@ -73,7 +73,7 @@ run under `data/runs/<run_id>/`. The run id is the folder name (letters, digits,
 | `candidates.csv` | for review | One row per cluster, attribute, and source record: `cluster_id, attribute, record_id, source, value`. Optional `score`: the model's probability that this candidate is correct. |
 | `membership.csv` | no | `record_id, source, cluster_id`, the format `madi-score-fusion` takes. |
 | `scores.json` | no | The JSON written by `madi-score-fusion`, keyed by split (`validation`, `test`). |
-| `run.json` | no | `{"method": ..., "description": ..., "created_at": ...}` shown in the app. Optional `threshold`, the run's default auto-accept threshold, used when a request passes none: fusion writes the threshold its decisions used, with `tolerance` and, for calibrated runs, `model_version`. `null` means fusion accepted nothing at that tolerance, so the app also accepts nothing by default (shown as 1.0); without the key (older runs) the server default `TM_DEFAULT_THRESHOLD` applies. A `threshold` that is not a number from 0 to 1 or `null` makes the run invalid. |
+| `run.json` | no | `{"method": ..., "description": ..., "created_at": ...}` shown in the app. Optional `threshold`, the run's default auto-accept threshold, used when a request passes none: fusion writes the threshold its decisions used, with `tolerance` and, for calibrated runs, `model_version`. `null` means fusion accepted nothing at that tolerance, so the app also accepts nothing by default (shown as 1.0); without the key (older runs) the server default `TM_DEFAULT_THRESHOLD` applies. A `threshold` that is not a number from 0 to 1 or `null` makes the run invalid. A run made by the upload pipeline also has `added_source` (the source it added), `started_from` (`app` or `terminal`) and `added_source_columns` (`[{"name", "attribute"}]`, that source's columns and the attribute each was mapped to): the API passes them on (`added_source` and `started_from` on every run, `columns` on that source in the run summary), dropping any malformed value without making the run invalid. Fusion's `matching_pairs` is not read. |
 
 Other files in a run folder are ignored, such as the fusion container's `fusion_decisions.jsonl`,
 `metrics.json`, and `manifest.json`.
@@ -147,8 +147,8 @@ Full schema at `/docs` (Swagger) and `/openapi.json`. The frontend builds its ty
 | GET | `/api/metrics` | Requests since the process started: count, server errors, and p50/p95/max latency per method and route (methods other than GET, HEAD, POST, PUT, PATCH, DELETE, and OPTIONS count as `OTHER`); responses per status; reviewer decisions per action |
 | GET | `/api/schema` | Target attributes |
 | POST | `/api/sources/preview` | Upload a CSV, get column profile and suggested mapping to the target schema |
-| GET | `/api/runs` | Runs found on disk |
-| GET | `/api/runs/{run_id}` | Counts per status and attribute, sources, benchmark scores |
+| GET | `/api/runs` | Runs found on disk, each with `added_source` and `started_from` when the upload pipeline made it |
+| GET | `/api/runs/{run_id}` | Counts per status and attribute, sources (the source an upload run added with its `columns`), benchmark scores |
 | GET | `/api/runs/{run_id}/cells` | Review queue. Filters: `status`, `reviewed`, `attribute`, `q`; `sort`, `offset`, `limit` |
 | GET | `/api/runs/{run_id}/cells/{cell_id}` | One value with candidate options, evidence, and decision history |
 | POST | `/api/runs/{run_id}/decisions` | `{cell_id, action: accept/edit/unresolved, value, reviewer, note}`. Accept takes the fused value or a value some source gives; anything else must be an edit |

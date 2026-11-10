@@ -98,6 +98,30 @@ class Run:
     source_counts: dict[str, int]
     confidence_source: str
     threshold: float | None = None  # run.json's default auto-accept threshold; None when run.json has no key
+    # A run made by the upload pipeline: the source it added, where it was started, and that source's columns
+    # with the attribute each was mapped to (None when run.json does not say, or says it malformed)
+    added_source: str | None = None
+    started_from: str | None = None
+    added_source_columns: list[tuple[str, str | None]] | None = None
+
+
+def added_source_meta(meta: dict) -> tuple[str | None, str | None, list[tuple[str, str | None]] | None]:
+    """run.json's added_source, started_from and added_source_columns, as far as they are well formed.
+
+    A malformed value is dropped, never an error: the run is still a valid run without them."""
+    source = meta.get("added_source")
+    if not (isinstance(source, str) and source):
+        return None, None, None
+    started_from = meta.get("started_from") if meta.get("started_from") in ("app", "terminal") else None
+    raw = meta.get("added_source_columns")
+    columns = None
+    if isinstance(raw, list):
+        columns = [
+            (c["name"], c.get("attribute") if isinstance(c.get("attribute"), str) else None)
+            for c in raw
+            if isinstance(c, dict) and isinstance(c.get("name"), str)
+        ]
+    return source, started_from, columns
 
 
 def entity_key_for(cluster_id: str) -> str:
@@ -287,6 +311,11 @@ def load_run(path: Path, attributes: tuple[TargetAttribute, ...], is_sample: boo
         source_counts={s: len(ids) for s, ids in sorted(source_records.items())},
         confidence_source=CONFIDENCE_MODEL if any_model_score else CONFIDENCE_AGREEMENT,
         threshold=None if threshold is None else float(threshold),
+        **dict(
+            zip(
+                ("added_source", "started_from", "added_source_columns"), added_source_meta(meta), strict=True
+            )
+        ),
     )
 
 

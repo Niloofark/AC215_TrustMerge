@@ -39,6 +39,7 @@ def run(data_dir, mapping_cached=True):
     versioning.write_versioning(
         data_dir=data,
         input_dir=input_dir,
+        sources_dir=input_dir / "data",
         output_dir=data / "normalized",
         mapping_path=data / "normalized/schema_mapping.csv",
         mapping_cached=mapping_cached,

@@ -1,0 +1,9 @@
+source_dataset,source_column,target_dataset,target_column,score,notes
+sample_upload,ref,target_schema,id,1.0,confirmed
+sample_upload,company_name,target_schema,name,1.0,confirmed
+sample_upload,hq_city,target_schema,city,1.0,confirmed
+sample_upload,country,target_schema,country,1.0,confirmed
+sample_upload,sector,target_schema,industry,1.0,confirmed
+sample_upload,founded_year,target_schema,founded,1.0,confirmed
+sample_upload,revenue_usd,target_schema,revenue,1.0,confirmed
+sample_upload,ceo,target_schema,keypeople,1.0,confirmed

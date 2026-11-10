@@ -38,6 +38,7 @@ from .models import (
     RunInfo,
     RunSummary,
     SchemaAttribute,
+    SourceColumn,
     SourceCount,
     SourcePreview,
     SplitScores,
@@ -123,6 +124,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             confidence_source=run.confidence_source,
             threshold=services.threshold(None, run),
             default_threshold=services.threshold(None, run),
+            added_source=run.added_source,
+            started_from=run.started_from,
         )
 
     def live_decisions(svc: Services, run: Run) -> dict[str, dict]:
@@ -261,7 +264,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return RunSummary(
             **{**run_info(run), "threshold": t},
             attributes=run.attributes,
-            sources=[SourceCount(name=s, n_records=n) for s, n in run.source_counts.items()],
+            sources=[
+                SourceCount(
+                    name=s,
+                    n_records=n,
+                    columns=[SourceColumn(name=c, attribute=a) for c, a in run.added_source_columns]
+                    if s == run.added_source and run.added_source_columns is not None
+                    else None,
+                )
+                for s, n in run.source_counts.items()
+            ],
             counts=Counts(**counts(cells, t, decisions)),
             per_attribute=per_attr,
             scores=split_scores(run),
