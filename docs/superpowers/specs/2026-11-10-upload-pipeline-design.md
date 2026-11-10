@@ -92,11 +92,17 @@ don't pile up in the bucket and the run picker; they are not recorded in DVC. **
 It trains the confidence model in the cloud and logs the training in W&B. It runs on the three benchmark sources
 only (no uploaded source), and is started from the terminal, not from the app.
 
-- **Steps**: ingestion, matching, then three fusion steps on the fusion image: `fusion-run --method tuned --split
-  validation` (writes the run, with `cells.csv` and `candidates.csv`), `fusion-features` (writes `features.csv`),
-  `fusion-train --wandb` (trains the model). The pipeline produces its run itself, because the run folders in the
-  bucket hold only the files the API reads. **Claude's call** (the alternative, uploading a full run folder by
-  hand, is not reproducible).
+- **Steps**: ingestion, matching, then two fusion steps on the fusion image: `fusion-run --method tuned --split
+  validation` (writes the run, with `cells.csv` and `candidates.csv`) and `fusion-features` (writes
+  `features.csv`). The pipeline produces its run itself, because the run folders in the bucket hold only the files
+  the API reads. **Claude's call** (the alternative, uploading a full run folder by hand, is not reproducible).
+- **Training is a Vertex AI custom training job**, as in the course's `ml-workflow`: the last pipeline step is a
+  small Python component that starts the job and waits for it, so the training shows under Agent Platform >
+  Training as a serverless training run, separate from the pipeline steps. The course packages its trainer as a
+  Python package for a prebuilt TensorFlow image (`CustomPythonPackageTrainingJob`); here the job runs the fusion
+  image itself (`CustomContainerTrainingJob`, command `fusion-train --wandb`), as `tm-train`, reading
+  `features.csv` through the job's own `/gcs/` mount. **Claude's call**: our trainer lives in the fusion image, and
+  packaging it a second time would give the cloud a different copy of the code (an anti-goal).
 - **Output**: the model folder in `gs://trustmerge-models/<model_version>/`, like the existing
   `20261026-2241_tuned_validation_pipeline__logreg/`. The upload pipeline keeps using the model folder named in
   its settings; switching to a newly trained one is a deliberate settings change, never automatic. **Claude's
@@ -158,14 +164,31 @@ only (no uploaded source), and is started from the terminal, not from the app.
 
 ### The pipelines
 
-Both are KFP v2 pipelines in `containers/ml-workflow/`, laid out like the course's MS3 template
-(`dlops-io/project-setup-template`, branch `milestone3`, `src/ml-workflow`), which the teaching staff know:
-`components.py` (one `dsl.container_component` per step; `command=[]` keeps the image's entrypoint, each argument
-its own list item), `pipelines.py` (the two pipelines, sharing the ingestion and matching components), `cli.py`
-(compile to `compiled/<name>.yaml`, submit with
-`aiplatform.PipelineJob(..., enable_caching=False).submit(service_account=tm-train)`), `settings.py`, plus a
-Dockerfile and `docker-shell.sh` like the other parts. SDK: `kfp>=2,<3` and `google-cloud-aiplatform` (Vertex AI is
-now named Gemini Enterprise Agent Platform; the SDK is unchanged).
+Both are KFP v2 pipelines in `containers/ml-workflow/`, laid out like the course standard, the `src/workflow`
+folder of `dlops-io/ml-workflow` (Farzin, 2026-11-10: "this is course standard for ml workflow"), which the
+teaching staff know:
+
+- `cli.py`: the container components and the pipelines, and one flag per step that compiles and submits that step
+  as a one-step pipeline (`--ingestion`, `--matching`, `--fusion`, `--features`, `--training`), plus
+  `--upload_pipeline` and `--training_pipeline` for the whole runs, as the course's `--data_collector`, ...,
+  `--pipeline`. Each compiles to a YAML file and submits it with
+  `aip.PipelineJob(display_name=..., template_path=..., pipeline_root="gs://trustmerge-data/pipeline_root",
+  enable_caching=False)` and `run(service_account=tm-train)`.
+- `model.py`: the Python component (`@dsl.component`, a plain Python base image with `google-cloud-aiplatform`)
+  that starts the custom training job, as the course's `model_training`.
+- `Dockerfile`, `docker-shell.sh` (sets `GCP_PROJECT`, `GCS_BUCKET_NAME`, `GCS_SERVICE_ACCOUNT`, `GCP_REGION`,
+  mounts the key read-only), `docker-entrypoint.sh` (activates gcloud and opens a shell), `pyproject.toml`
+  (`kfp>=2.14.6`, `google-cloud-aiplatform>=1.120.0`, as the course).
+
+Two kinds of steps, as in the course: **container components** for ingestion, matching and the two fusion steps
+(`dsl.ContainerSpec(image=..., command=[], args=[...])`, so the image's entrypoint runs; each named with
+`.set_display_name()`), and the **Python component** that starts training. Vertex AI is now named Gemini
+Enterprise Agent Platform; the API and SDKs are unchanged.
+
+Where this repo differs from the course, on purpose (**Claude's call**): the images are in the project's
+Artifact Registry, not Docker Hub, and are named by commit tag; they are built and pushed by `scripts/deploy.sh`
+(one place for all images, with the commit tag) instead of a `docker-build-push.sh` in each container; and there
+is no model-deploy step to a Vertex AI endpoint, because the model is served by the API reading its model folder.
 
 The steps pass files, not KFP artifacts, so KFP sees no dependency between them: the order is set explicitly
 (`.after()`), and caching is off, since a cached step writes nothing. Each step reads and writes files in a
@@ -184,7 +207,8 @@ gs://trustmerge-models/<model_version>/                  the training pipeline's
 
 Each pipeline is compiled from code and the compiled YAML is uploaded to the bucket
 (`gs://trustmerge-data/pipeline/templates/<commit>.yaml`). The API submits an upload run from that YAML
-(`PipelineJob(template_path="gs://...")`), so it imports none of the pipeline's code. The compiled YAML names
+(`PipelineJob(template_path="gs://...")`, the same call `cli.py` makes), so it imports none of the pipeline's
+code. The compiled YAML names
 its three images by commit tag, and the deployed API names the YAML it submits in a setting written by the deploy
 script, so the API, the pipeline and the images always come from one commit. Runs use `tm-train` as their service
 account and start on demand (no schedule). Every run has a time limit (a setting, starting at 60 minutes): past
@@ -282,7 +306,8 @@ memory only, which is enough because one costs well under a cent and starts no c
 ### Permissions
 
 To add: `tm-run` (the API) may write to the `uploads`/`pipeline` folders of the data bucket, call Gemini, create
-pipeline runs on Vertex AI, and act as `tm-train`; `tm-train` may write the new run and model folders.
+pipeline runs on Vertex AI, and act as `tm-train`; `tm-train` may write the new run and model folders, start
+custom training jobs on Vertex AI, and act as itself (the training component starts the job as `tm-train`).
 
 The team's deploy account can't create service accounts or grant roles, and can't list accounts. The plan
 therefore starts with a one-time grant script that Farzin runs as project owner (in Cloud Shell, as for the Cloud
@@ -319,7 +344,8 @@ Two days are left. The order of work follows what MS3 grades:
 
 ## Left to the builder
 
-The KFP component definitions; how the API polls Vertex AI; the work-folder and run-ID naming; the names of the
+The exact arguments of each component; how the API polls Vertex AI; the training job's machine type (CPU is
+enough: the model is a logistic regression); the work-folder and run-ID naming; the names of the
 new `run.json` and run-list fields; the Gemini prompt and model for extraction (`gemini-2.5-flash` is likely
 enough); the progress UI's look; where the extraction's source sentences are kept; how the training step fetches
 the secret (inside fusion's own code or entrypoint, within the constraints above); how the tuned run in the
@@ -341,15 +367,17 @@ fixtures.
 - From the app (run locally against the Cloud Run API), uploading a CSV and pasting an excerpt each produce a new
   run that opens for review; screenshots of both, and of the pipeline run in the Agent Platform console, go in
   `docs/evidence/`.
-- The training pipeline has run in the cloud: screenshots of the run in the console, of the W&B run it logged,
-  and of the model folder in the bucket go in `docs/evidence/`.
+- The training pipeline has run in the cloud: screenshots of the pipeline run in the console, of its custom
+  training job under Agent Platform > Training, of the W&B run it logged, and of the model folder in the bucket go
+  in `docs/evidence/`.
 - Both pipelines can be started from the terminal, and the README says how to build, deploy and run them, and
   what the owner and Niloofar each do once.
 - One check that cloud and local agree: the upload pipeline's three steps run locally on the same input folder
   give the same fused values as the cloud run, or the differences are explained in the README.
 - Tests, with CI green:
-  - the pipelines compile, their steps run in the stated order with caching off, and their images are named by
-    commit;
+  - the pipelines compile, their steps run in the stated order with caching off, their images are named by
+    commit, and the training component starts a custom container job on the fusion image with the W&B key absent
+    from its arguments;
   - ingestion's new arguments, a source with a confirmed mapping (no Gemini call), and one without (Gemini mocked);
   - matching: a 3-row fourth source added to the fixture, the existing pairs' rows identical to a three-source
     run, the new pairs marked borrowed, a borrowed link that would give a company two records of one source is
