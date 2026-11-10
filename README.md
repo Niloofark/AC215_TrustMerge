@@ -369,6 +369,39 @@ Cloud Run also logs every request itself, and the service's **Metrics** tab in t
 
 Locally, `scripts/app.sh logs` shows uvicorn's plain-text access log instead. To see the lines as Cloud Run stores them, run the image with `TM_LOG_FORMAT=json`, for example `docker run --rm -p 127.0.0.1:9000:9000 -e TM_LOG_FORMAT=json trustmerge-api`.
 
+## Run the pipelines on Agent Platform
+
+Two Kubeflow pipelines run the team's containers on Agent Platform (formerly Vertex AI) Pipelines: a training
+pipeline that trains the confidence model as a Vertex AI custom training job logged in W&B, and an upload pipeline
+that adds a company source and produces a new run for review. Their code is in
+[`containers/ml-workflow/`](containers/ml-workflow/), laid out like the course's
+[`ml-workflow`](https://github.com/dlops-io/ml-workflow) (`src/workflow`). The design is in
+[`docs/superpowers/specs/2026-11-10-upload-pipeline-design.md`](docs/superpowers/specs/2026-11-10-upload-pipeline-design.md).
+
+### Once: owner setup and the W&B key
+
+| Who | What | Needed for |
+|---|---|---|
+| A project owner (Farzin) | Run `bash scripts/owner-setup.sh` in [Cloud Shell](https://shell.cloud.google.com) | every pipeline run |
+| Niloofar | Check that the key in the secret `wandb-api-key` is hers, or add hers (below) | the training run's W&B log |
+
+`scripts/owner-setup.sh` turns on the Agent Platform and Secret Manager services, creates the pipelines' service
+account `tm-train` if it is missing, gives `tm-train`, the API's `tm-run` and the team's deploy account the roles
+the pipelines need (listed in the script), lets `tm-train` read the secret `wandb-api-key` and nothing else in
+Secret Manager, and sets a bucket rule that deletes upload runs (`runs/upload-*`, `pipeline/upload-*`) after 30
+days. It can be rerun safely. A good run prints each binding it added, the secret's versions, the bucket's
+lifecycle rule, and `owner setup done` as its last line. With `NILOOFAR_EMAIL=<her Google account>` set, it also
+lets her add versions of the secret.
+
+The W&B key is added by its owner, from her own machine or Cloud Shell, so it passes through nobody else:
+
+```bash
+printf %s "$WANDB_API_KEY" | gcloud secrets versions add wandb-api-key --project=trustmerge --data-file=-
+```
+
+The training job reads the secret's latest version when it starts, so changing the key needs no rebuild. The key is
+never a pipeline parameter, a log line or part of an image.
+
 ## Run the whole pipeline
 
 From the root of a Git clone, with Git available and Docker running:
