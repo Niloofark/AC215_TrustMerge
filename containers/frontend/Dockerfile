@@ -42,8 +42,15 @@ RUN npm ci
 COPY . .
 RUN npm run build
 
-# Serve stage: nginx serves dist/ and forwards /api/ to the API container.
-FROM nginx:1.27-alpine
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+# Serve stage: nginx serves dist/ and forwards /api/ to the API. The image's start-up script renders every file in
+# /etc/nginx/templates/*.template into /etc/nginx/conf.d/ (envsubst, with the environment's variables), so this one
+# replaces the packaged default.conf: the template has the same name, and the script runs after the one that edits
+# that file. API_UPSTREAM is where /api/ goes: the Compose service by default, the API's https URL on Cloud Run
+# (scripts/deploy.sh app). NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1 makes the script put the DNS servers from
+# /etc/resolv.conf in NGINX_LOCAL_RESOLVERS, which the template uses to look the API up at request time.
+FROM nginx:1.27-alpine AS runtime
+COPY nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /app/dist /usr/share/nginx/html
+ENV API_UPSTREAM=http://api:9000 \
+    NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1
 EXPOSE 80

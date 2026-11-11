@@ -83,14 +83,24 @@ scripts/app.sh down    # stop the application
 ```
 
 The image builds the app with Node and serves it with nginx on port 80.
-nginx forwards `/api/` to `http://api:9000`, so run it on the same Docker
+nginx forwards `/api/` to the address in the environment variable `API_UPSTREAM`,
+which is `http://api:9000` unless you set it, so run it on the same Docker
 network as an API container named (or aliased) `api`; docker compose does this.
+`nginx.conf.template` is rendered when the container starts (the official nginx
+image's start-up script substitutes `API_UPSTREAM` and the DNS servers from
+`/etc/resolv.conf`), and the API's address is looked up when a request arrives,
+so nginx starts even when the API is not up yet. nginx sends the API's own host
+name as the `Host` header, which Cloud Run needs. The same image runs on Cloud Run
+with `API_UPSTREAM` set to the API's https URL (`scripts/deploy.sh app`; see
+[The review app](../../README.md#the-review-app)).
 To build and run the frontend image separately, use `containers/frontend` as
 the working directory:
 
 ```bash
 docker build -t trustmerge-frontend .
 docker run --rm -p 3000:80 --network <compose-network> trustmerge-frontend
+# or forward to another API, such as the deployed one (no Docker network needed):
+docker run --rm -p 3000:80 -e API_UPSTREAM=https://trustmerge-api-587577989771.us-central1.run.app trustmerge-frontend
 ```
 
 ## Changes since the MS1 mock-up

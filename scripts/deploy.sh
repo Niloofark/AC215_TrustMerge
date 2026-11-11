@@ -1,5 +1,6 @@
 #!/bin/bash
-# Deploy the API to Cloud Run and check it (see "Deploy the API to Cloud Run" in the README). Runs from any folder.
+# Deploy the API and the review app to Cloud Run and check them (see "Deploy the API to Cloud Run" in the README).
+# Runs from any folder.
 # Needs Docker and a service-account key in GOOGLE_APPLICATION_CREDENTIALS: gcloud runs in Google's container
 # image with the key mounted read-only, so nothing else is installed on your computer.
 if [ -z "$BASH_VERSION" ]; then exec bash "$0" "$@"; fi  # started as `sh deploy.sh`
@@ -8,6 +9,7 @@ set -eo pipefail
 PROJECT="${TM_GCP_PROJECT:-trustmerge}"
 REGION="${TM_GCP_REGION:-us-central1}"
 SERVICE="${TM_SERVICE:-trustmerge-api}"
+APP_SERVICE="${TM_APP_SERVICE:-trustmerge-app}"
 REPOSITORY="${TM_REGISTRY_REPO:-trustmerge}"
 RUNS_BUCKET="${TM_RUNS_BUCKET:-trustmerge-data}"
 RUNTIME_SA="${TM_RUNTIME_SA:-tm-run@${PROJECT}.iam.gserviceaccount.com}"
@@ -23,7 +25,12 @@ Usage: scripts/deploy.sh <command>   (-h for this help)
                            to Cloud Run. Without an option the service keeps its current access (a new
                            service starts private); --public lets anyone call it, --private requires
                            run.invoker
-  url                      print the service URL
+  app [--public|--private] build the review app image (React, served by nginx) for linux/amd64, push it and
+                           deploy it to Cloud Run next to the API, which has to be deployed first: the app
+                           forwards every /api/ call to the API's URL and holds no data and no key. Access
+                           works as for api. It then fetches / and /api/health from the deployed app, and
+                           fails if either answer is wrong
+  url                      print the URLs of the API and of the review app
   smoke                    call /api/health, /api/runs and /api/metrics on the deployed service
   grant <member>           let a member call a private service, e.g. user:tf@example.edu
   logs [n]                 show the service's last n request log entries (default 20)
@@ -44,7 +51,8 @@ Usage: scripts/deploy.sh <command>   (-h for this help)
                            (ingestion, matching, fusion, features, then a Vertex AI training job logged in W&B)
 
 Settings (environment): TM_GCP_PROJECT (trustmerge), TM_GCP_REGION (us-central1), TM_SERVICE (trustmerge-api),
-TM_REGISTRY_REPO (trustmerge), TM_RUNS_BUCKET (trustmerge-data), TM_RUNTIME_SA (tm-run@<project>...).
+TM_APP_SERVICE (trustmerge-app), TM_REGISTRY_REPO (trustmerge), TM_RUNS_BUCKET (trustmerge-data),
+TM_RUNTIME_SA (tm-run@<project>...).
 EOF
 }
 
@@ -90,11 +98,12 @@ gcloud_run() {
 }
 
 # Images are tagged with the commit, plus -dirty when a part the pipelines or the API run has uncommitted changes.
+# With arguments, only those paths are checked instead (the review app passes containers/frontend).
 image_tag() {
-    local tag
+    local tag paths=(containers/api containers/ingestion containers/matching containers/fusion containers/ml-workflow)
+    if [ "$#" -gt 0 ]; then paths=("$@"); fi
     tag="$(git rev-parse --short=12 HEAD)"
-    if [ -n "$(git status --porcelain -- containers/api containers/ingestion containers/matching containers/fusion \
-            containers/ml-workflow)" ]; then
+    if [ -n "$(git status --porcelain -- "${paths[@]}")" ]; then
         tag="$tag-dirty"
     fi
     echo "$tag"
@@ -116,8 +125,9 @@ ml_workflow() {
         GOOGLE_APPLICATION_CREDENTIALS="$GOOGLE_APPLICATION_CREDENTIALS" containers/ml-workflow/docker-shell.sh "$@"
 }
 
+# The URL of a Cloud Run service: the API's, or the one named in the first argument.
 service_url() {
-    gcloud_run gcloud run services describe "$SERVICE" --region "$REGION" --format='value(status.url)'
+    gcloud_run gcloud run services describe "${1:-$SERVICE}" --region "$REGION" --format='value(status.url)'
 }
 
 # curl the deployed service; sends an identity token, which a private service requires.
@@ -127,6 +137,29 @@ call() {
     # The header is read from standard input, so the token is not on curl's command line for `ps` to show.
     printf 'Authorization: Bearer %s\n' "$token" | curl -sS --fail-with-body -H @- "$url$path"
     echo
+}
+
+# GET <url><path> and require HTTP 200 and a body that matches the extended regular expression <expected>. It first
+# asks without credentials, as a browser does; a private service answers 401 or 403, and then it sends an identity
+# token like call(). Returns 1, after showing what came back, when the answer is wrong.
+check_get() {
+    local url="$1" path="$2" expected="$3" reply status token
+    reply="$(mktemp)"
+    echo "GET $url$path"
+    status="$(curl -sS -o "$reply" -w '%{http_code}' "$url$path")" || status=000
+    if [ "$status" = 401 ] || [ "$status" = 403 ]; then
+        token="$(gcloud_run gcloud auth print-identity-token --audiences="$url")"
+        status="$(printf 'Authorization: Bearer %s\n' "$token" | curl -sS -H @- -o "$reply" -w '%{http_code}' "$url$path")" || status=000
+    fi
+    if [ "$status" != 200 ] || ! grep -qiE -- "$expected" "$reply"; then
+        echo "expected HTTP 200 with a body matching $expected; got HTTP $status:" >&2
+        head -c 600 "$reply" >&2
+        echo >&2
+        rm -f "$reply"
+        return 1
+    fi
+    rm -f "$reply"
+    echo "  HTTP 200, body matches $expected"
 }
 
 command="$1"
@@ -181,6 +214,45 @@ case "$command" in
             --add-volume "name=runs,type=cloud-storage,bucket=$RUNS_BUCKET,readonly=true" \
             --add-volume-mount "volume=runs,mount-path=/data/gcs" \
             ${access[@]+"${access[@]}"} ;;
+    app)
+        # Access works as for the API: no option keeps the service's current access, and a new service starts private.
+        access=()
+        case "$1" in
+            --public) access=(--allow-unauthenticated); shift ;;
+            --private) access=(--no-allow-unauthenticated); shift ;;
+        esac
+        if [ "$#" -gt 0 ]; then usage; exit 2; fi
+        require_key
+        # Every /api/ call of the app goes to the API's URL, so read it first: no point building an image without it.
+        if ! api_url="$(service_url)" || [ -z "$api_url" ]; then
+            echo "Could not read the URL of the API service $SERVICE in $REGION: deploy the API first (scripts/deploy.sh api)." >&2
+            exit 1
+        fi
+        image="$REGION-docker.pkg.dev/$PROJECT/$REPOSITORY/frontend:$(image_tag containers/frontend)"
+        docker build --platform linux/amd64 --target runtime -t "$image" containers/frontend
+        registry_login
+        docker push "$image"
+        docker logout "$REGISTRY_URL" >/dev/null
+        trap - EXIT
+        # The app holds no data and no key: nginx serves the built pages and forwards every /api/ call to the API's
+        # URL (API_UPSTREAM), so the API's limits (one instance, the cap on a run's decision log) and its request
+        # logs apply to the app's traffic too. It runs as the API's service account only because Cloud Run needs
+        # one; it reads nothing with it. Two instances at most: it only serves files and relays requests.
+        gcloud_run gcloud run deploy "$APP_SERVICE" \
+            --region "$REGION" \
+            --image "$image" \
+            --port 80 \
+            --service-account "$RUNTIME_SA" \
+            --cpu 1 --memory 512Mi \
+            --min-instances 0 --max-instances 2 \
+            --set-env-vars "API_UPSTREAM=$api_url" \
+            ${access[@]+"${access[@]}"}
+        app_url="$(service_url "$APP_SERVICE")"
+        echo "== checking the deployed app at $app_url"
+        # The app's page, then a call that goes through nginx to the API (the first one can wait for the API to start)
+        check_get "$app_url" / '<div id="root">'
+        check_get "$app_url" /api/health '"status": *"ok"'
+        echo "the review app is at $app_url" ;;
     pipeline-smoke)
         if [ "$#" -gt 0 ]; then usage; exit 2; fi
         # The deployed API image: already in the registry, and its entrypoint runs the step's command
@@ -274,7 +346,11 @@ PY
         if [ "$#" -gt 0 ]; then usage; exit 2; fi
         ml_workflow python cli.py --training_pipeline ;;
     url)
-        service_url ;;
+        api_url="$(service_url)"
+        echo "api  $api_url"
+        # The app is optional: before its first deploy there is no service to describe
+        app_url="$(service_url "$APP_SERVICE" 2>/dev/null)" || app_url=""
+        echo "app  ${app_url:-not deployed (scripts/deploy.sh app)}" ;;
     smoke)
         url="$(service_url)"
         for path in /api/health /api/runs /api/metrics; do

@@ -1,0 +1,53 @@
+server {
+    listen 80;
+    server_name _;
+    root /usr/share/nginx/html;
+    index index.html;
+
+    # Uploaded CSV files go through this proxy. Slightly above the API's 25 MB limit,
+    # so oversized files get the API's JSON error instead of nginx's HTML page.
+    client_max_body_size 26m;
+
+    location /api/ {
+        # The image's start-up script fills in the two upper-case names below (nginx's own variables are
+        # left alone): API_UPSTREAM is the API's address (http://api:9000 under Docker Compose, the Cloud Run
+        # service's https URL when deployed), and NGINX_LOCAL_RESOLVERS lists the DNS servers in
+        # /etc/resolv.conf (Docker's internal DNS, 127.0.0.11, under Compose; the platform's on Cloud Run).
+        # Resolving at request time (through a variable) lets nginx start even when the API is not up yet.
+        # ipv6=off: use IPv4 addresses only. nginx would otherwise try the API's IPv6 addresses too, which
+        # a Cloud Run container may not reach: errors in the log and extra latency before it falls back.
+        resolver ${NGINX_LOCAL_RESOLVERS} valid=10s ipv6=off;
+        set $api_upstream ${API_UPSTREAM};
+        proxy_pass $api_upstream;
+        # Cloud Run routes a request by its Host header, so it must be the API's own host name (the Host
+        # name nginx connects to). Under Compose it is api:9000, which the API ignores.
+        proxy_set_header Host $proxy_host;
+        # Send the host name in the TLS handshake (SNI), which Cloud Run needs for its https URL, and check the
+        # API's certificate against the image's CA bundle (both apply only to an https upstream).
+        proxy_ssl_server_name on;
+        proxy_ssl_verify on;
+        proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
+        proxy_ssl_verify_depth 3;
+        # The API has no sign-in: never pass on a caller's Authorization header (for example the identity token
+        # used to reach a private app), so it can't reach the API.
+        proxy_set_header Authorization "";
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # Hashed build assets never change, so browsers may cache them for a long time.
+    location /assets/ {
+        add_header Cache-Control "public, max-age=31536000, immutable";
+    }
+
+    # The app shell must be revalidated, or a browser can keep an old index.html that
+    # points at hashed assets a redeploy has removed (a blank page).
+    location = /index.html {
+        add_header Cache-Control "no-cache";
+    }
+
+    # Any other path is a client-side route (/runs/p1_stored/review): serve the app.
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}
