@@ -255,6 +255,38 @@ def test_no_trainable_pair_stops_with_a_clear_message(normalized: Path, schema: 
                   "--min-training-pairs", "1000"])
 
 
+def test_metrics_count_the_links_dropped_to_keep_one_record_per_source(run: Path) -> None:
+    pairs = {p: m for p, m in json.loads((run / "metrics.json").read_text()).items() if "__" in p}
+    assert len(pairs) == 3
+    for pair, m in pairs.items():
+        assert isinstance(m["links_dropped_same_source"], int), pair
+        assert m["links_dropped_same_source"] == 0, pair  # twelve clean companies: nothing chains
+
+
+def test_a_weak_link_that_would_chain_two_companies_is_dropped_and_counted(
+        run: Path, normalized: Path, schema: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    out = tmp_path / "out"
+    shutil.copytree(run, out)
+    exelon = _dbpedia_id("Exelon")
+    # What each pair's one-to-one step hands over, in the order the pairs are visited: Exelon's records link to each
+    # other, Gannett's Forbes and FullContact records link, and a weak DBpedia-FullContact link would join the two
+    links = iter([[(exelon, "forbes_0", 0.9)],
+                  [(exelon, "fullcontact_1", 0.01)],
+                  [("forbes_1", "fullcontact_1", 0.9)]])
+    monkeypatch.setattr(cli, "one_to_one", lambda pairs, cutoff: pd.DataFrame(next(links),
+                                                                                columns=["id1", "id2", "score"]))
+    _match(normalized, schema, out, "cluster")
+    metrics = json.loads((out / "metrics.json").read_text())
+    assert {pair: metrics[pair]["links_dropped_same_source"] for pair in
+            ("dbpedia__forbes", "dbpedia__fullcontact", "forbes__fullcontact")} == {
+        "dbpedia__forbes": 0, "dbpedia__fullcontact": 1, "forbes__fullcontact": 0}
+    # The 0.01 link is gone, so the two companies stay apart and every other record is alone
+    linked = {exelon, "forbes_0", "forbes_1", "fullcontact_1"}
+    alone = set(pd.read_csv(out / "membership.csv", dtype=str)["record_id"]) - linked
+    assert _clusters(out) == {frozenset({exelon, "forbes_0"}), frozenset({"forbes_1", "fullcontact_1"}),
+                              *(frozenset({r}) for r in alone)}
+
+
 def test_the_manifest_records_every_setting_that_decides_the_links(run: Path) -> None:
     params = json.loads((run / "manifest.json").read_text())["params"]
     assert params["cutoff"] == cli.DEFAULT_CUTOFF

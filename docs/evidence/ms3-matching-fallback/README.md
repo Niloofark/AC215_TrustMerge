@@ -37,3 +37,6 @@ own links are unchanged (16 and 6). The FullContact row changed from 8 links (7 
 DBpedia–FullContact links, which these clusters also follow, now break ties by record ID instead of in whatever
 order the machine's sort left them, and three more FullContact records reach the uploaded records' clusters, all
 wrong. The earlier 0.88 depended on that sort order; this result is the same on every machine.
+
+Rerun again on 10 Nov after the cluster step began keeping one record per source in every cluster, not only for
+borrowed links ([evidence](../ms3-matching-one-per-source/README.md)): the output is identical.

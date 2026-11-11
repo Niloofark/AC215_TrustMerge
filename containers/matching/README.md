@@ -40,7 +40,7 @@ They show where true pairs drop out, for example on the Companies validation pai
 ```
 check (validation labels, not used to match): block keeps 319 of 335 true pairs (0.952); 146 labelled non-matches
 check (validation labels, not used to match): score keeps 318 of 335 true pairs (0.949); 128 labelled non-matches
-check (validation labels, not used to match): cluster (same cluster) keeps 295 of 335 true pairs (0.881); 9 labelled non-matches
+check (validation labels, not used to match): cluster (same cluster) keeps 292 of 335 true pairs (0.872); 7 labelled non-matches
 ```
 
 Options (each has a default that works inside the container):
@@ -66,7 +66,7 @@ Options (each has a default that works inside the container):
 | 3. Candidate pairs (`block`) | 3 sources give 3 pairs. For each pair, lists every two records whose names share a word of 2+ letters (MaDI P1's `TokenBlocker`) in `candidates.csv`. Only these pairs are scored. |
 | 4. Train and score (`score`) | For each pair of sources, compares only the columns both sources fill in. Each column gets similarity levels from its type:<br>**text**: exact, word overlap ≥ 0.6, Jaro-Winkler ≥ 0.88, any shared word<br>**category**: same<br>**date**: same year, within 2 years<br>**number**: within 1%, 5%, 10%<br>**list**: at least one item shared<br>Every column also has "missing" (no evidence either way) and "else" (evidence against).<br>One Splink model per pair, with no labels. The share of matches is estimated from identical names; u values (how often non-matches agree by chance) from all possible pairs; m values (how often matches agree) by EM, run twice, on identical names and then on the same category plus the same first 3 letters of the name. **Categories (country, industry) are the exception:** their m values are measured, not learned: the share of identical-name pairs that disagree on them (at least 30 such pairs, kept between 1% and 99%), fixed before EM. See "Why categories are measured" below. Every candidate pair gets a match probability; `pairs.csv` keeps those at or above `--cutoff`.<br>A pair counts as **trained** only if Splink raised no error, both training passes saw at least `--min-training-pairs` pairs (Splink asks for "at least a few hundred"; the benchmark's pairs see 312 to 7,750), and no similarity level was left untrained; a pair whose source has no names is **skipped**. A pair that is not trained **borrows** a trained pair's model (below). When no pair can be trained, matching stops and says why. |
 | 5. Cutoff and one-to-one (`cluster`) | Keeps pairs at or above `--cutoff` (a borrowed pair: `--borrowed-cutoff`), then the greedy one-to-one step of PyDI's `GreedyOneToOneMatchingAlgorithm`: strongest pair first, and each record keeps only its best link to the other source. Tied scores go by record ID; PyDI's own sort left their order to the machine, so a Mac and the cloud could cluster the same pairs differently. |
-| 6. Clusters | Records joined by any chain of links share a cluster (connected components). Links from trained pairs come first; a borrowed link that would put two records of one source into one cluster is dropped. Unlinked records are clusters of one. Cluster IDs (`c00000`…) are numbered by each cluster's smallest `record_id`, so reruns give the same IDs. |
+| 6. Clusters | A cluster holds at most one record per source. The links are added strongest first (ties by record ID), those of trained pairs before borrowed ones, and a link that would put two records of one source into one cluster is dropped; `metrics.json` counts them per pair. Without that rule, weak links chained different companies together: at cutoff 0.001, Forbes's Linde and Principal Financial Group shared a cluster of seven records. Records joined by the links that remain share a cluster (connected components). Unlinked records are clusters of one. Cluster IDs (`c00000`…) are numbered by each cluster's smallest `record_id`, so reruns give the same IDs. |
 | 7. Write | `membership.csv`, `metrics.json` and `manifest.json`. Every stage adds to `run.log` (`all` starts it fresh). |
 
 ## Outputs
@@ -76,7 +76,7 @@ Options (each has a default that works inside the container):
 | `membership.csv` | `record_id, source, cluster_id`: every record exactly once. Fusion merges each cluster into one company. |
 | `candidates.csv` | `record_id_l, record_id_r`: every pair whose names share a word (step 3). |
 | `pairs.csv` | `record_id_l, record_id_r, match_probability`: every candidate scored at or above `--cutoff`, linked or not. Fusion gives each record its highest probability within its cluster. |
-| `metrics.json` | Per pair of sources: the columns compared, candidates, category mismatch rates, pairs at or above the cutoff, the cutoff and the links kept, and how the pair was trained: `mode` (`trained`, `borrowed` or `skipped`), for a borrowed pair `borrowed_from` and `borrowed_links_dropped`, `training_pairs` (pairs each training pass saw), `untrained_levels`, `prior` (the chance that two random records match) and `reason` (why it is not trained, else null). Plus `validation_checks` from all three stages. |
+| `metrics.json` | Per pair of sources: the columns compared, candidates, category mismatch rates, pairs at or above the cutoff, the cutoff and the links kept, and how the pair was trained: `mode` (`trained`, `borrowed` or `skipped`), for a borrowed pair `borrowed_from` and `borrowed_links_dropped`, for a trained pair `links_dropped_same_source` (links step 6 dropped), `training_pairs` (pairs each training pass saw), `untrained_levels`, `prior` (the chance that two random records match) and `reason` (why it is not trained, else null). Plus `validation_checks` from all three stages. |
 | `block.json`, `score.json` | Each stage's own report, with the sha256 of the schema and every source it read; `cluster` gathers them into `metrics.json`. If a source or the schema changed since, `score` and `cluster` stop and say which stage to rerun, so a single-stage rerun never mixes old pairs with new records. |
 | `models/` | The Splink model that scored each pair, with its weights. For a borrowed pair, the donor's model with the borrowed starting chance. |
 | `manifest.json` | Library versions, settings and the sha256 of every file read and of `candidates.csv`, `pairs.csv`, `membership.csv`, `metrics.json`, `block.json` and `score.json` (not `models/`). |
@@ -85,9 +85,9 @@ Record IDs are copied unchanged from the normalized files. For example, Exelon's
 
 ```
 record_id,source,cluster_id
-http://dbpedia.org/resource/Exelon,dbpedia,c00588
-http://www.forbes.com/companies/exelon/,forbes,c00588
-fullcontact_1541,fullcontact,c00588
+http://dbpedia.org/resource/Exelon,dbpedia,c00594
+http://www.forbes.com/companies/exelon/,forbes,c00594
+fullcontact_1541,fullcontact,c00594
 ```
 
 ## When a pair of sources can't be trained
@@ -108,7 +108,8 @@ trains on noise. Such a pair borrows a model trained in the same run (in `score`
 - **A stricter cutoff** in `cluster`, `--borrowed-cutoff` 0.5 instead of `--cutoff`. At the trained pairs' cutoff,
   made-up companies linked to real ones that share a word ("Blue Harbor Bank" to Bank of America). Like
   `--cutoff`, it can be changed by rerunning `cluster` alone.
-- **No company gets two records of one source** through a borrowed link (step 6).
+- **No company gets two records of one source** (step 6, as for every link); borrowed links are added after the
+  trained ones, so they never displace one.
 
 `metrics.json` says, per pair, whether it was trained, borrowed or skipped and why. Pairs that train behave exactly
 as before, and adding a source changes none of the existing pairs' rows in `pairs.csv`. Evidence on held-out
@@ -137,26 +138,35 @@ Same normalized data:
 |---|---|---|
 | MS2 (EM learns every weight, cutoff 0.01) | 0.806 (270) | 10 |
 | Categories measured, cutoff 0.01 | 0.860 (288) | 8 |
-| **Categories measured, cutoff 0.001 (default)** | **0.881 (295)** | 9 |
+| Categories measured, cutoff 0.001 | 0.881 (295) | 9 |
+| **The same, with one record per source in a cluster (default)** | **0.872 (292)** | 7 |
 
-The last two rows break tied scores by record ID in the one-to-one step (step 5). Measured before that, with
-PyDI's own tie order on a Mac, they were 0.851 (285) with 12 and 0.878 (294) with 13; the MS2 row is from then.
+The rows with measured categories break tied scores by record ID in the one-to-one step (step 5). Measured before
+that, with PyDI's own tie order on a Mac, the cutoff 0.01 and 0.001 rows were 0.851 (285) with 12 and 0.878 (294)
+with 13; the MS2 row is from then. The last row gives up three true pairs for two fewer labelled non-matches, but the labels only
+sample the pairs: what the rule changes most is fusion (below).
 
-The numbers in the last two rows come from the copy of `data/matching/` in DVC (`data/matching.dvc`): after
+The numbers in the last row come from the copy of `data/matching/` in DVC (`data/matching.dvc`): after
 `scripts/data.sh pull`, `validation_checks` in its `metrics.json` holds them, and its `manifest.json` names the commit
-that made it.
+that made it. The two rows above it come from the earlier copy, made at commit `57f9e45` before the rule (the cutoff
+0.01 row with `cluster --cutoff 0.01` on it).
 
 The default cutoff is 0.001, chosen on these validation pairs (`score --cutoff 0.001`, then `cluster` at each
 cutoff); the test pairs are scored once, at the end, with it fixed:
 
 | Cutoff | 0.001 | 0.01 | 0.05 | 0.2 |
 |---|---|---|---|---|
-| Recall | 0.881 | 0.860 | 0.821 | 0.761 |
-| Labelled non-matches in one cluster | 9 | 8 | 5 | 4 |
+| Recall | 0.872 | 0.854 | 0.815 | 0.755 |
+| Labelled non-matches in one cluster | 7 | 6 | 4 | 4 |
+| Links dropped in step 6 | 485 | 278 | 34 | 16 |
 
-- 14,016 records in 10,554 clusters, 2,019 of them with more than one record (cutoff 0.001; 11,061 and 2,003 at 0.01).
-  The lower cutoff adds 549 links (3,712 against 3,163), so some clusters grow by chaining; fusion's evaluation shows
-  whether that helps.
+- 14,016 records in 11,039 clusters, 2,293 of them with more than one record (cutoff 0.001; 11,339 and 2,124 at 0.01).
+  The lower cutoff adds 549 links (3,712 against 3,163). Step 6 drops 485 of the 3,712, because each would put two
+  records of one source into one cluster.
+- Fusion on these clusters (validation, tuned rules) is right for 0.819 of the graded values, against 0.764 before
+  the rule and 0.777 with the MS2 matcher; the best these candidates allow rises from 0.800 to 0.842. The confidence
+  model trained on them still meets no 5% threshold, but its lowest error bound falls from 9.4% to 5.7%
+  ([evidence](../../docs/evidence/ms3-matching-one-per-source/README.md)).
 - MaDI's labels only cover a sample of pairs, so wrong links outside it aren't counted here; fusion's
   evaluation shows their effect. The test pairs are not read.
 - MaDI has no labelled pairs for DBpedia↔FullContact, so that pair isn't checked.
@@ -177,8 +187,9 @@ scripts/check.sh matching
 Most tests check one step on small tables: the attribute types read from the committed Companies schema, the
 cleaned columns (blanks become missing, IDs stay text), which files count as sources, the candidate pairs, each
 type's similarity levels, the measured category mismatch rates, the columns each pair compares, the cutoff and
-one-to-one step (including 3,000 tied pairs in shuffled orders), cluster numbering, the label checks and the
-manifest.
+one-to-one step (including 3,000 tied pairs in shuffled orders), the one-record-per-source rule (a weak link
+that would chain two companies is dropped, the stronger of two conflicting links wins, ties go by record ID,
+trained links come before borrowed ones), cluster numbering, the label checks and the manifest.
 
 `tests/test_run.py` runs the whole matcher on three made-up sources. They have twelve companies in common and
 share columns the way the real sources do (DBpedia and FullContact: city and key people; DBpedia and Forbes:
@@ -187,19 +198,24 @@ with Toyota Motor and becomes a candidate pair with FullContact's Toyota Motor; 
 of that cluster. The tests check that each company ends up in one cluster and the Forbes-only ones stay alone,
 that every pair keeps twelve links, that `--cutoff` reaches the one-to-one step, that a rerun writes the
 same files, that the three stages run one at a time write the same files as `all`, and that `cluster` alone
-accepts a stricter cutoff and refuses a looser one.
+accepts a stricter cutoff and refuses a looser one. They also check that every trained pair reports in `metrics.json`
+how many links step 6 dropped (none, for twelve clean companies), and that a weak DBpedia–FullContact link that
+would chain Exelon to Gannett is dropped and counted.
 
 `tests/test_borrowed.py` adds a fourth, three-record source to them: its pairs borrow a model, a company that
 exists elsewhere joins it and a new one stays alone, no company gets two records of one source, the existing
 pairs' rows don't change, an empty or one-row source doesn't crash, a pair trained on too few pairs borrows,
 errors other than Splink refusing to train stop the run, `cluster` alone applies a new `--borrowed-cutoff` to
 the borrowed pairs only (and never one below `--cutoff`), the three stages one at a time write the same files as
-`all` with a borrowed pair, and `cluster` alone still reads a `score.json` written before the fallback. CI runs
+`all` with a borrowed pair, `cluster` alone still reads a `score.json` written before the fallback, and trained
+and borrowed pairs each report their own count of dropped links. CI runs
 all of them as the `Matching (pytest)` job.
 
 ## Known gaps / next steps
 
-- The 0.001 cutoff was picked on the validation pairs, so validation numbers at it are in-sample.
+- The 0.001 cutoff was picked on the validation pairs, and the one-record-per-source rule was adopted after seeing
+  its effect on validation fusion, so validation numbers are in-sample. The test pairs are scored once, at MS5, with
+  both fixed as they are now.
 - Most scores tie: pairs that agree on the same columns in the same way get exactly the same probability. The
   one-to-one step breaks those ties by record ID, which is the same on every machine but arbitrary: it moved about
   1,000 clusters compared with the machine's sort order, for better (validation non-matches 13 → 9) and for worse
@@ -207,8 +223,12 @@ all of them as the `Matching (pytest)` job.
   A tie-break that uses the evidence, such as name similarity, would be better.
 - Blocking loses 16 true validation pairs whose names share no word. About 12 are renamed or acquired companies
   (France Telecom / Orange) that no name rule can catch.
-- A cluster can hold two records from the same source, as in MaDI. Sometimes that's right (DBpedia has duplicate
-  entries), and sometimes a weak link merges two companies.
+- A cluster holds at most one record per source, so a source's real duplicates (DBpedia has some) are split.
+- When two links conflict, the stronger one wins, which is not always the right one. That costs the three true
+  validation pairs the rule loses (295 → 292). For example, Forbes's Mitsubishi Corp loses DBpedia's Mitsubishi
+  Corporation (0.44): FullContact's "Mitsubishi" joined DBpedia's Mitsubishi UFJ NICOS (0.95) and then Forbes's
+  Mitsubishi (0.81) first. Forbes's China Mobile still joins INQ Mobile (0.03) instead of DBpedia's China Mobile
+  (0.004). A weak wrong link between records that don't conflict stays too (Hermès and Zepter International, 0.006).
 - A borrowed model can still make a false link: its weights describe other sources. The reviewer sees every
   value's source.
 

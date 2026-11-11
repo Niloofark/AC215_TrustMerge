@@ -15,8 +15,8 @@
             as they are and a starting chance of --match-share / the larger table's size
     Step 5: keep pairs at or above --cutoff (a borrowed pair: --borrowed-cutoff), then one-to-one cleanup (PyDI)
             [from MaDI P1]
-    Step 6: join the links into clusters (connected components) [from MaDI P1]; a borrowed link that would put two
-            records of one source into one company is dropped
+    Step 6: add the links strongest first (trained before borrowed) and drop one that would put two records of one
+            source into one cluster, then join the rest into clusters (connected components) [from MaDI P1]
     Step 7: write membership.csv, metrics.json, manifest.json
 
 Each stage reads the previous stage's files from --out-dir, so a change to scoring reruns only `score` and
@@ -456,37 +456,42 @@ def score_with_model(a, b, left, right, kinds, candidates, cutoff, model):
     return scored_pairs(linker, a, cutoff), linker
 
 
-def add_borrowed_links(raw, trained_links, borrowed_links):
-    """Borrowed links that keep every company to at most one record per source, strongest first.
+def keep_one_record_per_source(raw: dict[str, pd.DataFrame], trained_links: pd.DataFrame,
+                               borrowed_links: pd.DataFrame | None = None) -> tuple[pd.DataFrame, dict[str, int]]:
+    """Keep the links that join records into clusters with at most one record per source, strongest first.
 
-    Companies are the clusters the trained links make; a borrowed link that would join two companies sharing a
-    source is dropped. Returns the accepted links and the number dropped per pair."""
-    source = {rid: s for s, df in raw.items() for rid in df["record_id"]}
-    graph = nx.Graph()
-    graph.add_nodes_from(source)
-    graph.add_edges_from(zip(trained_links["id1"], trained_links["id2"]))
-    components = list(nx.connected_components(graph))
-    company = {rid: i for i, ids in enumerate(components) for rid in ids}
-    sources = {i: {source[r] for r in ids} for i, ids in enumerate(components)}
-    parent: dict[int, int] = {}
+    Weak links chained different companies into one cluster: a 0.01 link between DBpedia and FullContact joined
+    two Forbes companies. Every record starts as its own cluster. A link inside one cluster is kept. A link between
+    two clusters that share a source is dropped; otherwise the clusters merge and the link is kept. Trained links
+    go first, then borrowed ones, each strongest first with ties broken by record IDs, so the result does not
+    depend on the row order.
 
-    def root(i):
-        while parent.get(i, i) != i:
-            i = parent[i]
-        return i
+    trained_links, borrowed_links: id1, id2, score, pair (the pair of sources, such as dbpedia__forbes).
+    Returns the links kept, in the order they were processed, and the number dropped per pair."""
+    parent = {rid: rid for df in raw.values() for rid in df["record_id"]}
+    sources = {rid: {name} for name, df in raw.items() for rid in df["record_id"]}
 
-    accepted, dropped = [], Counter()
-    ordered = borrowed_links.sort_values(["score", "id1", "id2"], ascending=[False, True, True])
-    for link in ordered.itertuples(index=False):
-        x, y = root(company[link.id1]), root(company[link.id2])
-        if x != y and sources[x] & sources[y]:
-            dropped[link.pair] += 1
+    def root(rid: str) -> str:
+        while parent[rid] != rid:
+            parent[rid] = parent[parent[rid]]  # path halving
+            rid = parent[rid]
+        return rid
+
+    kept, dropped = [], Counter()
+    for links in (trained_links, borrowed_links):
+        if links is None:
             continue
-        if x != y:
-            parent[y] = x
-            sources[x] |= sources[y]
-        accepted.append(link)
-    return pd.DataFrame(accepted, columns=borrowed_links.columns), dict(dropped)
+        ordered = links.sort_values(["score", "id1", "id2"], ascending=[False, True, True])
+        for link in ordered.itertuples(index=False):
+            x, y = root(link.id1), root(link.id2)
+            if x != y:
+                if sources[x] & sources[y]:
+                    dropped[link.pair] += 1
+                    continue
+                parent[y] = x
+                sources[x] |= sources.pop(y)
+            kept.append(link)
+    return pd.DataFrame(kept, columns=trained_links.columns), dict(dropped)
 
 
 def has_names(df):
@@ -520,7 +525,9 @@ def one_to_one(pairs: pd.DataFrame, cutoff: float) -> pd.DataFrame:
 def build_clusters(raw, kept_pairs):
     """Join the kept links into clusters: records connected by any chain of links share a cluster.
 
-    [from MaDI P1] connected components, as PyDI's build_record_groups_from_correspondences does."""
+    kept_pairs: the links keep_one_record_per_source left, so no chain joins two records of one source; only
+    id1 and id2 are read. [from MaDI P1] connected components, as PyDI's build_record_groups_from_correspondences
+    does."""
     members = pd.concat([df[["record_id", "source"]] for df in raw.values()], ignore_index=True)
     graph = nx.Graph()
     # Every record is a node, so unlinked records become clusters of one
@@ -726,7 +733,8 @@ def run_cluster(args: argparse.Namespace, kinds: dict[str, str], raw: dict[str, 
     source = pd.concat([df[["record_id", "source"]] for df in raw.values()]).set_index("record_id")["source"]
 
     # Step 5: one-to-one within each pair of sources; a pair with a borrowed model links only at --borrowed-cutoff
-    links, borrowed, metrics = [], [], {}
+    # Trained pairs by name: a score.json from before the fallback has no `mode`, so `mode == "trained"` would miss them
+    links, borrowed, metrics, trained_names = [], [], {}, set()
     for a, b in source_pairs(raw):
         name = f"{a}__{b}"
         info = scored["pairs"].get(name, {})
@@ -743,20 +751,22 @@ def run_cluster(args: argparse.Namespace, kinds: dict[str, str], raw: dict[str, 
         if mode == "borrowed":
             borrowed.append(clean[["id1", "id2", "score"]].assign(pair=name))
         else:
-            links.append(clean[["id1", "id2", "score"]])
+            links.append(clean[["id1", "id2", "score"]].assign(pair=name))
+            trained_names.add(name)
         metrics[name] = {**blocked["pairs"].get(name, {}), **info,
                          "cutoff": cutoff, "links_after_one_to_one": len(clean)}
-    links = pd.concat(links, ignore_index=True)
-    # Borrowed links last, and only those that keep each company to one record per source
-    if borrowed:
-        accepted, dropped = add_borrowed_links(raw, links, pd.concat(borrowed, ignore_index=True))
-        for name, m in metrics.items():
-            if m.get("mode") == "borrowed":
-                m["borrowed_links_dropped"] = dropped.get(name, 0)
-        if not accepted.empty:
-            links = pd.concat([links, accepted[["id1", "id2", "score"]]], ignore_index=True)
-    # Step 6
-    membership = build_clusters(raw, links)
+    trained = pd.concat(links, ignore_index=True)
+    # Step 6: join the links strongest first, trained ones before borrowed ones, and drop a link that would put two
+    # records of one source into one cluster
+    borrowed_links = pd.concat(borrowed, ignore_index=True) if borrowed else None
+    kept, dropped = keep_one_record_per_source(raw, trained, borrowed_links)
+    log.info("Step 6: dropped %d links that would put two records of one source in a cluster", sum(dropped.values()))
+    for name, m in metrics.items():
+        if name in trained_names:
+            m["links_dropped_same_source"] = dropped.get(name, 0)
+        elif m.get("mode") == "borrowed":
+            m["borrowed_links_dropped"] = dropped.get(name, 0)
+    membership = build_clusters(raw, kept)
 
     # Label checks: same cluster counts as matched, as fusion sees it
     cluster = membership.set_index("record_id")["cluster_id"].to_dict()

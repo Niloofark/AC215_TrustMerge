@@ -24,7 +24,7 @@ Ingestion → Matching → Fusion (tuned, validation) → Features → Training,
 The same pipeline after PR #33 (Andrew's three-stage matcher) and PR #34 (`--bench` for the training job).
 
 - Matching's label check (validation labels, not used to match): 295 of the 335 true validation pairs in one cluster
-  (0.881) and 9 labelled non-matches in one cluster, the same numbers as the DVC copy of `data/matching/`.
+  (0.881) and 9 labelled non-matches in one cluster, the same numbers as the DVC copy of `data/matching/` at the time (commit `57f9e45`).
 - The training job logged the W&B run
   [`i2hfxrib`](https://forge.coreweave.com/wandb/niloofar_karimi-harvard-university/trustmerge/runs/i2hfxrib) and
   wrote `gs://trustmerge-models/20261110-190909_tuned_validation_pipeline__logreg/`, now with the benchmark's value
@@ -42,6 +42,9 @@ To find the cause, fusion and training were rerun locally with the same code on 
 | Andrew's own clusters (his branch, PyDI's tie order on a Mac) | 1,225 | 0.777 | 6.4% (118 accepted, 3 wrong) |
 
 Neither the lower cutoff nor the tie-break explains the drop alone; it comes with the three-stage matcher as a whole.
+A cause was found afterwards in the cluster step, which chained different companies through weak links. Keeping
+each cluster to one record per source raises fusion's accuracy from 0.764 to 0.819 and lowers the model's bound to
+5.7%, still above 5% ([evidence](../ms3-matching-one-per-source/README.md)).
 `UPLOAD_MODEL` points at this model, so upload runs are scored by a model trained on the clusters they get. Until a
 model meets 5% again, upload runs accept nothing and every value goes to review.
 

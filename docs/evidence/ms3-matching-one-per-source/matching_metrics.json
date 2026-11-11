@@ -1,0 +1,98 @@
+{
+  "dbpedia__forbes": {
+    "blocking_column": "name",
+    "candidate_pairs": 126364,
+    "category_mismatch_rates": {
+      "country": 0.06418918918918919,
+      "industry": 0.9455252918287937
+    },
+    "compared_columns": [
+      "name",
+      "country",
+      "industry",
+      "assets",
+      "revenue"
+    ],
+    "cutoff": 0.001,
+    "links_after_one_to_one": 1221,
+    "links_dropped_same_source": 175,
+    "mode": "trained",
+    "pairs_at_or_above_cutoff": 22812,
+    "prior": 2.2097882286280898e-05,
+    "reason": null,
+    "training_pairs": [
+      312,
+      7750
+    ],
+    "untrained_levels": 0
+  },
+  "dbpedia__fullcontact": {
+    "blocking_column": "name",
+    "candidate_pairs": 101061,
+    "category_mismatch_rates": {
+      "country": 0.08374384236453201
+    },
+    "compared_columns": [
+      "name",
+      "founded",
+      "country",
+      "city",
+      "keypeople"
+    ],
+    "cutoff": 0.001,
+    "links_after_one_to_one": 1381,
+    "links_dropped_same_source": 168,
+    "mode": "trained",
+    "pairs_at_or_above_cutoff": 45174,
+    "prior": 3.887940887453318e-05,
+    "reason": null,
+    "training_pairs": [
+      530,
+      5306
+    ],
+    "untrained_levels": 0
+  },
+  "forbes__fullcontact": {
+    "blocking_column": "name",
+    "candidate_pairs": 28010,
+    "category_mismatch_rates": {
+      "country": 0.09879518072289156
+    },
+    "compared_columns": [
+      "name",
+      "country"
+    ],
+    "cutoff": 0.001,
+    "links_after_one_to_one": 1110,
+    "links_dropped_same_source": 142,
+    "mode": "trained",
+    "pairs_at_or_above_cutoff": 28010,
+    "prior": 0.0001990086557668122,
+    "reason": null,
+    "training_pairs": [
+      538,
+      1451
+    ],
+    "untrained_levels": 0
+  },
+  "validation_checks": {
+    "block": {
+      "labelled_non_matches_kept": 146,
+      "share": 0.9522,
+      "true_pairs": 335,
+      "true_pairs_kept": 319
+    },
+    "cluster": {
+      "labelled_non_matches_kept": 7,
+      "share": 0.8716,
+      "true_pairs": 335,
+      "true_pairs_kept": 292
+    },
+    "score": {
+      "labelled_non_matches_kept": 128,
+      "share": 0.9493,
+      "true_pairs": 335,
+      "true_pairs_kept": 318
+    }
+  }
+}
