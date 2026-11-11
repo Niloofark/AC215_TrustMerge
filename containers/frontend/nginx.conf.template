@@ -14,6 +14,8 @@ server {
         # service's https URL when deployed), and NGINX_LOCAL_RESOLVERS lists the DNS servers in
         # /etc/resolv.conf (Docker's internal DNS, 127.0.0.11, under Compose; the platform's on Cloud Run).
         # Resolving at request time (through a variable) lets nginx start even when the API is not up yet.
+        # API_UPSTREAM must have no path and no trailing slash: with a variable, a proxy_pass that has a URI part
+        # replaces every request's URI with it, so every call would go to that one path. Cloud Run's URL has none.
         # ipv6=off: use IPv4 addresses only. nginx would otherwise try the API's IPv6 addresses too, which
         # a Cloud Run container may not reach: errors in the log and extra latency before it falls back.
         resolver ${NGINX_LOCAL_RESOLVERS} valid=10s ipv6=off;
@@ -29,8 +31,10 @@ server {
         proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
         proxy_ssl_verify_depth 3;
         # The API has no sign-in: never pass on a caller's Authorization header (for example the identity token
-        # used to reach a private app), so it can't reach the API.
+        # used to reach a private app), so it can't reach the API. X-Serverless-Authorization is the header
+        # Cloud Run reads instead when Authorization is taken by the application.
         proxy_set_header Authorization "";
+        proxy_set_header X-Serverless-Authorization "";
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
     }

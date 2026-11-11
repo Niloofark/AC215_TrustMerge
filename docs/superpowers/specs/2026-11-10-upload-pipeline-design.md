@@ -128,10 +128,9 @@ only (no uploaded source), and is started from the terminal, not from the app.
   companies). The training pipeline trains on the benchmark sources only.
 - Changing the served data: no run is edited, no source file outside the run's own folder is written.
 - Accounts or sign-in; editing a run after it is made; deleting runs from the app.
-- Deploying the React app (Farzin, 2026-11-10: keep it local; superseded on 2026-11-11, when the app was deployed to
-  Cloud Run with `scripts/deploy.sh app`). Only the API runs on Cloud Run; the app runs
-  locally, pointed at the Cloud Run API through a configurable proxy target (today nginx forwards `/api/` to the
-  Compose service `api:9000`). Deploying the app can come in a later milestone.
+- Deploying the React app: this was a non-goal (Farzin, 2026-11-10: keep it local) and was dropped on 2026-11-11. The
+  app is deployed to Cloud Run with `scripts/deploy.sh app`; its nginx forwards `/api/` to the API's Cloud Run URL
+  (`API_UPSTREAM`), and Docker Compose still forwards to the Compose service `api:9000`.
 - `/predict` (one record, online): designed separately (`docs/superpowers/specs/2026-11-09-predict-design.md` on
   branch `farzingkh/ms3-predict`), postponed by Farzin in favour of this.
 

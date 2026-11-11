@@ -1,7 +1,14 @@
 #!/bin/bash
-# One-time setup for the Agent Platform (Vertex AI) pipelines, run by a project owner.
-# Run once in Cloud Shell as a project owner; safe to rerun: every step either creates
+# One-time setup for the Agent Platform (Vertex AI) pipelines and for the review app's service account, run by a
+# project owner. Run once in Cloud Shell as a project owner; safe to rerun: every step either creates
 # something that is missing or adds a role binding that may already be there.
+#
+# It turns on the services; creates the pipelines' account tm-train and the review app's account tm-app; gives
+# tm-train and the team's deploy account the roles the pipelines need; lets the deploy account act as both
+# (roles/iam.serviceAccountUser: scripts/deploy.sh starts pipeline runs as tm-train and deploys the app as tm-app);
+# lets tm-train read the W&B key; and sets the 30-day rule for upload runs. tm-app, which runs the public review
+# app (scripts/deploy.sh app), is granted no roles at all: the app holds no data and no key, and must not be able
+# to read the data bucket the way the API's account (tm-run) does.
 #
 #   bash scripts/owner-setup.sh
 #   NILOOFAR_EMAIL=<her Google account> bash scripts/owner-setup.sh   # also lets her add the W&B key
@@ -22,6 +29,7 @@ REPOSITORY=trustmerge
 SECRET=wandb-api-key
 TRAIN_SA=tm-train@$PROJECT.iam.gserviceaccount.com       # runs both pipelines and the training job
 RUN_SA=tm-run@$PROJECT.iam.gserviceaccount.com           # runs the API on Cloud Run
+APP_SA=tm-app@$PROJECT.iam.gserviceaccount.com           # runs the review app on Cloud Run; has no roles
 DEPLOYER=trustmerge-service-account@$PROJECT.iam.gserviceaccount.com   # the team's account in scripts/deploy.sh
 
 # Bucket rule: runs and work folders of upload runs (run IDs start with "upload-") are deleted after 30 days.
@@ -74,6 +82,17 @@ for member in "serviceAccount:$DEPLOYER" "serviceAccount:$TRAIN_SA"; do
         --member="$member" --role=roles/iam.serviceAccountUser --format='value(etag)' >/dev/null
     echo "  serviceAccountUser on tm-train -> $member"
 done
+
+echo "== service account tm-app (the review app on Cloud Run)"
+if ! gcloud iam service-accounts describe "$APP_SA" --project "$PROJECT" >/dev/null 2>&1; then
+    gcloud iam service-accounts create tm-app --project "$PROJECT" \
+        --display-name="TrustMerge review app on Cloud Run"
+fi
+# No project, bucket or secret role for tm-app: the only binding is on the account itself, so the deploy account may
+# run the app's Cloud Run service as it.
+gcloud iam service-accounts add-iam-policy-binding "$APP_SA" --project "$PROJECT" \
+    --member="serviceAccount:$DEPLOYER" --role=roles/iam.serviceAccountUser --format='value(etag)' >/dev/null
+echo "  tm-app: no roles; serviceAccountUser on tm-app -> $DEPLOYER"
 
 if [ "${WITH_API_UPLOADS:-}" = 1 ]; then
     echo "== the API starts upload runs (tm-run)"

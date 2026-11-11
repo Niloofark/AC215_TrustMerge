@@ -90,9 +90,18 @@ network as an API container named (or aliased) `api`; docker compose does this.
 image's start-up script substitutes `API_UPSTREAM` and the DNS servers from
 `/etc/resolv.conf`), and the API's address is looked up when a request arrives,
 so nginx starts even when the API is not up yet. nginx sends the API's own host
-name as the `Host` header, which Cloud Run needs. The same image runs on Cloud Run
+name as the `Host` header, which Cloud Run needs. `API_UPSTREAM` must have no path
+and no trailing slash (`https://host`, not `https://host/` or `https://host/api`):
+with a variable, a `proxy_pass` that has a path replaces every request's path with
+it, so every call would go to that one path. Cloud Run's URL, which
+`scripts/deploy.sh app` passes, has none. The same image runs on Cloud Run
 with `API_UPSTREAM` set to the API's https URL (`scripts/deploy.sh app`; see
 [The review app](../../README.md#the-review-app)).
+nginx forwards the calls without credentials: it removes a caller's `Authorization`
+and `X-Serverless-Authorization` headers and adds none, so the deployed API has to be
+public (`scripts/deploy.sh api --public`), and `scripts/deploy.sh app` stops when it is not.
+`src/nginxConfig.test.ts` checks the template and the Dockerfile in `npm test`: the
+placeholders, the two headers, the certificate check, and the variables the image sets.
 To build and run the frontend image separately, use `containers/frontend` as
 the working directory:
 

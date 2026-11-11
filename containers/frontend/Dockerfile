@@ -34,8 +34,10 @@ COPY --chown=node:node package.json package-lock.json ./
 RUN npm ci
 CMD ["bash"]
 
-# Build stage: install exact dependencies from package-lock.json and build the static app.
-FROM node:22-bookworm-slim AS build
+# Build stage: install exact dependencies from package-lock.json and build the static app. The output is static
+# files, so the stage runs on the machine's own platform even when the image is built for another one
+# (`--platform linux/amd64` on an Apple chip): no emulation.
+FROM --platform=$BUILDPLATFORM node:22-bookworm-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
