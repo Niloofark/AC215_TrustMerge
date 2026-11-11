@@ -45,8 +45,10 @@ Neither the lower cutoff nor the tie-break explains the drop alone; it comes wit
 A cause was found afterwards in the cluster step, which chained different companies through weak links. Keeping
 each cluster to one record per source raises fusion's accuracy from 0.764 to 0.819 and lowers the model's bound to
 5.7%, still above 5% ([evidence](../ms3-matching-one-per-source/README.md)).
-`UPLOAD_MODEL` points at this model, so upload runs are scored by a model trained on the clusters they get. Until a
-model meets 5% again, upload runs accept nothing and every value goes to review.
+`UPLOAD_MODEL` pointed at this model until the training pipeline ran again with the rule (`train-20261111-051511`,
+[evidence](../ms3-matching-one-per-source/README.md#cloud-retrain-train-20261111-051511)). Upload runs are scored by a
+model trained on the clusters they get; until a model meets 5% again, they accept nothing and every value goes to
+review.
 
 ## Upload pipeline: `upload-20261110-024317-0d48`
 
