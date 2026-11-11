@@ -42,6 +42,8 @@ To find the cause, fusion and training were rerun locally with the same code on 
 | Andrew's own clusters (his branch, PyDI's tie order on a Mac) | 1,225 | 0.777 | 6.4% (118 accepted, 3 wrong) |
 
 Neither the lower cutoff nor the tie-break explains the drop alone; it comes with the three-stage matcher as a whole.
+The cause was found afterwards in the cluster step, which chained different companies through weak links
+([evidence](../ms3-matching-one-per-source/README.md)).
 `UPLOAD_MODEL` points at this model, so upload runs are scored by a model trained on the clusters they get. Until a
 model meets 5% again, upload runs accept nothing and every value goes to review.
 

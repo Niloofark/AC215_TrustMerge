@@ -1,0 +1,159 @@
+{
+  "model_version": "ops__logreg",
+  "kind": "logreg",
+  "split": "validation",
+  "gold_version": "v2",
+  "n_candidates": 1076,
+  "n_companies": 100,
+  "n_cells": 614,
+  "candidates": {
+    "calibrated": {
+      "log_loss": 0.38257870618025747,
+      "brier": 0.11634992671098017,
+      "ece": 0.04136111978512385,
+      "n": 1076,
+      "share_correct": 0.671003717472119
+    },
+    "uncalibrated": {
+      "log_loss": 0.37630291509691927,
+      "brier": 0.11508471499067315,
+      "ece": 0.036879274670752,
+      "n": 1076,
+      "share_correct": 0.671003717472119
+    }
+  },
+  "cells": {
+    "agreement_ms2": {
+      "accuracy": 0.8192182410423453,
+      "accuracy_ci95": [
+        0.7872314093111439,
+        0.8514883423826253
+      ],
+      "thresholds": [
+        {
+          "tolerance": 0.01,
+          "method": "ucb",
+          "threshold": null,
+          "coverage": 0.0,
+          "accepted": 0,
+          "error_rate": null,
+          "error_ucb": null
+        },
+        {
+          "tolerance": 0.02,
+          "method": "ucb",
+          "threshold": null,
+          "coverage": 0.0,
+          "accepted": 0,
+          "error_rate": null,
+          "error_ucb": null
+        },
+        {
+          "tolerance": 0.05,
+          "method": "ucb",
+          "threshold": null,
+          "coverage": 0.0,
+          "accepted": 0,
+          "error_rate": null,
+          "error_ucb": null
+        }
+      ],
+      "calibration_cells": {
+        "log_loss": 0.5614616952986206,
+        "brier": 0.1881730057711443,
+        "ece": 0.218865008291874,
+        "n": 603,
+        "share_correct": 0.8341625207296849
+      }
+    },
+    "calibrated": {
+      "accuracy": 0.8078175895765473,
+      "accuracy_ci95": [
+        0.77491961414791,
+        0.8398775510204081
+      ],
+      "thresholds": [
+        {
+          "tolerance": 0.01,
+          "method": "ucb",
+          "threshold": null,
+          "coverage": 0.0,
+          "accepted": 0,
+          "error_rate": null,
+          "error_ucb": null
+        },
+        {
+          "tolerance": 0.02,
+          "method": "ucb",
+          "threshold": null,
+          "coverage": 0.0,
+          "accepted": 0,
+          "error_rate": null,
+          "error_ucb": null
+        },
+        {
+          "tolerance": 0.05,
+          "method": "ucb",
+          "threshold": null,
+          "coverage": 0.0,
+          "accepted": 0,
+          "error_rate": null,
+          "error_ucb": null
+        }
+      ],
+      "calibration_cells": {
+        "log_loss": 0.4352834401015089,
+        "brier": 0.13512479321952764,
+        "ece": 0.0559858909683938,
+        "n": 603,
+        "share_correct": 0.8225538971807629
+      }
+    },
+    "rules_pick_calibrated": {
+      "accuracy": 0.8192182410423453,
+      "thresholds": [
+        {
+          "tolerance": 0.01,
+          "method": "ucb",
+          "threshold": null,
+          "coverage": 0.0,
+          "accepted": 0,
+          "error_rate": null,
+          "error_ucb": null
+        },
+        {
+          "tolerance": 0.02,
+          "method": "ucb",
+          "threshold": null,
+          "coverage": 0.0,
+          "accepted": 0,
+          "error_rate": null,
+          "error_ucb": null
+        },
+        {
+          "tolerance": 0.05,
+          "method": "ucb",
+          "threshold": null,
+          "coverage": 0.0,
+          "accepted": 0,
+          "error_rate": null,
+          "error_ucb": null
+        }
+      ],
+      "accuracy_ci95": [
+        0.7872314093111439,
+        0.8514883423826253
+      ]
+    }
+  },
+  "headline_tolerance": 0.05,
+  "frozen_threshold": {
+    "tolerance": 0.05,
+    "method": "ucb",
+    "threshold": null,
+    "coverage": 0.0,
+    "accepted": 0,
+    "error_rate": null,
+    "error_ucb": null
+  }
+}
