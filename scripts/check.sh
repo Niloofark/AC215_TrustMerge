@@ -12,7 +12,8 @@ usage() {
 Usage: scripts/check.sh [part ...]
   With no parts, checks all of them: $ALL_PARTS
   Python parts: uv.lock is current, then the tests (the API also runs Ruff lint and format checks).
-  frontend: unit tests, type check and build, and generated API types match openapi.json.
+  frontend: unit tests, type check and build, generated API types match openapi.json, and nginx accepts the
+            configuration the runtime image renders (it builds that image once and removes it afterwards).
   compose: docker-compose.yml parses with and without the batch profiles.
 EOF
 }
@@ -20,6 +21,22 @@ EOF
 # CDPATH is cleared so `cd` neither prints nor jumps to a folder from the CDPATH search list.
 ROOT="$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
+
+# Build the review app's runtime image and run `nginx -t` in it. The image's start-up script renders
+# containers/frontend/nginx.conf.template with the environment first, so this catches what the unit tests, which only
+# read the template, cannot: a placeholder the script does not fill in, a directive nginx does not know, or a mistake
+# introduced by the substitution itself. The values are only stand-ins (nginx -t does not call the API). The image has a
+# tag of its own, never the dev shell's, and is removed whether or not the check passes. Needs Docker, as every check here.
+check_nginx_config() {
+    local image="trustmerge-frontend:nginx-check-$$" status=0
+    docker build --target runtime -t "$image" containers/frontend >&2 || status=$?
+    if [ "$status" -eq 0 ] && ! docker run --rm -e API_KEY=check -e API_UPSTREAM=https://example.com "$image" nginx -t >&2; then
+        echo "nginx rejects the configuration rendered from containers/frontend/nginx.conf.template" >&2
+        status=1
+    fi
+    docker rmi "$image" >/dev/null 2>&1 || true
+    return "$status"
+}
 
 check() {
     echo "== $1" >&2
@@ -43,7 +60,8 @@ check() {
                         echo "API types are stale. Run scripts/openapi.sh and commit openapi.json and src/api/schema.d.ts." >&2
                         exit 1
                     fi
-                }' ;;
+                }'
+            check_nginx_config ;;
         compose)
             docker compose config -q
             docker compose --profile pipeline config -q

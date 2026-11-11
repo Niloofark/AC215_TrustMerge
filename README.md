@@ -4,11 +4,11 @@ AC215 Fall 2026 project by Niloofar Karimi, Farzin Golkhosh, and Andrew Russo.
 
 Organizations hold the same company under different names across systems, and the copies disagree. TrustMerge fuses company records from Forbes, DBpedia, and FullContact (the Companies task of [MaDI-Bench](https://github.com/wbsg-uni-mannheim/MaDI-Bench)) and gives every fused value a confidence. Values above a threshold are accepted automatically. The rest go to a reviewer with the candidate values and their sources. The goal is to raise the share of values accepted automatically while keeping the error rate of accepted values below a chosen tolerance.
 
-Ingestion (which also normalizes the source tables), matching, fusion, evaluation, the API, and the review app are implemented. `scripts/pipeline.sh run` runs ingestion, matching, fusion, the API, and the app end to end; `scripts/pipeline.sh fusion` measures fusion alone with the benchmark's gold clusters ([Run the whole pipeline](#run-the-whole-pipeline)). Evaluation grades runs and matching output with the benchmark's own scorer (`scripts/pipeline.sh eval`). Each value's confidence comes from the run: the calibrated model's score when fusion wrote one (MS3), otherwise the share of sources that agree, which the API computes with the same formula as fusion (the [API README](containers/api/README.md) has the scoring rules). For MS3, the API runs on Cloud Run, the model is trained on Vertex AI and tracked in W&B, and two pipelines run the containers on Agent Platform (Vertex AI) Pipelines ([Milestone 3 deliverables](#milestone-3-deliverables)).
+Ingestion (which also normalizes the source tables), matching, fusion, evaluation, the API, and the review app are implemented. `scripts/pipeline.sh run` runs ingestion, matching, fusion, the API, and the app end to end; `scripts/pipeline.sh fusion` measures fusion alone with the benchmark's gold clusters ([Run the whole pipeline](#run-the-whole-pipeline)). Evaluation grades runs and matching output with the benchmark's own scorer (`scripts/pipeline.sh eval`). Each value's confidence comes from the run: the calibrated model's score when fusion wrote one (MS3), otherwise the share of sources that agree, which the API computes with the same formula as fusion (the [API README](containers/api/README.md) has the scoring rules). For MS3, the API and the review app run on Cloud Run, the model is trained on Vertex AI and tracked in W&B, and two pipelines run the containers on Agent Platform (Vertex AI) Pipelines ([Milestone 3 deliverables](#milestone-3-deliverables)).
 
 ## Milestone 3 deliverables
 
-The [Milestone 3 page](https://harvard-iacs.github.io/2026-AC215/milestone3/) asks for the model integrated into a running system: training, deployment, an API, and monitoring. It is due on 12 November as the `milestone3` branch. Each requirement, its status on 10 November, and where to find it:
+The [Milestone 3 page](https://harvard-iacs.github.io/2026-AC215/milestone3/) asks for the model integrated into a running system: training, deployment, an API, and monitoring. It is due on 12 November as the `milestone3` branch. Each requirement, its status on 11 November, and where to find it:
 
 | Requirement | Status | Where |
 |---|---|---|
@@ -16,13 +16,13 @@ The [Milestone 3 page](https://harvard-iacs.github.io/2026-AC215/milestone3/) as
 | A serverless training run on Vertex AI, logged and reproducible | Done: the training pipeline's last step trains the confidence model as a Vertex AI custom training job on the fusion image (`fusion-train --wandb`), logged in W&B with the key read from Secret Manager. The cloud-trained model reproduces the local one: the same 992 candidates, threshold 0.957 and 135 values auto-accepted at 5% error (out-of-fold on the validation companies). **The 5% promise is not met yet on the current clusters:** retrained on them, the model's best is 108 values accepted with 2 wrong (1.9%), an upper bound of 5.7%, so upload runs made with the current model send every value to review | [The training pipeline](#the-training-pipeline), [The 5% promise](#the-5-promise) |
 | Multi-GPU or distributed training, if applicable | Not planned: Splink runs on DuckDB on the CPU, and the confidence model is a logistic regression on about 1,000 candidate values (992; 1,113 on the three-stage matcher's clusters, and 1,076 since they keep one record per source), trained on one CPU machine (`n1-standard-4`) ([plan](docs/plan.md#7-roadmap-after-ms2)) | |
 | An automated ML pipeline on Vertex AI Pipelines or an equivalent, covering preprocessing, training, or evaluation | Done: two Kubeflow pipelines on Agent Platform (Vertex AI) Pipelines run the team's containers. The training pipeline: ingestion (preprocessing), matching (trains its pair models), fusion with benchmark scores (evaluation), features, then training. The upload pipeline adds a company source and produces a new run that the deployed API serves; a local rerun of a cloud run gives an identical result | [Run the pipelines on Agent Platform](#run-the-pipelines-on-agent-platform) |
-| The model or API deployed on Cloud Run or Cloud Functions, reachable by the teaching staff, with how to redeploy | Done: the API runs on Cloud Run at <https://trustmerge-api-587577989771.us-central1.run.app>, open to anyone without signing in (try `curl https://trustmerge-api-587577989771.us-central1.run.app/api/health`). `scripts/deploy.sh api` builds the image, pushes it to Artifact Registry, and redeploys | [Deploy the API to Cloud Run](#deploy-the-api-to-cloud-run) |
+| The model or API deployed on Cloud Run or Cloud Functions, reachable by the teaching staff, with how to redeploy | Done: the API runs on Cloud Run at <https://trustmerge-api-587577989771.us-central1.run.app>, protected by an API key: a direct call to `trustmerge-api` needs the header `X-API-Key`, except `/api/health` and the docs pages (`/docs`, `/redoc`, `/openapi.json`). The key stays with the app's server and the team and is not shared with the graders. The review app runs on Cloud Run too, at <https://trustmerge-app-587577989771.us-central1.run.app>: nginx serves it, adds the key on the server so the browser never holds it, and forwards its `/api/` calls to the API. Graders use the app, or call the API through the app's address, with no key: `curl https://trustmerge-app-587577989771.us-central1.run.app/api/runs`. `scripts/deploy.sh api` builds the image, pushes it to Artifact Registry, and redeploys the API, and `scripts/deploy.sh app --public` builds, pushes, and deploys the app | [Deploy the API to Cloud Run](#deploy-the-api-to-cloud-run), [The review app](#the-review-app) |
 | Monitoring: at least logging with Cloud Logging, what is monitored, and how to see the logs | Done: one structured Cloud Logging entry per request (severity, route, run ID, status, latency, request ID), shown by `scripts/deploy.sh logs` or a Logs Explorer query, plus `GET /api/metrics` and Cloud Run's request and latency charts | [Monitoring](#monitoring) |
 | A working API that exposes the model's predictions | Done: every fused value with its confidence, its status (auto-accepted, needs review, or unresolved), and its candidate values with their sources | [Call the API](#call-the-api) |
 | API documentation: endpoints, input and output format, example requests | Done | [Call the API](#call-the-api) and the [endpoint table](containers/api/README.md#endpoints) |
 | API tests | Done: the API test suite (`scripts/check.sh api`), which CI runs on every pull request and on `main` | [containers/api/tests](containers/api/tests) |
 | README: changes since MS2; how to reproduce training, deploy the service, run the ML pipeline, and call the API | Done | [Changes since Milestone 2](#changes-since-milestone-2), [Run the pipelines on Agent Platform](#run-the-pipelines-on-agent-platform) |
-| Screenshots under `docs/`: a training run tracked in W&B, and the deployed service answering a request (for example a `curl` call) | Done: the W&B training runs, and the deployed service answering `curl` with its Cloud Logging entries and Cloud Run metrics | [docs/evidence/ms3-wandb](docs/evidence/ms3-wandb), [docs/evidence/ms3-cloud-run](docs/evidence/ms3-cloud-run) |
+| Screenshots under `docs/`: a training run tracked in W&B, and the deployed service answering a request (for example a `curl` call) | Done: the W&B training runs, and the deployed service answering `curl` (taken before the API key was added, so its calls send no `X-API-Key`) with its Cloud Logging entries and Cloud Run metrics | [docs/evidence/ms3-wandb](docs/evidence/ms3-wandb), [docs/evidence/ms3-cloud-run](docs/evidence/ms3-cloud-run) |
 
 ### Changes since Milestone 2
 
@@ -32,7 +32,7 @@ The `milestone2` branch is at `46cb7fd`. Since then:
 - [Call the API](#call-the-api) documents the endpoints with example requests and responses.
 - Fusion has a calibrated confidence model ([Train the confidence model](#train-the-confidence-model)): `fusion-features`, `fusion-train` (with W&B tracking) and `fusion-run --method calibrated`, which writes the `score` column the API already reads ([fusion README](containers/fusion/README.md#calibrated-confidence-ms3)).
 - Fusion has a prediction service, `fusion-serve` (Niloofar's): `POST /predict` takes one attribute's candidate values and returns the chosen value, its confidence and the decision (accept, review or unresolved) from a model folder written by `fusion-train`, with `GET /health` and `GET /metrics`. It runs locally and is not deployed ([fusion README](containers/fusion/README.md#prediction-service-ms3)).
-- `scripts/deploy.sh` deploys the API to Cloud Run with only Docker on the computer, and the API writes structured request logs for Cloud Logging and serves `GET /api/metrics` ([Deploy the API to Cloud Run](#deploy-the-api-to-cloud-run), [Monitoring](#monitoring)).
+- `scripts/deploy.sh` deploys the API (`api`) and the review app (`app`) to Cloud Run with only Docker on the computer, and the API writes structured request logs for Cloud Logging and serves `GET /api/metrics` ([Deploy the API to Cloud Run](#deploy-the-api-to-cloud-run), [The review app](#the-review-app), [Monitoring](#monitoring)). The frontend image now renders its nginx configuration at start-up, so it can forward `/api/` to the Compose service or to the Cloud Run API.
 - Two pipelines run the containers on Agent Platform (Vertex AI) Pipelines, from the new `containers/ml-workflow/`, laid out like the course's `ml-workflow`: a training pipeline whose last step is a Vertex AI training job logged in W&B, and an upload pipeline that adds a company source ([Run the pipelines on Agent Platform](#run-the-pipelines-on-agent-platform)).
 - Matching (Andrew's) runs in three stages that can be rerun one at a time (block, score, cluster), measures the country and industry weights from records with identical names instead of letting EM learn them, links at 0.001, and keeps each cluster to one record per source: the share of true validation pairs that end up in the same cluster rose from 0.806 to 0.872, and fusion's accuracy on its clusters from 0.777 to 0.819 ([matching README](containers/matching/README.md#performance-companies-base-validation), [evidence](docs/evidence/ms3-matching-one-per-source/README.md)). Each stage logs how many labelled validation pairs it kept, a check it never learns from.
 - Ingestion takes its folders as arguments and asks Gemini only about sources the saved mapping does not cover; matching borrows a trained model for a pair of sources too small to train on ([evidence](docs/evidence/ms3-matching-fallback/README.md)); fusion reads every source in the normalized folder and records an added source in `run.json`.
@@ -159,7 +159,7 @@ flowchart LR
     api <-- "append, read" --> reviews
 ```
 
-`scripts/app.sh up` starts the web server and the API with Docker Compose (services `frontend` and `api`) and publishes them only on 127.0.0.1, at ports 3000 and 9000, because the API has no authentication ([Run the application](#run-the-application)). nginx serves the built React app and forwards its `/api/` calls to the API. The API never changes a run, by design rather than through a read-only mount (Compose mounts `data/` writable). It computes each value's confidence from source agreement, or takes a candidate `score` column when a run has one, and appends each reviewer decision to `data/reviews/<run_id>.jsonl`. Exports apply those decisions without rewriting the run; the decision-log download is the raw log, including superseded and stale decisions. The API also serves `p1_sample`, a 39-company sample run built into its image, so the app works from a clean clone. Uploading a CSV on the Sources screen only previews its columns and a suggested mapping; it does not start ingestion. The run-folder contract and the scoring rules are in the [API README](containers/api/README.md).
+`scripts/app.sh up` starts the web server and the API with Docker Compose (services `frontend` and `api`) and publishes them only on 127.0.0.1, at ports 3000 and 9000, because the API has no authentication ([Run the application](#run-the-application)). nginx serves the built React app and forwards its `/api/` calls to the API. The API never changes a run, by design rather than through a read-only mount (Compose mounts `data/` writable). It computes each value's confidence from source agreement, or takes a candidate `score` column when a run has one, and appends each reviewer decision to `data/reviews/<run_id>.jsonl`. Exports apply those decisions without rewriting the run; the decision-log download is the raw log, including superseded and stale decisions. The API also serves `p1_sample`, a 39-company sample run built into its image, so the app works from a clean clone. On Cloud Run the same image forwards `/api/` to the deployed API ([The review app](#the-review-app)). Uploading a CSV on the Sources screen only previews its columns and a suggested mapping; it does not start ingestion. The run-folder contract and the scoring rules are in the [API README](containers/api/README.md).
 
 ## Application screenshots
 
@@ -201,7 +201,7 @@ Open http://localhost:3000 for the app and http://localhost:9000/docs for the AP
 
 The API is a FastAPI service. With the app running (`scripts/app.sh up`), its base URL is http://localhost:9000, its interactive documentation is at http://localhost:9000/docs, and its OpenAPI schema is at http://localhost:9000/openapi.json. The [API README](containers/api/README.md#endpoints) lists every endpoint and its parameters. Requests and responses are JSON, except the CSV upload and the two downloads (CSV and JSON Lines). The endpoints that sort values into auto-accepted, needs review, and unresolved take an optional `threshold` between 0 and 1. Without it, each run uses its own default: the threshold fusion's decisions used, recorded in the run's `run.json` (0.957 for the calibrated run). `null` there means no threshold met fusion's tolerance, so nothing is accepted (shown as 1.0), as in upload runs made with the current model. Runs that record no threshold use 0.75. `GET /api/runs` lists each run's default.
 
-The examples use `p1_sample`, the 39-company sample run that ships with the API, so they work from a clean clone. The responses below were recorded on 2 November and are shortened where marked.
+The examples use `p1_sample`, the 39-company sample run that ships with the API, so they work from a clean clone. The responses below were recorded on 2 November and are shortened where marked. They call the local API, which needs no key. The deployed API needs one ([the same calls on the deployed API](#call-the-deployed-api)).
 
 ```bash
 curl -s localhost:9000/api/health
@@ -314,13 +314,15 @@ More screenshots: [main run charts](docs/evidence/ms3-wandb/wandb-main-run-chart
 
 ## Deploy the API to Cloud Run
 
-`scripts/deploy.sh` deploys the API to Cloud Run in the project `trustmerge` (region `us-central1`). It needs only Docker: gcloud runs in Google's container image, signed in as the team's service account with the key file that `GOOGLE_APPLICATION_CREDENTIALS` points to. The key is mounted read-only and is never copied into an image or printed. On Cloud Run, the API runs as its own service account, `tm-run`, so the deployed service holds no key at all.
+`scripts/deploy.sh` deploys the API to Cloud Run in the project `trustmerge` (region `us-central1`). It needs only Docker: gcloud runs in Google's container image, signed in as the team's service account with the key file that `GOOGLE_APPLICATION_CREDENTIALS` points to. The key is mounted read-only and is never copied into an image or printed. On Cloud Run, the API runs as its own service account, `tm-run`, so the deployed service holds no service-account key. It does hold one secret, its API key, which Cloud Run reads from Secret Manager ([API key](#api-key)).
 
 The service is live at <https://trustmerge-api-587577989771.us-central1.run.app> (interactive docs at [`/docs`](https://trustmerge-api-587577989771.us-central1.run.app/docs)). It serves the bundled `p1_sample` run, the pipeline run `20261026-2241_tuned_validation_pipeline` (agreement confidence), `20261109-2214_calibrated_validation_pipeline`, the same clusters with the MS3 model's calibrated confidence, and `upload-20261110-024317-0d48`, the first run of the [upload pipeline](#the-upload-pipeline) (the three benchmark sources plus a ten-company sample). The last two record the model's auto-accept threshold, 0.957, which the API uses as their default ([Train the confidence model](#train-the-confidence-model)); the upload run was made before the model was retrained. The calibrated run is the demo run: its model meets the 5% promise, so both accepted values and values for review show ([The 5% promise](#the-5-promise)). Its first request after an idle period takes a few seconds while an instance starts.
 
-![curl calls to the deployed API: /api/health, then one cell of the pipeline run with its X-Request-ID header](docs/evidence/ms3-cloud-run/curl.png)
+![curl calls to the deployed API (before the API key): /api/health, then one cell of the pipeline run with its X-Request-ID header](docs/evidence/ms3-cloud-run/curl.png)
 
-**One-time project setup.** This is done for the project `trustmerge`; a new project needs it once. A project owner runs these, for example in [Cloud Shell](https://shell.cloud.google.com), which comes signed in with gcloud. They turn on the services, create the image repository, the runs bucket, and the API's service account, let that account read the bucket, and give the team's account what deploying and uploading runs need:
+The screenshot was taken before the API key was added: `/api/health` still answers like that, but the other calls now send the header `X-API-Key` ([API key](#api-key)).
+
+**One-time project setup.** This is done for the project `trustmerge`; a new project needs it once. A project owner runs these, for example in [Cloud Shell](https://shell.cloud.google.com), which comes signed in with gcloud. They turn on the services, create the image repository, the runs bucket, and the API's service account, let that account read the bucket, and give the team's account what deploying and uploading runs need. The API's key (a Secret Manager secret) is created by `scripts/owner-setup.sh` ([API key](#api-key)), which `deploy.sh api` and `app` need before they build:
 
 ```bash
 PROJECT=trustmerge REGION=us-central1
@@ -345,22 +347,91 @@ gcloud iam service-accounts add-iam-policy-binding $RUNTIME --member=serviceAcco
 export GOOGLE_APPLICATION_CREDENTIALS=/path/to/trustmerge-key.json   # outside the repo
 scripts/deploy.sh upload-run <run_id>    # optional: copy a run's API files to gs://trustmerge-data/runs/<run_id>/
 scripts/deploy.sh api                    # build for linux/amd64, push, deploy; keeps the service's access
-scripts/deploy.sh smoke                  # GET /api/health, /api/runs and /api/metrics on the deployed service
+scripts/deploy.sh smoke                  # /api/health without the key, /api/runs refused without it, /api/runs and /api/metrics with it
 ```
 
 Running `scripts/deploy.sh api` again redeploys: the image is tagged with the commit (`-dirty` when `containers/api` has uncommitted changes), and Cloud Run sends all traffic to the new revision. The service mounts the bucket `trustmerge-data` read-only, so it serves the bundled `p1_sample` run and every run uploaded under `runs/`. Reviewer decisions go to `/tmp`, which on Cloud Run is held in the instance's memory: they are a demo and disappear when the instance stops. The service runs at most one instance, and none while idle.
 
-**Access.** The team's service is public: anyone can call it without signing in, so the teaching staff can try it with `curl`. A redeploy keeps the service's access as it is. `scripts/deploy.sh api --private` makes it private, and `api --public` makes it public again; a new service starts private. A private service needs the caller to have the `run.invoker` role and send an identity token. `scripts/deploy.sh grant user:<email>` gives someone that role, and they call the service with:
+**Access.** The team's service is public: anyone can reach it, and every call to its own address except `/api/health` and the docs needs the API key ([API key](#api-key)); callers without the key use the review app's `/api/` path ([Call the deployed API](#call-the-deployed-api)). A redeploy keeps the service's access as it is. `scripts/deploy.sh api --private` makes it private, and `api --public` makes it public again; a new service starts private. A private service needs the caller to have the `run.invoker` role and send an identity token (and the API key, as for a public one). `scripts/deploy.sh grant user:<email>` gives someone that role, and they call the service with:
 
 ```bash
-curl -H "Authorization: Bearer $(gcloud auth print-identity-token)" <service URL>/api/health
+curl -H "Authorization: Bearer $(gcloud auth print-identity-token)" -H "X-API-Key: $TM_API_KEY" <service URL>/api/runs
 ```
 
-The API has no sign-in of its own, so on the public service anyone can also record reviewer decisions on the demo instance, and the latest decision for a cell is whoever wrote last. Each run's decision log there is capped at 1 MB (`TM_REVIEW_LOG_MAX_BYTES`, thousands of decisions); once it is full, `POST /api/runs/{run_id}/decisions` answers 507 until the instance restarts. The cap bounds the memory the log takes and the time each request spends reading it.
+The API key is the only sign-in the API has, and it is one shared key: anyone who holds it can also record reviewer decisions on the demo instance, and the latest decision for a cell is whoever wrote last. Each run's decision log there is capped at 1 MB (`TM_REVIEW_LOG_MAX_BYTES`, thousands of decisions); once it is full, `POST /api/runs/{run_id}/decisions` answers 507 until the instance restarts. The cap bounds the memory the log takes and the time each request spends reading it.
+
+### API key
+
+The deployed API refuses a call unless it carries the header `X-API-Key` with the right key: HTTP 401, `{"detail": "Missing or wrong API key (X-API-Key)."}` and a `WWW-Authenticate: APIKey` header. Three kinds of request need no key: `GET /api/health` (Cloud Run's checks and `deploy.sh` use it), the interactive docs (`/docs`, `/redoc`, `/openapi.json`; **Authorize** in `/docs` takes the key), and a browser's CORS preflight (`OPTIONS`). The key is one random value in the Secret Manager secret `trustmerge-api-key`. Cloud Run gives it to the API as the environment variable `TM_API_KEY` and to the review app's nginx as `API_KEY` (`--set-secrets`, from `scripts/deploy.sh`, which pins the secret version that is the latest when the deploy starts: `TM_API_KEY=trustmerge-api-key:<version>`, not `latest`). Only the app's nginx and the team's own checks (`deploy.sh smoke` and `api-key`) use the key; it is not shared with the graders. With `TM_API_KEY` unset, which is the case under Docker Compose and in the tests, the API checks nothing. The check runs before routing and is logged like any other 4xx (status 401, `WARNING`, route `unauthorized`); neither the key nor what a caller sent is ever logged or returned.
+
+`scripts/owner-setup.sh` (run by a project owner in Cloud Shell, [owner setup](#once-owner-setup-and-the-wb-key)) creates the secret with a random value that it never prints, and lets the API's account `tm-run`, the app's account `tm-app` and the team's deploy account read it. The deploy account also gets the viewer role on this one secret, because `deploy.sh` reads the secret's latest version number with `gcloud secrets versions describe` before it builds (which also stops it when the secret is missing), and the accessor role does not allow that. `scripts/deploy.sh api` and `app` stop with that instruction when the secret is missing. `deploy.sh smoke` shows that the key is enforced: `/api/health` answers without it, `/api/runs` answers 401 without it (the API's own message, not Cloud Run's), and `/api/runs` and `/api/metrics` answer 200 with the secret's latest key.
+
+**Getting the key.** Teammates read it with the deploy account's key file, the same way as for every other `deploy.sh` command:
+
+```bash
+export TM_API_KEY="$(scripts/deploy.sh api-key)"   # the key goes into the variable, not to the screen: keep it out of chat, commits and screenshots
+```
+
+(The raw command is `gcloud secrets versions access latest --secret=trustmerge-api-key --project=trustmerge`, for an account that has been granted the secret.) The key is for the team's own direct calls to the API. It is not posted with the submission or given to the teaching staff: they use the review app, or call the API through the app's address, where nginx adds the key ([Call the deployed API](#call-the-deployed-api)). The key protects the API's own URL; it is not a user sign-in, and the review app (public) calls the API with it for every visitor, so share the app's address, not the key, to share the demo.
+
+**Rotating the key.** A project owner adds a new secret version in Cloud Shell, then the team deploys the API and the app again. Each deploy reads the secret's latest version number once and gives Cloud Run that number (`--set-secrets TM_API_KEY=trustmerge-api-key:<version>`), not `latest`: Cloud Run resolves an environment-variable secret when an instance starts, so with `latest` a cold start after a rotation would take the new key while a warm instance kept the old one, and the two services could disagree (Cloud Run's [documentation](https://docs.cloud.google.com/run/docs/configuring/services/secrets) recommends pinning a version for that reason). A service keeps the version it was deployed with until it is deployed again, so adding a version breaks nothing by itself, and a deploy with a new version always makes a new revision. Because the key is shared by the two services, the app's calls get 401 between the API's deploy and the app's, for several minutes (each deploy builds and pushes an image first):
+
+```bash
+# Cloud Shell, as a project owner: a new random value, never shown
+head -c 32 /dev/urandom | base64 | tr -d '\n/+=' | gcloud secrets versions add trustmerge-api-key --project=trustmerge --data-file=-
+scripts/deploy.sh api      # then the app, so both hold the same version
+scripts/deploy.sh app
+scripts/deploy.sh smoke    # reads the latest version and calls the API with it; the key calls get 401 while the API runs an older one
+```
+
+A secret version made by hand must not end in a newline (use `printf %s`, not `echo`): the API strips it, but nginx would send it as part of the header value.
+
+### Call the deployed API
+
+Graders, and anyone without the key, call the API through the review app: its `/api/` path goes to the API and nginx adds the key, so no header is needed. The calls in [Call the API](#call-the-api) work this way with the app's address:
+
+```bash
+APP=https://trustmerge-app-587577989771.us-central1.run.app
+curl -s $APP/api/health
+curl -s $APP/api/runs
+curl -s "$APP/api/runs/p1_sample/cells?status=needs_review&limit=1"
+curl -s -X POST $APP/api/runs/p1_sample/decisions -H 'Content-Type: application/json' \
+  -d '{"cell_id": "4bc660e7b4.name", "action": "accept", "reviewer": "demo"}'
+```
+
+The app limits the calls it forwards ([The review app](#the-review-app)). The API's interactive docs are at its own address, [`/docs`](https://trustmerge-api-587577989771.us-central1.run.app/docs), and open without a key.
+
+The team's own direct calls to the API's address need the key header:
+
+```bash
+URL=https://trustmerge-api-587577989771.us-central1.run.app
+curl -s $URL/api/health                                    # no key needed
+curl -s -H "X-API-Key: $TM_API_KEY" $URL/api/runs          # without the header: HTTP 401
+curl -s -H "X-API-Key: $TM_API_KEY" "$URL/api/runs/p1_sample/cells?status=needs_review&limit=1"
+curl -s -X POST $URL/api/runs/p1_sample/decisions -H "X-API-Key: $TM_API_KEY" \
+  -H 'Content-Type: application/json' -d '{"cell_id": "4bc660e7b4.name", "action": "accept", "reviewer": "demo"}'
+```
+
+### The review app
+
+The review app runs on Cloud Run as its own service, `trustmerge-app`, next to the API, at <https://trustmerge-app-587577989771.us-central1.run.app>. It is the image Docker Compose runs: nginx serves the built React app and forwards every `/api/` call to the API's URL, adding the API key, so the browser talks to one origin and never holds the key.
+
+```bash
+scripts/deploy.sh app --public    # build for linux/amd64, push, deploy; then fetch /, /api/health and /api/runs from the app
+scripts/deploy.sh url app         # print the app's URL (`url` alone prints the API's)
+```
+
+A new service starts private, so the first deploy needs `--public`; after that `scripts/deploy.sh app` keeps the app's access, as `api` does. With `--public`, the closing checks must succeed without credentials, so the script fails when a visitor without a Google account could not open the app; it asks up to six times, five seconds apart, because a new access setting can take a few seconds to apply. The script fails as well if `/`, `/api/health` or `/api/runs` does not answer correctly through the app; `/api/runs` needs the API key, so it only answers when nginx adds the right one.
+
+The API must be deployed first and be public (`scripts/deploy.sh api --public`). The script reads its URL from Cloud Run, and nginx forwards the app's calls without the caller's credentials: it removes a caller's `Authorization` and `X-Serverless-Authorization` headers and sets `X-API-Key` from its own environment (`API_KEY`), replacing any `X-API-Key` the caller sent. So before building anything the script asks the API's `/api/health` (no key needed) without credentials, and stops when the answer is not HTTP 200; it also stops when the key's secret is missing.
+
+The app runs as its own service account, `tm-app`, which has no project or bucket roles, only read access to the API key's secret. It is public and only serves files and relays requests, so it must not run as the API's `tm-run`, which reads the data bucket and may later get the roles to start pipeline runs. Cloud Run pulls the image and collects the logs with its own service agent, so the app needs no role for either. A project owner creates `tm-app` once with `bash scripts/owner-setup.sh` in Cloud Shell ([owner setup](#once-owner-setup-and-the-wb-key)), which also lets the deploy account deploy as it and creates the API key's secret; until then `scripts/deploy.sh app` stops with that instruction before it builds.
+
+The app holds no data: every call it makes goes to the API, so the API's limits and its request logs apply to the app's traffic too. Its only secret is the API key, which Cloud Run gives its nginx as `API_KEY` and which is never in the image or the pages it serves. Because the app is public, anyone who can open it can use the API through it; the key protects the API's own URL, not the app. nginx also limits the calls per app instance, not per visitor (behind Cloud Run every request seems to come from Google's front end, so a per-visitor limit would not work): 30 requests a second to `/api/` with a burst of 300, and 2 writes (POST, PUT, PATCH, DELETE) a second with a burst of 20; beyond that it answers 429 with the message `{"detail": "Too many requests; try again in a moment."}`, which the app shows. A review screen sends a few calls when it opens, and each step of its threshold slider (0.50 to 1.00 in 0.01 steps) sends two more, the summary and the queue. The page waits 200 ms after the slider rests before it asks, so a drag is a few requests, and the burst of 300 holds a whole drag of 100 requests in a second even without that wait. A reviewer records one decision per click, far below the write limit. nginx passes an upload on to the API while it arrives (`proxy_request_buffering off`) instead of holding it, up to the 26 MB it accepts, in the instance's memory first; the API enforces its own 25 MB limit. It runs at most two instances, and none while idle, so the first request after a pause waits for an instance to start, and for the API's. Redeploying the API does not need an app redeploy, because the API's URL stays the same; deploy the app again when it changes. Its image is tagged with the commit, `-dirty` when `containers/frontend` has uncommitted changes.
 
 ### Monitoring
 
-The API writes one log line per request. On Cloud Run each line is a JSON object, which Cloud Logging stores as a structured entry: `severity` (`INFO`, `WARNING` for 4xx responses, `ERROR` for 5xx) and, under `jsonPayload`, `request_id`, `method`, `route` (the endpoint, such as `/api/runs/{run_id}/cells`), `path`, `run_id`, `status`, and `latency_ms`. Errors include their stack trace. Every response returns the request's ID in the `X-Request-ID` header, so a failed call can be found in the logs by its ID. Requests that match no endpoint have the route `unmatched`; besides 404s, that includes browsers' CORS preflight requests (`OPTIONS`), which the CORS layer answers before routing.
+The API writes one log line per request. On Cloud Run each line is a JSON object, which Cloud Logging stores as a structured entry: `severity` (`INFO`, `WARNING` for 4xx responses, `ERROR` for 5xx) and, under `jsonPayload`, `request_id`, `method`, `route` (the endpoint, such as `/api/runs/{run_id}/cells`), `path`, `run_id`, `status`, and `latency_ms`. Errors include their stack trace. Every response returns the request's ID in the `X-Request-ID` header, so a failed call can be found in the logs by its ID. Requests that match no endpoint have the route `unmatched`; besides 404s, that includes browsers' CORS preflight requests (`OPTIONS`), which the CORS layer answers before routing. A call the API key check refuses (HTTP 401, a `WARNING`) has the route `unauthorized`, because it is refused before routing; its `path` is logged as for any request, and the key is not.
 
 To see the logs, run `scripts/deploy.sh logs` (the last 20 requests of the past 30 days), or open the [Logs Explorer](https://console.cloud.google.com/logs/query?project=trustmerge) with this query; add `severity>=ERROR` for failures only:
 
@@ -401,10 +472,10 @@ Two Kubeflow pipelines run the team's containers on Agent Platform (formerly Ver
 
 | Who | What | Needed for |
 |---|---|---|
-| A project owner (Farzin) | Run `bash scripts/owner-setup.sh` in [Cloud Shell](https://shell.cloud.google.com) | every pipeline run |
+| A project owner (Farzin) | Run `bash scripts/owner-setup.sh` in [Cloud Shell](https://shell.cloud.google.com) | every pipeline run, and deploying the review app |
 | Niloofar | Check that the key in the secret `wandb-api-key` is hers, or add hers (below) | the training run's W&B log |
 
-`scripts/owner-setup.sh` turns on the Agent Platform and Secret Manager services, creates the pipelines' service account `tm-train` if it is missing, gives `tm-train` and the team's deploy account the roles the pipelines need (listed in the script; the API's `tm-run` gets the roles to start runs only with `WITH_API_UPLOADS=1`, once the API does that), lets `tm-train` read the secret `wandb-api-key` and nothing else in Secret Manager, and sets a bucket rule that deletes upload runs (`runs/upload-*`, `pipeline/upload-*`) after 30 days. It can be rerun safely. A good run prints each binding it added, the secret's versions, the bucket's lifecycle rule, and `owner setup done` as its last line. With `NILOOFAR_EMAIL=<her Google account>` set, it also lets her add versions of the secret.
+`scripts/owner-setup.sh` turns on the Agent Platform and Secret Manager services, creates the pipelines' service account `tm-train` and the review app's `tm-app` if they are missing, gives `tm-train` and the team's deploy account the roles the pipelines need (listed in the script; the API's `tm-run` gets the roles to start runs only with `WITH_API_UPLOADS=1`, once the API does that), gives `tm-app` no project or bucket roles and lets the deploy account deploy the app as it ([The review app](#the-review-app)), lets `tm-train` read the secret `wandb-api-key` and no other, creates the secret `trustmerge-api-key` if it is missing and lets `tm-run`, `tm-app` and the deploy account read it ([API key](#api-key)), and sets a bucket rule that deletes upload runs (`runs/upload-*`, `pipeline/upload-*`) after 30 days. It can be rerun safely. A good run prints each binding it added, the secret's versions, the bucket's lifecycle rule, and `owner setup done` as its last line. With `NILOOFAR_EMAIL=<her Google account>` set, it also lets her add versions of the secret.
 
 The W&B key is added by its owner, from her own machine or Cloud Shell, so it passes through nobody else:
 
@@ -732,7 +803,7 @@ scripts/check.sh api frontend    # only these parts
 | `fusion` | `uv.lock` is current; tests (benchmark-equivalence tests run when a full MaDI-Bench clone is present) |
 | `evaluation` | `uv.lock` is current; tests against the committed benchmark gold |
 | `api` | `uv.lock` is current; Ruff lint and format checks; tests with coverage, including one that `containers/frontend/openapi.json` matches the API |
-| `frontend` | unit tests; type check and production build; generated API types match `openapi.json` |
+| `frontend` | unit tests; type check and production build; generated API types match `openapi.json`; `nginx -t` passes on the configuration the runtime image renders (the script builds that image under its own tag and removes it again) |
 | `compose` | `docker-compose.yml` parses with and without the batch profiles |
 
 The other scripts:
@@ -746,7 +817,7 @@ The other scripts:
 | `scripts/pipeline.sh eval fusion --run /data/runs/<run_id>` | Grade a run in Docker; writes `data/eval/<run_id>_validation.json` (`eval matching --membership ...` grades matching) |
 | `scripts/pipeline.sh import-p1 [madi_dir]` | Import the stored P1 output ([Import the stored P1 fusion run](#import-the-stored-p1-fusion-run)) |
 | `scripts/openapi.sh` | Refresh the OpenAPI snapshot and frontend types after API contract changes |
-| `scripts/deploy.sh api` / `smoke` / `logs` / `url` / `grant` / `upload-run` | Deploy the API to Cloud Run, call the deployed service, show its request logs, print its URL, let someone call a private service, or copy a run to the runs bucket ([Deploy the API to Cloud Run](#deploy-the-api-to-cloud-run)) |
+| `scripts/deploy.sh api` / `app` / `smoke` / `logs` / `url` / `grant` / `upload-run` | Deploy the API or the review app to Cloud Run, call the deployed API, show the API's request logs, print the API's URL (`url app`: the app's), let someone call the API when it is private, or copy a run to the runs bucket ([Deploy the API to Cloud Run](#deploy-the-api-to-cloud-run), [The review app](#the-review-app)) |
 | `scripts/deploy.sh bench` / `pipelines` / `train` / `upload` / `local-check` / `pipeline-smoke` | Upload the benchmark files, build and push the pipeline images, run the training or upload pipeline on Agent Platform, rerun a cloud upload run locally, or check permissions with a one-step pipeline ([Run the pipelines on Agent Platform](#run-the-pipelines-on-agent-platform)) |
 | `scripts/data.sh setup [remote]` | Install the pinned DVC as a uv tool (needs uv), run `dvc init` if needed, and optionally set the default remote |
 | `scripts/data.sh record` | Check for missing shared data and incomplete fusion runs, then update `data/runs.dvc`; upload separately with `scripts/data.sh push` |

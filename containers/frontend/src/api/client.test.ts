@@ -29,6 +29,14 @@ describe("errorMessage", () => {
     ).toBe("Input should be less than or equal to 1; Field required");
     expect(errorMessage(502, null)).toBe("Request failed with status 502");
   });
+
+  it("shows the message of the review app's own 429, which nginx answers when a caller sends too many requests", () => {
+    expect(errorMessage(429, { detail: "Too many requests; try again in a moment." })).toBe(
+      "Too many requests; try again in a moment.",
+    );
+    // An answer with no JSON body (an older deployment's HTML page) falls back to the status.
+    expect(errorMessage(429, null)).toBe("Request failed with status 429");
+  });
 });
 
 describe("api", () => {
@@ -53,6 +61,14 @@ describe("api", () => {
       value: "Beijing",
       reviewer: "ana",
     });
+  });
+
+  it("throws ApiError with the message in a 429's JSON body", async () => {
+    mockFetch(429, { detail: "Too many requests; try again in a moment." });
+    const error = await api.summary("p1_sample").catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect((error as ApiError).status).toBe(429);
+    expect((error as ApiError).message).toBe("Too many requests; try again in a moment.");
   });
 
   it("throws ApiError with the server's message", async () => {

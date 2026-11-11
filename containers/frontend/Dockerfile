@@ -1,3 +1,6 @@
+# check=skip=SecretsUsedInArgOrEnv
+# (Docker's lint would flag the runtime stage's ENV API_KEY: it is an empty default, not a secret. Cloud Run sets the
+# real key, from Secret Manager, when the container starts, so it is never in the image.)
 # Development image for docker-shell.sh: Node with the exact dependencies from package-lock.json, installed
 # as the image's node user where the script mounts this folder (/repo/containers/frontend in the repo at /repo).
 FROM node:22-bookworm-slim AS dev
@@ -34,16 +37,32 @@ COPY --chown=node:node package.json package-lock.json ./
 RUN npm ci
 CMD ["bash"]
 
-# Build stage: install exact dependencies from package-lock.json and build the static app.
-FROM node:22-bookworm-slim AS build
+# Build stage: install exact dependencies from package-lock.json and build the static app. The output is static
+# files, so the stage runs on the machine's own platform even when the image is built for another one
+# (`--platform linux/amd64` on an Apple chip): no emulation.
+FROM --platform=$BUILDPLATFORM node:22-bookworm-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
 RUN npm run build
 
-# Serve stage: nginx serves dist/ and forwards /api/ to the API container.
-FROM nginx:1.27-alpine
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+# Serve stage: nginx serves dist/ and forwards /api/ to the API. The image's start-up script renders every file in
+# /etc/nginx/templates/*.template into /etc/nginx/conf.d/ (envsubst, with the environment's variables), so this one
+# replaces the packaged default.conf: the template has the same name, and the script runs after the one that edits
+# that file. API_UPSTREAM is where /api/ goes: the Compose service by default, the API's https URL on Cloud Run
+# (scripts/deploy.sh app). API_KEY is the API's key, which nginx adds to every call: empty by default (Compose, where
+# the API has no key; nginx then sends no header), and Cloud Run sets it from Secret Manager. It has to be set, even
+# empty: the script leaves the placeholder of an unset name as it is, and nginx rejects that.
+# NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1 makes the script put the DNS servers from /etc/resolv.conf in
+# NGINX_LOCAL_RESOLVERS, which the template uses to look the API up at request time.
+# NGINX_ENVSUBST_FILTER limits the script's substitution to those three names (the script exports NGINX_LOCAL_RESOLVERS
+# itself): by default it replaces every variable of the environment that the template spells as $name or ${name}.
+FROM nginx:1.27-alpine AS runtime
+COPY nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /app/dist /usr/share/nginx/html
+ENV API_UPSTREAM=http://api:9000 \
+    API_KEY="" \
+    NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1 \
+    NGINX_ENVSUBST_FILTER='^(API_UPSTREAM|API_KEY|NGINX_LOCAL_RESOLVERS)$'
 EXPOSE 80

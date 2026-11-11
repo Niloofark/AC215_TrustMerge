@@ -61,7 +61,9 @@ Ingestion → Matching → Fusion (calibrated), run from the terminal with
 - Matching trained the three benchmark pairs as usual; the new source's three pairs were too small to train, so they
   borrowed trained models (`dbpedia__fullcontact` or `dbpedia__forbes`).
 - The run landed in `gs://trustmerge-data/runs/upload-20261110-024317-0d48/`, and the deployed API lists it with four
-  sources (`curl https://trustmerge-api-587577989771.us-central1.run.app/api/runs`).
+  sources (`curl https://trustmerge-app-587577989771.us-central1.run.app/api/runs`, through the review app, whose
+  nginx adds the API key; a call straight to the API at `trustmerge-api-587577989771.us-central1.run.app` now needs
+  the header `X-API-Key`, and `/api/health` needs none).
 - Rerunning the three steps locally with the same images and inputs gives an identical `fused.csv`, 11,169 rows
   ([`local-check.txt`](local-check.txt)).
 - In a local dry run of the same input, all six benchmark companies joined the right company. One made-up company,

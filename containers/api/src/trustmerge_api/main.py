@@ -11,13 +11,14 @@ from collections import Counter
 from typing import Literal
 
 import pandas as pd
-from fastapi import Depends, FastAPI, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, FastAPI, File, HTTPException, Query, Security, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse, Response
 from pydantic import ValidationError
 
 from . import __version__
 from .agreement import backing, values_agree
+from .auth import ApiKeyMiddleware, api_key_scheme
 from .config import Settings, load_settings
 from .models import (
     AttributeCounts,
@@ -98,6 +99,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         version=__version__,
         description="Confidence-aware review of fused company records.",
     )
+    # Middleware added first sits closest to the routes. With a key set, the order from the outside is: the
+    # request log (so a refused request is logged as a 401), CORS (a preflight is answered before the key
+    # check and a refusal carries the CORS headers), the key check, then the routes.
+    if services.settings.api_key:
+        app.add_middleware(
+            ApiKeyMiddleware,
+            api_key=services.settings.api_key,
+            # Health stays open for Cloud Run's checks and the deploy script; so do FastAPI's docs. The paths
+            # are read from the app, so they follow it if one of them is moved or turned off.
+            open_paths={
+                path
+                for path in (
+                    "/api/health",
+                    app.docs_url,
+                    app.swagger_ui_oauth2_redirect_url,
+                    app.redoc_url,
+                    app.openapi_url,
+                )
+                if path
+            },
+        )
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(services.settings.cors_origins),
@@ -106,6 +128,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.services = services
     add_request_observer(app, services.metrics, json_logs=services.settings.log_format == "json")
+    # Every route but /api/health goes on this router, which declares the X-API-Key header in the OpenAPI
+    # document (the key check itself is the middleware above, which needs no such declaration).
+    api = APIRouter(dependencies=[Security(api_key_scheme)])
 
     def get_services() -> Services:
         return services
@@ -192,16 +217,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def health(svc: Services = Depends(get_services)) -> Health:
         return Health(version=__version__, runs=len(svc.runs.list_ids()))
 
-    @app.get("/api/metrics", response_model=Metrics, tags=["meta"])
+    @api.get("/api/metrics", response_model=Metrics, tags=["meta"])
     def metrics(svc: Services = Depends(get_services)) -> Metrics:
         """Requests, latency and reviewer decisions since this process started."""
         return Metrics(**svc.metrics.snapshot())
 
-    @app.get("/api/schema", response_model=list[SchemaAttribute], tags=["meta"])
+    @api.get("/api/schema", response_model=list[SchemaAttribute], tags=["meta"])
     def schema(svc: Services = Depends(get_services)) -> list[SchemaAttribute]:
         return [SchemaAttribute(**a.__dict__) for a in svc.attributes]
 
-    @app.post("/api/sources/preview", response_model=SourcePreview, tags=["sources"])
+    @api.post("/api/sources/preview", response_model=SourcePreview, tags=["sources"])
     async def preview_source(
         file: UploadFile = File(...), svc: Services = Depends(get_services)
     ) -> SourcePreview:
@@ -239,7 +264,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             unmapped_required=unmapped,
         )
 
-    @app.get("/api/runs", response_model=list[RunInfo], tags=["runs"])
+    @api.get("/api/runs", response_model=list[RunInfo], tags=["runs"])
     def list_runs(svc: Services = Depends(get_services)) -> list[RunInfo]:
         infos = []
         for run_id in svc.runs.list_ids():
@@ -249,7 +274,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 logger.warning("skipping invalid run %s: %s", run_id, exc)
         return infos
 
-    @app.get("/api/runs/{run_id}", response_model=RunSummary, tags=["runs"])
+    @api.get("/api/runs/{run_id}", response_model=RunSummary, tags=["runs"])
     def run_summary(
         run_id: str, threshold: float | None = ThresholdQuery, svc: Services = Depends(get_services)
     ) -> RunSummary:
@@ -279,7 +304,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             scores=split_scores(run),
         )
 
-    @app.get("/api/runs/{run_id}/cells", response_model=CellPage, tags=["review"])
+    @api.get("/api/runs/{run_id}/cells", response_model=CellPage, tags=["review"])
     def list_cells(
         run_id: str,
         threshold: float | None = ThresholdQuery,
@@ -321,7 +346,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             items=[cell_out(run, c, t, decisions.get(c.cell_id), name) for name, c in page],
         )
 
-    @app.get("/api/runs/{run_id}/cells/{cell_id}", response_model=CellDetail, tags=["review"])
+    @api.get("/api/runs/{run_id}/cells/{cell_id}", response_model=CellDetail, tags=["review"])
     def get_cell(
         run_id: str,
         cell_id: str,
@@ -348,7 +373,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             history=[DecisionOut(**d) for d in history],
         )
 
-    @app.post("/api/runs/{run_id}/decisions", response_model=DecisionOut, status_code=201, tags=["review"])
+    @api.post("/api/runs/{run_id}/decisions", response_model=DecisionOut, status_code=201, tags=["review"])
     def record_decision(run_id: str, body: DecisionIn, svc: Services = Depends(get_services)) -> DecisionOut:
         run = svc.run(run_id)
         cell = run.cells.get(body.cell_id)
@@ -391,12 +416,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         svc.metrics.decision_recorded(body.action)
         return DecisionOut(**record)
 
-    @app.get("/api/runs/{run_id}/decisions", response_model=list[DecisionOut], tags=["review"])
+    @api.get("/api/runs/{run_id}/decisions", response_model=list[DecisionOut], tags=["review"])
     def list_decisions(run_id: str, svc: Services = Depends(get_services)) -> list[DecisionOut]:
         svc.run(run_id)
         return [DecisionOut(**d) for d in svc.reviews.all(run_id)]
 
-    @app.get("/api/runs/{run_id}/records", response_model=RecordPage, tags=["records"])
+    @api.get("/api/runs/{run_id}/records", response_model=RecordPage, tags=["records"])
     def list_records(
         run_id: str,
         threshold: float | None = ThresholdQuery,
@@ -433,7 +458,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             )
         return RecordPage(total=len(entities), offset=offset, limit=limit, items=items)
 
-    @app.get("/api/runs/{run_id}/export.csv", tags=["export"], response_class=Response)
+    @api.get("/api/runs/{run_id}/export.csv", tags=["export"], response_class=Response)
     def export(
         run_id: str, threshold: float | None = ThresholdQuery, svc: Services = Depends(get_services)
     ) -> Response:
@@ -448,9 +473,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
     # HEAD for link checkers; hidden so the OpenAPI spec keeps one operation per path.
-    app.add_api_route("/api/runs/{run_id}/export.csv", export, methods=["HEAD"], include_in_schema=False)
+    api.add_api_route("/api/runs/{run_id}/export.csv", export, methods=["HEAD"], include_in_schema=False)
 
-    @app.get("/api/runs/{run_id}/decisions.jsonl", tags=["export"], response_class=PlainTextResponse)
+    @api.get("/api/runs/{run_id}/decisions.jsonl", tags=["export"], response_class=PlainTextResponse)
     def export_decisions(run_id: str, svc: Services = Depends(get_services)) -> PlainTextResponse:
         svc.run(run_id)
         return PlainTextResponse(
@@ -459,6 +484,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             headers={"Content-Disposition": f'attachment; filename="{run_id}_reviews.jsonl"'},
         )
 
+    app.include_router(api)
     return app
 
 

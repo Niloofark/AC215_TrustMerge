@@ -53,6 +53,12 @@ The app calls relative `/api/...` URLs. In development Vite forwards them to
 VITE_API_PROXY=http://localhost:9100 npm run dev
 ```
 
+Vite's proxy cannot add the API key (`X-API-Key`), which the deployed API requires, so pointing it at
+`https://trustmerge-api-587577989771.us-central1.run.app` gets HTTP 401 for every call but `/api/health`. To
+develop against the deployed data, point it at the deployed review app instead: its nginx adds the key, and
+you need none (`VITE_API_PROXY=https://trustmerge-app-587577989771.us-central1.run.app npm run dev`).
+Decisions you record there are written to the deployed demo.
+
 ## Other scripts
 
 Run these npm commands from `containers/frontend`:
@@ -83,14 +89,66 @@ scripts/app.sh down    # stop the application
 ```
 
 The image builds the app with Node and serves it with nginx on port 80.
-nginx forwards `/api/` to `http://api:9000`, so run it on the same Docker
+nginx forwards `/api/` to the address in the environment variable `API_UPSTREAM`,
+which is `http://api:9000` unless you set it, so run it on the same Docker
 network as an API container named (or aliased) `api`; docker compose does this.
+`nginx.conf.template` is rendered when the container starts (the official nginx
+image's start-up script substitutes `API_UPSTREAM`, `API_KEY` and the DNS servers from
+`/etc/resolv.conf`, and nothing else: the Dockerfile's `NGINX_ENVSUBST_FILTER` lists the three
+names), and the API's address is looked up when a request arrives,
+so nginx starts even when the API is not up yet. nginx sends the API's own host
+name as the `Host` header, which Cloud Run needs. `API_UPSTREAM` must have no path
+and no trailing slash (`https://host`, not `https://host/` or `https://host/api`):
+with a variable, a `proxy_pass` that has a path replaces every request's path with
+it, so every call would go to that one path. Cloud Run's URL, which
+`scripts/deploy.sh app` passes, has none. The same image runs on Cloud Run
+with `API_UPSTREAM` set to the API's https URL (`scripts/deploy.sh app`; see
+[The review app](../../README.md#the-review-app)).
+nginx forwards the calls without the caller's credentials: it removes a caller's `Authorization`
+and `X-Serverless-Authorization` headers, so the deployed API has to be
+public (`scripts/deploy.sh api --public`), and `scripts/deploy.sh app` stops when it is not.
+
+`API_KEY` is the API's key, which nginx adds to every forwarded call as the header `X-API-Key`
+(replacing one the caller sent), so the browser never holds it. On Cloud Run it comes from the
+Secret Manager secret `trustmerge-api-key` (`scripts/deploy.sh app`); the image sets it to empty,
+and an empty `API_KEY` sends no header, which is right for Docker Compose, where the API has no
+key. The image must set it, even empty: the start-up script leaves the placeholder of an unset
+variable as it is, and nginx refuses to start. Use a key of letters and digits: nginx would read a
+dollar sign in it as a variable. A deployed API refuses calls without the right key with HTTP 401,
+so with a wrong or missing `API_KEY` every `/api/` call through the app answers 401. Callers who do not
+have the key (the graders, or you) use the deployed app's `/api/` path, where its nginx adds it:
+`curl https://trustmerge-app-587577989771.us-central1.run.app/api/runs`.
+
+nginx also limits the calls it forwards, per app instance, not per visitor: behind Cloud Run every
+request seems to come from Google's front end, so a per-visitor key would not work. `/api/` allows
+30 requests a second with a burst of 300, and POST, PUT, PATCH and DELETE 2 a second with a burst of
+20 (a separate zone, keyed on a `map` that is empty for other methods, which nginx does not count);
+over the limit nginx answers 429 itself, with the JSON body `{"detail": "Too many requests; try again in a
+moment."}` that the app's error message shows. Each step of the review page's threshold slider sends two
+requests, so a drag across the slider's 50 steps would be 100 in about a second: the page asks only
+once the slider has rested for 200 ms (`THRESHOLD_DEBOUNCE_MS` in `src/utils/routes.ts`), and the burst of 300
+would hold a whole drag even without that. The zones are declared above the `server` block of the
+template, because the image includes the file in nginx's `http` context.
+
+A request's body (an uploaded CSV, up to the 26 MB nginx accepts) is passed on to the API as it arrives
+(`proxy_request_buffering off`), not held in the instance's memory first; the API enforces its own 25 MB
+limit. A redirect from the API (`/api/runs/` to `/api/runs`) reaches the browser as a path, because
+`proxy_redirect` and `absolute_redirect off` keep the API's own host name out of it.
+
+`src/nginxConfig.test.ts` checks the template and the Dockerfile in `npm test`: the
+placeholders, the headers (the API key included), the certificate check, the rate limits and the 429 answer, the
+streaming of bodies, the redirect rewriting, and the variables the image sets. It reads files; it cannot run nginx.
+`scripts/check.sh frontend` also builds the runtime image and runs `nginx -t` in it, which renders the template with
+the image's start-up script first, so a placeholder the script does not fill in or a directive nginx does not know
+fails there (CI runs that script).
 To build and run the frontend image separately, use `containers/frontend` as
 the working directory:
 
 ```bash
 docker build -t trustmerge-frontend .
 docker run --rm -p 3000:80 --network <compose-network> trustmerge-frontend
+# or forward to the deployed review app (no Docker network and no key needed: its nginx adds the key):
+docker run --rm -p 3000:80 -e API_UPSTREAM=https://trustmerge-app-587577989771.us-central1.run.app trustmerge-frontend
 ```
 
 ## Changes since the MS1 mock-up

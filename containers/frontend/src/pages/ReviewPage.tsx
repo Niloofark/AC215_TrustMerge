@@ -10,7 +10,14 @@ import { useApi, useAttributeTitles, useDebouncedValue, useShortcuts } from "../
 import { clampIndex, lastPageOffset } from "../utils/queue";
 import { nameConflict } from "../utils/review";
 import { loadReviewer, saveReviewer } from "../utils/reviewer";
-import { THRESHOLD_MAX, THRESHOLD_MIN, THRESHOLD_STEP, runPagePath, useThreshold } from "../utils/routes";
+import {
+  THRESHOLD_DEBOUNCE_MS,
+  THRESHOLD_MAX,
+  THRESHOLD_MIN,
+  THRESHOLD_STEP,
+  runPagePath,
+  useThreshold,
+} from "../utils/routes";
 import { actionLabel } from "../utils/status";
 
 const PAGE_SIZE = 50;
@@ -19,7 +26,12 @@ export function ReviewPage() {
   const { runId = "" } = useParams();
   const [threshold, setThreshold, resetThreshold] = useThreshold();
   const titleOf = useAttributeTitles();
-  const summary = useApi(() => api.summary(runId, threshold), [runId, threshold]);
+  // The slider and its output follow `threshold` at once. The requests wait until the slider has rested: a drag crosses
+  // up to 50 steps in a second, and each would send two requests (the summary and the queue), which the app's rate
+  // limit refuses (HTTP 429). A response to an older request is ignored by useApi, so a slow one cannot overwrite the
+  // answer for the value the slider stopped on.
+  const requestedThreshold = useDebouncedValue(threshold, THRESHOLD_DEBOUNCE_MS);
+  const summary = useApi(() => api.summary(runId, requestedThreshold), [runId, requestedThreshold]);
 
   // Queue filters and position.
   const [attribute, setAttribute] = useState("");
@@ -28,14 +40,23 @@ export function ReviewPage() {
   const [offset, setOffset] = useState(0);
   const [index, setIndex] = useState(0);
   const queue = useApi(
-    () => api.cells(runId, { status: "needs_review", reviewed: false, threshold, attribute, q, offset, limit: PAGE_SIZE }),
-    [runId, threshold, attribute, q, offset],
+    () =>
+      api.cells(runId, {
+        status: "needs_review",
+        reviewed: false,
+        threshold: requestedThreshold,
+        attribute,
+        q,
+        offset,
+        limit: PAGE_SIZE,
+      }),
+    [runId, requestedThreshold, attribute, q, offset],
   );
 
   useEffect(() => {
     setOffset(0);
     setIndex(0);
-  }, [runId, threshold, attribute, q]);
+  }, [runId, requestedThreshold, attribute, q]);
 
   // Cells decided in this session are hidden at once, before the queue reloads.
   const [decided, setDecided] = useState<Set<string>>(new Set());
@@ -104,6 +125,9 @@ export function ReviewPage() {
   const run = summary.data;
   // Undefined until the summary arrives, so nothing shows a threshold the run does not use.
   const activeThreshold = threshold ?? run?.default_threshold;
+  // What the queue and the summary on screen were fetched for: the cards and messages name this one, not the slider's
+  // value, which is ahead of them while the debounce settles.
+  const settledThreshold = requestedThreshold ?? run?.default_threshold;
   const sourceOrder = run?.sources.map((source) => source.name) ?? [];
   const filtered = attribute !== "" || q !== "";
 
@@ -227,7 +251,7 @@ export function ReviewPage() {
                 cell={current}
                 attributeTitle={titleOf(current.attribute)}
                 sourceOrder={sourceOrder}
-                threshold={activeThreshold}
+                threshold={settledThreshold}
                 saving={busy}
                 onDecide={decide}
               />
@@ -239,7 +263,7 @@ export function ReviewPage() {
                   ) : (
                     <p>
                       Nothing is waiting for review
-                      {activeThreshold === undefined ? "" : ` at threshold ${formatThreshold(activeThreshold)}`}.{" "}
+                      {settledThreshold === undefined ? "" : ` at threshold ${formatThreshold(settledThreshold)}`}.{" "}
                       <Link to={runPagePath(runId, "export", threshold)}>Export the records</Link>, or raise the threshold
                       to review more values.
                     </p>
