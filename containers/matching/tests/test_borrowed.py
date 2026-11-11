@@ -67,6 +67,14 @@ def test_the_new_pairs_are_marked_borrowed(three_and_four) -> None:
     assert sorted(p.name for p in (three_and_four[1] / "models").iterdir()) == [f"{p}.json" for p in sorted(m) if "__" in p]
 
 
+def test_trained_pairs_count_dropped_links_and_borrowed_pairs_keep_their_own_count(three_and_four) -> None:
+    m = json.loads((three_and_four[1] / "metrics.json").read_text())
+    for pair in EXISTING:
+        assert isinstance(m[pair]["links_dropped_same_source"], int) and "borrowed_links_dropped" not in m[pair], pair
+    for pair in ("dbpedia__upload", "forbes__upload", "fullcontact__upload"):
+        assert isinstance(m[pair]["borrowed_links_dropped"], int) and "links_dropped_same_source" not in m[pair], pair
+
+
 def test_a_company_that_exists_elsewhere_joins_it_and_a_new_one_stays_alone(three_and_four) -> None:
     membership = pd.read_csv(three_and_four[1] / "membership.csv", dtype=str).set_index("record_id")
     cluster = membership["cluster_id"]
@@ -196,5 +204,7 @@ def test_cluster_alone_reads_a_score_json_from_before_the_fallback_as_all_traine
     (out / "score.json").write_text(json.dumps(old))
     _match(normalized, schema, out, "cluster")
     assert (out / "membership.csv").read_bytes() == (run / "membership.csv").read_bytes()
+    metrics = json.loads((out / "metrics.json").read_text())
+    assert [m["links_dropped_same_source"] for p, m in metrics.items() if "__" in p] == [0, 0, 0]
     params = json.loads((out / "manifest.json").read_text())["params"]
     assert params["min_training_pairs"] is None and params["match_share"] is None

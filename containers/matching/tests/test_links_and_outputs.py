@@ -129,20 +129,103 @@ def test_label_checks_count_true_pairs_and_non_matches_kept(tmp_path: Path) -> N
     assert cli.label_check("score", {}, kept) is None
 
 
+def _scored(rows: list[tuple[str, str, float, str]]) -> pd.DataFrame:
+    """Links as run_cluster hands them over: id1, id2, score and the pair of sources they come from."""
+    return pd.DataFrame(rows, columns=["id1", "id2", "score", "pair"])
+
+
 def test_a_borrowed_link_never_gives_a_company_two_records_of_one_source() -> None:
     raw = _sources(dbpedia=["d1", "d2"], forbes=["f1", "f2"], upload=["u1"])
-    trained = _pairs([("d1", "f1", 0.9), ("d2", "f2", 0.9)])
-    borrowed = pd.DataFrame({"id1": ["d1", "f2"], "id2": ["u1", "u1"], "score": [0.8, 0.7],
-                             "pair": ["dbpedia__upload", "forbes__upload"]})
-    accepted, dropped = cli.add_borrowed_links(raw, trained, borrowed)
+    trained = _scored([("d1", "f1", 0.9, "dbpedia__forbes"), ("d2", "f2", 0.9, "dbpedia__forbes")])
+    borrowed = _scored([("d1", "u1", 0.8, "dbpedia__upload"), ("f2", "u1", 0.7, "forbes__upload")])
+    kept, dropped = cli.keep_one_record_per_source(raw, trained, borrowed)
     # u1 joins d1's company (d1, f1); joining f2 as well would put f1 and f2 in one company
-    assert accepted[["id1", "id2"]].values.tolist() == [["d1", "u1"]]
+    assert kept[["id1", "id2"]].values.tolist() == [["d1", "f1"], ["d2", "f2"], ["d1", "u1"]]
     assert dropped == {"forbes__upload": 1}
 
 
 def test_borrowed_links_may_join_records_of_different_sources() -> None:
     raw = _sources(dbpedia=["d1"], forbes=["f1"], upload=["u1"])
-    borrowed = pd.DataFrame({"id1": ["d1", "f1"], "id2": ["u1", "u1"], "score": [0.8, 0.7],
-                             "pair": ["dbpedia__upload", "forbes__upload"]})
-    accepted, dropped = cli.add_borrowed_links(raw, _pairs([]), borrowed)
-    assert len(accepted) == 2 and dropped == {}
+    borrowed = _scored([("d1", "u1", 0.8, "dbpedia__upload"), ("f1", "u1", 0.7, "forbes__upload")])
+    kept, dropped = cli.keep_one_record_per_source(raw, _scored([]), borrowed)
+    assert len(kept) == 2 and dropped == {}
+
+
+def test_a_weak_link_does_not_chain_two_companies_into_one_cluster() -> None:
+    raw = _sources(dbpedia=["d1"], forbes=["f1", "f2"], fullcontact=["x1"])
+    links = _scored([("d1", "f1", 0.9, "dbpedia__forbes"), ("f2", "x1", 0.9, "forbes__fullcontact"),
+                     ("d1", "x1", 0.01, "dbpedia__fullcontact")])
+    kept, dropped = cli.keep_one_record_per_source(raw, links)
+    # d1-x1 would join (d1, f1) and (f2, x1), and with them two Forbes records
+    assert _links(kept) == {("d1", "f1"), ("f2", "x1")}
+    assert dropped == {"dbpedia__fullcontact": 1}
+    clusters = cli.build_clusters(raw, kept).set_index("record_id")["cluster_id"]
+    assert clusters["d1"] == clusters["f1"] and clusters["f2"] == clusters["x1"]
+    assert clusters["f1"] != clusters["f2"]
+
+
+def test_the_strongest_link_decides_which_of_two_that_conflict_survives() -> None:
+    raw = _sources(dbpedia=["d1"], forbes=["f1", "f2"], fullcontact=["x1"])
+    # Each of d1-x1 and f2-x1 would join x1's company to a Forbes record the other already has
+    rows = [("d1", "f1", 0.9, "dbpedia__forbes"), ("f2", "x1", 0.5, "forbes__fullcontact"),
+            ("d1", "x1", 0.6, "dbpedia__fullcontact")]
+    kept, dropped = cli.keep_one_record_per_source(raw, _scored(rows))
+    assert _links(kept) == {("d1", "f1"), ("d1", "x1")}
+    assert dropped == {"forbes__fullcontact": 1}
+    # With the scores the other way round, the other link survives
+    swapped = [("d1", "f1", 0.9, "dbpedia__forbes"), ("f2", "x1", 0.6, "forbes__fullcontact"),
+               ("d1", "x1", 0.5, "dbpedia__fullcontact")]
+    kept, dropped = cli.keep_one_record_per_source(raw, _scored(swapped))
+    assert _links(kept) == {("d1", "f1"), ("f2", "x1")}
+    assert dropped == {"dbpedia__fullcontact": 1}
+
+
+def test_links_that_tie_on_score_are_decided_by_record_id_whatever_the_row_order() -> None:
+    raw = _sources(dbpedia=["d1"], forbes=["f1", "f2"], fullcontact=["x1"])
+    rows = [("d1", "f1", 0.9, "dbpedia__forbes"), ("d1", "x1", 0.5, "dbpedia__fullcontact"),
+            ("f2", "x1", 0.5, "forbes__fullcontact")]
+    # Tied at 0.5: ("d1", "x1") sorts before ("f2", "x1"), so d1-x1 is added first and f2-x1 is dropped
+    expected = ({("d1", "f1"), ("d1", "x1")}, {"forbes__fullcontact": 1})
+    for order in (rows, rows[::-1], [rows[1], rows[2], rows[0]], [rows[2], rows[0], rows[1]]):
+        kept, dropped = cli.keep_one_record_per_source(raw, _scored(order))
+        assert (_links(kept), dropped) == expected, order
+        assert kept.columns.tolist() == ["id1", "id2", "score", "pair"]
+
+
+def test_the_links_kept_are_in_processing_order() -> None:
+    raw = _sources(dbpedia=["d1", "d2"], forbes=["f1", "f2"], upload=["u1"])
+    trained = _scored([("d2", "f2", 0.6, "dbpedia__forbes"), ("d1", "f1", 0.9, "dbpedia__forbes")])
+    borrowed = _scored([("d1", "u1", 0.99, "dbpedia__upload")])
+    kept, _ = cli.keep_one_record_per_source(raw, trained, borrowed)
+    # Strongest first within the trained links, then the borrowed ones
+    assert kept[["id1", "id2", "score"]].values.tolist() == [["d1", "f1", 0.9], ["d2", "f2", 0.6], ["d1", "u1", 0.99]]
+
+
+def test_a_link_inside_a_cluster_that_already_exists_is_kept() -> None:
+    raw = _sources(dbpedia=["d1"], forbes=["f1"], fullcontact=["x1"])
+    triangle = _scored([("d1", "f1", 0.9, "dbpedia__forbes"), ("f1", "x1", 0.8, "forbes__fullcontact"),
+                        ("d1", "x1", 0.7, "dbpedia__fullcontact")])
+    kept, dropped = cli.keep_one_record_per_source(raw, triangle)
+    assert _links(kept) == {("d1", "f1"), ("f1", "x1"), ("d1", "x1")}
+    assert dropped == {}
+
+
+def test_a_borrowed_link_loses_to_a_trained_link_even_with_a_higher_score() -> None:
+    raw = _sources(dbpedia=["d1"], forbes=["f1", "f2"], upload=["u1"])
+    trained = _scored([("d1", "f1", 0.9, "dbpedia__forbes"), ("f2", "u1", 0.3, "forbes__upload")])
+    borrowed = _scored([("d1", "u1", 0.99, "dbpedia__upload")])
+    kept, dropped = cli.keep_one_record_per_source(raw, trained, borrowed)
+    # f2-u1 (trained, 0.3) is added before d1-u1 (borrowed, 0.99), which would then join f1 and f2
+    assert _links(kept) == {("d1", "f1"), ("f2", "u1")}
+    assert dropped == {"dbpedia__upload": 1}
+
+
+def test_no_trained_links_and_no_borrowed_links_keep_the_columns() -> None:
+    raw = _sources(dbpedia=["d1"], forbes=["f1"])
+    for borrowed in (None, _scored([])):
+        kept, dropped = cli.keep_one_record_per_source(raw, _scored([]), borrowed)
+        assert kept.empty and kept.columns.tolist() == ["id1", "id2", "score", "pair"]
+        assert dropped == {}
+    # Trained links alone work without borrowed ones
+    kept, dropped = cli.keep_one_record_per_source(raw, _scored([("d1", "f1", 0.5, "dbpedia__forbes")]))
+    assert _links(kept) == {("d1", "f1")} and dropped == {}
