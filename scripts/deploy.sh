@@ -14,8 +14,12 @@ APP_SERVICE="${TM_APP_SERVICE:-trustmerge-app}"
 REPOSITORY="${TM_REGISTRY_REPO:-trustmerge}"
 RUNS_BUCKET="${TM_RUNS_BUCKET:-trustmerge-data}"
 RUNTIME_SA="${TM_RUNTIME_SA:-tm-run@${PROJECT}.iam.gserviceaccount.com}"
-# The review app is public and reads nothing, so it runs as an account of its own with no roles (scripts/owner-setup.sh).
+# The review app is public and reads no data, so it runs as an account of its own with no project roles, only access to
+# the API key's secret (scripts/owner-setup.sh).
 APP_SA="${TM_APP_SA:-tm-app@${PROJECT}.iam.gserviceaccount.com}"
+# The Secret Manager secret that holds the API's key. The API reads it as TM_API_KEY and the review app's nginx as
+# API_KEY; Cloud Run injects both from this secret (scripts/owner-setup.sh creates it and grants the access).
+API_KEY_SECRET="${TM_API_KEY_SECRET:-trustmerge-api-key}"
 GCLOUD_IMAGE="gcr.io/google.com/cloudsdktool/google-cloud-cli:592.0.0-slim"
 # The files of a run folder the API reads (containers/api/src/trustmerge_api/runs.py, RUN_FILES).
 RUN_FILES=(fused.csv candidates.csv membership.csv scores.json run.json)
@@ -25,18 +29,25 @@ usage() {
 Usage: scripts/deploy.sh <command>   (-h for this help)
   upload-run <run_id>...   copy the files the API reads from data/runs/<run_id>/ to the runs bucket
   api [--public|--private] build the API image for linux/amd64, push it to Artifact Registry and deploy it
-                           to Cloud Run. Without an option the service keeps its current access (a new
-                           service starts private); --public lets anyone call it, --private requires
-                           run.invoker
+                           to Cloud Run, which gives it the API key from Secret Manager (TM_API_KEY): every
+                           call but /api/health and /docs then needs the header X-API-Key. Without an option
+                           the service keeps its current access (a new service starts private); --public
+                           lets anyone reach it (with the key), --private requires run.invoker
   app [--public|--private] build the review app image (React, served by nginx) for linux/amd64, push it and
-                           deploy it to Cloud Run next to the API, as its own service account (tm-app, no
-                           roles; a project owner creates it with scripts/owner-setup.sh). The API has to be
-                           deployed first and be public (api --public): the app forwards every /api/ call to
-                           the API's URL without credentials, and holds no data and no key. Access works as for
-                           api. It then fetches / and /api/health from the deployed app, and fails if either
-                           answer is wrong; with --public, they have to answer without credentials
+                           deploy it to Cloud Run next to the API, as its own service account (tm-app: no
+                           project roles, only the API key's secret; a project owner creates it with
+                           scripts/owner-setup.sh). The API has to be deployed first and be public (api
+                           --public): the app forwards every /api/ call to the API's URL without the caller's
+                           credentials, adding the API key itself (nginx, API_KEY from Secret Manager), so
+                           the browser never holds it. Access works as for api. It then fetches /, /api/health
+                           and /api/runs from the deployed app, and fails if any answer is wrong; with
+                           --public, they have to answer without credentials
   url [app]                print the API's URL, or with app the review app's
-  smoke                    call /api/health, /api/runs and /api/metrics on the deployed API
+  smoke                    check the deployed API: /api/health without the key answers 200, /api/runs without
+                           it answers 401, and /api/runs and /api/metrics with the key answer 200
+  api-key                  print the API key to the terminal (a secret: for calling the deployed API with
+                           curl; don't paste it into chat, a commit or a screenshot). Needs access to the
+                           secret, which scripts/owner-setup.sh gives the deploy account
   grant <member>           let a member call the API when it is private, e.g. user:tf@example.edu
   logs [n]                 show the API's last n request log entries (default 20)
   pipeline-smoke           run a one-step pipeline on Agent Platform with the deployed API image: it lists
@@ -57,7 +68,7 @@ Usage: scripts/deploy.sh <command>   (-h for this help)
 
 Settings (environment): TM_GCP_PROJECT (trustmerge), TM_GCP_REGION (us-central1), TM_SERVICE (trustmerge-api),
 TM_APP_SERVICE (trustmerge-app), TM_REGISTRY_REPO (trustmerge), TM_RUNS_BUCKET (trustmerge-data),
-TM_RUNTIME_SA (tm-run@<project>...), TM_APP_SA (tm-app@<project>...).
+TM_RUNTIME_SA (tm-run@<project>...), TM_APP_SA (tm-app@<project>...), TM_API_KEY_SECRET (trustmerge-api-key).
 EOF
 }
 
@@ -135,14 +146,48 @@ service_url() {
     gcloud_run gcloud run services describe "${1:-$SERVICE}" --region "$REGION" --format='value(status.url)'
 }
 
-# curl the deployed service; sends an identity token, which a private service requires.
+# Stop before building anything when the API key's secret does not exist (or this account cannot see it).
+require_api_key_secret() {
+    if ! gcloud_run gcloud secrets describe "$API_KEY_SECRET" --project "$PROJECT" >/dev/null; then
+        echo "Could not read the secret $API_KEY_SECRET, which holds the API's key. A project owner creates it once with \`bash scripts/owner-setup.sh\` in Cloud Shell." >&2
+        exit 1
+    fi
+}
+
+# curl the deployed service; sends an identity token, which a private service requires, and with a third argument
+# the API key in the X-API-Key header.
 call() {
-    local url="$1" path="$2" token
+    local url="$1" path="$2" key="${3:-}" token
     token="$(gcloud_run gcloud auth print-identity-token --audiences="$url")"
-    # The header is read from standard input, so the token is not on curl's command line for `ps` to show.
-    printf 'Authorization: Bearer %s\n' "$token" | curl -sS --fail-with-body -H @- "$url$path"
+    # The headers are read from standard input, so neither the token nor the key is on curl's command line for `ps`
+    # to show.
+    {
+        printf 'Authorization: Bearer %s\n' "$token"
+        if [ -n "$key" ]; then printf 'X-API-Key: %s\n' "$key"; fi
+    } | curl -sS --fail-with-body -H @- "$url$path"
     echo
 }
+
+# GET <url><path> with an identity token but no API key, and require the API's own refusal: HTTP 401 with the message
+# that names the X-API-Key header (a 401 from Cloud Run's IAM would not say so), which proves the key is enforced.
+expect_key_refusal() (
+    url="$1" path="$2"
+    reply="$(mktemp)"
+    trap 'rm -f "$reply"' EXIT
+    token="$(gcloud_run gcloud auth print-identity-token --audiences="$url")" || {
+        echo "could not get an identity token for $url" >&2
+        return 1
+    }
+    status="$(printf 'Authorization: Bearer %s\n' "$token" | curl -sS -H @- -o "$reply" -w '%{http_code}' "$url$path")" || status=000
+    if [ "$status" = 401 ] && grep -q 'X-API-Key' "$reply"; then
+        echo "  HTTP 401 from the API, as it should be without the key"
+        return 0
+    fi
+    echo "expected the API's HTTP 401 (Missing or wrong API key) without the key; got HTTP $status:" >&2
+    head -c 600 "$reply" >&2
+    echo >&2
+    return 1
+)
 
 # GET <url><path> and require HTTP 200 and a body that matches the extended regular expression <expected>; returns 1,
 # after showing what came back, when the answer is wrong. By default it asks without credentials, as a browser does;
@@ -216,6 +261,8 @@ case "$command" in
         esac
         if [ "$#" -gt 0 ]; then usage; exit 2; fi
         require_key
+        # The API refuses calls without its key, so the key's secret has to be there before anything is built
+        require_api_key_secret
         image="$REGION-docker.pkg.dev/$PROJECT/$REPOSITORY/api:$(image_tag)"
         # Cloud Run runs linux/amd64 images; Macs with Apple chips build arm64 unless told otherwise.
         docker build --platform linux/amd64 --target runtime -t "$image" containers/api
@@ -228,6 +275,9 @@ case "$command" in
         # Anyone may record decisions on a public service, so each run's log is capped at 1 MB (thousands of
         # decisions), which bounds the memory it takes and the time each read spends parsing it.
         # One instance at most, so /api/metrics and the decisions describe the whole service.
+        # TM_API_KEY comes from Secret Manager (the runtime account tm-run may read that secret): every call but
+        # /api/health and /docs needs it in the X-API-Key header. Cloud Run resolves "latest" when an instance starts,
+        # so a new key version reaches the API with the next deploy (see "Rotate the API key" in the README).
         gcloud_run gcloud run deploy "$SERVICE" \
             --region "$REGION" \
             --image "$image" \
@@ -237,6 +287,7 @@ case "$command" in
             --cpu 1 --memory 1Gi \
             --min-instances 0 --max-instances 1 \
             --set-env-vars "TM_LOG_FORMAT=json,TM_RUNS_DIR=/data/gcs/runs,TM_REVIEWS_DIR=/tmp/reviews,TM_REVIEW_LOG_MAX_BYTES=1000000" \
+            --set-secrets "TM_API_KEY=$API_KEY_SECRET:latest" \
             --add-volume "name=runs,type=cloud-storage,bucket=$RUNS_BUCKET,readonly=true" \
             --add-volume-mount "volume=runs,mount-path=/data/gcs" \
             ${access[@]+"${access[@]}"} ;;
@@ -254,8 +305,9 @@ case "$command" in
             echo "Could not read the URL of the API service $SERVICE in $REGION: deploy the API first (scripts/deploy.sh api --public)." >&2
             exit 1
         fi
-        # nginx forwards the calls without credentials (the API has no sign-in, and a caller's token is never passed
-        # on), so the app only works against a public API. Ask the way the app will, before building anything.
+        # nginx forwards the calls without the caller's credentials (a caller's token is never passed on; it adds the
+        # API key itself), so the app only works against a public API. Ask the way the app will, before building
+        # anything. /api/health needs no key.
         echo "== checking that the API at $api_url answers without credentials"
         if ! check_get "$api_url" /api/health '"status": *"ok"' public; then
             echo "The app forwards calls to the API without credentials, so the API must be public: scripts/deploy.sh api --public" >&2
@@ -263,19 +315,23 @@ case "$command" in
         fi
         # The app runs as its own account, which a project owner creates once (scripts/owner-setup.sh)
         if ! gcloud_run gcloud iam service-accounts describe "$APP_SA" --project "$PROJECT" >/dev/null; then
-            echo "Could not read the service account $APP_SA. The app runs as its own account with no roles; a project owner creates it once with \`bash scripts/owner-setup.sh\` in Cloud Shell." >&2
+            echo "Could not read the service account $APP_SA. The app runs as its own account with no project roles; a project owner creates it once with \`bash scripts/owner-setup.sh\` in Cloud Shell." >&2
             exit 1
         fi
+        # nginx adds the API key to every /api/ call, from the same secret the API reads
+        require_api_key_secret
         image="$REGION-docker.pkg.dev/$PROJECT/$REPOSITORY/frontend:$(image_tag containers/frontend)"
         docker build --platform linux/amd64 --target runtime -t "$image" containers/frontend
         registry_login
         docker push "$image"
         docker logout "$REGISTRY_URL" >/dev/null
         trap - EXIT
-        # The app holds no data and no key: nginx serves the built pages and forwards every /api/ call to the API's
-        # URL (API_UPSTREAM), so the API's limits (one instance, the cap on a run's decision log) and its request
-        # logs apply to the app's traffic too. It runs as tm-app, an account with no roles: it is public and reads
-        # nothing, so unlike the API's tm-run it can't reach the data bucket, now or when tm-run gets pipeline roles.
+        # The app holds no data: nginx serves the built pages and forwards every /api/ call to the API's URL
+        # (API_UPSTREAM), so the API's limits (one instance, the cap on a run's decision log) and its request logs
+        # apply to the app's traffic too. nginx adds the API key to those calls (API_KEY, from Secret Manager), so the
+        # browser never holds it; it also limits the calls per instance (see nginx.conf.template). It runs as tm-app,
+        # an account with no project roles and access to that one secret: it is public and reads no data, so unlike the
+        # API's tm-run it can't reach the data bucket, now or when tm-run gets pipeline roles.
         # Two instances at most: it only serves files and relays requests.
         gcloud_run gcloud run deploy "$APP_SERVICE" \
             --region "$REGION" \
@@ -285,6 +341,7 @@ case "$command" in
             --cpu 1 --memory 512Mi \
             --min-instances 0 --max-instances 2 \
             --set-env-vars "API_UPSTREAM=$api_url" \
+            --set-secrets "API_KEY=$API_KEY_SECRET:latest" \
             ${access[@]+"${access[@]}"}
         app_url="$(service_url "$APP_SERVICE")"
         echo "== checking the deployed app at $app_url"
@@ -292,6 +349,8 @@ case "$command" in
         # After --public, both have to answer without credentials: that is what the teaching staff's browsers send.
         check_get "$app_url" / '<div id="root">' "$public"
         check_get "$app_url" /api/health '"status": *"ok"' "$public"
+        # A call that needs the key: it only answers 200 when nginx adds the right one.
+        check_get "$app_url" /api/runs '^\[' "$public"
         echo "the review app is at $app_url" ;;
     pipeline-smoke)
         if [ "$#" -gt 0 ]; then usage; exit 2; fi
@@ -399,11 +458,26 @@ PY
             *) usage; exit 2 ;;
         esac ;;
     smoke)
+        if [ "$#" -gt 0 ]; then usage; exit 2; fi
         url="$(service_url)"
-        for path in /api/health /api/runs /api/metrics; do
-            echo "GET $url$path"
-            call "$url" "$path"
+        # Kept in a variable, never printed; each call hands it to curl on standard input
+        if ! key="$(gcloud_run gcloud secrets versions access latest --secret "$API_KEY_SECRET" --project "$PROJECT")" || [ -z "$key" ]; then
+            echo "Could not read the API key from the secret $API_KEY_SECRET: the deploy account needs access to it (scripts/owner-setup.sh)." >&2
+            exit 1
+        fi
+        echo "GET $url/api/health (without the key)"
+        call "$url" /api/health
+        echo "GET $url/api/runs (without the key)"
+        expect_key_refusal "$url" /api/runs
+        for path in /api/runs /api/metrics; do
+            echo "GET $url$path (with the key)"
+            call "$url" "$path" "$key"
         done ;;
+    api-key)
+        if [ "$#" -gt 0 ]; then usage; exit 2; fi
+        # A secret goes to the terminal on request: KEY="$(scripts/deploy.sh api-key)" keeps it out of the screen
+        gcloud_run gcloud secrets versions access latest --secret "$API_KEY_SECRET" --project "$PROJECT"
+        echo ;;
     grant)
         if [ "$#" -ne 1 ]; then usage; exit 2; fi
         gcloud_run gcloud run services add-iam-policy-binding "$SERVICE" --region "$REGION" \

@@ -87,7 +87,7 @@ nginx forwards `/api/` to the address in the environment variable `API_UPSTREAM`
 which is `http://api:9000` unless you set it, so run it on the same Docker
 network as an API container named (or aliased) `api`; docker compose does this.
 `nginx.conf.template` is rendered when the container starts (the official nginx
-image's start-up script substitutes `API_UPSTREAM` and the DNS servers from
+image's start-up script substitutes `API_UPSTREAM`, `API_KEY` and the DNS servers from
 `/etc/resolv.conf`), and the API's address is looked up when a request arrives,
 so nginx starts even when the API is not up yet. nginx sends the API's own host
 name as the `Host` header, which Cloud Run needs. `API_UPSTREAM` must have no path
@@ -97,19 +97,39 @@ it, so every call would go to that one path. Cloud Run's URL, which
 `scripts/deploy.sh app` passes, has none. The same image runs on Cloud Run
 with `API_UPSTREAM` set to the API's https URL (`scripts/deploy.sh app`; see
 [The review app](../../README.md#the-review-app)).
-nginx forwards the calls without credentials: it removes a caller's `Authorization`
-and `X-Serverless-Authorization` headers and adds none, so the deployed API has to be
+nginx forwards the calls without the caller's credentials: it removes a caller's `Authorization`
+and `X-Serverless-Authorization` headers, so the deployed API has to be
 public (`scripts/deploy.sh api --public`), and `scripts/deploy.sh app` stops when it is not.
+
+`API_KEY` is the API's key, which nginx adds to every forwarded call as the header `X-API-Key`
+(replacing one the caller sent), so the browser never holds it. On Cloud Run it comes from the
+Secret Manager secret `trustmerge-api-key` (`scripts/deploy.sh app`); the image sets it to empty,
+and an empty `API_KEY` sends no header, which is right for Docker Compose, where the API has no
+key. The image must set it, even empty: the start-up script leaves the placeholder of an unset
+variable as it is, and nginx refuses to start. Use a key of letters and digits: nginx would read a
+dollar sign in it as a variable. A deployed API refuses calls without the right key with HTTP 401,
+so with a wrong or missing `API_KEY` every `/api/` call through the app answers 401.
+
+nginx also limits the calls it forwards, per app instance, not per visitor: behind Cloud Run every
+request seems to come from Google's front end, so a per-visitor key would not work. `/api/` allows
+30 requests a second with a burst of 60, and POST, PUT, PATCH and DELETE 2 a second with a burst of
+20 (a separate zone, keyed on a `map` that is empty for other methods, which nginx does not count);
+over the limit nginx answers 429 itself. The zones are declared above the `server` block of the
+template, because the image includes the file in nginx's `http` context.
+
 `src/nginxConfig.test.ts` checks the template and the Dockerfile in `npm test`: the
-placeholders, the two headers, the certificate check, and the variables the image sets.
+placeholders, the headers (the API key included), the certificate check, the rate limits, and the variables
+the image sets.
 To build and run the frontend image separately, use `containers/frontend` as
 the working directory:
 
 ```bash
 docker build -t trustmerge-frontend .
 docker run --rm -p 3000:80 --network <compose-network> trustmerge-frontend
-# or forward to another API, such as the deployed one (no Docker network needed):
-docker run --rm -p 3000:80 -e API_UPSTREAM=https://trustmerge-api-587577989771.us-central1.run.app trustmerge-frontend
+# or forward to another API, such as the deployed one (no Docker network needed); the key is passed
+# from the environment, so it is not on the command line (`-e API_KEY` without a value copies it):
+API_KEY="$(../../scripts/deploy.sh api-key)" docker run --rm -p 3000:80 \
+  -e API_UPSTREAM=https://trustmerge-api-587577989771.us-central1.run.app -e API_KEY trustmerge-frontend
 ```
 
 ## Changes since the MS1 mock-up

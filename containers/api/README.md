@@ -61,6 +61,7 @@ describes the shared checks.
 | `TM_SCHEMA_PATH` | bundled MaDI-Bench companies schema | Target schema JSON |
 | `TM_REVIEW_LOG_MAX_BYTES` | no limit | Largest decision log per run, in bytes; a decision that would grow it further gets 507. The public Cloud Run deployment sets 1 MB |
 | `TM_LOG_FORMAT` | `text` | `json` writes every log line as a JSON object on standard output, which Cloud Logging reads as a structured entry; the Cloud Run deployment sets it |
+| `TM_API_KEY` | unset | When set (not empty), every request except `GET /api/health`, the docs and CORS preflights needs the header `X-API-Key` with exactly this value ([API key](#api-key)). The Cloud Run deployment sets it from Secret Manager. Local runs, Docker Compose and the tests leave it unset, so nothing is checked |
 
 ## Run folder contract
 
@@ -156,6 +157,24 @@ Full schema at `/docs` (Swagger) and `/openapi.json`. The frontend builds its ty
 | GET | `/api/runs/{run_id}/records` | Consolidated records with the status of every value |
 | GET | `/api/runs/{run_id}/export.csv` | Consolidated CSV with status, confidence, and source records per value. Confidence is blank when a reviewer chose a value other than the fused one. Text that a spreadsheet would run as a formula gets a leading `'` |
 | GET | `/api/runs/{run_id}/decisions.jsonl` | Decision log download (`<run_id>_reviews.jsonl`, in the review format above) |
+
+### API key
+
+With `TM_API_KEY` set, a request must carry the header `X-API-Key` with exactly that value, compared in constant
+time, or the API answers HTTP 401 with `{"detail": "Missing or wrong API key (X-API-Key)."}` and the header
+`WWW-Authenticate: APIKey`; a missing and a wrong key get the same answer. These need no key: `GET /api/health`,
+FastAPI's docs (`/docs`, `/docs/oauth2-redirect`, `/redoc`, `/openapi.json`), and CORS preflights (`OPTIONS`).
+The check (`auth.py`, `ApiKeyMiddleware`) runs before routing, so a refused request never reaches a route or reads
+its body, and it sits inside the request log, so a refusal is logged like any other 4xx: status 401, level
+`WARNING`, route `unauthorized`. The key is never logged, returned or shown in the settings' `repr`. In `/docs`,
+the **Authorize** button takes the key; the OpenAPI document declares the header as an `apiKey` security scheme on
+every endpoint except `/api/health`, whether or not a key is set, so `containers/frontend/openapi.json` does not
+depend on the environment. On Cloud Run the key is the Secret Manager secret `trustmerge-api-key`, which the
+review app's nginx also reads and sends ([API key](../../README.md#api-key) in the root README).
+
+```bash
+curl -s -H "X-API-Key: $TM_API_KEY" https://<service URL>/api/runs
+```
 
 Every response carries an `X-Request-ID` header: the client's own, when it sent a plausible one (up to 128
 letters, digits, and `._:-`), or a new ID. With `TM_LOG_FORMAT=json`, each request writes one log line (logger

@@ -29,6 +29,8 @@ from fastapi.responses import JSONResponse
 from starlette.responses import Response
 from starlette.types import Scope
 
+from .auth import REFUSED_SCOPE_KEY
+
 request_logger = logging.getLogger("trustmerge.api.request")
 # In text mode nothing handles these lines, and uvicorn's access log covers each request. The NullHandler
 # keeps Python from printing the warnings and errors on its own; the lines still reach the root's handlers.
@@ -150,7 +152,11 @@ def route_label(scope: Scope) -> str:
 
     FastAPI's API routes put themselves in scope["route"]. The docs pages (/docs, /redoc, /openapi.json) are
     plain Starlette routes, which set only the endpoint; their paths are fixed, so the path is their label.
+    A request the API key check refused (auth.py) never reached routing and is labelled "unauthorized".
     """
+    refused = scope.get(REFUSED_SCOPE_KEY)
+    if refused is not None:
+        return refused
     route = scope.get("route")
     if route is not None:
         return route.path

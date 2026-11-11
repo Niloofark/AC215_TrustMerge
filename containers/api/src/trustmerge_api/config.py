@@ -12,12 +12,16 @@ TM_CORS_ORIGINS       comma-separated origins allowed to call the API
 TM_LOG_FORMAT         "text" (default) or "json": one JSON object per log line, for Cloud Logging
 TM_REVIEW_LOG_MAX_BYTES  largest review log per run, in bytes; a decision that would grow it further is
                       refused (default: no limit). The public Cloud Run deployment sets it.
+TM_API_KEY            when set (and not empty), every request except GET /api/health, FastAPI's docs
+                      (/docs, /redoc, /openapi.json) and CORS preflights needs the header X-API-Key
+                      with exactly this value, or the API answers 401 (default: unset, no check). The
+                      Cloud Run deployment reads it from Secret Manager. Never logged or printed.
 """
 
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
@@ -39,6 +43,8 @@ class Settings:
     cors_origins: tuple[str, ...]
     log_format: Literal["text", "json"] = "text"
     review_log_max_bytes: int | None = None
+    # repr=False keeps the key out of the repr, and so out of anything that prints or logs the settings.
+    api_key: str | None = field(default=None, repr=False)
 
 
 def load_settings() -> Settings:
@@ -61,4 +67,5 @@ def load_settings() -> Settings:
         cors_origins=tuple(o.strip() for o in origins.split(",") if o.strip()),
         log_format=log_format,
         review_log_max_bytes=int(max_bytes) if max_bytes else None,
+        api_key=os.environ.get("TM_API_KEY", "").strip() or None,
     )

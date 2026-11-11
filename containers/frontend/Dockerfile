@@ -1,3 +1,6 @@
+# check=skip=SecretsUsedInArgOrEnv
+# (Docker's lint would flag the runtime stage's ENV API_KEY: it is an empty default, not a secret. Cloud Run sets the
+# real key, from Secret Manager, when the container starts, so it is never in the image.)
 # Development image for docker-shell.sh: Node with the exact dependencies from package-lock.json, installed
 # as the image's node user where the script mounts this folder (/repo/containers/frontend in the repo at /repo).
 FROM node:22-bookworm-slim AS dev
@@ -48,11 +51,15 @@ RUN npm run build
 # /etc/nginx/templates/*.template into /etc/nginx/conf.d/ (envsubst, with the environment's variables), so this one
 # replaces the packaged default.conf: the template has the same name, and the script runs after the one that edits
 # that file. API_UPSTREAM is where /api/ goes: the Compose service by default, the API's https URL on Cloud Run
-# (scripts/deploy.sh app). NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1 makes the script put the DNS servers from
-# /etc/resolv.conf in NGINX_LOCAL_RESOLVERS, which the template uses to look the API up at request time.
+# (scripts/deploy.sh app). API_KEY is the API's key, which nginx adds to every call: empty by default (Compose, where
+# the API has no key; nginx then sends no header), and Cloud Run sets it from Secret Manager. It has to be set, even
+# empty: the script leaves the placeholder of an unset name as it is, and nginx rejects that.
+# NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1 makes the script put the DNS servers from /etc/resolv.conf in
+# NGINX_LOCAL_RESOLVERS, which the template uses to look the API up at request time.
 FROM nginx:1.27-alpine AS runtime
 COPY nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /app/dist /usr/share/nginx/html
 ENV API_UPSTREAM=http://api:9000 \
+    API_KEY="" \
     NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1
 EXPOSE 80
