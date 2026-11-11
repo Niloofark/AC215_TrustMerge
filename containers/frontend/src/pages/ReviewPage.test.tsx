@@ -1,14 +1,16 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { describe, expect, it, vi } from "vitest";
-import type { CellPage, RunSummary } from "../api/client";
-import { useApi } from "../utils/hooks";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { api, type CellPage, type RunSummary } from "../api/client";
+import { useApi, useDebouncedValue } from "../utils/hooks";
+import { THRESHOLD_DEBOUNCE_MS } from "../utils/routes";
 import { ReviewPage } from "./ReviewPage";
 
+// By default the debounce passes values straight through; a test that needs a value that has not settled yet replaces it.
 vi.mock("../utils/hooks", () => ({
   useApi: vi.fn(),
   useAttributeTitles: () => (name: string) => name,
-  useDebouncedValue: (value: string) => value,
+  useDebouncedValue: vi.fn((value: unknown) => value),
   useShortcuts: () => {},
 }));
 
@@ -64,5 +66,44 @@ describe("ReviewPage threshold", () => {
     const html = render("/runs/calibrated/review?threshold=0.80", 0.8);
     expect(html).toContain("0.80</output>");
     expect(html).toMatch(/Use the run.{1,6}s default \(<!-- -->0\.957<!-- -->\)|Use the run.{1,6}s default \(0\.957\)/);
+  });
+});
+
+describe("ReviewPage while the slider moves", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.mocked(useDebouncedValue).mockImplementation((value: unknown) => value);
+  });
+
+  it("asks the API for the settled threshold, while the slider and its output follow the reviewer at once", () => {
+    // The reviewer has dragged the slider to 0.80, which the URL holds, but the debounce has not settled on it yet:
+    // the value it last settled on is 0.70. Every step used to send its own requests, and the app's rate limit refused some.
+    vi.mocked(useDebouncedValue).mockImplementation(((value: unknown, delay?: number) =>
+      delay === THRESHOLD_DEBOUNCE_MS ? 0.7 : value) as typeof useDebouncedValue);
+    const summaryRequest = vi.spyOn(api, "summary").mockResolvedValue(summary(0.7));
+    const cellsRequest = vi.spyOn(api, "cells").mockResolvedValue(emptyQueue);
+    // The page's first useApi call is the summary and the second is the queue; each runs its request as the real hook would.
+    vi.mocked(useApi).mockReset();
+    let calls = 0;
+    vi.mocked(useApi).mockImplementation(((load: () => Promise<unknown>) => {
+      void load();
+      const data = calls++ % 2 === 0 ? summary(0.7) : emptyQueue;
+      return { data, loading: false, reload: () => {} };
+    }) as typeof useApi);
+
+    const html = renderToStaticMarkup(
+      <MemoryRouter initialEntries={["/runs/calibrated/review?threshold=0.80"]}>
+        <Routes>
+          <Route path="/runs/:runId/review" element={<ReviewPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(summaryRequest).toHaveBeenCalledTimes(1);
+    expect(summaryRequest).toHaveBeenCalledWith("calibrated", 0.7);
+    expect(cellsRequest).toHaveBeenCalledTimes(1);
+    expect(cellsRequest).toHaveBeenCalledWith("calibrated", expect.objectContaining({ threshold: 0.7 }));
+    expect(html).toContain("0.80</output>");
+    expect(html).toMatch(/<input[^>]*type="range"[^>]*value="0\.8"/);
   });
 });

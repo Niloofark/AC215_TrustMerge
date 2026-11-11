@@ -170,9 +170,13 @@ its body, and it sits inside the request log, so a refusal is logged like any ot
 the **Authorize** button takes the key; the OpenAPI document declares the header as an `apiKey` security scheme on
 every endpoint except `/api/health`, whether or not a key is set, so `containers/frontend/openapi.json` does not
 depend on the environment. On Cloud Run the key is the Secret Manager secret `trustmerge-api-key`, which the
-review app's nginx also reads and sends ([API key](../../README.md#api-key) in the root README).
+review app's nginx also reads and sends ([API key](../../README.md#api-key) in the root README). It stays with
+the app's server and the team; callers who do not have it use the review app's `/api/` path, where nginx adds it.
 
 ```bash
+# the deployed API through the review app: no key needed
+curl -s https://trustmerge-app-587577989771.us-central1.run.app/api/runs
+# a direct call to the API (a local run with TM_API_KEY set, or the team's call to the deployed one)
 curl -s -H "X-API-Key: $TM_API_KEY" https://<service URL>/api/runs
 ```
 

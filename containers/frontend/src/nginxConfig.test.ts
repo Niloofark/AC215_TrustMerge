@@ -3,12 +3,14 @@
 /// <reference types="node" />
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { errorMessage } from "./api/client";
 
 // The image renders nginx.conf.template when the container starts, and nginx refuses to start on a mistake in the
-// result (a misspelt placeholder is an unknown variable). CI cannot run `nginx -t` in the built image, so these
-// tests read the template and the Dockerfile, as files next to this folder, and check what the deployed app
-// relies on: the placeholders, the variables the image sets, the headers (the API key among them) and the
-// certificate check of /api/, and its rate limits.
+// result (a misspelt placeholder is an unknown variable). These tests cannot run nginx: they read the template and the
+// Dockerfile, as files next to this folder, and check what the deployed app relies on: the placeholders, the
+// variables the image sets, the headers (the API key among them) and the certificate check of /api/, its rate limits
+// and its 429 answer. The real validation is `nginx -t`, which `scripts/check.sh frontend` runs in the built runtime
+// image (it renders the template with the image's start-up script first), and CI runs that script.
 const read = (name: string): string => readFileSync(new URL(`../${name}`, import.meta.url), "utf8");
 
 const template = read("nginx.conf.template");
@@ -80,9 +82,44 @@ describe("the rate limits of /api/", () => {
   });
 
   it("apply to /api/ with a burst, and answer 429", () => {
-    expect(api).toMatch(/^\s*limit_req\s+zone=tm_api\s+burst=60\s+nodelay;/m);
+    // 300, not 60: a slider drag without the page's debounce sends 100 requests in a second, and a page load a few more.
+    expect(api).toMatch(/^\s*limit_req\s+zone=tm_api\s+burst=300\s+nodelay;/m);
     expect(api).toMatch(/^\s*limit_req\s+zone=tm_writes\s+burst=20\s+nodelay;/m);
     expect(api).toMatch(/^\s*limit_req_status\s+429;/m);
+  });
+
+  it("answer 429 with a JSON body that the app's error message shows", () => {
+    expect(api).toMatch(/^\s*error_page\s+429\s*=\s*@tm_429;/m);
+    const named = withoutComments(blockOf(template, "location @tm_429"));
+    expect(named).toMatch(/^\s*default_type\s+application\/json;/m);
+    const body = /^\s*return\s+429\s+'(.*)';/m.exec(named)?.[1];
+    expect(body).toBeDefined();
+    const reply: unknown = JSON.parse(body ?? "");
+    expect(errorMessage(429, reply)).toBe("Too many requests; try again in a moment.");
+  });
+});
+
+describe("what /api/ passes on to the API", () => {
+  const api = withoutComments(blockOf(template, "location /api/"));
+
+  it("streams request bodies, so an upload is not held in the instance's memory first", () => {
+    expect(api).toMatch(/^\s*proxy_request_buffering\s+off;/m);
+  });
+
+  it("turns a redirect's absolute Location into a path, since proxy_redirect default does not with a variable upstream", () => {
+    const rule = /^\s*proxy_redirect\s+~(\S+)\s+(\S+);/m.exec(api);
+    expect(rule).not.toBeNull();
+    const [, pattern, replacement] = rule ?? [];
+    expect(replacement).toBe("$1");
+    const location = "https://trustmerge-api-587577989771.us-central1.run.app/api/runs/";
+    expect(location.replace(new RegExp(pattern), "$1")).toBe("/api/runs/");
+    expect("/api/runs/".replace(new RegExp(pattern), "$1")).toBe("/api/runs/");
+  });
+
+  it("sends that path as it is, since nginx would otherwise make it absolute with its own scheme and port", () => {
+    // By default (absolute_redirect on) nginx turns a Location that starts with "/" into http://<Host>/..., which is
+    // not the browser's https URL behind Cloud Run.
+    expect(api).toMatch(/^\s*absolute_redirect\s+off;/m);
   });
 });
 
@@ -92,6 +129,21 @@ describe("the frontend Dockerfile's runtime stage", () => {
   it("sets the upstream and asks the start-up script for the resolvers", () => {
     expect(stage).toMatch(/^ENV\b.*\bAPI_UPSTREAM=\S+/m);
     expect(stage).toMatch(/^ENV\b.*\bNGINX_ENTRYPOINT_LOCAL_RESOLVERS=1(\s|$)/m);
+  });
+
+  it("lets the start-up script substitute only the template's placeholders", () => {
+    // Without a filter it replaces every variable of the environment that the template spells like a $name, which is
+    // how a key with a dollar sign (or an nginx variable named like an environment variable) breaks the file.
+    const filter = /^ENV\b.*\bNGINX_ENVSUBST_FILTER='([^']+)'(\s|$)/m.exec(stage)?.[1];
+    expect(filter).toBeDefined();
+    const pattern = new RegExp(filter ?? "");
+    const names = [...template.matchAll(/\$\{([A-Z][A-Z0-9_]*)\}/g)].map((match) => match[1]);
+    for (const name of names) expect(name).toMatch(pattern);
+    // The resolvers' name is not an ENV of the Dockerfile: the image's 15-local-resolvers.envsh exports it.
+    expect("NGINX_LOCAL_RESOLVERS").toMatch(pattern);
+    for (const other of ["HOME", "PATH", "API_KEY_OLD", "MY_API_KEY", "NGINX_ENTRYPOINT_LOCAL_RESOLVERS"]) {
+      expect(other).not.toMatch(pattern);
+    }
   });
 
   it("sets an empty API key by default, so the start-up script always replaces the placeholder", () => {

@@ -144,8 +144,10 @@ for member in "serviceAccount:$RUN_SA" "serviceAccount:$APP_SA" "serviceAccount:
         --role=roles/secretmanager.secretAccessor --format='value(etag)' >/dev/null
     echo "  secretAccessor on $API_KEY_SECRET -> $member"
 done
-# scripts/deploy.sh checks that the secret exists before it builds, with `gcloud secrets describe`, which the accessor
-# role does not allow (it only reads the value). The viewer role shows metadata, not the value.
+# scripts/deploy.sh finds the secret's latest version before it builds, with `gcloud secrets versions describe latest`
+# (secretmanager.versions.get): that stops the deploy when the secret is missing and gives the version number that both
+# services are deployed with. The accessor role does not allow it (it only reads the value). The viewer role shows
+# the secret and its versions (names, states), not the value.
 gcloud secrets add-iam-policy-binding "$API_KEY_SECRET" --project "$PROJECT" --member="serviceAccount:$DEPLOYER" \
     --role=roles/secretmanager.viewer --format='value(etag)' >/dev/null
 echo "  secretmanager.viewer on $API_KEY_SECRET -> $DEPLOYER (metadata only)"

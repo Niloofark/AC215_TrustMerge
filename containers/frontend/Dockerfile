@@ -56,10 +56,13 @@ RUN npm run build
 # empty: the script leaves the placeholder of an unset name as it is, and nginx rejects that.
 # NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1 makes the script put the DNS servers from /etc/resolv.conf in
 # NGINX_LOCAL_RESOLVERS, which the template uses to look the API up at request time.
+# NGINX_ENVSUBST_FILTER limits the script's substitution to those three names (the script exports NGINX_LOCAL_RESOLVERS
+# itself): by default it replaces every variable of the environment that the template spells as $name or ${name}.
 FROM nginx:1.27-alpine AS runtime
 COPY nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /app/dist /usr/share/nginx/html
 ENV API_UPSTREAM=http://api:9000 \
     API_KEY="" \
-    NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1
+    NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1 \
+    NGINX_ENVSUBST_FILTER='^(API_UPSTREAM|API_KEY|NGINX_LOCAL_RESOLVERS)$'
 EXPOSE 80

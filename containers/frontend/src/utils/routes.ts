@@ -8,6 +8,9 @@ export const THRESHOLD_MIN = 0.5;
 // run whose own decisions accept nothing.
 export const THRESHOLD_MAX = 1;
 export const THRESHOLD_STEP = 0.01;
+// How long the slider must rest before the page asks the API for the new threshold. A drag crosses up to 50 steps in a
+// second, and each step would send two requests (the summary and the queue).
+export const THRESHOLD_DEBOUNCE_MS = 200;
 
 /** Reads ?threshold=0.8. Anything outside the slider's range means "use the run default". */
 export function parseThreshold(text: string | null): number | undefined {

@@ -29,8 +29,9 @@ usage() {
 Usage: scripts/deploy.sh <command>   (-h for this help)
   upload-run <run_id>...   copy the files the API reads from data/runs/<run_id>/ to the runs bucket
   api [--public|--private] build the API image for linux/amd64, push it to Artifact Registry and deploy it
-                           to Cloud Run, which gives it the API key from Secret Manager (TM_API_KEY): every
-                           call but /api/health and /docs then needs the header X-API-Key. Without an option
+                           to Cloud Run, which gives it the API key from Secret Manager (TM_API_KEY, the
+                           secret's latest version at deploy time, pinned): every call but /api/health
+                           and /docs then needs the header X-API-Key. Without an option
                            the service keeps its current access (a new service starts private); --public
                            lets anyone reach it (with the key), --private requires run.invoker
   app [--public|--private] build the review app image (React, served by nginx) for linux/amd64, push it and
@@ -38,16 +39,18 @@ Usage: scripts/deploy.sh <command>   (-h for this help)
                            project roles, only the API key's secret; a project owner creates it with
                            scripts/owner-setup.sh). The API has to be deployed first and be public (api
                            --public): the app forwards every /api/ call to the API's URL without the caller's
-                           credentials, adding the API key itself (nginx, API_KEY from Secret Manager), so
-                           the browser never holds it. Access works as for api. It then fetches /, /api/health
-                           and /api/runs from the deployed app, and fails if any answer is wrong; with
-                           --public, they have to answer without credentials
+                           credentials, adding the API key itself (nginx, API_KEY from Secret Manager, the
+                           same pinned version), so the browser never holds it. Access works as for api.
+                           It then fetches /, /api/health and /api/runs from the deployed app, and fails
+                           if any answer is wrong; with --public, they have to answer without credentials
   url [app]                print the API's URL, or with app the review app's
   smoke                    check the deployed API: /api/health without the key answers 200, /api/runs without
-                           it answers 401, and /api/runs and /api/metrics with the key answer 200
-  api-key                  print the API key to the terminal (a secret: for calling the deployed API with
-                           curl; don't paste it into chat, a commit or a screenshot). Needs access to the
-                           secret, which scripts/owner-setup.sh gives the deploy account
+                           it answers 401, and /api/runs and /api/metrics with the secret's latest key
+                           answer 200 (after a rotation it fails with 401 until api and app are redeployed)
+  api-key                  print the API key to the terminal (a secret: for the team's direct calls to the
+                           deployed API with curl; don't paste it into chat, a commit or a screenshot, and
+                           it is not for the graders, who call the API through the review app's /api/ path).
+                           Needs access to the secret, which scripts/owner-setup.sh gives the deploy account
   grant <member>           let a member call the API when it is private, e.g. user:tf@example.edu
   logs [n]                 show the API's last n request log entries (default 20)
   pipeline-smoke           run a one-step pipeline on Agent Platform with the deployed API image: it lists
@@ -92,13 +95,16 @@ require_key() {
 # Run gcloud in its container as the service account. The key is mounted read-only and never printed;
 # the data folder is mounted read-only for upload-run. With GCLOUD_OUT_DIR set, that folder is mounted read-write
 # at /out and gcloud runs as you, so the files it downloads there belong to you.
+# --log-driver none keeps what the container prints out of Docker's own log (a json file on this computer, kept as
+# long as the container lives), because `api-key` and `smoke` read the API key through here; the output still reaches
+# this script, which reads the container's attached stdout and stderr.
 gcloud_run() {
     require_key
     local out=()
     if [ -n "$GCLOUD_OUT_DIR" ]; then
         out=(-v "$GCLOUD_OUT_DIR":/out --user "$(id -u):$(id -g)" -e HOME=/tmp -e CLOUDSDK_CONFIG=/tmp/gcloud)
     fi
-    docker run --rm -i ${out[@]+"${out[@]}"} \
+    docker run --rm -i --log-driver none ${out[@]+"${out[@]}"} \
         -v "$GOOGLE_APPLICATION_CREDENTIALS":/secrets/gcp-key.json:ro \
         -v "$ROOT/data":/data:ro \
         -e CLOUDSDK_CORE_PROJECT="$PROJECT" \
@@ -146,12 +152,19 @@ service_url() {
     gcloud_run gcloud run services describe "${1:-$SERVICE}" --region "$REGION" --format='value(status.url)'
 }
 
-# Stop before building anything when the API key's secret does not exist (or this account cannot see it).
+# Stop before building anything when the API key's secret does not exist (or this account cannot see it), and find the
+# version of it to deploy: api_key_version is the number of the secret's latest version, read once per deploy. The
+# services are deployed with that number, not with "latest": Cloud Run resolves an environment-variable secret when an
+# instance starts, so with "latest" a cold start after a rotation would take the new key while an instance that is
+# still warm kept the old one, and the API and the app could disagree until their instances all turned over. A pinned
+# version changes only when a deploy says so (see "Rotating the key" in the README).
 require_api_key_secret() {
-    if ! gcloud_run gcloud secrets describe "$API_KEY_SECRET" --project "$PROJECT" >/dev/null; then
+    if ! api_key_version="$(gcloud_run gcloud secrets versions describe latest --secret "$API_KEY_SECRET" --project "$PROJECT" \
+        --format='value(name.basename())')" || [[ ! "$api_key_version" =~ ^[0-9]+$ ]]; then
         echo "Could not read the secret $API_KEY_SECRET, which holds the API's key. A project owner creates it once with \`bash scripts/owner-setup.sh\` in Cloud Shell." >&2
         exit 1
     fi
+    echo "== the API key is version $api_key_version of the secret $API_KEY_SECRET"
 }
 
 # curl the deployed service; sends an identity token, which a private service requires, and with a third argument
@@ -194,7 +207,9 @@ expect_key_refusal() (
 # a private service answers 401 or 403, and then it sends an identity token like call(). With "public" as the fourth
 # argument it never sends credentials, so passing proves that anyone can call the service. It tries up to 6 times,
 # 5 s apart, because right after a deploy an instance may still be starting (no connection, 429, 502, 503, 504); in
-# "public" mode every wrong answer is tried again, since a new IAM binding can take a while to apply (401, 403).
+# "public" mode every wrong answer is tried again, since a new IAM binding can take a while to apply (401, 403),
+# except the API's own refusal of the key (HTTP 401 whose message names X-API-Key): that is a key mismatch, which
+# waiting does not fix, so it fails at once with the API's message.
 # The body goes to a temporary file that the subshell's EXIT trap removes however the function ends.
 # (No `local`: in a subshell function the trap could run after the locals are gone. And when this is called from an
 # `if` or `||`, `set -e` does not apply inside it, so a failed command is handled where it is run.)
@@ -216,6 +231,13 @@ check_get() (
         if [ "$status" = 200 ] && grep -qiE -- "$expected" "$reply"; then
             echo "  HTTP 200, body matches $expected"
             return 0
+        fi
+        if [ "$status" = 401 ] && grep -q 'X-API-Key' "$reply"; then
+            echo "the API refused the API key (a mismatch, not an access setting that is still applying), so it is not tried again; its answer:" >&2
+            head -c 600 "$reply" >&2
+            echo >&2
+            echo "The app's key (API_KEY) differs from the API's (TM_API_KEY): deploy both again, so they take the same version of the secret (scripts/deploy.sh api, then app)." >&2
+            return 1
         fi
         if [ "$try" -lt "$tries" ]; then
             case "$mode:$status" in
@@ -261,7 +283,8 @@ case "$command" in
         esac
         if [ "$#" -gt 0 ]; then usage; exit 2; fi
         require_key
-        # The API refuses calls without its key, so the key's secret has to be there before anything is built
+        # The API refuses calls without its key, so the key's secret has to be there before anything is built (this also
+        # sets api_key_version, the version to deploy)
         require_api_key_secret
         image="$REGION-docker.pkg.dev/$PROJECT/$REPOSITORY/api:$(image_tag)"
         # Cloud Run runs linux/amd64 images; Macs with Apple chips build arm64 unless told otherwise.
@@ -276,8 +299,9 @@ case "$command" in
         # decisions), which bounds the memory it takes and the time each read spends parsing it.
         # One instance at most, so /api/metrics and the decisions describe the whole service.
         # TM_API_KEY comes from Secret Manager (the runtime account tm-run may read that secret): every call but
-        # /api/health and /docs needs it in the X-API-Key header. Cloud Run resolves "latest" when an instance starts,
-        # so a new key version reaches the API with the next deploy (see "Rotate the API key" in the README).
+        # /api/health and /docs needs it in the X-API-Key header. The version is the one read above, so a new key
+        # version reaches the API only with a deploy, and a deploy with a new version makes a new revision (see "Rotating
+        # the key" in the README).
         gcloud_run gcloud run deploy "$SERVICE" \
             --region "$REGION" \
             --image "$image" \
@@ -287,7 +311,7 @@ case "$command" in
             --cpu 1 --memory 1Gi \
             --min-instances 0 --max-instances 1 \
             --set-env-vars "TM_LOG_FORMAT=json,TM_RUNS_DIR=/data/gcs/runs,TM_REVIEWS_DIR=/tmp/reviews,TM_REVIEW_LOG_MAX_BYTES=1000000" \
-            --set-secrets "TM_API_KEY=$API_KEY_SECRET:latest" \
+            --set-secrets "TM_API_KEY=$API_KEY_SECRET:$api_key_version" \
             --add-volume "name=runs,type=cloud-storage,bucket=$RUNS_BUCKET,readonly=true" \
             --add-volume-mount "volume=runs,mount-path=/data/gcs" \
             ${access[@]+"${access[@]}"} ;;
@@ -318,7 +342,7 @@ case "$command" in
             echo "Could not read the service account $APP_SA. The app runs as its own account with no project roles; a project owner creates it once with \`bash scripts/owner-setup.sh\` in Cloud Shell." >&2
             exit 1
         fi
-        # nginx adds the API key to every /api/ call, from the same secret the API reads
+        # nginx adds the API key to every /api/ call, from the same secret the API reads (and sets api_key_version)
         require_api_key_secret
         image="$REGION-docker.pkg.dev/$PROJECT/$REPOSITORY/frontend:$(image_tag containers/frontend)"
         docker build --platform linux/amd64 --target runtime -t "$image" containers/frontend
@@ -341,7 +365,7 @@ case "$command" in
             --cpu 1 --memory 512Mi \
             --min-instances 0 --max-instances 2 \
             --set-env-vars "API_UPSTREAM=$api_url" \
-            --set-secrets "API_KEY=$API_KEY_SECRET:latest" \
+            --set-secrets "API_KEY=$API_KEY_SECRET:$api_key_version" \
             ${access[@]+"${access[@]}"}
         app_url="$(service_url "$APP_SERVICE")"
         echo "== checking the deployed app at $app_url"
@@ -460,6 +484,10 @@ PY
     smoke)
         if [ "$#" -gt 0 ]; then usage; exit 2; fi
         url="$(service_url)"
+        # The secret's latest version, not the one the API was deployed with: the services are pinned to a version, so
+        # after a rotation the key calls here get 401 until api and app are deployed again, which is the state smoke
+        # should report (the key in Secret Manager is not the one the API checks). Reading the deployed version would
+        # pass and say nothing about the new key; it would also need the service's configuration parsed.
         # Kept in a variable, never printed; each call hands it to curl on standard input
         if ! key="$(gcloud_run gcloud secrets versions access latest --secret "$API_KEY_SECRET" --project "$PROJECT")" || [ -z "$key" ]; then
             echo "Could not read the API key from the secret $API_KEY_SECRET: the deploy account needs access to it (scripts/owner-setup.sh)." >&2

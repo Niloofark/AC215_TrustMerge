@@ -28,9 +28,10 @@ server {
     client_max_body_size 26m;
 
     location /api/ {
-        # The image's start-up script fills in the three upper-case names below (nginx's own variables are
-        # left alone): API_UPSTREAM is the API's address (http://api:9000 under Docker Compose, the Cloud Run
-        # service's https URL when deployed), NGINX_LOCAL_RESOLVERS lists the DNS servers in
+        # The image's start-up script fills in the three upper-case names below, and only those (the Dockerfile's
+        # NGINX_ENVSUBST_FILTER lists them, so nothing else in the container's environment is substituted, and nginx's
+        # own variables are left alone): API_UPSTREAM is the API's address (http://api:9000 under Docker Compose, the
+        # Cloud Run service's https URL when deployed), NGINX_LOCAL_RESOLVERS lists the DNS servers in
         # /etc/resolv.conf (Docker's internal DNS, 127.0.0.11, under Compose; the platform's on Cloud Run), and
         # API_KEY is the API's key (see X-API-Key below).
         # Resolving at request time (through a variable) lets nginx start even when the API is not up yet.
@@ -44,6 +45,13 @@ server {
         # Cloud Run routes a request by its Host header, so it must be the API's own host name (the Host
         # name nginx connects to). Under Compose it is api:9000, which the API ignores.
         proxy_set_header Host $proxy_host;
+        # With a variable in proxy_pass and a Host of our own, nginx's default rewriting of a redirect's Location does
+        # not apply, so a redirect such as /api/runs/ to /api/runs would send the browser to the API's own host.
+        # Keep only the path: the browser then stays on the app. absolute_redirect off sends that path as it is: by
+        # default nginx would turn it into http://<the request's Host>/..., with the container's scheme and port, not
+        # the https URL the browser used.
+        proxy_redirect ~^https?://[^/]+(/.*)$ $1;
+        absolute_redirect off;
         # Send the host name in the TLS handshake (SNI), which Cloud Run needs for its https URL, and check the
         # API's certificate against the image's CA bundle (both apply only to an https upstream).
         proxy_ssl_server_name on;
@@ -61,13 +69,32 @@ server {
         # would read a dollar sign in it as a variable and refuse to start.
         proxy_set_header X-API-Key "${API_KEY}";
         # Limits (zones at the top of this file): 30 requests a second to the API through this instance, with a burst
-        # of 60 (the review screens fire a handful of GETs together), and 2 writes a second with a burst of 20. Over
-        # the limit nginx answers 429 itself and the request never reaches the API.
-        limit_req zone=tm_api burst=60 nodelay;
+        # of 300, and 2 writes a second with a burst of 20. The burst is the number of requests above the rate that go
+        # through at once before nginx refuses; it refills at the rate, so 300 takes 10 s of the rate to refill. Every
+        # step of the review page's threshold slider (0.50 to 1.00 in 0.01 steps) sends two GETs, the summary and the
+        # queue, so a drag across all 50 steps in about a second is 100 requests; the page waits 200 ms for the slider
+        # to rest before it asks (ReviewPage.tsx), which makes that a few requests, and the burst leaves room for it
+        # even without that wait, plus a page load or two (each fires a few GETs). A script that does not stop still
+        # gets 30 requests a second to the API after its first 300. Over the limit nginx answers 429 itself, with a
+        # JSON body the app shows (error_page below), and the request never reaches the API.
+        limit_req zone=tm_api burst=300 nodelay;
         limit_req zone=tm_writes burst=20 nodelay;
         limit_req_status 429;
+        error_page 429 = @tm_429;
+        # Pass a request's body on while it arrives, instead of first holding all of it (up to the 26 MB of client_max_body_size above) in this
+        # instance's memory-backed temporary space: the API reads it as it comes and enforces its own 25 MB limit.
+        # (A body sent with chunked transfer encoding is still held first, because the upstream connection is HTTP/1.0;
+        # browsers send a file's length, so an upload from the app streams.)
+        proxy_request_buffering off;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # What nginx answers when /api/ refuses a request for sending too many (limit_req above): the shape of the API's own
+    # errors, {"detail": ...}, so the app's error message shows it instead of "Request failed with status 429".
+    location @tm_429 {
+        default_type application/json;
+        return 429 '{"detail":"Too many requests; try again in a moment."}';
     }
 
     # Hashed build assets never change, so browsers may cache them for a long time.
