@@ -54,12 +54,13 @@ read.
 
 ## What the rule does not fix
 
-- When two links conflict, the stronger one wins. Forbes's China Mobile still joins INQ Mobile (0.03) rather than
-  DBpedia's China Mobile (0.004), so its city is London.
+- When two links conflict, the stronger one wins, which is not always the right one:
+  - Forbes's China Mobile still joins INQ Mobile (0.03) rather than DBpedia's China Mobile (0.004), so its city is
+    London.
+  - It costs the three true validation pairs the rule loses (295 → 292), listed below.
 - A weak wrong link between records of different sources stays: Hermès International and Zepter International
   (0.006), whose revenue happens to match.
-- When two links conflict, the stronger one wins, and that costs the three true validation pairs the rule loses
-  (295 → 292):
+- The three true pairs lost to a stronger wrong link:
   - Forbes's Mitsubishi Corp and DBpedia's Mitsubishi Corporation (0.44): FullContact's "Mitsubishi" joined DBpedia's
     Mitsubishi UFJ NICOS (0.95) and then Forbes's Mitsubishi (0.81) first.
   - Forbes's Power Finance and DBpedia's Power Finance Corporation (0.32): DBpedia's record had already joined

@@ -733,7 +733,8 @@ def run_cluster(args: argparse.Namespace, kinds: dict[str, str], raw: dict[str, 
     source = pd.concat([df[["record_id", "source"]] for df in raw.values()]).set_index("record_id")["source"]
 
     # Step 5: one-to-one within each pair of sources; a pair with a borrowed model links only at --borrowed-cutoff
-    links, borrowed, metrics, trained_names = [], [], {}, []
+    # Trained pairs by name: a score.json from before the fallback has no `mode`, so `mode == "trained"` would miss them
+    links, borrowed, metrics, trained_names = [], [], {}, set()
     for a, b in source_pairs(raw):
         name = f"{a}__{b}"
         info = scored["pairs"].get(name, {})
@@ -751,7 +752,7 @@ def run_cluster(args: argparse.Namespace, kinds: dict[str, str], raw: dict[str, 
             borrowed.append(clean[["id1", "id2", "score"]].assign(pair=name))
         else:
             links.append(clean[["id1", "id2", "score"]].assign(pair=name))
-            trained_names.append(name)
+            trained_names.add(name)
         metrics[name] = {**blocked["pairs"].get(name, {}), **info,
                          "cutoff": cutoff, "links_after_one_to_one": len(clean)}
     trained = pd.concat(links, ignore_index=True)

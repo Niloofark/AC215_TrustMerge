@@ -213,7 +213,9 @@ all of them as the `Matching (pytest)` job.
 
 ## Known gaps / next steps
 
-- The 0.001 cutoff was picked on the validation pairs, so validation numbers at it are in-sample.
+- The 0.001 cutoff was picked on the validation pairs, and the one-record-per-source rule was adopted after seeing
+  its effect on validation fusion, so validation numbers are in-sample. The test pairs are scored once, at MS5, with
+  both fixed as they are now.
 - Most scores tie: pairs that agree on the same columns in the same way get exactly the same probability. The
   one-to-one step breaks those ties by record ID, which is the same on every machine but arbitrary: it moved about
   1,000 clusters compared with the machine's sort order, for better (validation non-matches 13 → 9) and for worse
