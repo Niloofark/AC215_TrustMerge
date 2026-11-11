@@ -1,8 +1,9 @@
 """Draw accuracy_coverage.png: how many values each confidence model can auto-accept
 while we stay 95% sure that at most 5% of them are wrong.
 
-Reads curve_ms2_matcher.csv and curve_one_record_per_source.csv (next to this file)
-and writes accuracy_coverage.png (next to this file). Every number printed on the
+Reads curve_ms2_matcher.csv (next to this file) and the current model's curve,
+../ms3-matching-one-per-source/curve_rules_pick.csv, and writes accuracy_coverage.png
+(next to this file). Every number printed on the
 chart is computed from the CSVs and checked below, so the figure fails loudly if
 the data change.
 
@@ -29,7 +30,7 @@ from matplotlib.figure import Figure  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 MS2_CSV = HERE / "curve_ms2_matcher.csv"
-CURRENT_CSV = HERE / "curve_one_record_per_source.csv"
+CURRENT_CSV = HERE.parent / "ms3-matching-one-per-source" / "curve_rules_pick.csv"
 OUT_PNG = HERE / "accuracy_coverage.png"
 
 N_GRADED = 614  # graded validation values
@@ -222,7 +223,7 @@ def draw(ms2: pd.DataFrame, current: pd.DataFrame, facts: Facts, out: Path) -> N
     note(ax, c.accepted + 3, 3.55, "Current model, best case",
          [f"{c.accepted} accepted, {c.wrong} wrong",
           f"observed {c.error_rate:.1%}, bound {c.bound:.1%}",
-          f"needs {facts.current_needed} accepted to pass"], ha="right")
+          f"needs {facts.current_needed} at 2 wrong to pass"], ha="right")
 
     # Looser limits, chosen after the fact: hollow diamonds on the current line.
     hollow = dict(marker="D", markerfacecolor=SURFACE, markeredgecolor=ORANGE, markeredgewidth=2.0,

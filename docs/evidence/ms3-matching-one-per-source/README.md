@@ -42,7 +42,8 @@ on 10 November with each part's locked environment (`uv run --frozen`); the comm
 
 - With the MS2 matcher, fusion's accuracy was 0.777 and the model's lowest bound 4.6% (135 accepted, 2 wrong).
 - The two wrong values among the 108 are Steinhoff International's country and Dish Network's revenue. Every source
-  agrees on each, and the benchmark's answer differs, so matching and the model cannot avoid them. They were the
+  agrees on each, and the benchmark's answer differs, so better matching can't avoid them; only a model that scores
+  them lower could. They were the
   two wrong values of the MS2 model too. The third wrong value is at rank 109 (China Mobile's city, below).
 - At a looser tolerance the model on the new clusters accepts 224 values at 8% (11 wrong) and 242 at 10%
   (16 wrong).
