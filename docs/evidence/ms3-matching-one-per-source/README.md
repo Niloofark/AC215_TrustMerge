@@ -52,6 +52,23 @@ links dropped per pair), [`fusion_metrics.json`](fusion_metrics.json), [`model_m
 and the model's accuracy-coverage curve [`curve_rules_pick.csv`](curve_rules_pick.csv), from which the bounds are
 read.
 
+## Cloud retrain: `train-20261111-051511`
+
+After the rule was merged (PR #37), the training pipeline ran on Agent Platform with the images of commit
+`644d79b40a3e` (`scripts/deploy.sh pipelines`, then `scripts/deploy.sh train`). It reproduces the local "after"
+run exactly:
+
+- Matching: `membership.csv` is byte-identical to the DVC copy of `data/matching/`; 292 of 335 true validation pairs
+  in one cluster, 7 labelled non-matches, 485 links dropped (175, 168 and 142 per pair).
+- Fusion: accuracy 0.819, best accuracy these candidates allow 0.842.
+- Training: the Vertex AI custom training job logged the W&B run
+  [`m41d6019`](https://forge.coreweave.com/wandb/niloofar_karimi-harvard-university/trustmerge/runs/m41d6019) and
+  wrote `gs://trustmerge-models/20261111-051511_tuned_validation_pipeline__logreg/` (with `schema/`): 1,076 labelled
+  candidates, ECE 0.041, lowest error bound 5.7% (108 accepted, 2 wrong), no threshold at 1%, 2% or 5%.
+
+The upload pipeline uses this model (`UPLOAD_MODEL` in `containers/ml-workflow/cli.py`), so upload runs still send
+every value to review.
+
 ## What the rule does not fix
 
 - When two links conflict, the stronger one wins, which is not always the right one:

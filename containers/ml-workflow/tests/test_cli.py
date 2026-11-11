@@ -140,7 +140,7 @@ REPO = Path(__file__).resolve().parents[3]
 def rows(text):
     return list(csv.DictReader(io.StringIO(text)))
 RID = "upload-20261111-153012-ab12"
-MODEL = "/gcs/trustmerge-models/20261110-190909_tuned_validation_pipeline__logreg"
+MODEL = "/gcs/trustmerge-models/20261111-051511_tuned_validation_pipeline__logreg"
 
 
 def test_upload_pipeline_runs_ingestion_matching_fusion_in_order(tmp_path, monkeypatch):
