@@ -125,6 +125,9 @@ export function ReviewPage() {
   const run = summary.data;
   // Undefined until the summary arrives, so nothing shows a threshold the run does not use.
   const activeThreshold = threshold ?? run?.default_threshold;
+  // What the queue and the summary on screen were fetched for: the cards and messages name this one, not the slider's
+  // value, which is ahead of them while the debounce settles.
+  const settledThreshold = requestedThreshold ?? run?.default_threshold;
   const sourceOrder = run?.sources.map((source) => source.name) ?? [];
   const filtered = attribute !== "" || q !== "";
 
@@ -248,7 +251,7 @@ export function ReviewPage() {
                 cell={current}
                 attributeTitle={titleOf(current.attribute)}
                 sourceOrder={sourceOrder}
-                threshold={activeThreshold}
+                threshold={settledThreshold}
                 saving={busy}
                 onDecide={decide}
               />
@@ -260,7 +263,7 @@ export function ReviewPage() {
                   ) : (
                     <p>
                       Nothing is waiting for review
-                      {activeThreshold === undefined ? "" : ` at threshold ${formatThreshold(activeThreshold)}`}.{" "}
+                      {settledThreshold === undefined ? "" : ` at threshold ${formatThreshold(settledThreshold)}`}.{" "}
                       <Link to={runPagePath(runId, "export", threshold)}>Export the records</Link>, or raise the threshold
                       to review more values.
                     </p>

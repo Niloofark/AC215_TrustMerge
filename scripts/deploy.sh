@@ -168,18 +168,31 @@ require_api_key_secret() {
 }
 
 # curl the deployed service; sends an identity token, which a private service requires, and with a third argument
-# the API key in the X-API-Key header.
-call() {
-    local url="$1" path="$2" key="${3:-}" token
+# the API key in the X-API-Key header. Prints the body, and fails on any HTTP status but 2xx after showing it; when
+# the API itself refuses the key (HTTP 401 with the message that names the X-API-Key header), it says what to do.
+call() (
+    url="$1" path="$2" key="${3:-}"
+    reply="$(mktemp)"
+    trap 'rm -f "$reply"' EXIT
     token="$(gcloud_run gcloud auth print-identity-token --audiences="$url")"
     # The headers are read from standard input, so neither the token nor the key is on curl's command line for `ps`
     # to show.
-    {
+    status="$({
         printf 'Authorization: Bearer %s\n' "$token"
         if [ -n "$key" ]; then printf 'X-API-Key: %s\n' "$key"; fi
-    } | curl -sS --fail-with-body -H @- "$url$path"
+    } | curl -sS -H @- -o "$reply" -w '%{http_code}' "$url$path")" || status=000
+    cat "$reply"
     echo
-}
+    if [[ "$status" =~ ^2 ]]; then
+        return 0
+    fi
+    echo "curl: HTTP $status from $url$path" >&2
+    if [ -n "$key" ] && [ "$status" = 401 ] && grep -q 'X-API-Key' "$reply"; then
+        # A fixed line: the key is never in a message.
+        echo "the API rejected the key in the secret's latest version: if the key was just rotated, redeploy with \`scripts/deploy.sh api\`, then \`scripts/deploy.sh app\`" >&2
+    fi
+    return 1
+)
 
 # GET <url><path> with an identity token but no API key, and require the API's own refusal: HTTP 401 with the message
 # that names the X-API-Key header (a 401 from Cloud Run's IAM would not say so), which proves the key is enforced.
