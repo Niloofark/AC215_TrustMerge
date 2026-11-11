@@ -3,7 +3,7 @@ while we stay 95% sure that at most 5% of them are wrong.
 
 Reads curve_ms2_matcher.csv and curve_one_record_per_source.csv (next to this file)
 and writes accuracy_coverage.png (next to this file). Every number printed on the
-chart is computed from the CSVs and asserted below, so the figure fails loudly if
+chart is computed from the CSVs and checked below, so the figure fails loudly if
 the data change.
 
 Run:
@@ -104,32 +104,38 @@ def accepted_needed(wrong: int, tolerance: float) -> int:
     return n
 
 
+def check(ok: bool, detail: object = "") -> None:
+    """Stop with a message when a number on the figure no longer matches the data (unlike assert, also under -O)."""
+    if not ok:
+        raise SystemExit(f"accuracy_coverage: a number on the figure no longer matches the data {detail}".rstrip())
+
+
 def compute_facts(ms2: pd.DataFrame, current: pd.DataFrame) -> Facts:
-    """Compute every number shown on the chart and assert it matches the team's numbers."""
+    """Compute every number shown on the chart and check that it matches the team's numbers."""
     for curve in (ms2, current):
-        assert curve["accepted"].max() <= N_GRADED
+        check(curve["accepted"].max() <= N_GRADED)
 
     ms2_best = most_accepted(ms2, PROMISE)
-    assert ms2_best is not None
-    assert (ms2_best.accepted, ms2_best.wrong) == (135, 2), ms2_best
-    assert abs(ms2_best.threshold - 0.957) < 1e-3, ms2_best
-    assert round(ms2_best.bound, 3) == 0.046, ms2_best
+    check(ms2_best is not None)
+    check((ms2_best.accepted, ms2_best.wrong) == (135, 2), ms2_best)
+    check(abs(ms2_best.threshold - 0.957) < 1e-3, ms2_best)
+    check(round(ms2_best.bound, 3) == 0.046, ms2_best)
 
-    assert most_accepted(current, PROMISE) is None, "current model should not meet the 5% promise"
+    check(most_accepted(current, PROMISE) is None, "current model should not meet the 5% promise")
     low = lowest_bound(current)
-    assert (low.accepted, low.wrong) == (108, 2), low
-    assert abs(low.bound - 0.0571) < 1e-4, low
-    assert low.bound > PROMISE
-    assert round(low.error_rate, 3) == 0.019, low  # observed 1.9%, but only 108 values
+    check((low.accepted, low.wrong) == (108, 2), low)
+    check(abs(low.bound - 0.0571) < 1e-4, low)
+    check(low.bound > PROMISE)
+    check(round(low.error_rate, 3) == 0.019, low)  # observed 1.9%, but only 108 values
 
     # Cross-check: our own Clopper-Pearson bound reproduces the CSV's error_ucb.
-    assert abs(clopper_pearson_upper(low.wrong, low.accepted) - low.bound) < 1e-6
+    check(abs(clopper_pearson_upper(low.wrong, low.accepted) - low.bound) < 1e-6)
     needed = accepted_needed(low.wrong, PROMISE)
-    assert needed == 124, needed
+    check(needed == 124, needed)
 
     loose = {tol: most_accepted(current, tol) for tol in LOOSE_TOLERANCES}
-    assert loose[0.08] is not None and (loose[0.08].accepted, loose[0.08].wrong) == (224, 11), loose
-    assert loose[0.10] is not None and (loose[0.10].accepted, loose[0.10].wrong) == (242, 16), loose
+    check(loose[0.08] is not None and (loose[0.08].accepted, loose[0.08].wrong) == (224, 11), loose)
+    check(loose[0.10] is not None and (loose[0.10].accepted, loose[0.10].wrong) == (242, 16), loose)
     return Facts(ms2_best, low, needed, {t: p for t, p in loose.items() if p is not None})
 
 
@@ -230,8 +236,9 @@ def draw(ms2: pd.DataFrame, current: pd.DataFrame, facts: Facts, out: Path) -> N
     leader(ax, p10.accepted, p10.bound * 100 + 0.55, p10.accepted, 11.05)
     note(ax, p10.accepted + 8, 11.15, "If the limit were 10%",
          [f"{p10.accepted} accepted, {p10.wrong} wrong"], ha="right", va="bottom")
-    ax.plot([157], [14.1], **hollow)
-    ax.text(163, 14.1, "Looser limits, chosen after the fact. Not targets.", fontsize=10,
+    # The key sits in axes coordinates (top right of the plot), so it doesn't move with the data
+    ax.plot([0.489], [0.94], transform=ax.transAxes, **hollow)
+    ax.text(0.511, 0.94, "Looser limits, chosen after the fact. Not targets.", fontsize=10, transform=ax.transAxes,
             fontstyle="italic", color=INK, va="center", ha="left", zorder=6)
 
     # Direct labels at the line ends (text stays ink; the colored dot carries identity).

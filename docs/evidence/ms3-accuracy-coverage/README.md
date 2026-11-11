@@ -11,11 +11,18 @@ it; the work is to raise how many values are accepted under it ([README](../../.
 | The MS2 matcher (`20261026-2241_tuned_validation_pipeline`) | 135, 2 wrong (1.5%), threshold 0.957 | 4.6% at 135 |
 | The current matcher, one record per source (`train-20261111-051511`) | none | 5.7% at 108, 2 wrong (1.9%) |
 
-- With 2 wrong, the bound first drops under 5% at 124 accepted values.
+- It would take 124 accepted values with only 2 wrong among them to bring the bound under 5% (row 124 of the current
+  curve has 4 wrong, at a bound of 7.2%).
 - For information only, the current model accepts 224 values if the bound may reach 8% (11 wrong) and 242 at 10%
   (16 wrong). These looser limits were read off the curve after the fact; they are not targets.
 - All numbers are out-of-fold scores on the benchmark's 100 validation companies (614 graded values), the same
-  companies the rules and thresholds are chosen on, so they are validation results, not held-out ones.
+  companies the rules and thresholds are chosen on, so they are validation results, not held-out ones. The MS5
+  test-split run, with everything fixed, is the check of the promise.
+- The bound treats each value as an independent draw, but values cluster within companies. The two wrong values
+  are in different companies, and a bootstrap that resamples whole companies (`bootstrap_ratio` in
+  `containers/fusion/src/fusion_engine/agreement.py`, 10,000 resamples) gives a 95th percentile of 3.4% for the MS2
+  model at 135 accepted and 4.1% for the current model at 108. With only two errors that bootstrap is less reliable
+  than the exact bound, which stays the measure.
 
 ## Files
 
@@ -24,7 +31,8 @@ it; the work is to raise how many values are accepted under it ([README](../../.
 - [`curve_one_record_per_source.csv`](curve_one_record_per_source.csv): the current model's, identical to
   `curve_rules_pick.csv` in `gs://trustmerge-models/20261111-051511_tuned_validation_pipeline__logreg/`.
 - [`plot_accuracy_coverage.py`](plot_accuracy_coverage.py) draws [`accuracy_coverage.png`](accuracy_coverage.png)
-  from the two files. It computes every number on the figure and stops if one no longer matches the values above:
+  from the two files. It computes every number on the figure and stops if one no longer matches the values above
+(also under `python -O`):
 
 ```bash
 cd docs/evidence/ms3-accuracy-coverage

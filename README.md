@@ -286,8 +286,10 @@ A value is auto-accepted only while we are 95% sure that at most 5% of the accep
 | The MS2 matcher (`20261026-2241_tuned_validation_pipeline`, used by the demo run below) | 135 | 2 (1.5%) | 4.6% | Yes, threshold 0.957 |
 | The current matcher, one record per source (`train-20261111-051511`, used by the upload pipeline) | 108 at its best | 2 (1.9%) | 5.7% | Not yet |
 
-- The current model's two wrong values among its 108 most confident are values every source agrees on and the benchmark's answer differs from (Steinhoff International's country, Dish Network's revenue), so better matching or scoring can't remove them.
-- With 2 wrong, 124 accepted values would bring the bound under 5%. More labelled validation companies, or fewer wrong values near the top, is the way there, not a looser limit.
+- The current model's two wrong values among its 108 most confident are values every source agrees on and the benchmark's answer differs from (Steinhoff International's country, Dish Network's revenue), so better matching can't remove them; only a model that scores them lower can.
+- It would take 124 accepted values with only 2 wrong among them to bring the bound under 5%. More labelled validation companies, or fewer wrong values near the top, is the way there, not a looser limit.
+- The bound treats each of the 614 values as an independent draw, but values cluster within the 100 companies. Here the two wrong values are in different companies, and a bootstrap that resamples whole companies (fusion's `bootstrap_ratio`) gives a lower 95th percentile: 3.4% for the MS2 model at 135 accepted and 4.1% for the current model at 108. With only two errors that bootstrap is less reliable than the exact bound, so the exact bound stays the measure.
+- The threshold is the best of many on the same validation companies, so even a bound under 5% is a validation result. The MS5 test-split run, with the rules, the model and the threshold fixed, is the check of the promise.
 - Until a model meets 5% on the current clusters, runs on them (upload runs) accept nothing, and every value goes to review.
 
 ![Upper bound on the error of auto-accepted values against how many are accepted, for the MS2 model and the current model, with the 5% promise as a line](docs/evidence/ms3-accuracy-coverage/accuracy_coverage.png)
