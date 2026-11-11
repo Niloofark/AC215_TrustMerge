@@ -220,6 +220,18 @@ def test_a_borrowed_link_loses_to_a_trained_link_even_with_a_higher_score() -> N
     assert dropped == {"dbpedia__upload": 1}
 
 
+def test_a_borrowed_link_is_judged_against_the_clusters_left_after_trained_links_were_dropped() -> None:
+    raw = _sources(dbpedia=["d1", "d2"], forbes=["f1"], fullcontact=["x1"], upload=["u1"])
+    trained = _scored([("d1", "f1", 0.9, "dbpedia__forbes"), ("f1", "x1", 0.8, "forbes__fullcontact"),
+                       ("d2", "x1", 0.5, "dbpedia__fullcontact")])
+    borrowed = _scored([("d2", "u1", 0.8, "dbpedia__upload"), ("x1", "u1", 0.6, "fullcontact__upload")])
+    kept, dropped = cli.keep_one_record_per_source(raw, trained, borrowed)
+    # d2-x1 is dropped (x1's cluster already has d1), so d2 is alone when u1 joins it; x1-u1 would then put d1 and d2
+    # in one cluster. Had d2-x1 stayed, x1-u1 would have been a link inside one cluster, and kept.
+    assert _links(kept) == {("d1", "f1"), ("f1", "x1"), ("d2", "u1")}
+    assert dropped == {"dbpedia__fullcontact": 1, "fullcontact__upload": 1}
+
+
 def test_no_trained_links_and_no_borrowed_links_keep_the_columns() -> None:
     raw = _sources(dbpedia=["d1"], forbes=["f1"])
     for borrowed in (None, _scored([])):

@@ -17,8 +17,8 @@ seven records with a second Forbes company:
 | The Linde Group, Schaltbau Group, Lansing Trade Group | DBpedia |
 | Linde Services Group, Principal Financial Group | FullContact |
 
-Links of 0.001 to 0.011 joined the two companies (The Linde Group to FullContact's Principal Financial Group at
-0.011; Forbes's Principal Financial Group to Linde Services Group at 0.001). Three records said "United States", so
+Weak links joined the two companies: DBpedia's The Linde Group linked to Forbes's Linde (0.002) and to FullContact's
+Principal Financial Group (0.011), which links to Forbes's Principal Financial Group (0.81). Three records said "United States", so
 fusion chose that as Linde's country, and the confidence model scored it 0.998. With the rule, the two companies
 are separate clusters, each with one record per source.
 
@@ -58,12 +58,22 @@ read.
   DBpedia's China Mobile (0.004), so its city is London.
 - A weak wrong link between records of different sources stays: Hermès International and Zepter International
   (0.006), whose revenue happens to match.
-- A source's real duplicates are split. That costs three true validation pairs.
+- When two links conflict, the stronger one wins, and that costs the three true validation pairs the rule loses
+  (295 → 292):
+  - Forbes's Mitsubishi Corp and DBpedia's Mitsubishi Corporation (0.44): FullContact's "Mitsubishi" joined DBpedia's
+    Mitsubishi UFJ NICOS (0.95) and then Forbes's Mitsubishi (0.81) first.
+  - Forbes's Power Finance and DBpedia's Power Finance Corporation (0.32): DBpedia's record had already joined
+    FullContact's Jindal Steel & Power (0.67).
+  - Forbes's Sharp and FullContact's Sharp HealthCare (0.001): this chain ran through two DBpedia companies, Sharp
+    Solar and Sharp HealthCare.
+- A source's real duplicates (DBpedia has some) are split.
 - Linde's cluster now holds DBpedia's Schaltbau Group, not The Linde Group: both tie at 0.675 with the same
   FullContact record, and the one-to-one step breaks ties by record ID.
 
 ## Caveats
 
+- The rule explains the drop in fusion's accuracy, not all of the confidence model's: its lowest bound, 5.7%, is
+  what clustering at cutoff 0.01 without the rule already reached, and the MS2 matcher's clusters gave 4.6%.
 - Every number is measured on the 100 validation companies, the same ones the cutoff, the rules and the threshold
   are chosen on. The rule itself has no setting to tune.
 - The 5% threshold rests on a handful of values: with two unavoidable errors near the top, one more wrong value
@@ -75,7 +85,7 @@ read.
 
 ## Commands
 
-From the repo root, with `OUT` an empty folder:
+From the repo root, with `OUT` the absolute path of an empty folder:
 
 ```bash
 B="$PWD/data/raw/madi/use cases/companies/base/input"

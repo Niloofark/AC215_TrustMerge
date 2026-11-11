@@ -85,9 +85,9 @@ Record IDs are copied unchanged from the normalized files. For example, Exelon's
 
 ```
 record_id,source,cluster_id
-http://dbpedia.org/resource/Exelon,dbpedia,c00588
-http://www.forbes.com/companies/exelon/,forbes,c00588
-fullcontact_1541,fullcontact,c00588
+http://dbpedia.org/resource/Exelon,dbpedia,c00594
+http://www.forbes.com/companies/exelon/,forbes,c00594
+fullcontact_1541,fullcontact,c00594
 ```
 
 ## When a pair of sources can't be trained
@@ -141,14 +141,15 @@ Same normalized data:
 | Categories measured, cutoff 0.001 | 0.881 (295) | 9 |
 | **The same, with one record per source in a cluster (default)** | **0.872 (292)** | 7 |
 
-The last three rows break tied scores by record ID in the one-to-one step (step 5). Measured before that, with
-PyDI's own tie order on a Mac, the second and third were 0.851 (285) with 12 and 0.878 (294) with 13; the MS2 row
-is from then. The last row gives up three true pairs for two fewer labelled non-matches, but the labels only
+The rows with measured categories break tied scores by record ID in the one-to-one step (step 5). Measured before
+that, with PyDI's own tie order on a Mac, the cutoff 0.01 and 0.001 rows were 0.851 (285) with 12 and 0.878 (294)
+with 13; the MS2 row is from then. The last row gives up three true pairs for two fewer labelled non-matches, but the labels only
 sample the pairs: what the rule changes most is fusion (below).
 
 The numbers in the last row come from the copy of `data/matching/` in DVC (`data/matching.dvc`): after
 `scripts/data.sh pull`, `validation_checks` in its `metrics.json` holds them, and its `manifest.json` names the commit
-that made it.
+that made it. The two rows above it come from the earlier copy, made at commit `57f9e45` before the rule (the cutoff
+0.01 row with `cluster --cutoff 0.01` on it).
 
 The default cutoff is 0.001, chosen on these validation pairs (`score --cutoff 0.001`, then `cluster` at each
 cutoff); the test pairs are scored once, at the end, with it fixed:
@@ -197,14 +198,17 @@ with Toyota Motor and becomes a candidate pair with FullContact's Toyota Motor; 
 of that cluster. The tests check that each company ends up in one cluster and the Forbes-only ones stay alone,
 that every pair keeps twelve links, that `--cutoff` reaches the one-to-one step, that a rerun writes the
 same files, that the three stages run one at a time write the same files as `all`, and that `cluster` alone
-accepts a stricter cutoff and refuses a looser one.
+accepts a stricter cutoff and refuses a looser one. They also check that every trained pair reports in `metrics.json`
+how many links step 6 dropped (none, for twelve clean companies), and that a weak DBpedia–FullContact link that
+would chain Exelon to Gannett is dropped and counted.
 
 `tests/test_borrowed.py` adds a fourth, three-record source to them: its pairs borrow a model, a company that
 exists elsewhere joins it and a new one stays alone, no company gets two records of one source, the existing
 pairs' rows don't change, an empty or one-row source doesn't crash, a pair trained on too few pairs borrows,
 errors other than Splink refusing to train stop the run, `cluster` alone applies a new `--borrowed-cutoff` to
 the borrowed pairs only (and never one below `--cutoff`), the three stages one at a time write the same files as
-`all` with a borrowed pair, and `cluster` alone still reads a `score.json` written before the fallback. CI runs
+`all` with a borrowed pair, `cluster` alone still reads a `score.json` written before the fallback, and trained
+and borrowed pairs each report their own count of dropped links. CI runs
 all of them as the `Matching (pytest)` job.
 
 ## Known gaps / next steps
@@ -217,10 +221,12 @@ all of them as the `Matching (pytest)` job.
   A tie-break that uses the evidence, such as name similarity, would be better.
 - Blocking loses 16 true validation pairs whose names share no word. About 12 are renamed or acquired companies
   (France Telecom / Orange) that no name rule can catch.
-- A cluster holds at most one record per source, so real duplicates within a source (DBpedia has some) are split;
-  the rule costs three true validation pairs (295 → 292). When two links conflict, the stronger one wins, which is
-  not always the right one: Forbes's China Mobile still joins INQ Mobile (0.03) instead of DBpedia's China Mobile
-  (0.004). A weak wrong link between sources that don't conflict stays too (Hermès and Zepter International, 0.006).
+- A cluster holds at most one record per source, so a source's real duplicates (DBpedia has some) are split.
+- When two links conflict, the stronger one wins, which is not always the right one. That costs the three true
+  validation pairs the rule loses (295 → 292). For example, Forbes's Mitsubishi Corp loses DBpedia's Mitsubishi
+  Corporation (0.44): FullContact's "Mitsubishi" joined DBpedia's Mitsubishi UFJ NICOS (0.95) and then Forbes's
+  Mitsubishi (0.81) first. Forbes's China Mobile still joins INQ Mobile (0.03) instead of DBpedia's China Mobile
+  (0.004). A weak wrong link between records that don't conflict stays too (Hermès and Zepter International, 0.006).
 - A borrowed model can still make a false link: its weights describe other sources. The reviewer sees every
   value's source.
 

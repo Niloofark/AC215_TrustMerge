@@ -271,8 +271,8 @@ def test_a_weak_link_that_would_chain_two_companies_is_dropped_and_counted(
     # What each pair's one-to-one step hands over, in the order the pairs are visited: Exelon's records link to each
     # other, Gannett's Forbes and FullContact records link, and a weak DBpedia-FullContact link would join the two
     links = iter([[(exelon, "forbes_0", 0.9)],
-                  [(exelon, "fullcontact_0", 0.01)],
-                  [("forbes_1", "fullcontact_0", 0.9)]])
+                  [(exelon, "fullcontact_1", 0.01)],
+                  [("forbes_1", "fullcontact_1", 0.9)]])
     monkeypatch.setattr(cli, "one_to_one", lambda pairs, cutoff: pd.DataFrame(next(links),
                                                                                 columns=["id1", "id2", "score"]))
     _match(normalized, schema, out, "cluster")
@@ -281,9 +281,9 @@ def test_a_weak_link_that_would_chain_two_companies_is_dropped_and_counted(
             ("dbpedia__forbes", "dbpedia__fullcontact", "forbes__fullcontact")} == {
         "dbpedia__forbes": 0, "dbpedia__fullcontact": 1, "forbes__fullcontact": 0}
     # The 0.01 link is gone, so the two companies stay apart and every other record is alone
-    linked = {exelon, "forbes_0", "forbes_1", "fullcontact_0"}
+    linked = {exelon, "forbes_0", "forbes_1", "fullcontact_1"}
     alone = set(pd.read_csv(out / "membership.csv", dtype=str)["record_id"]) - linked
-    assert _clusters(out) == {frozenset({exelon, "forbes_0"}), frozenset({"forbes_1", "fullcontact_0"}),
+    assert _clusters(out) == {frozenset({exelon, "forbes_0"}), frozenset({"forbes_1", "fullcontact_1"}),
                               *(frozenset({r}) for r in alone)}
 
 
