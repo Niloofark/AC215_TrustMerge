@@ -336,9 +336,9 @@ WANDB_PROJECT=trustmerge
 
 Runs: [trustmerge project](https://forge.coreweave.com/wandb/niloofar_karimi-harvard-university/trustmerge) (W&B is now hosted by CoreWeave Forge). The project is private to the team, so its links need a sign-in; the screenshots show the runs: [`m41d6019`, the current model's](docs/evidence/ms3-pipelines/training-wandb.png), and the ones below. The teaching staff can be added to the project on request. Without `--wandb`, nothing goes online; tests use offline mode.
 
-![W&B workspace: three training runs, model weights and reliability diagram](docs/evidence/ms3-wandb/wandb-workspace.png)
+![W&B workspace: seven training runs, local and on Vertex AI, with model weights and reliability diagram](docs/evidence/ms3-wandb/wandb-workspace-all-runs.png)
 
-More screenshots: [main run charts](docs/evidence/ms3-wandb/wandb-main-run-charts.png), [weights table](docs/evidence/ms3-wandb/wandb-main-run-weights.png), [reliability table](docs/evidence/ms3-wandb/wandb-main-run-reliability.png).
+More screenshots: [earlier workspace with the first three local runs](docs/evidence/ms3-wandb/wandb-workspace.png), [main run charts](docs/evidence/ms3-wandb/wandb-main-run-charts.png), [weights table](docs/evidence/ms3-wandb/wandb-main-run-weights.png), [reliability table](docs/evidence/ms3-wandb/wandb-main-run-reliability.png).
 
 ## Deploy the API to Cloud Run
 
