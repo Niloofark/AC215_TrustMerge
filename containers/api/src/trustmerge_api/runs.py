@@ -4,9 +4,13 @@ A run is a folder `<runs_dir>/<run_id>/` that the fusion step writes:
 
     fused.csv        required  one row per entity: `_id` (the cluster id) and target attributes
     candidates.csv   optional  one row per (cluster, attribute, source record):
-                               cluster_id, attribute, record_id, source, value[, score]
+                               cluster_id, attribute, record_id, source, value[, score][, fusion_value]
                                `score` is a model probability that the candidate is correct
                                (MS3); without it the API uses source agreement as confidence
+                               `fusion_value` is the GICS industry fusion compared when `value` keeps the
+                               source's own broad ("weak") label, which must not count as agreement. Support
+                               and agreement confidence compare `value`; the model score, the options and
+                               the provenance use `fusion_value` where it is not empty
     membership.csv   optional  record_id, source, cluster_id
     scores.json      optional  output of madi-score-fusion (keys: validation, test)
     run.json         optional  {"method", "description", "created_at", "threshold", ...}
@@ -57,8 +61,17 @@ class InvalidRun(ValueError):
 class Candidate:
     record_id: str
     source: str
-    value: str
+    value: str  # as the source wrote it; what counts as agreement, and the candidate's shown value
     score: float | None = None
+    fusion_value: str = ""  # the value fusion compared when it differs from `value` (a weak label)
+
+    @property
+    def compared(self) -> str:
+        """The value fusion compared: `fusion_value` when there is one, else `value`.
+
+        The model scored this value, and the options, provenance and accept use it. It does not count as
+        agreement: a weak label maps to it, but the source did not state it."""
+        return self.value if is_missing(self.fusion_value) else self.fusion_value
 
 
 @dataclass
@@ -191,7 +204,16 @@ def build_cell(
         fused_value = ""
         confidence = None if not present else 0.0
     elif scores:
-        confidence = max((c.score for c in agreeing if c.score is not None), default=0.0)
+        # The model also scored a weak label for the value fusion compared, so that score counts although the
+        # label is no agreement (support and agreement confidence leave it out, as fusion does).
+        confidence = max(
+            (
+                c.score
+                for c in present
+                if c.score is not None and values_agree(attribute, c.compared, fused_value)
+            ),
+            default=0.0,
+        )
     else:
         confidence = agreement_confidence(len(agreeing_sources), len(present_sources))
 
@@ -245,12 +267,14 @@ def load_run(path: Path, attributes: tuple[TargetAttribute, ...], is_sample: boo
         if missing:
             raise InvalidRun(f"{cand_path} lacks columns {sorted(missing)}")
         has_score = "score" in cand.columns
+        has_fusion_value = "fusion_value" in cand.columns
         for row in cand.itertuples(index=False):
             c = Candidate(
                 record_id=row.record_id,
                 source=row.source,
                 value=row.value,
                 score=_score(row.score) if has_score else None,
+                fusion_value=row.fusion_value if has_fusion_value else "",
             )
             candidates_by_cell.setdefault((row.cluster_id, row.attribute), []).append(c)
             members.setdefault(row.cluster_id, {})[row.record_id] = row.source

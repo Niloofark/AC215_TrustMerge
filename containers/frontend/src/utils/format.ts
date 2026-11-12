@@ -25,14 +25,35 @@ export function formatMoney(raw: string): string {
   return `${sign}$${size.toLocaleString("en-US")}`;
 }
 
-/** Formats a cell value for display, based on its attribute. */
-export function formatValue(attribute: string, raw: string): string {
-  return MONEY_ATTRIBUTES.has(attribute) ? formatMoney(raw) : raw;
+/** The attribute whose value is a JSON list of names. */
+export const NAME_LIST_ATTRIBUTES = new Set(["keypeople"]);
+
+/** A value that is a JSON list of strings, such as key people's '["Ann Lee", "Raj Rao"]'; undefined for anything else. */
+function parseNames(raw: string): string[] | undefined {
+  if (!raw.trimStart().startsWith("[")) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (Array.isArray(parsed) && parsed.length > 0 && parsed.every((name) => typeof name === "string")) return parsed;
+  } catch {
+    // Not JSON: shown as it is.
+  }
+  return undefined;
 }
 
-/** The raw value is worth showing next to the display value only when they differ. */
+/**
+ * Formats a cell value for display, based on its attribute: money as $1.2B, key people's list of names as "Ann Lee, Raj Rao".
+ * Any other attribute is shown as it is.
+ * Display only; what is edited or sent to the API stays the raw value.
+ */
+export function formatValue(attribute: string, raw: string): string {
+  if (MONEY_ATTRIBUTES.has(attribute)) return formatMoney(raw);
+  if (NAME_LIST_ATTRIBUTES.has(attribute)) return parseNames(raw)?.join(", ") ?? raw;
+  return raw;
+}
+
+/** The raw amount is worth showing next to the display value only when they differ; a list of names has none. */
 export function rawIfDifferent(attribute: string, raw: string): string | undefined {
-  return formatValue(attribute, raw) !== raw ? Number(raw).toLocaleString("en-US") : undefined;
+  return MONEY_ATTRIBUTES.has(attribute) && formatMoney(raw) !== raw ? Number(raw).toLocaleString("en-US") : undefined;
 }
 
 /** Share of a total as a whole percentage, e.g. (41, 312) -> "13%". */

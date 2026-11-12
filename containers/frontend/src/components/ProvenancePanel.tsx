@@ -1,4 +1,4 @@
-import { api } from "../api/client";
+import { api, type Cell, type Option } from "../api/client";
 import {
   formatConfidence,
   formatDateTime,
@@ -8,7 +8,7 @@ import {
   rawIfDifferent,
   shortRecordId,
 } from "../utils/format";
-import { isCombined } from "../utils/options";
+import { agreeingSources, broadLabelNote, isBroadLabel, isCombined, isMixed, mixedNote } from "../utils/options";
 import { useApi } from "../utils/hooks";
 import { actionLabel, fusionDecisionLabel, STATUS_INFO } from "../utils/status";
 import { LoadError } from "./LoadError";
@@ -20,6 +20,18 @@ type Props = {
   threshold?: number;
   titleOf: (attribute: string) => string;
 };
+
+/** "dbpedia, forbes: 1 of 2 sources, score 0.60": who gives the value, how many agree, then the score or share. */
+function sourceLine(cell: Cell, option: Option): string {
+  const agreement = isMixed(cell.attribute, option)
+    ? mixedNote(option, cell.n_sources)
+    : `${agreeingSources(option)} of ${cell.n_sources} ${cell.n_sources === 1 ? "source" : "sources"}`;
+  const strength =
+    option.score !== null
+      ? `score ${option.score.toFixed(2)}`
+      : `${formatPercent(agreeingSources(option), cell.n_sources)} source share`;
+  return `${option.sources.join(", ")}: ${agreement}, ${strength}`;
+}
 
 /** Inline summary with the complete source evidence and decision history on demand. */
 export function ProvenancePanel({ runId, cellId, confidence, threshold, titleOf }: Props) {
@@ -69,17 +81,15 @@ export function ProvenancePanel({ runId, cellId, confidence, threshold, titleOf 
                 <li key={option.value} className={option.is_selected ? "is-fused" : undefined}>
                   <p className="prov-value">
                     {formatValue(cell.attribute, option.value)}
-                    {option.is_selected && <span className="fused-tag">Fused value</span>}
+                    {option.is_selected && <span className="fused-tag">Fusion&apos;s pick</span>}
                   </p>
                   <p className="prov-meta">
-                    {isCombined(option) ? (
+                    {isCombined(cell.attribute, option) ? (
                       <>Combines {option.sources.join(", ")}; no source gives this list whole.</>
+                    ) : isBroadLabel(cell.attribute, option) ? (
+                      <>{broadLabelNote(option.sources)}.</>
                     ) : (
-                      <>
-                        {option.sources.join(", ")}: {option.sources.length} of {cell.n_sources}{" "}
-                        {cell.n_sources === 1 ? "source" : "sources"},{" "}
-                        {option.score !== null ? `score ${option.score.toFixed(2)}` : `${formatPercent(option.sources.length, cell.n_sources)} source share`}
-                      </>
+                      sourceLine(cell, option)
                     )}
                   </p>
                   <ul className="record-ids">

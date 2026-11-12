@@ -32,10 +32,13 @@ function Layout() {
           TrustMerge
         </Link>
       </header>
+      <p className="intro">
+        TrustMerge merges company records from Forbes, DBpedia and FullContact into one record per company. Values it is confident about are accepted automatically; you review the rest, then export.
+      </p>
       <main className="page">
         <nav aria-label="Steps">
           <ol className="steps">
-            <li><NavLink className="step" to={sourcesPath(runId, threshold)} end>1. Upload sources</NavLink></li>
+            <li><NavLink className="step" to={sourcesPath(runId, threshold)} end>1. Sources</NavLink></li>
             <StepArrow />
             <li>{runId ? (
               <NavLink className="step" to={runPagePath(runId, "review", threshold)}>2. Review uncertain cases</NavLink>

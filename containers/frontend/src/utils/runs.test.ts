@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultRun, runLabel } from "./runs";
+import { defaultRun, runLabel, runTitle } from "./runs";
 
 const sample = { run_id: "p1_sample", method: "P1 sample", created_at: null, is_sample: true };
 const stored = { run_id: "p1_stored", method: "P1 (MaDI-Bench stored output)", created_at: "2026-10-12T20:19:21+00:00", is_sample: false };
@@ -38,15 +38,18 @@ describe("runs that added a source", () => {
   });
 
   it("labels them with the source they added and where they were started", () => {
-    expect(runLabel(added)).toBe("Fusion calibrated · 20261111-1530_calibrated_validation_pipeline · adds acme (from the app)");
-    expect(runLabel({ ...added, started_from: "terminal" as const })).toBe(
-      "Fusion calibrated · 20261111-1530_calibrated_validation_pipeline · adds acme");
+    expect(runLabel(added)).toBe("Fusion calibrated · adds acme (from the app)");
+    expect(runLabel({ ...added, started_from: "terminal" as const })).toBe("Fusion calibrated · adds acme");
   });
 });
 
 describe("runLabel", () => {
-  it("names the run so fusion runs with the same method differ", () => {
-    expect(runLabel(newer)).toBe("Fusion tuned rules · 20261020-2100_tuned_validation_pipeline");
-    expect(runLabel(sample)).toBe("P1 sample · p1_sample (sample)");
+  it("names the run by its method, which carries the time, and keeps the run id out of the text", () => {
+    expect(runLabel(newer)).toBe("Fusion tuned rules");
+    expect(runLabel(sample)).toBe("P1 sample (sample)");
+  });
+
+  it("puts the run id in the option's title instead", () => {
+    expect(runTitle(newer)).toBe("20261020-2100_tuned_validation_pipeline");
   });
 });

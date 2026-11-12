@@ -7,7 +7,7 @@ import { columnsForSource } from "../data/sourceCatalog";
 import { formatAccuracy, formatCount, formatDateTime } from "../utils/format";
 import { useApi } from "../utils/hooks";
 import { parseThreshold, runPagePath, withRun } from "../utils/routes";
-import { defaultRun as newestRun, runLabel } from "../utils/runs";
+import { defaultRun as newestRun, runLabel, runTitle } from "../utils/runs";
 
 type DisplayColumn = {
   name: string;
@@ -69,9 +69,9 @@ export function SourcesPage() {
   return (
     <section className="sources panel" aria-labelledby="sources-title">
       <header className="panel-head">
-        <h1 id="sources-title" className="visually-hidden">Upload sources</h1>
+        <h1 id="sources-title" className="visually-hidden">Sources</h1>
         <p className="head-summary">
-          {run ? `${sources.length} ${sources.length === 1 ? "source" : "sources"} · ${formatCount(totalRecords)} records` : "Upload sources"}
+          {run ? `${sources.length} ${sources.length === 1 ? "source" : "sources"} · ${formatCount(totalRecords)} records` : "Sources"}
         </p>
         <label className="field inline-field run-selector">
           <span>Run</span>
@@ -81,7 +81,7 @@ export function SourcesPage() {
               <option value={runId}>{runId}</option>
             )}
             {runs.data?.map((option) => (
-              <option key={option.run_id} value={option.run_id}>{runLabel(option)}</option>
+              <option key={option.run_id} value={option.run_id} title={runTitle(option)}>{runLabel(option)}</option>
             ))}
           </select>
         </label>
@@ -178,7 +178,7 @@ export function SourcesPage() {
                 </p>
               </>
             ) : (
-              <p className="hint">{selected ? "No reference schema is available for this source. Upload its CSV to inspect the actual columns." : "Select a source or upload a CSV to preview its columns."}</p>
+              <p className="hint">{selected ? "No reference schema is available for this source. Preview its CSV to inspect the actual columns." : "Select a source or preview a CSV to see its columns."}</p>
             )}
             {selectedIsPreview && preview && preview.unmapped_required.length > 0 && (
               <p className="notice notice-warn">No column maps to: {preview.unmapped_required.map(titleOf).join(", ")}.</p>

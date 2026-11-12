@@ -188,15 +188,15 @@ These captures show the current app with the bundled 39-company `p1_sample`, an 
 
 ### Inspect sources
 
-The first step, **Upload sources**, shows loaded-source counts, reference column mappings, and target-schema coverage. Additional CSV files can be previewed before opening the selected run for review. Loaded-source mappings are reference metadata from the bundled MaDI inputs; uploaded-file previews come from the API.
+The first step, **Sources**, shows loaded-source counts, reference column mappings, and target-schema coverage. **Preview another source (CSV)** shows how an extra CSV's columns would map to the schema; it does not add the source to the run or start the pipeline. The selected run is then opened for review. Loaded-source mappings are reference metadata from the bundled MaDI inputs; uploaded-file previews come from the API.
 
 ![Sources screen showing the three loaded sources, reference column mappings, and target-schema coverage](docs/screenshots/sources.png)
 
 ### Review uncertain values
 
-Compare candidate values, source evidence, and confidence before accepting a value, editing it, or marking it unresolved. The queue below includes a conflicting Air Canada record.
+Compare candidate values, source evidence, and confidence before accepting a value, editing it, or marking it unresolved. The queue below includes a conflicting Air Canada record. A cell that no source gives a value for is counted as **No source value** (the API's `unresolved` status). Single-key keyboard shortcuts are off until you tick **Use keyboard shortcuts**, because every decision is saved at once to the shared log and cannot be undone in the app.
 
-![Review screen showing status counts, the confidence threshold, the Air Canada review case, candidate values, and decision controls](docs/screenshots/review.png)
+![Review screen showing status counts, the confidence threshold with its hint, the Air Canada review case, candidate values, and decision controls](docs/screenshots/review.png)
 
 ### Export with provenance
 
@@ -274,7 +274,7 @@ curl -s -X POST localhost:9000/api/runs/p1_sample/decisions \
 
 The log is append-only, so this demo decision stays: the app and the exports show it from then on. `data/reviews/` is ignored by Git; to remove the decision, delete `data/reviews/p1_sample.jsonl`, if it holds no decisions you want to keep.
 
-`action` is `accept`, `edit`, or `unresolved`. Accept takes the fused value or a value some source gives; any other value needs `edit`, and the API answers 422 otherwise. The consolidated records and the decision log download as files:
+`action` is `accept`, `edit`, or `unresolved`. Accept takes the fused value or a value some source gives (for a broad industry label that fusion maps to a GICS industry, the mapped name; the label itself needs `edit`); any other value needs `edit`, and the API answers 422 otherwise. The consolidated records and the decision log download as files:
 
 ```bash
 curl -s -o p1_sample.csv localhost:9000/api/runs/p1_sample/export.csv   # status, confidence, and sources per value

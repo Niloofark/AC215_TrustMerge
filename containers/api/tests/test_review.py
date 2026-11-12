@@ -2,6 +2,7 @@
 
 import pytest
 
+from conftest import SCHEMA, write_run
 from trustmerge_api.review import (
     AUTO_ACCEPTED,
     NEEDS_REVIEW,
@@ -16,12 +17,30 @@ from trustmerge_api.review import (
     options_for,
     value_confidence,
 )
-from trustmerge_api.runs import Candidate, build_cell
+from trustmerge_api.runs import Candidate, build_cell, cell_id_for, load_run
+from trustmerge_api.schema import load_target_schema
 
 
 def _cell(attribute, fused, values):
     cands = [Candidate(f"r{i}", src, v) for i, (src, v) in enumerate(values)]
     return build_cell("k", "c", attribute, fused, cands)
+
+
+def _mapped_cell(tmp_path, fused, rows):
+    """An industry cell loaded from a candidates.csv with a `fusion_value` column.
+
+    rows are (source, label, fusion_value, score): the label is the source's own, fusion_value the GICS
+    industry fusion compared ("" when the label was not mapped)."""
+    lines = ["cluster_id,attribute,record_id,source,value,score,fusion_value"]
+    lines += [f"c,industry,r{i},{src},{label},{score},{fv}" for i, (src, label, fv, score) in enumerate(rows)]
+    run = load_run(
+        write_run(tmp_path, fused=f"_id,name,industry\nc,Acme,{fused}\n", candidates="\n".join(lines) + "\n"),
+        load_target_schema(SCHEMA),
+    )
+    return run.cells[cell_id_for("c", "industry")]
+
+
+TELECOM = "Diversified Telecommunication Services"
 
 
 class TestStatus:
@@ -63,6 +82,26 @@ class TestOptions:
             pytest.approx(1 / 3, abs=1e-4),
             pytest.approx(2 / 3, abs=1e-4),
         ]
+
+    def test_one_record_per_source_counts_each_source_once(self):
+        opts = options_for(_cell("industry", "Banks", [("forbes", "Banks"), ("dbpedia", "Banks")]))
+        assert [(o.sources, o.support, o.share) for o in opts] == [(["dbpedia", "forbes"], 2, 1.0)]
+
+    def test_records_of_one_source_are_one_source_of_support(self):
+        cell = _cell(
+            "industry", "Banks", [("dbpedia", "Banks"), ("dbpedia", "Banks"), ("forbes", "Insurance")]
+        )
+        assert (cell.support, cell.n_sources) == (1, 2)
+        assert [(o.sources, o.support, o.share) for o in options_for(cell)] == [
+            (["dbpedia"], 1, 0.5),
+            (["forbes"], 1, 0.5),
+        ]
+
+    def test_records_without_a_source_are_each_their_own_source(self):
+        # the cell identifies a record with no source by its record id, and so does the option
+        cell = _cell("industry", "Banks", [("", "Banks"), ("", "Banks")])
+        assert (cell.support, cell.n_sources) == (2, 2)
+        assert [(o.support, o.share) for o in options_for(cell)] == [(2, 1.0)]
 
     def test_selected_option_carries_the_fused_text(self):
         # 1921-05-01 agrees with the fused 1921-01-01 (same year), but accepting must keep the fused text
@@ -166,3 +205,139 @@ class TestDecisionHelpers:
         assert value_confidence(cell, REVIEWER_ACCEPTED, "500") == 0.5
         assert value_confidence(cell, REVIEWER_ACCEPTED, "600") is None
         assert value_confidence(cell, REVIEWER_UNRESOLVED, "") is None
+
+
+class TestMappedIndustry:
+    """Options and evidence for candidates whose own label differs from the value fusion compared.
+
+    Such a (weak) label is shown and credited behind the mapped value, but it is no agreement: the option's
+    support and share count only the sources that state the value as it is, like the cell's support."""
+
+    def test_the_option_is_the_mapped_value_credited_to_its_source_without_support(self, tmp_path):
+        cell = _mapped_cell(tmp_path, TELECOM, [("dbpedia", "Telecommunication", TELECOM, 0.1132)])
+        opts = options_for(cell)
+        assert [
+            (o.value, o.sources, o.record_ids, o.support, o.share, o.score, o.is_selected) for o in opts
+        ] == [(TELECOM, ["dbpedia"], ["r0"], 0, 0.0, 0.1132, True)]
+
+    def test_a_source_that_states_the_value_itself_is_support_beside_a_weak_one(self, tmp_path):
+        cell = _mapped_cell(
+            tmp_path,
+            TELECOM,
+            [("dbpedia", "Telecommunication", TELECOM, 0.1), ("forbes", TELECOM, TELECOM, 0.6)],
+        )
+        assert [(o.value, o.sources, o.support, o.share) for o in options_for(cell)] == [
+            (TELECOM, ["dbpedia", "forbes"], 1, 0.5)
+        ]
+
+    def test_two_records_of_one_source_are_one_source_of_support(self, tmp_path):
+        # dbpedia states the value in two records; forbes' broad label maps to it. The cell counts sources
+        # (1 of 2 agree), so the option's support and share do too, not the 2 agreeing records.
+        cell = _mapped_cell(
+            tmp_path,
+            TELECOM,
+            [
+                ("dbpedia", TELECOM, TELECOM, 0.5),
+                ("dbpedia", TELECOM, TELECOM, 0.4),
+                ("forbes", "Telecommunication", TELECOM, 0.1),
+            ],
+        )
+        assert (cell.support, cell.n_sources) == (1, 2)
+        opts = options_for(cell)
+        assert [(o.sources, o.record_ids, o.support, o.share) for o in opts] == [
+            (["dbpedia", "forbes"], ["r0", "r1", "r2"], 1, 0.5)
+        ]
+        assert evidence_for(cell, opts).startswith("1 of 2 sources agree with the selected value.")
+
+    def test_a_source_that_maps_to_another_value_is_its_own_option(self, tmp_path):
+        cell = _mapped_cell(
+            tmp_path,
+            "Banks",
+            [("forbes", "Banks", "Banks", 0.9), ("dbpedia", "Finance", "Diversified Financials", 0.3)],
+        )
+        assert [(o.value, o.sources, o.support, o.is_selected) for o in options_for(cell)] == [
+            ("Banks", ["forbes"], 1, True),
+            ("Diversified Financials", ["dbpedia"], 0, False),
+        ]
+
+    def test_labels_that_map_to_one_value_make_one_option(self, tmp_path):
+        cell = _mapped_cell(
+            tmp_path,
+            TELECOM,
+            [("dbpedia", "Telecommunication", TELECOM, 0.4), ("forbes", "Telecom", TELECOM, 0.2)],
+        )
+        assert [(o.value, o.sources, o.support) for o in options_for(cell)] == [
+            (TELECOM, ["dbpedia", "forbes"], 0)
+        ]
+
+    def test_a_weak_label_is_still_a_value_the_sources_give_in_the_evidence(self, tmp_path):
+        # A weak option that does not back the selected value still counts among the values sources give
+        cell = _mapped_cell(
+            tmp_path,
+            "Banks",
+            [("forbes", "Banks", "Banks", 0.9), ("dbpedia", "Finance", "Diversified Financials", 0.3)],
+        )
+        assert evidence_for(cell, options_for(cell)) == (
+            "1 of 2 sources agree with the selected value. Sources give 2 different values."
+        )
+
+    def test_evidence_says_a_broad_label_maps_to_the_value_and_is_not_agreement(self, tmp_path):
+        cell = _mapped_cell(tmp_path, TELECOM, [("dbpedia", "Telecommunication", TELECOM, 0.1132)])
+        # Without the opening "The only source gives a different value.", which the note then contradicts
+        assert evidence_for(cell, options_for(cell)) == (
+            "dbpedia's label 'Telecommunication' is broad; fusion maps it to this industry, "
+            "so it doesn't count as agreement. "
+            "Only one source provides this value, so it cannot be cross-checked."
+        )
+
+    def test_evidence_counts_agreement_from_the_sources_that_state_the_value(self, tmp_path):
+        cell = _mapped_cell(
+            tmp_path,
+            TELECOM,
+            [("dbpedia", "Telecommunication", TELECOM, 0.1), ("forbes", TELECOM, TELECOM, 0.6)],
+        )
+        assert evidence_for(cell, options_for(cell)) == (
+            "1 of 2 sources agree with the selected value. "
+            "dbpedia's label 'Telecommunication' is broad; fusion maps it to this industry, "
+            "so it doesn't count as agreement."
+        )
+
+    def test_evidence_names_each_source_label_once(self, tmp_path):
+        cell = _mapped_cell(
+            tmp_path,
+            TELECOM,
+            [
+                ("dbpedia", "Telecommunication", TELECOM, 0.4),
+                ("dbpedia", "Telecommunication", TELECOM, 0.3),  # a second record with the same label
+                ("forbes", "Telecom", TELECOM, 0.2),
+            ],
+        )
+        assert evidence_for(cell, options_for(cell)) == (
+            "0 of 2 sources agree with the selected value. "
+            "dbpedia's label 'Telecommunication' and forbes's label 'Telecom' are broad; "
+            "fusion maps them to this industry, so they don't count as agreement."
+        )
+
+    def test_evidence_lists_at_most_three_labels(self, tmp_path):
+        rows = [(f"s{i}", f"Label {i}", TELECOM, 0.5) for i in range(1, 5)]
+        cell = _mapped_cell(tmp_path, TELECOM, rows)
+        assert evidence_for(cell, options_for(cell)).endswith(
+            "s1's label 'Label 1', s2's label 'Label 2', s3's label 'Label 3' and 1 more are broad; "
+            "fusion maps them to this industry, so they don't count as agreement."
+        )
+
+    def test_a_source_that_already_gives_the_name_is_not_mentioned(self, tmp_path):
+        cell = _mapped_cell(
+            tmp_path,
+            "Banks",
+            [("forbes", "Banks", "Banks", 0.9), ("dbpedia", "Finance", "Diversified Financials", 0.3)],
+        )
+        # Finance maps elsewhere and does not back Banks; Banks needs no mapping
+        assert "broad" not in evidence_for(cell, options_for(cell))
+
+    def test_a_row_without_a_fusion_value_reads_as_before(self, tmp_path):
+        cell = _mapped_cell(tmp_path, "Software", [("dbpedia", "Software", "", 0.8)])
+        assert evidence_for(cell, options_for(cell)) == (
+            "The only source agrees with the selected value. "
+            "Only one source provides this value, so it cannot be cross-checked."
+        )

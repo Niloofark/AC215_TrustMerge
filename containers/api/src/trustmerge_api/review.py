@@ -72,30 +72,42 @@ class Option:
 
 
 def options_for(cell: Cell) -> list[Option]:
-    """Group the candidates of a cell into distinct values (equal under the attribute rule)."""
+    """Group the candidates of a cell into distinct values (equal under the attribute rule).
+
+    Candidates group by the value fusion compared, so a source whose broad label maps to the value shows
+    behind it. `support` and `share` count only the sources that state the value as it is, in line with
+    the cell's support (one source per record id when a record has none; two records of one source are one
+    source): such a mapped source is credited in `sources`, but it is no agreement."""
     present = [c for c in cell.candidates if not is_missing(c.value)]
     groups: list[list] = []
     for cand in present:
         for group in groups:
-            if values_agree(cell.attribute, group[0].value, cand.value):
+            if values_agree(cell.attribute, group[0].compared, cand.compared):
                 group.append(cand)
                 break
         else:
             groups.append([cand])
 
-    n = len(present)
+    n_sources = len({c.source or c.record_id for c in present})
     options = []
     for group in groups:
         scores = [c.score for c in group if c.score is not None]
-        selected = values_agree(cell.attribute, group[0].value, cell.fused_value)
+        selected = values_agree(cell.attribute, group[0].compared, cell.fused_value)
+        support = len(
+            {
+                c.source or c.record_id
+                for c in group
+                if values_agree(cell.attribute, c.value, group[0].compared)
+            }
+        )
         options.append(
             Option(
                 # The selected option shows the fused text, so accepting it keeps the fused value.
-                value=cell.fused_value if selected else group[0].value,
+                value=cell.fused_value if selected else group[0].compared,
                 sources=sorted({c.source for c in group}),
                 record_ids=[c.record_id for c in group],
-                support=len(group),
-                share=round(len(group) / n, 4) if n else 0.0,
+                support=support,
+                share=round(support / n_sources, 4) if n_sources else 0.0,
                 score=max(scores) if scores else None,
                 is_selected=selected,
             )
@@ -106,13 +118,37 @@ def options_for(cell: Cell) -> list[Option]:
         # no source gives it whole (OptionOut.sources tells clients how to show it).
         backers = []
         if cell.attribute == "keypeople":
-            credited = backing(cell.attribute, [c.value for c in present], cell.fused_value)
+            credited = backing(cell.attribute, [c.compared for c in present], cell.fused_value)
             backers = [c for c, ok in zip(present, credited, strict=True) if ok]
         sources = sorted({c.source for c in backers})
         record_ids = [c.record_id for c in backers]
         options.append(Option(cell.fused_value, sources, record_ids, 0, 0.0, None, True))
     options.sort(key=lambda o: (not o.is_selected, -(o.score or 0.0), -o.support))
     return options
+
+
+def broad_labels_note(cell: Cell) -> str | None:
+    """Says which source labels fusion mapped to the selected value without counting them as agreement.
+
+    A candidate whose own label does not agree with the selected value but whose compared value does:
+    once per source and label, at most three listed; None when there is none."""
+    seen: dict[tuple[str, str], None] = {}
+    for c in cell.candidates:
+        if is_missing(c.value) or values_agree(cell.attribute, c.value, cell.fused_value):
+            continue
+        if values_agree(cell.attribute, c.compared, cell.fused_value):
+            seen[(c.source or c.record_id, c.value)] = None
+    labels = [f"{source}'s label '{value}'" for source, value in sorted(seen)]
+    if not labels:
+        return None
+    one = len(labels) == 1
+    if len(labels) > 3:
+        labels = [*labels[:3], f"{len(labels) - 3} more"]
+    names = labels[0] if one else f"{', '.join(labels[:-1])} and {labels[-1]}"
+    return (
+        f"{names} {'is' if one else 'are'} broad; fusion maps {'it' if one else 'them'} to this "
+        f"{cell.attribute}, so {'it doesn' if one else 'they don'}'t count as agreement."
+    )
 
 
 def evidence_for(cell: Cell, options: list[Option]) -> str:
@@ -123,21 +159,35 @@ def evidence_for(cell: Cell, options: list[Option]) -> str:
         provide = "1 source provides" if cell.n_sources == 1 else f"{cell.n_sources} sources provide"
         return f"{provide} a value, but the fusion step selected none."
 
+    broad = broad_labels_note(cell)
     if cell.n_sources == 1:
-        parts = [
-            "The only source agrees with the selected value."
-            if cell.support
-            else "The only source gives a different value."
-        ]
+        # A broad label the selected value is mapped from is the source's own value, so "gives a different
+        # value" would contradict the note that follows.
+        parts = []
+        if cell.support:
+            parts.append("The only source agrees with the selected value.")
+        elif not broad:
+            parts.append("The only source gives a different value.")
     else:
         parts = [f"{cell.support} of {cell.n_sources} sources agree with the selected value."]
-    combined = next((o for o in options if o.is_selected and not o.support and o.sources), None)
+    if broad:
+        parts.append(broad)
+    combined = next(
+        (
+            o
+            for o in options
+            if cell.attribute == "keypeople" and o.is_selected and not o.support and o.sources
+        ),
+        None,
+    )
     if cell.support == 0 and combined:
         n = len(combined.sources)
         parts.append(f"No single source gives this list; it combines the names of {n} sources.")
-    elif cell.support == 0:
+    elif cell.support == 0 and not broad:
         parts.append("The selected value does not appear in any source.")
-    distinct = [o for o in options if o.support > 0]
+    # A value some source gives: an option backed by a source, apart from a combined key-people list. A
+    # mapped option with no support of its own (a weak label) is still a value that source gave.
+    distinct = [o for o in options if o is not combined and (o.support > 0 or o.sources)]
     if len(distinct) > 1:
         if cell.attribute in {"assets", "revenue"}:
             numbers = [n for n in (to_number(o.value) for o in distinct) if n]

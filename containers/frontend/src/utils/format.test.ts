@@ -39,6 +39,29 @@ describe("formatValue", () => {
     expect(rawIfDifferent("assets", "3124900000000")).toBe("3,124,900,000,000");
     expect(rawIfDifferent("city", "Beijing")).toBeUndefined();
   });
+
+  it("shows a JSON list of names as the names joined with commas", () => {
+    expect(formatValue("keypeople", '["Raphael Bemporad"]')).toBe("Raphael Bemporad");
+    expect(formatValue("keypeople", '["Samuel Smith (watchmaker)", "Candace Bradshaw"]')).toBe(
+      "Samuel Smith (watchmaker), Candace Bradshaw",
+    );
+  });
+
+  it("leaves anything that is not a JSON list of strings as it is", () => {
+    for (const raw of ["Raphael Bemporad", "[not json", '{"a": "b"}', "[1, 2]", '["a", 2]', "[]", ""]) {
+      expect(formatValue("keypeople", raw)).toBe(raw);
+    }
+  });
+
+  it("leaves a JSON-looking value in any other attribute as it is", () => {
+    for (const attribute of ["name", "city", "industry", "country"]) {
+      expect(formatValue(attribute, '["Raphael Bemporad"]')).toBe('["Raphael Bemporad"]');
+    }
+  });
+
+  it("has no full value to offer for a list of names", () => {
+    expect(rawIfDifferent("keypeople", '["Raphael Bemporad"]')).toBeUndefined();
+  });
 });
 
 describe("formatPercent", () => {

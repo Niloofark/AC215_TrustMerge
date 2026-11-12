@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from conftest import cell_id
+from conftest import CANDIDATES, cell_id, write_run
 from trustmerge_api.config import load_settings
 from trustmerge_api.main import create_app
 
@@ -558,6 +558,177 @@ class TestRecordsAndExport:
             for r in csv.DictReader(io.StringIO(client.get("/api/runs/tiny/export.csv").text))
         }
         assert rows["c1"]["city"] == "'=HYPERLINK(1)"
+
+
+TELECOM = "Diversified Telecommunication Services"
+
+
+class TestFusionValue:
+    """A run whose candidates.csv has a `fusion_value` column (the `mapped` run in conftest).
+
+    A weak label shows and is credited behind the mapped value and takes the model's score for it, but it is
+    no agreement: support, agreement confidence and the option's support and share count `value` only."""
+
+    @staticmethod
+    def industry(client: TestClient, entity: str) -> dict:
+        cid = cell_id(client, "mapped", entity, "industry")
+        return client.get(f"/api/runs/mapped/cells/{cid}").json()
+
+    @staticmethod
+    def export(client: TestClient) -> dict[str, dict]:
+        text = client.get("/api/runs/mapped/export.csv").text
+        return {r["cluster_id"]: r for r in csv.DictReader(io.StringIO(text))}
+
+    def test_a_weak_industry_label_shows_behind_the_mapped_value_and_takes_the_model_score(
+        self, client, mapped_run
+    ):
+        cell = self.industry(client, "A-Mobile")
+        assert (cell["fused_value"], cell["support"], cell["n_sources"]) == (TELECOM, 0, 1)
+        assert (cell["confidence"], cell["confidence_source"]) == (0.1132, "model")
+        assert [
+            (o["value"], o["sources"], o["support"], o["share"], o["score"], o["is_selected"])
+            for o in cell["options"]
+        ] == [(TELECOM, ["dbpedia"], 0, 0.0, 0.1132, True)]
+        assert cell["evidence"] == (
+            "dbpedia's label 'Telecommunication' is broad; fusion maps it to this industry, "
+            "so it doesn't count as agreement. "
+            "Only one source provides this value, so it cannot be cross-checked."
+        )
+
+    def test_candidates_keep_the_source_s_own_label_and_the_same_fields(self, client, mapped_run):
+        cell = self.industry(client, "A-Mobile")
+        assert cell["candidates"] == [
+            {"record_id": "r1", "source": "dbpedia", "value": "Telecommunication", "score": 0.1132}
+        ]
+
+    def test_the_queue_no_longer_opens_on_unbacked_industries(self, client, mapped_run):
+        page = client.get("/api/runs/mapped/cells", params={"attribute": "industry"}).json()
+        # 0.75 default threshold: A-Mobile 0.1132 and Telco 0.4 need review; Plainco 0.8 and Bankco 0.9 do not
+        assert [(i["entity_name"], i["confidence"]) for i in page["items"]] == [
+            ("A-Mobile", 0.1132),
+            ("Telco", 0.4),
+        ]
+
+    def test_weak_labels_that_map_to_one_value_are_one_option_credited_to_two_sources(
+        self, client, mapped_run
+    ):
+        cell = self.industry(client, "Telco")
+        assert [(o["value"], o["sources"], o["support"]) for o in cell["options"]] == [
+            (TELECOM, ["dbpedia", "forbes"], 0)
+        ]
+        assert (cell["support"], cell["n_sources"], cell["confidence"]) == (0, 2, 0.4)
+        assert cell["evidence"] == (
+            "0 of 2 sources agree with the selected value. "
+            "dbpedia's label 'Telecommunication' and forbes's label 'Telecom' are broad; "
+            "fusion maps them to this industry, so they don't count as agreement."
+        )
+
+    def test_a_source_that_maps_to_another_value_stays_a_separate_option(self, client, mapped_run):
+        cell = self.industry(client, "Bankco")
+        assert [(o["value"], o["sources"], o["support"], o["is_selected"]) for o in cell["options"]] == [
+            ("Banks", ["forbes"], 1, True),
+            ("Diversified Financials", ["dbpedia"], 0, False),
+        ]
+        assert (cell["confidence"], cell["evidence"]) == (
+            0.9,
+            "1 of 2 sources agree with the selected value. Sources give 2 different values.",
+        )
+
+    def test_an_unmapped_industry_is_unchanged(self, client, mapped_run):
+        cell = self.industry(client, "Plainco")
+        assert (cell["support"], cell["n_sources"], cell["confidence"]) == (1, 1, 0.8)
+        assert [(o["value"], o["sources"]) for o in cell["options"]] == [("Software", ["dbpedia"])]
+        assert cell["evidence"] == (
+            "The only source agrees with the selected value. "
+            "Only one source provides this value, so it cannot be cross-checked."
+        )
+
+    def test_accepting_the_fused_value_works_and_credits_the_source(self, client, mapped_run):
+        cid = cell_id(client, "mapped", "A-Mobile", "industry")
+        post = lambda body: client.post(  # noqa: E731
+            "/api/runs/mapped/decisions", json={"cell_id": cid, "action": "accept", **body}
+        )
+        assert post({}).json()["value"] == TELECOM
+        assert post({"value": TELECOM}).status_code == 201
+        detail = self.industry(client, "A-Mobile")
+        assert (detail["final_status"], detail["final_value"]) == ("reviewer_accepted", TELECOM)
+        assert detail["final_sources"] == ["dbpedia"]
+
+    def test_a_source_label_is_not_an_accept_value_but_can_be_typed_as_an_edit(self, client, mapped_run):
+        cid = cell_id(client, "mapped", "A-Mobile", "industry")
+        post = lambda action: client.post(  # noqa: E731
+            "/api/runs/mapped/decisions",
+            json={"cell_id": cid, "action": action, "value": "Telecommunication"},
+        )
+        refused = post("accept")
+        assert refused.status_code == 422
+        assert "maps to another value" in refused.json()["detail"]
+        assert post("edit").status_code == 201
+        detail = self.industry(client, "A-Mobile")
+        assert (detail["final_status"], detail["final_value"]) == ("reviewer_edited", "Telecommunication")
+        assert detail["final_sources"] == []
+        row = self.export(client)["m1"]
+        assert (row["industry"], row["industry_confidence"], row["industry_sources"]) == (
+            "Telecommunication",
+            "",
+            "reviewer",
+        )
+
+    def test_the_cell_detail_and_export_credit_the_sources_that_back_the_value(self, client, mapped_run):
+        assert self.industry(client, "A-Mobile")["final_sources"] == ["dbpedia"]
+        assert self.industry(client, "Telco")["final_sources"] == ["dbpedia", "forbes"]
+        assert self.industry(client, "Bankco")["final_sources"] == ["forbes"]
+        rows = self.export(client)
+        exported = [
+            (rows[c]["industry"], rows[c]["industry_confidence"], rows[c]["industry_sources"])
+            for c in ("m1", "m2", "m3", "m4")
+        ]
+        assert exported == [
+            (TELECOM, "0.1132", "r1"),
+            ("Banks", "0.9000", "r2"),
+            ("Software", "0.8000", "r4"),
+            (TELECOM, "0.4000", "r5|r6"),
+        ]
+        assert rows["m1"]["industry_status"] == "needs_review"
+
+    def test_an_agreement_scored_run_does_not_count_a_weak_label(self, client, weak_run):
+        """No `score` column: mapping must not raise confidence or auto-accept a cell."""
+        items = {
+            i["entity_name"]: i
+            for i in client.get(
+                "/api/runs/weak/cells", params={"status": "all", "attribute": "industry"}
+            ).json()["items"]
+        }
+        both, weak_only = items["Clinic Co"], items["Dental Co"]
+        assert (both["support"], both["n_sources"], both["confidence"]) == (1, 2, 0.5)
+        assert (weak_only["support"], weak_only["n_sources"], weak_only["confidence"]) == (0, 1, 0.3333)
+        assert {both["confidence_source"], weak_only["confidence_source"]} == {"agreement"}
+        assert {both["auto_status"], weak_only["auto_status"]} == {"needs_review"}  # at the 0.75 default
+        assert [(o["sources"], o["support"], o["share"]) for o in both["options"]] == [
+            (["dbpedia", "forbes"], 1, 0.5)
+        ]
+        assert both["evidence"] == (
+            "1 of 2 sources agree with the selected value. "
+            "dbpedia's label 'Health care' is broad; fusion maps it to this industry, "
+            "so it doesn't count as agreement."
+        )
+        counts = client.get("/api/runs/weak").json()["per_attribute"]
+        assert next(a for a in counts if a["attribute"] == "industry")["auto_accepted"] == 0
+
+    @pytest.mark.parametrize("fill", ["copy", "empty"])
+    def test_a_column_that_adds_nothing_leaves_every_response_unchanged(self, client, runs_dir, fill):
+        """The same rows with an all-equal or all-empty `fusion_value` give the same queue and export."""
+        lines = CANDIDATES.strip().split("\n")
+        column = ["fusion_value"] + [line.split(",")[4] if fill == "copy" else "" for line in lines[1:]]
+        with_column = "\n".join(f"{a},{b}" for a, b in zip(lines, column, strict=True)) + "\n"
+        write_run(runs_dir, run_id="tiny_fv", candidates=with_column)
+
+        def cells(run_id):
+            params = {"status": "all", "limit": 500}
+            return client.get(f"/api/runs/{run_id}/cells", params=params).json()["items"]
+
+        assert cells("tiny_fv") == cells("tiny")
+        assert client.get("/api/runs/tiny_fv/export.csv").text == client.get("/api/runs/tiny/export.csv").text
 
 
 class TestSourcePreview:

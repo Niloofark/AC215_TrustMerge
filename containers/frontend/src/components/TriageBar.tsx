@@ -12,7 +12,7 @@ export function TriageBar({ counts }: { counts: Counts }) {
     <dl className="triage-stats">
       <Stat tone="auto" label="Auto-accepted" value={counts.auto_accepted} total={total} />
       <Stat tone="review" label="Needs review" value={counts.needs_review} total={total} />
-      <Stat tone="unresolved" label="Unresolved" value={counts.unresolved} total={total} />
+      <Stat tone="unresolved" label="No source value" value={counts.unresolved} total={total} />
     </dl>
   );
 }

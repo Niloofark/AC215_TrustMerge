@@ -11,7 +11,8 @@ export type Tone = "auto" | "review" | "unresolved" | "reviewer";
 export const STATUS_INFO: Record<Status, { label: string; tone: Tone; mark: string }> = {
   auto_accepted: { label: "Auto-accepted", tone: "auto", mark: "" },
   needs_review: { label: "Needs review", tone: "review", mark: "" },
-  unresolved: { label: "Unresolved", tone: "unresolved", mark: "" },
+  // The API's `unresolved` status means no source gives a value; a reviewer's own "unresolved" decision keeps its name.
+  unresolved: { label: "No source value", tone: "unresolved", mark: "" },
   reviewer_accepted: { label: "Accepted by reviewer", tone: "reviewer", mark: "✓" },
   reviewer_edited: { label: "Edited by reviewer", tone: "reviewer", mark: "✎" },
   reviewer_unresolved: { label: "Marked unresolved by reviewer", tone: "reviewer", mark: "✕" },
@@ -32,7 +33,7 @@ export function actionLabel(action: DecisionOut["action"]): string {
 const FUSION_DECISION_LABELS: Record<DecisionOut["fusion_decision"], string> = {
   accept: "auto-accepted",
   review: "needed review",
-  unresolved: "unresolved",
+  unresolved: "had no source value",
 };
 
 /** The run's own label for a value when a reviewer acted on it. */

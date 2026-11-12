@@ -53,6 +53,50 @@ c2,country,r5,dbpedia,Deutschland
 """
 
 
+# A run whose candidates.csv has the fusion-side columns (`score`, `fusion_value`). Fusion keeps an ambiguous
+# ("weak") industry label in `value`, so that it does not count as agreement, and the GICS name it compared in
+# `fusion_value`. Support and agreement use `value`; the model score, options and provenance use that.
+#   m1 industry  dbpedia "Telecommunication" maps to Diversified Telecommunication Services, score 0.1132
+#                support 0 of 1 (a weak label is no agreement); confidence 0.1132, the model's score for it
+#   m2 industry  forbes "Banks" (own name), dbpedia "Finance" (maps to Diversified Financials); fused Banks
+#                support 1 of 2, confidence 0.9; options: Banks [forbes], Diversified Financials [dbpedia]
+#   m3 industry  dbpedia "Software" with an empty fusion_value (not mapped); fused Software, confidence 0.8
+#   m4 industry  dbpedia "Telecommunication" and forbes "Telecom" both map to Diversified Telecommunication
+#                Services; support 0 of 2, confidence = the highest score among them, 0.4
+MAPPED_FUSED = """_id,name,founded,country,city,industry,assets,revenue,keypeople
+m1,A-Mobile,,,,Diversified Telecommunication Services,,,
+m2,Bankco,,,,Banks,,,
+m3,Plainco,,,,Software,,,
+m4,Telco,,,,Diversified Telecommunication Services,,,
+"""
+
+MAPPED_CANDIDATES = """cluster_id,attribute,record_id,source,value,score,fusion_value
+m1,industry,r1,dbpedia,Telecommunication,0.1132,Diversified Telecommunication Services
+m2,industry,r2,forbes,Banks,0.9,Banks
+m2,industry,r3,dbpedia,Finance,0.3,Diversified Financials
+m3,industry,r4,dbpedia,Software,0.8,
+m4,industry,r5,dbpedia,Telecommunication,0.4,Diversified Telecommunication Services
+m4,industry,r6,forbes,Telecom,0.2,Diversified Telecommunication Services
+"""
+
+
+# The same columns without `score`: the API scores a run like this by source agreement, as it did before the
+# column existed, so a weak label still does not count.
+#   w1 industry  dbpedia "Health care" (weak), forbes "Health Care Providers & Services"; 1 of 2 -> 0.5
+#                (counting the weak label would give 2 of 2 -> 0.75 and auto-accept it at 0.75)
+#   w2 industry  dbpedia "Health care" (weak) only; 0 of 1 -> 0.3333
+WEAK_FUSED = """_id,name,industry
+w1,Clinic Co,Health Care Providers & Services
+w2,Dental Co,Health Care Providers & Services
+"""
+
+WEAK_CANDIDATES = """cluster_id,attribute,record_id,source,value,fusion_value
+w1,industry,r1,dbpedia,Health care,Health Care Providers & Services
+w1,industry,r2,forbes,Health Care Providers & Services,Health Care Providers & Services
+w2,industry,r3,dbpedia,Health care,Health Care Providers & Services
+"""
+
+
 def write_run(
     base: Path,
     run_id: str = "tiny",
@@ -106,3 +150,17 @@ def cell_id(client: TestClient, run_id: str, entity: str, attribute: str) -> str
     ).json()
     assert page["total"] == 1, page
     return page["items"][0]["cell_id"]
+
+
+@pytest.fixture
+def mapped_run(runs_dir: Path) -> str:
+    """Writes the `mapped` run (see MAPPED_CANDIDATES) next to `tiny` and returns its id."""
+    write_run(runs_dir, run_id="mapped", fused=MAPPED_FUSED, candidates=MAPPED_CANDIDATES)
+    return "mapped"
+
+
+@pytest.fixture
+def weak_run(runs_dir: Path) -> str:
+    """Writes the `weak` run (see WEAK_CANDIDATES), scored by agreement, and returns its id."""
+    write_run(runs_dir, run_id="weak", fused=WEAK_FUSED, candidates=WEAK_CANDIDATES)
+    return "weak"
