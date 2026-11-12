@@ -532,10 +532,13 @@ export interface components {
             record_ids: string[];
             /**
              * Support
-             * @description Candidates that give this value; 0 for a value no source gives.
+             * @description Distinct sources whose own value agrees with this one, counted like the cell's `support` (two records of one source are one source); 0 for a value no source gives. A source credited in `sources` through a broad label is not counted.
              */
             support: number;
-            /** Share */
+            /**
+             * Share
+             * @description `support` divided by the cell's `n_sources`.
+             */
             share: number;
             /** Score */
             score: number | null;

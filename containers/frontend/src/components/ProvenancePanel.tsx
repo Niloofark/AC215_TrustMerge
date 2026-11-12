@@ -1,4 +1,4 @@
-import { api } from "../api/client";
+import { api, type Cell, type Option } from "../api/client";
 import {
   formatConfidence,
   formatDateTime,
@@ -20,6 +20,18 @@ type Props = {
   threshold?: number;
   titleOf: (attribute: string) => string;
 };
+
+/** "dbpedia, forbes: 1 of 2 sources, score 0.60": who gives the value, how many agree, then the score or share. */
+function sourceLine(cell: Cell, option: Option): string {
+  const agreement = isMixed(cell.attribute, option)
+    ? mixedNote(option, cell.n_sources)
+    : `${agreeingSources(option)} of ${cell.n_sources} ${cell.n_sources === 1 ? "source" : "sources"}`;
+  const strength =
+    option.score !== null
+      ? `score ${option.score.toFixed(2)}`
+      : `${formatPercent(agreeingSources(option), cell.n_sources)} source share`;
+  return `${option.sources.join(", ")}: ${agreement}, ${strength}`;
+}
 
 /** Inline summary with the complete source evidence and decision history on demand. */
 export function ProvenancePanel({ runId, cellId, confidence, threshold, titleOf }: Props) {
@@ -77,14 +89,7 @@ export function ProvenancePanel({ runId, cellId, confidence, threshold, titleOf 
                     ) : isBroadLabel(cell.attribute, option) ? (
                       <>{broadLabelNote(option.sources)}.</>
                     ) : (
-                      <>
-                        {option.sources.join(", ")}:{" "}
-                        {isMixed(cell.attribute, option)
-                          ? mixedNote(option, cell.n_sources)
-                          : `${agreeingSources(option)} of ${cell.n_sources} ${cell.n_sources === 1 ? "source" : "sources"}`}
-                        ,{" "}
-                        {option.score !== null ? `score ${option.score.toFixed(2)}` : `${formatPercent(agreeingSources(option), cell.n_sources)} source share`}
-                      </>
+                      sourceLine(cell, option)
                     )}
                   </p>
                   <ul className="record-ids">

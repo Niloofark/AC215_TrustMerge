@@ -152,8 +152,14 @@ class OptionOut(BaseModel):
         )
     )
     record_ids: list[str] = Field(description="Records behind `sources`.")
-    support: int = Field(description="Candidates that give this value; 0 for a value no source gives.")
-    share: float
+    support: int = Field(
+        description=(
+            "Distinct sources whose own value agrees with this one, counted like the cell's `support` "
+            "(two records of one source are one source); 0 for a value no source gives. A source "
+            "credited in `sources` through a broad label is not counted."
+        )
+    )
+    share: float = Field(description="`support` divided by the cell's `n_sources`.")
     score: float | None
     is_selected: bool
 

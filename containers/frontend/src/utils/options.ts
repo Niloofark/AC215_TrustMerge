@@ -23,8 +23,8 @@ export function isBroadLabel(attribute: string, option: OptionSources): boolean 
 }
 
 /**
- * The sources whose own label agrees with the option. `support` counts the candidates that state the
- * value as it is, and a source may have several candidates, so it is capped at the credited sources.
+ * The sources whose own label agrees with the option. The API's `support` already counts distinct
+ * sources, not records; the cap at the credited sources is only a defensive clamp.
  */
 export function agreeingSources(option: OptionSources): number {
   return Math.min(option.support, option.sources.length);

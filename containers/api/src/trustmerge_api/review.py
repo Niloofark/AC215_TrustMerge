@@ -75,8 +75,9 @@ def options_for(cell: Cell) -> list[Option]:
     """Group the candidates of a cell into distinct values (equal under the attribute rule).
 
     Candidates group by the value fusion compared, so a source whose broad label maps to the value shows
-    behind it. `support` and `share` count only the candidates that state the value as it is, in line with
-    the cell's support: such a mapped source is credited in `sources`, but it is no agreement."""
+    behind it. `support` and `share` count only the sources that state the value as it is, in line with
+    the cell's support (one source per record id when a record has none; two records of one source are one
+    source): such a mapped source is credited in `sources`, but it is no agreement."""
     present = [c for c in cell.candidates if not is_missing(c.value)]
     groups: list[list] = []
     for cand in present:
@@ -87,12 +88,18 @@ def options_for(cell: Cell) -> list[Option]:
         else:
             groups.append([cand])
 
-    n = len(present)
+    n_sources = len({c.source or c.record_id for c in present})
     options = []
     for group in groups:
         scores = [c.score for c in group if c.score is not None]
         selected = values_agree(cell.attribute, group[0].compared, cell.fused_value)
-        support = sum(values_agree(cell.attribute, c.value, group[0].compared) for c in group)
+        support = len(
+            {
+                c.source or c.record_id
+                for c in group
+                if values_agree(cell.attribute, c.value, group[0].compared)
+            }
+        )
         options.append(
             Option(
                 # The selected option shows the fused text, so accepting it keeps the fused value.
@@ -100,7 +107,7 @@ def options_for(cell: Cell) -> list[Option]:
                 sources=sorted({c.source for c in group}),
                 record_ids=[c.record_id for c in group],
                 support=support,
-                share=round(support / n, 4) if n else 0.0,
+                share=round(support / n_sources, 4) if n_sources else 0.0,
                 score=max(scores) if scores else None,
                 is_selected=selected,
             )

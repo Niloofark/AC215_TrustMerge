@@ -83,6 +83,26 @@ class TestOptions:
             pytest.approx(2 / 3, abs=1e-4),
         ]
 
+    def test_one_record_per_source_counts_each_source_once(self):
+        opts = options_for(_cell("industry", "Banks", [("forbes", "Banks"), ("dbpedia", "Banks")]))
+        assert [(o.sources, o.support, o.share) for o in opts] == [(["dbpedia", "forbes"], 2, 1.0)]
+
+    def test_records_of_one_source_are_one_source_of_support(self):
+        cell = _cell(
+            "industry", "Banks", [("dbpedia", "Banks"), ("dbpedia", "Banks"), ("forbes", "Insurance")]
+        )
+        assert (cell.support, cell.n_sources) == (1, 2)
+        assert [(o.sources, o.support, o.share) for o in options_for(cell)] == [
+            (["dbpedia"], 1, 0.5),
+            (["forbes"], 1, 0.5),
+        ]
+
+    def test_records_without_a_source_are_each_their_own_source(self):
+        # the cell identifies a record with no source by its record id, and so does the option
+        cell = _cell("industry", "Banks", [("", "Banks"), ("", "Banks")])
+        assert (cell.support, cell.n_sources) == (2, 2)
+        assert [(o.support, o.share) for o in options_for(cell)] == [(2, 1.0)]
+
     def test_selected_option_carries_the_fused_text(self):
         # 1921-05-01 agrees with the fused 1921-01-01 (same year), but accepting must keep the fused text
         opts = options_for(_cell("founded", "1921-01-01", [("dbpedia", "1921-05-01")]))
@@ -209,6 +229,25 @@ class TestMappedIndustry:
         assert [(o.value, o.sources, o.support, o.share) for o in options_for(cell)] == [
             (TELECOM, ["dbpedia", "forbes"], 1, 0.5)
         ]
+
+    def test_two_records_of_one_source_are_one_source_of_support(self, tmp_path):
+        # dbpedia states the value in two records; forbes' broad label maps to it. The cell counts sources
+        # (1 of 2 agree), so the option's support and share do too, not the 2 agreeing records.
+        cell = _mapped_cell(
+            tmp_path,
+            TELECOM,
+            [
+                ("dbpedia", TELECOM, TELECOM, 0.5),
+                ("dbpedia", TELECOM, TELECOM, 0.4),
+                ("forbes", "Telecommunication", TELECOM, 0.1),
+            ],
+        )
+        assert (cell.support, cell.n_sources) == (1, 2)
+        opts = options_for(cell)
+        assert [(o.sources, o.record_ids, o.support, o.share) for o in opts] == [
+            (["dbpedia", "forbes"], ["r0", "r1", "r2"], 1, 0.5)
+        ]
+        assert evidence_for(cell, opts).startswith("1 of 2 sources agree with the selected value.")
 
     def test_a_source_that_maps_to_another_value_is_its_own_option(self, tmp_path):
         cell = _mapped_cell(
