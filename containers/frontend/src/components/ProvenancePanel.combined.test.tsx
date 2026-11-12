@@ -50,6 +50,17 @@ describe("ProvenancePanel combined key people", () => {
     expect(html).not.toContain("100% source share");
     expect(html).toContain("50% source share"); // the single-source option keeps its share
   });
+
+  it("shows the key people as names, not as the JSON list, and calls the fused option Fusion's pick", () => {
+    vi.mocked(useApi).mockReturnValue({ data: smiths, loading: false, reload: vi.fn() });
+    const html = renderToStaticMarkup(
+      <ProvenancePanel runId="people" cellId={smiths.cell_id} confidence={0.25} titleOf={() => "Key People"} />,
+    );
+    expect(html).toContain("Selected: Samuel Smith (watchmaker), Candace Bradshaw");
+    expect(html).toContain('<span class="fused-tag">Fusion&#x27;s pick</span>');
+    expect(html).not.toContain("Fused value");
+    expect(html).not.toContain("[&quot;");
+  });
 });
 
 // A-Mobile: dbpedia's label "Telecommunication" is broad, so fusion maps it to a GICS industry.
@@ -68,7 +79,7 @@ const aMobile: CellDetail = {
   final_status: "needs_review",
   final_value: "Diversified Telecommunication Services",
   final_sources: ["dbpedia"],
-  evidence: "The only source gives a different value.",
+  evidence: "dbpedia's label 'Telecommunication' is broad; fusion maps it to this industry, so it doesn't count as agreement.",
   options: [
     {
       value: "Diversified Telecommunication Services", sources: ["dbpedia"], record_ids: ["d3"],
@@ -103,14 +114,14 @@ describe("ProvenancePanel industry options", () => {
     });
     expect(html).toContain("dbpedia, forbes: 2 of 2 sources,");
     expect(html).toContain("100% source share");
-    expect(html).not.toContain("broad");
+    expect(html).not.toContain("gives a broad label");
   });
 
   it("leaves an option no source gives as it was", () => {
     const html = renderPanel({ ...aMobile, options: [{ ...aMobile.options[0], sources: [], record_ids: [], score: null }] });
     expect(html).toContain(": 0 of 1 source,");
     expect(html).toContain("0% source share");
-    expect(html).not.toContain("broad");
+    expect(html).not.toContain("gives a broad label");
   });
 
   it("says a mixed option has one of two sources in agreement, with the model's score and not a full source share", () => {

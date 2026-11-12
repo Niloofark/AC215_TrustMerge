@@ -24,8 +24,14 @@ export function defaultRun<T extends RunChoice>(runs: T[] | undefined): T | unde
   return pipeline.reduce((newest, run) => (createdTime(run) > createdTime(newest) ? run : newest));
 }
 
-/** Fusion runs share a method name, so the run id tells them apart. */
+/** The run picker's text. A run's method names its kind and time ("Fusion calibrated · … · 09 Nov 22:15 UTC"), so the
+ * run id stays out of it, where it cut the text off; `runTitle` holds the id. */
 export function runLabel(run: RunChoice): string {
   const added = run.added_source ? ` · adds ${run.added_source}${run.started_from === "app" ? " (from the app)" : ""}` : "";
-  return `${run.method} · ${run.run_id}${added}${run.is_sample ? " (sample)" : ""}`;
+  return `${run.method}${added}${run.is_sample ? " (sample)" : ""}`;
+}
+
+/** What shows on hovering a run in the picker: the id that tells two runs of the same method apart. */
+export function runTitle(run: Pick<RunChoice, "run_id">): string {
+  return run.run_id;
 }

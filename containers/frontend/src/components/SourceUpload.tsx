@@ -40,7 +40,7 @@ export function SourceUpload({ onPreview }: { onPreview: (preview: SourcePreview
         }}
         aria-busy={busy}
       >
-        <p id="upload-title">Upload another source</p>
+        <p id="upload-title">Preview another source (CSV)</p>
         <div className="upload-row">
           <label className={`button tiny${busy ? " is-disabled" : ""}`}>
             {busy ? "Reading the file…" : "Choose CSV file"}
@@ -58,7 +58,7 @@ export function SourceUpload({ onPreview }: { onPreview: (preview: SourcePreview
           <span className="hint">or drop a CSV here</span>
         </div>
         <p className="hint" role="status">
-          {busy ? "Reading columns and suggesting mappings…" : "Upload previews do not change the loaded run."}
+          {busy ? "Reading columns and suggesting mappings…" : "Shows how its columns would map to the schema. It does not add the source to this run or start the pipeline."}
         </p>
       </div>
       {error && (

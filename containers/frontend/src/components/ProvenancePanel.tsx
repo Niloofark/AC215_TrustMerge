@@ -81,7 +81,7 @@ export function ProvenancePanel({ runId, cellId, confidence, threshold, titleOf 
                 <li key={option.value} className={option.is_selected ? "is-fused" : undefined}>
                   <p className="prov-value">
                     {formatValue(cell.attribute, option.value)}
-                    {option.is_selected && <span className="fused-tag">Fused value</span>}
+                    {option.is_selected && <span className="fused-tag">Fusion&apos;s pick</span>}
                   </p>
                   <p className="prov-meta">
                     {isCombined(cell.attribute, option) ? (

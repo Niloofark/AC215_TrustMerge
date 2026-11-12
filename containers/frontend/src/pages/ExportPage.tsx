@@ -52,6 +52,7 @@ export function ExportPage() {
             ? `${formatCount(run.n_entities)} records · ${formatCount(run.n_cells)} values · threshold ${activeThreshold === undefined ? "" : formatThreshold(activeThreshold)}`
             : "Loading consolidated records…"}
         </p>
+        {run && <p className="head-method muted">{run.method}</p>}
       </header>
       <div className="panel-body">
         {summary.error && <LoadError what="the run summary" message={summary.error} />}
@@ -69,13 +70,17 @@ export function ExportPage() {
                 <option value="all">All values</option>
                 <option value="review">Needs review</option>
                 <option value="reviewer">Reviewer decisions</option>
-                <option value="unresolved">Unresolved</option>
+                <option value="unresolved">{STATUS_INFO.unresolved.label}</option>
                 <option value="auto">Auto-accepted</option>
               </select>
             </label>
             <span id="highlight-help" className="visually-hidden">Emphasize a status without hiding records.</span>
           </div>
         </div>
+
+        <p className="export-legend muted">
+          Plain: auto-accepted · amber, dashed: needs review · indigo ✓ ✎ ✕: reviewer decision · italic "no value": no source gives one. Click a value to see its sources.
+        </p>
 
         {records.error && <LoadError what="the records" message={records.error} />}
         <div className="table-wrap records-wrap">
@@ -109,9 +114,6 @@ export function ExportPage() {
         {records.data && (
           <Pager offset={offset} limit={PAGE_SIZE} total={records.data.total} onChange={setOffset} />
         )}
-        <p className="export-legend muted">
-          Click a value to see its sources. Amber, dashed: needs review · indigo ✓ ✎ ✕: reviewer decision · italic: unresolved
-        </p>
 
         <div className="export-bottom">
           {openCellId ? (
@@ -136,6 +138,12 @@ export function ExportPage() {
             <a className="button block" href={decisionLogUrl(runId)} download>
               Download decision log
             </a>
+            <p className="hint">
+              {activeThreshold === undefined
+                ? "One row per company: each attribute's value, status, confidence and source records."
+                : `One row per company: each attribute's value, status, confidence and source records, at threshold ${formatThreshold(activeThreshold)}.`}{" "}
+              (In the CSV, status unresolved means no source gives a value.)
+            </p>
           </div>
         </div>
       </div>
@@ -162,11 +170,11 @@ function RecordRow({ record, attributes, highlight, selectedCellId, onOpen }: Ro
               className={`value tone-${info.tone}${dimmed ? " is-dimmed" : ""}${selectedCellId === cell.cell_id ? " is-selected" : ""}`}
               aria-pressed={selectedCellId === cell.cell_id}
               aria-controls="provenance-panel"
-              title={`${cell.value || "No value"}\n${info.label}, confidence ${formatConfidence(cell.confidence)}`}
+              title={`${display || "No value"}\n${info.label}, confidence ${formatConfidence(cell.confidence)}`}
               onClick={() => onOpen(cell.cell_id)}
             >
               {info.mark && <span aria-hidden="true">{info.mark}</span>}
-              {display || <span className="value-empty">unresolved</span>}
+              {display || <span className="value-empty">no value</span>}
               <span className="visually-hidden">, {info.label}</span>
             </button>
           </Cell>

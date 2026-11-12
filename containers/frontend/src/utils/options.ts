@@ -55,30 +55,57 @@ export function broadLabelNote(sources: string[]): string {
     : `The labels from ${sources.join(", ")} are broad; fusion maps them to this value, so they don't count as agreement`;
 }
 
+/** "dbpedia", "dbpedia and forbes", "dbpedia, forbes and yahoo". */
+function joinNames(names: string[]): string {
+  return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+}
+
 /**
- * Each source backs a combined list or a mapped broad label without agreeing with it, so it gets
- * no share: 2 of 2 would read as full agreement while its confidence stays low. `note` explains
- * the missing share. A mixed option's share counts only the sources that agree.
+ * How many of the cell's sources give the option, as the text "N of M": the API's `support` (distinct sources that
+ * state the value), at most the cell's sources.
+ */
+export function supportCount(option: OptionSources, nSources: number): string {
+  return `${Math.min(option.support, nSources)} of ${nSources}`;
+}
+
+/**
+ * Each source backs a combined list or a mapped broad label without agreeing with it, so it gets no
+ * count: "2 of 2" would read as full agreement while its confidence stays low. `note` explains the missing
+ * count. A mixed option's count and `share` (the API's `support / n_sources`, passed through) cover only the
+ * sources that agree.
  */
 export function optionBacking(
   attribute: string,
-  option: OptionSources,
+  option: OptionSources & { share: number },
   nSources: number,
-): { label: string; share: number | null; note: string | null } {
+): { label: string; share: number | null; count: string | null; note: string | null } {
   if (isCombined(attribute, option)) {
-    return { label: `combines ${option.sources.join(", ")}`, share: null, note: "No source gives this list whole" };
+    return {
+      label: `merges the ${joinNames(option.sources)} lists`,
+      share: null,
+      count: null,
+      note: "No source gives this list whole",
+    };
   }
   if (isBroadLabel(attribute, option)) {
-    return { label: `${option.sources.join(", ")} · broad label`, share: null, note: broadLabelNote(option.sources) };
+    const labels = joinNames(option.sources.map((source) => `${source}'s`));
+    return {
+      label: `mapped from ${labels} broader ${option.sources.length === 1 ? "label" : "labels"}`,
+      share: null,
+      count: null,
+      note: broadLabelNote(option.sources),
+    };
   }
-  const share = nSources > 0 ? agreeingSources(option) / nSources : 0;
+  const { share } = option;
+  const count = supportCount(option, nSources);
   if (isMixed(attribute, option)) {
     const broad = option.sources.length - agreeingSources(option);
     return {
-      label: `${option.sources.join(", ")} · ${broad} broad ${broad === 1 ? "label" : "labels"}`,
+      label: `${option.sources.join(", ")} · ${broad} via ${broad === 1 ? "a broader label" : "broader labels"}`,
       share,
+      count,
       note: mixedNote(option, nSources),
     };
   }
-  return { label: option.sources.join(", ") || "no source", share, note: null };
+  return { label: option.sources.join(", ") || "no source", share, count, note: null };
 }

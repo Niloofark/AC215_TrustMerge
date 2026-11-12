@@ -10,6 +10,8 @@ import { useApi, useAttributeTitles, useDebouncedValue, useShortcuts } from "../
 import { clampIndex, lastPageOffset } from "../utils/queue";
 import { nameConflict } from "../utils/review";
 import { loadReviewer, saveReviewer } from "../utils/reviewer";
+import { loadShortcuts, saveShortcuts } from "../utils/shortcuts";
+import { WHAT_IF_HINT, thresholdHint } from "../utils/thresholdHint";
 import {
   THRESHOLD_DEBOUNCE_MS,
   THRESHOLD_MAX,
@@ -80,6 +82,8 @@ export function ReviewPage() {
 
   const [reviewer, setReviewer] = useState(loadReviewer);
   const [saving, setSaving] = useState(false);
+  // Off by default: a stray key would record a decision in the shared log, which has no undo.
+  const [shortcutsOn, setShortcutsOn] = useState(loadShortcuts);
   // While a decision saves or the queue reloads, the list is about to change under the
   // reviewer, so moving and deciding wait until it settles.
   const busy = saving || queue.loading;
@@ -89,7 +93,7 @@ export function ReviewPage() {
       j: () => setIndex(clampIndex(position + 1, items.length)),
       k: () => setIndex(clampIndex(position - 1, items.length)),
     },
-    !busy,
+    shortcutsOn && !busy,
   );
   const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string }>();
 
@@ -136,8 +140,9 @@ export function ReviewPage() {
       <header className="panel-head">
         <h1 id="review-title" className="visually-hidden">Review uncertain cases</h1>
         <p className="head-summary">{run
-          ? `${formatCount(run.counts.pending_review)} of ${formatCount(run.counts.needs_review)} values waiting · ${formatCount(run.counts.reviewed)} reviewed`
+          ? `${formatCount(run.counts.pending_review)} ${run.counts.pending_review === 1 ? "value" : "values"} left to review · ${formatCount(run.counts.reviewed)} reviewed so far`
           : "Review uncertain cases"}</p>
+        {run && <p className="head-method muted">{run.method}</p>}
       </header>
       <div className="panel-body">
         {summary.loading && !run && <p className="notice" role="status">Loading the review queue…</p>}
@@ -146,26 +151,30 @@ export function ReviewPage() {
         {run && (
           <section className="statsbar" aria-label="Review status">
             <TriageBar counts={run.counts} />
-            <div className="threshold">
-              <label htmlFor="threshold">Auto-accept threshold</label>
-              <input
-                id="threshold"
-                type="range"
-                min={THRESHOLD_MIN}
-                max={THRESHOLD_MAX}
-                step={THRESHOLD_STEP}
-                // The browser places the thumb on the nearest 0.01 step (0.957 shows at 0.96); the output and the
-                // counts use the exact value.
-                value={activeThreshold ?? run.default_threshold}
-                onChange={(event) => setThreshold(Number(event.target.value))}
-                title="Values at or above this confidence are accepted without review."
-              />
-              <output htmlFor="threshold">{formatThreshold(activeThreshold ?? run.default_threshold)}</output>
-              {threshold !== undefined && threshold !== run.default_threshold && (
-                <button type="button" className="button small" onClick={resetThreshold}>
-                  Use the run's default ({formatThreshold(run.default_threshold)})
-                </button>
-              )}
+            <div className="threshold-panel">
+              <div className="threshold">
+                <label htmlFor="threshold">Auto-accept threshold</label>
+                <input
+                  id="threshold"
+                  type="range"
+                  min={THRESHOLD_MIN}
+                  max={THRESHOLD_MAX}
+                  step={THRESHOLD_STEP}
+                  // The browser places the thumb on the nearest 0.01 step (0.957 shows at 0.96); the output and the
+                  // counts use the exact value.
+                  value={activeThreshold ?? run.default_threshold}
+                  onChange={(event) => setThreshold(Number(event.target.value))}
+                  title="Values at or above this confidence are accepted without review."
+                />
+                <output htmlFor="threshold">{formatThreshold(activeThreshold ?? run.default_threshold)}</output>
+                {threshold !== undefined && threshold !== run.default_threshold && (
+                  <button type="button" className="button small" onClick={resetThreshold}>
+                    {`Reset to ${formatThreshold(run.default_threshold)}`}
+                  </button>
+                )}
+              </div>
+              <p className="hint">{thresholdHint(run)}</p>
+              <p className="hint">{WHAT_IF_HINT}</p>
             </div>
           </section>
         )}
@@ -173,6 +182,7 @@ export function ReviewPage() {
         <div className="review-body">
           <section className="queue" aria-labelledby="queue-title">
             <h2 id="queue-title" className="label">Queue</h2>
+            <p className="hint">Lowest confidence first. Many of these are wrong matches or source errors: check the record names under each value.</p>
             <div className="queue-filters">
               <label className="field">
                 <span className="visually-hidden">Attribute</span>
@@ -212,7 +222,7 @@ export function ReviewPage() {
                     >
                       <span className="qi-entity">{cell.entity_name}</span>
                       <span className="qi-confidence" title="Confidence">
-                        {formatConfidence(cell.confidence)}
+                        {`conf. ${formatConfidence(cell.confidence)}`}
                       </span>
                       <span className="qi-detail">
                         {possibleWrongMatch
@@ -253,6 +263,7 @@ export function ReviewPage() {
                 sourceOrder={sourceOrder}
                 threshold={settledThreshold}
                 saving={busy}
+                shortcuts={shortcutsOn}
                 onDecide={decide}
               />
             ) : (
@@ -274,7 +285,7 @@ export function ReviewPage() {
           </section>
         </div>
         <footer className="review-foot">
-          <p>Every decision is logged with the fused value it replaces, the run's own label, and the reviewer.</p>
+          <p>Each decision is saved immediately to the shared decision log with your name, the value it replaces and what the pipeline had decided. It can't be undone here.</p>
           <label className="field reviewer">
             <span>Reviewer</span>
             <input
@@ -290,6 +301,17 @@ export function ReviewPage() {
           </label>
           <details className="shortcuts">
             <summary>Keyboard shortcuts</summary>
+            <label className="checkbox">
+              <input
+                type="checkbox"
+                checked={shortcutsOn}
+                onChange={(event) => {
+                  setShortcutsOn(event.target.checked);
+                  saveShortcuts(event.target.checked);
+                }}
+              />
+              <span>Use keyboard shortcuts</span>
+            </label>
             <p>
               Keys: <kbd>j</kbd> <kbd>k</kbd> move, <kbd>1</kbd>–<kbd>9</kbd> choose a value, <kbd>0</kbd> choose None supported, <kbd>a</kbd> accept,{" "}
               <kbd>e</kbd> edit, <kbd>u</kbd> mark unresolved.

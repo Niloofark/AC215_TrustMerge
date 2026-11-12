@@ -6,7 +6,7 @@ describe("status mapping", () => {
     expect(STATUS_ORDER.map((status) => STATUS_INFO[status].label)).toEqual([
       "Auto-accepted",
       "Needs review",
-      "Unresolved",
+      "No source value",
       "Accepted by reviewer",
       "Edited by reviewer",
       "Marked unresolved by reviewer",
@@ -35,6 +35,6 @@ describe("fusionDecisionLabel", () => {
   it("names the run's own label at the time of a review", () => {
     expect(fusionDecisionLabel("accept")).toBe("auto-accepted");
     expect(fusionDecisionLabel("review")).toBe("needed review");
-    expect(fusionDecisionLabel("unresolved")).toBe("unresolved");
+    expect(fusionDecisionLabel("unresolved")).toBe("had no source value");
   });
 });

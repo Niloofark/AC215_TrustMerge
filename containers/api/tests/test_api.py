@@ -590,7 +590,6 @@ class TestFusionValue:
             for o in cell["options"]
         ] == [(TELECOM, ["dbpedia"], 0, 0.0, 0.1132, True)]
         assert cell["evidence"] == (
-            "The only source gives a different value. "
             "dbpedia's label 'Telecommunication' is broad; fusion maps it to this industry, "
             "so it doesn't count as agreement. "
             "Only one source provides this value, so it cannot be cross-checked."

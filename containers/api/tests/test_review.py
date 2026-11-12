@@ -283,8 +283,8 @@ class TestMappedIndustry:
 
     def test_evidence_says_a_broad_label_maps_to_the_value_and_is_not_agreement(self, tmp_path):
         cell = _mapped_cell(tmp_path, TELECOM, [("dbpedia", "Telecommunication", TELECOM, 0.1132)])
+        # Without the opening "The only source gives a different value.", which the note then contradicts
         assert evidence_for(cell, options_for(cell)) == (
-            "The only source gives a different value. "
             "dbpedia's label 'Telecommunication' is broad; fusion maps it to this industry, "
             "so it doesn't count as agreement. "
             "Only one source provides this value, so it cannot be cross-checked."

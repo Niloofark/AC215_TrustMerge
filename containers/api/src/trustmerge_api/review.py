@@ -159,15 +159,17 @@ def evidence_for(cell: Cell, options: list[Option]) -> str:
         provide = "1 source provides" if cell.n_sources == 1 else f"{cell.n_sources} sources provide"
         return f"{provide} a value, but the fusion step selected none."
 
+    broad = broad_labels_note(cell)
     if cell.n_sources == 1:
-        parts = [
-            "The only source agrees with the selected value."
-            if cell.support
-            else "The only source gives a different value."
-        ]
+        # A broad label the selected value is mapped from is the source's own value, so "gives a different
+        # value" would contradict the note that follows.
+        parts = []
+        if cell.support:
+            parts.append("The only source agrees with the selected value.")
+        elif not broad:
+            parts.append("The only source gives a different value.")
     else:
         parts = [f"{cell.support} of {cell.n_sources} sources agree with the selected value."]
-    broad = broad_labels_note(cell)
     if broad:
         parts.append(broad)
     combined = next(

@@ -2,46 +2,69 @@ import { describe, expect, it } from "vitest";
 import { agreeingSources, isBroadLabel, isCombined, isMixed, optionBacking } from "./options";
 
 describe("optionBacking", () => {
-  it("shows the share of sources that give an option", () => {
-    expect(optionBacking("industry", { sources: ["dbpedia", "forbes"], support: 2 }, 3)).toEqual({
+  it("shows the API's share and how many of the cell's sources give an option", () => {
+    expect(optionBacking("industry", { sources: ["dbpedia", "forbes"], support: 2, share: 2 / 3 }, 3)).toEqual({
       label: "dbpedia, forbes",
       share: 2 / 3,
+      count: "2 of 3",
       note: null,
     });
     // a fused value that no source gives and none is credited for, such as an aggregate
-    expect(optionBacking("industry", { sources: [], support: 0 }, 2)).toEqual({ label: "no source", share: 0, note: null });
-    expect(optionBacking("keypeople", { sources: [], support: 0 }, 2)).toEqual({ label: "no source", share: 0, note: null });
+    expect(optionBacking("industry", { sources: [], support: 0, share: 0 }, 2)).toEqual({
+      label: "no source",
+      share: 0,
+      count: "0 of 2",
+      note: null,
+    });
+    expect(optionBacking("keypeople", { sources: [], support: 0, share: 0 }, 2)).toEqual({
+      label: "no source",
+      share: 0,
+      count: "0 of 2",
+      note: null,
+    });
   });
 
-  it("names the sources of a combined key-people list without a share, since each backs it by construction", () => {
-    expect(optionBacking("keypeople", { sources: ["dbpedia", "fullcontact"], support: 0 }, 2)).toEqual({
-      label: "combines dbpedia, fullcontact",
+  it("takes the share from the API instead of working it out again", () => {
+    expect(optionBacking("industry", { sources: ["dbpedia"], support: 1, share: 0.4 }, 2).share).toBe(0.4);
+  });
+
+  it("names the sources of a combined key-people list without a count, since each backs it by construction", () => {
+    expect(optionBacking("keypeople", { sources: ["dbpedia", "fullcontact"], support: 0, share: 0 }, 2)).toEqual({
+      label: "merges the dbpedia and fullcontact lists",
       share: null,
+      count: null,
       note: "No source gives this list whole",
     });
+    expect(optionBacking("keypeople", { sources: ["dbpedia", "forbes", "fullcontact"], support: 0, share: 0 }, 3).label).toBe(
+      "merges the dbpedia, forbes and fullcontact lists",
+    );
   });
 
-  it("calls a credited source with support 0 on any other attribute a broad label, not a combined list", () => {
-    expect(optionBacking("industry", { sources: ["dbpedia"], support: 0 }, 1)).toEqual({
-      label: "dbpedia · broad label",
+  it("calls a credited source with support 0 on any other attribute a broader label, not a combined list", () => {
+    expect(optionBacking("industry", { sources: ["dbpedia"], support: 0, share: 0 }, 1)).toEqual({
+      label: "mapped from dbpedia's broader label",
       share: null,
+      count: null,
       note: "dbpedia's label is broad; fusion maps it to this value, so it doesn't count as agreement",
     });
-    expect(optionBacking("industry", { sources: ["dbpedia", "forbes"], support: 0 }, 2).note).toBe(
-      "The labels from dbpedia, forbes are broad; fusion maps them to this value, so they don't count as agreement",
-    );
+    expect(optionBacking("industry", { sources: ["dbpedia", "forbes"], support: 0, share: 0 }, 2)).toMatchObject({
+      label: "mapped from dbpedia's and forbes's broader labels",
+      note: "The labels from dbpedia, forbes are broad; fusion maps them to this value, so they don't count as agreement",
+    });
   });
 
   it("says how many sources agree when a broad label shares an option with a source that states the value", () => {
     // dbpedia's "Telecommunication" is mapped; forbes states the GICS name itself, so only forbes agrees
-    expect(optionBacking("industry", { sources: ["dbpedia", "forbes"], support: 1 }, 2)).toEqual({
-      label: "dbpedia, forbes · 1 broad label",
+    expect(optionBacking("industry", { sources: ["dbpedia", "forbes"], support: 1, share: 0.5 }, 2)).toEqual({
+      label: "dbpedia, forbes · 1 via a broader label",
       share: 0.5,
+      count: "1 of 2",
       note: "1 of 2 sources agree; 1 more gives a broad label that fusion maps to this value",
     });
-    expect(optionBacking("industry", { sources: ["dbpedia", "forbes", "yahoo"], support: 1 }, 3)).toEqual({
-      label: "dbpedia, forbes, yahoo · 2 broad labels",
+    expect(optionBacking("industry", { sources: ["dbpedia", "forbes", "yahoo"], support: 1, share: 1 / 3 }, 3)).toEqual({
+      label: "dbpedia, forbes, yahoo · 2 via broader labels",
       share: 1 / 3,
+      count: "1 of 3",
       note: "1 of 3 sources agree; 2 more give broad labels that fusion maps to this value",
     });
   });
@@ -54,14 +77,19 @@ describe("optionBacking", () => {
       [["dbpedia", "forbes"], 3],
       [["dbpedia", "forbes", "yahoo"], 3],
     ] as const) {
-      expect(optionBacking("industry", { sources: [...sources], support: sources.length }, nSources)).toEqual({
+      expect(
+        optionBacking("industry", { sources: [...sources], support: sources.length, share: sources.length / nSources }, nSources),
+      ).toEqual({
         label: sources.join(", "),
         share: sources.length / nSources,
+        count: `${sources.length} of ${nSources}`,
         note: null,
       });
     }
-    // support counts records, so two records of one source must not push the share past 1
-    expect(optionBacking("industry", { sources: ["dbpedia"], support: 2 }, 1).share).toBe(1);
+  });
+
+  it("never counts more sources than the cell has", () => {
+    expect(optionBacking("industry", { sources: ["dbpedia"], support: 2, share: 1 }, 1).count).toBe("1 of 1");
   });
 });
 
