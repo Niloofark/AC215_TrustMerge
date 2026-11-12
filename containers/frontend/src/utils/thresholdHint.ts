@@ -6,17 +6,15 @@ export const WHAT_IF_HINT =
   "Moving the slider is a what-if: the counts, queue and export use it; the saved run does not change.";
 
 /**
- * Where the run's default threshold comes from. The API sends the value but not whether run.json set it; fusion
- * writes one for every run that has model scores, and a run without them takes the API's default.
+ * Where the run's default threshold comes from. The API sends the value but not whether run.json set it, nor the
+ * run's error tolerance (1%, 2% or 5%), so the text states only what holds for every run. Fusion picks a threshold
+ * on its validation companies for the tolerance; that is a validation result, not a guarantee for new values.
  * A threshold of 1 is what fusion writes when no threshold met the run's error tolerance (it accepts nothing).
  */
-export function thresholdHint(run: Pick<RunSummary, "confidence_source" | "default_threshold">): string {
+export function thresholdHint(run: Pick<RunSummary, "default_threshold">): string {
   const value = formatThreshold(run.default_threshold);
   if (run.default_threshold >= 1) {
     return `Run default ${value}: fusion found no threshold that met the run's error tolerance, so the run accepts nothing automatically.`;
   }
-  if (run.confidence_source === "model") {
-    return `Run default ${value}: chosen on validation data so that we are 95% sure at most 5% of auto-accepted values are wrong.`;
-  }
-  return `Default ${value}: the API's default for runs without a calibrated model.`;
+  return `Default ${value}: fusion picks a run's threshold on its validation companies, for the run's error tolerance; a run saved without one uses the API's default. A validation result, not a guarantee.`;
 }

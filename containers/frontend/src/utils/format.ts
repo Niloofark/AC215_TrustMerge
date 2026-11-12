@@ -25,6 +25,9 @@ export function formatMoney(raw: string): string {
   return `${sign}$${size.toLocaleString("en-US")}`;
 }
 
+/** The attribute whose value is a JSON list of names. */
+export const NAME_LIST_ATTRIBUTES = new Set(["keypeople"]);
+
 /** A value that is a JSON list of strings, such as key people's '["Ann Lee", "Raj Rao"]'; undefined for anything else. */
 function parseNames(raw: string): string[] | undefined {
   if (!raw.trimStart().startsWith("[")) return undefined;
@@ -38,12 +41,14 @@ function parseNames(raw: string): string[] | undefined {
 }
 
 /**
- * Formats a cell value for display, based on its attribute: money as $1.2B, a list of names as "Ann Lee, Raj Rao".
+ * Formats a cell value for display, based on its attribute: money as $1.2B, key people's list of names as "Ann Lee, Raj Rao".
+ * Any other attribute is shown as it is.
  * Display only; what is edited or sent to the API stays the raw value.
  */
 export function formatValue(attribute: string, raw: string): string {
   if (MONEY_ATTRIBUTES.has(attribute)) return formatMoney(raw);
-  return parseNames(raw)?.join(", ") ?? raw;
+  if (NAME_LIST_ATTRIBUTES.has(attribute)) return parseNames(raw)?.join(", ") ?? raw;
+  return raw;
 }
 
 /** The raw amount is worth showing next to the display value only when they differ; a list of names has none. */

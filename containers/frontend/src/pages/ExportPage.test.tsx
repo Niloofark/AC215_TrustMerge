@@ -71,7 +71,7 @@ describe("ExportPage", () => {
 
   it("explains the colours above the table, in the words of the cells' real styles", () => {
     const legend =
-      'Plain: auto-accepted · amber, dashed: needs review · indigo ✓ ✎ ✕: reviewer decision · italic "no value": no source gives one. Click a value to see its sources.';
+      'Plain: auto-accepted · amber, dashed: needs review · indigo ✓ ✎ ✕: reviewer decision · italic "no value": no source gives one, or a reviewer marked it unresolved (✕). Click a value to see its sources.';
     expect(html).toContain(legend);
     expect(html.indexOf(legend)).toBeLessThan(html.indexOf("<table"));
   });
@@ -98,6 +98,11 @@ describe("ExportPage", () => {
       "One row per company: each attribute's value, status, confidence and source records, at threshold 0.957.",
     );
     expect(after).toContain("(In the CSV, status unresolved means no source gives a value.)");
+  });
+
+  it("says what a reviewer's Mark unresolved exports as", () => {
+    const after = html.slice(html.indexOf("Download decision log"));
+    expect(after).toContain("A reviewer’s Mark unresolved exports as reviewer_unresolved.");
   });
 
   it("shows the run's method as a second header line", () => {

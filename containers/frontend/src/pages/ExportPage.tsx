@@ -79,7 +79,7 @@ export function ExportPage() {
         </div>
 
         <p className="export-legend muted">
-          Plain: auto-accepted · amber, dashed: needs review · indigo ✓ ✎ ✕: reviewer decision · italic "no value": no source gives one. Click a value to see its sources.
+          Plain: auto-accepted · amber, dashed: needs review · indigo ✓ ✎ ✕: reviewer decision · italic "no value": no source gives one, or a reviewer marked it unresolved (✕). Click a value to see its sources.
         </p>
 
         {records.error && <LoadError what="the records" message={records.error} />}
@@ -142,7 +142,7 @@ export function ExportPage() {
               {activeThreshold === undefined
                 ? "One row per company: each attribute's value, status, confidence and source records."
                 : `One row per company: each attribute's value, status, confidence and source records, at threshold ${formatThreshold(activeThreshold)}.`}{" "}
-              (In the CSV, status unresolved means no source gives a value.)
+              (In the CSV, status unresolved means no source gives a value.) A reviewer&rsquo;s Mark unresolved exports as reviewer_unresolved.
             </p>
           </div>
         </div>

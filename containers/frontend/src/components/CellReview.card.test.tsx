@@ -47,7 +47,7 @@ describe("CellReview wording", () => {
   it("says what each button does, above the buttons", () => {
     const html = render();
     expect(html).toContain(
-      "Accept saves the highlighted value. Edit lets you type a correction. Mark unresolved records that no candidate is right. Each saves at once and opens the next value.",
+      "Accept saves the highlighted value. Edit lets you type a correction. Mark unresolved says that no candidate is right. Each saves at once and opens the next value.",
     );
     expect(html.indexOf("Accept saves the highlighted value.")).toBeLessThan(html.indexOf('class="decision-actions"'));
   });

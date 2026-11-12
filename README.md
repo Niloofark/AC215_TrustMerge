@@ -196,7 +196,7 @@ The first step, **Sources**, shows loaded-source counts, reference column mappin
 
 Compare candidate values, source evidence, and confidence before accepting a value, editing it, or marking it unresolved. The queue below includes a conflicting Air Canada record. A cell that no source gives a value for is counted as **No source value** (the API's `unresolved` status). Single-key keyboard shortcuts are off until you tick **Use keyboard shortcuts**, because every decision is saved at once to the shared log and cannot be undone in the app.
 
-![Review screen showing status counts, the confidence threshold, the Air Canada review case, candidate values, and decision controls](docs/screenshots/review.png)
+![Review screen showing status counts, the confidence threshold with its hint, the Air Canada review case, candidate values, and decision controls](docs/screenshots/review.png)
 
 ### Export with provenance
 

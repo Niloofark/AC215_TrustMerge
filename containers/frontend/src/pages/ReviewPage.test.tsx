@@ -73,19 +73,21 @@ describe("ReviewPage threshold", () => {
     expect(html).not.toContain("Use the run");
   });
 
+  const GENERIC =
+    "fusion picks a run's threshold on its validation companies, for the run's error tolerance; a run saved without one uses the API's default. A validation result, not a guarantee.";
+
   it("explains a calibrated run's default under the slider, and that moving it is a what-if", () => {
     const html = readable(render("/runs/calibrated/review", 0.9571906453635743));
-    expect(html).toContain(
-      "Run default 0.957: chosen on validation data so that we are 95% sure at most 5% of auto-accepted values are wrong.",
-    );
+    expect(html).toContain(`Default 0.957: ${GENERIC}`);
+    expect(html).not.toMatch(/95% sure|at most 5%/);
     expect(html).toContain("Moving the slider is a what-if: the counts, queue and export use it; the saved run does not change.");
-    expect(html.indexOf('type="range"')).toBeLessThan(html.indexOf("Run default 0.957"));
+    expect(html.indexOf('type="range"')).toBeLessThan(html.indexOf("Default 0.957"));
   });
 
-  it("calls the default of a run without a calibrated model the API's default", () => {
+  it("gives a run without a calibrated model the same text, with its own value", () => {
     const html = readable(render("/runs/p1_sample/review", 0.75, { confidence_source: "agreement", default_threshold: 0.75 }));
-    expect(html).toContain("Default 0.75: the API's default for runs without a calibrated model.");
-    expect(html).not.toContain("chosen on validation data");
+    expect(html).toContain(`Default 0.75: ${GENERIC}`);
+    expect(html).not.toContain("without a calibrated model");
     expect(html).toContain("Moving the slider is a what-if");
   });
 });

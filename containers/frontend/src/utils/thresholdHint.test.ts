@@ -2,26 +2,25 @@ import { describe, expect, it } from "vitest";
 import { thresholdHint, WHAT_IF_HINT } from "./thresholdHint";
 
 describe("thresholdHint", () => {
-  it("explains a model run's calibrated threshold with its real value", () => {
-    expect(thresholdHint({ confidence_source: "model", default_threshold: 0.9571906453635743 })).toBe(
-      "Run default 0.957: chosen on validation data so that we are 95% sure at most 5% of auto-accepted values are wrong.",
-    );
+  const GENERIC =
+    "fusion picks a run's threshold on its validation companies, for the run's error tolerance; a run saved without one uses the API's default. A validation result, not a guarantee.";
+
+  it("gives one truthful text, with the real value, for a run whose default is below 1", () => {
+    expect(thresholdHint({ default_threshold: 0.9571906453635743 })).toBe(`Default 0.957: ${GENERIC}`);
+    expect(thresholdHint({ default_threshold: 0.75 })).toBe(`Default 0.75: ${GENERIC}`);
+    expect(thresholdHint({ default_threshold: 0.8 })).toBe(`Default 0.80: ${GENERIC}`);
   });
 
-  it("calls the threshold of an agreement-scored run the API's default, with its real value", () => {
-    expect(thresholdHint({ confidence_source: "agreement", default_threshold: 0.75 })).toBe(
-      "Default 0.75: the API's default for runs without a calibrated model.",
-    );
-    expect(thresholdHint({ confidence_source: "agreement", default_threshold: 0.8 })).toBe(
-      "Default 0.80: the API's default for runs without a calibrated model.",
-    );
+  it("does not promise a confidence level, a fixed error rate or the API's default value", () => {
+    const hint = thresholdHint({ default_threshold: 0.9 });
+    expect(hint).not.toMatch(/95%|5%|sure|0\.75/);
+    expect(hint).toMatch(/not a guarantee/);
   });
 
-  it("does not call a threshold of 1 chosen on validation data or the API's default", () => {
-    for (const confidence_source of ["model", "agreement"] as const) {
-      const hint = thresholdHint({ confidence_source, default_threshold: 1 });
-      expect(hint).toBe("Run default 1.00: fusion found no threshold that met the run's error tolerance, so the run accepts nothing automatically.");
-    }
+  it("says a default of 1 means fusion found no threshold within the tolerance, so nothing is accepted automatically", () => {
+    expect(thresholdHint({ default_threshold: 1 })).toBe(
+      "Run default 1.00: fusion found no threshold that met the run's error tolerance, so the run accepts nothing automatically.",
+    );
   });
 
   it("says the slider is a what-if that leaves the saved run alone", () => {

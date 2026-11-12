@@ -144,7 +144,7 @@ export function CellReview({ cell, attributeTitle, sourceOrder, threshold, savin
         </form>
       ) : (
         <>
-          <p className="hint">Accept saves the highlighted value. Edit lets you type a correction. Mark unresolved records that no candidate is right. Each saves at once and opens the next value.</p>
+          <p className="hint">Accept saves the highlighted value. Edit lets you type a correction. Mark unresolved says that no candidate is right. Each saves at once and opens the next value.</p>
           <div className="decision-actions">
             <button type="button" className="button primary" onClick={accept} disabled={saving || !canAccept} title={shortcutsOn ? "Accept (a)" : undefined}>Accept</button>
             <button type="button" className="button" onClick={startEdit} disabled={saving} title={shortcutsOn ? "Edit (e)" : undefined}>Edit</button>

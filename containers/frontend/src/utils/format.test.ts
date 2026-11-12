@@ -53,6 +53,12 @@ describe("formatValue", () => {
     }
   });
 
+  it("leaves a JSON-looking value in any other attribute as it is", () => {
+    for (const attribute of ["name", "city", "industry", "country"]) {
+      expect(formatValue(attribute, '["Raphael Bemporad"]')).toBe('["Raphael Bemporad"]');
+    }
+  });
+
   it("has no full value to offer for a list of names", () => {
     expect(rawIfDifferent("keypeople", '["Raphael Bemporad"]')).toBeUndefined();
   });
