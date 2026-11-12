@@ -63,7 +63,8 @@ run exactly:
   in one cluster, 7 labelled non-matches, 485 links dropped (175, 168 and 142 per pair).
 - Fusion: accuracy 0.819, best accuracy these candidates allow 0.842.
 - Training: the Vertex AI custom training job logged the W&B run
-  [`m41d6019`](https://forge.coreweave.com/wandb/niloofar_karimi-harvard-university/trustmerge/runs/m41d6019) and
+  [`m41d6019`](https://forge.coreweave.com/wandb/niloofar_karimi-harvard-university/trustmerge/runs/m41d6019) (the W&B project is private to the team; see the
+  [screenshot](../ms3-pipelines/training-wandb.png)) and
   wrote `gs://trustmerge-models/20261111-051511_tuned_validation_pipeline__logreg/` (with `schema/`): 1,076 labelled
   candidates, ECE 0.041, lowest error bound 5.7% (108 accepted, 2 wrong), no threshold at 1%, 2% or 5%.
 

@@ -2,6 +2,12 @@
 
 The first cloud runs of both pipelines, on 10 November 2026, with the images of commit `4236b3310387`, and the
 training pipeline rerun the same day on Andrew's three-stage matcher, with the images of commit `e5fafecb9d48`.
+The sections below are the history of those first runs. The [screenshots](#screenshots) at the end are of a later run,
+`train-20261111-051511`, whose model is the current `UPLOAD_MODEL`.
+
+The W&B project is private to the team, so the links to its runs on this page need a sign-in; the screenshots show the
+runs: [`training-wandb.png`](training-wandb.png) for `m41d6019`, and the images in
+[`../ms3-wandb/`](../ms3-wandb) for the earlier runs. The teaching staff can be added to the project on request.
 
 ## Training pipeline: `train-20261110-0242`
 
@@ -73,12 +79,43 @@ Ingestion → Matching → Fusion (calibrated), run from the terminal with
 
 ## Screenshots
 
-To be added (Agent Platform console and W&B):
+These are of `train-20261111-051511`, the training pipeline run whose model is the current `UPLOAD_MODEL` (W&B run
+[`m41d6019`](https://forge.coreweave.com/wandb/niloofar_karimi-harvard-university/trustmerge/runs/m41d6019)), and of
+the runs list. The runs described above are in the list too.
 
-| File | Shows |
-|---|---|
-| `training-pipeline.png` | Agent Platform › Pipelines: the run graph of `train-20261110-0242` |
-| `training-job.png` | Agent Platform › Training › Custom jobs: the succeeded training job |
-| `training-wandb.png` | The W&B run `97tplyki` |
-| `training-model-folder.png` | The model folder in the Cloud Storage browser |
-| `upload-pipeline-terminal.png` | Agent Platform › Pipelines: the run graph of `upload-20261110-024317-0d48` |
+![Agent Platform Pipelines: the run graph of train-20261111-051511, with Ingestion, Matching, Fusion, Features and Training all completed](training-pipeline.png)
+
+*Agent Platform › Pipelines: the run graph of `train-20261111-051511`. 5 of 5 steps completed in 25 min 15 s, as
+`tm-train` in `us-central1`.*
+
+![Agent Platform Training, custom jobs: the finished training job of train-20261111-051511](training-job.png)
+
+*Agent Platform › Training › Custom jobs: the Training step's job,
+`trustmerge-fusion-train-20261111-051511_tuned_validation_pipeline__logreg-custom-job`, finished in 1 min 1 s. The other
+rows are the pipeline's container steps, which run as custom jobs too, and at the bottom the job of
+`train-20261110-190909`.*
+
+![Cloud Storage browser: the model folder 20261111-051511_tuned_validation_pipeline__logreg in the bucket trustmerge-models](training-model-folder.png)
+
+*Cloud Storage › `trustmerge-models`: the model folder
+`gs://trustmerge-models/20261111-051511_tuned_validation_pipeline__logreg/`, with the model (`model.joblib`,
+`model.json`), `metrics.json`, the coefficients, the curves, the out-of-fold predictions, `tuned_rules.json` and
+`schema/`. The folders of the earlier runs are in the tree on the left.*
+
+![W&B Forge: the run 20261111-051511_tuned_validation_pipeline__logreg, Charts tab, with the model weights and the out-of-fold reliability chart](training-wandb.png)
+
+*W&B (CoreWeave Forge): the run `20261111-051511_tuned_validation_pipeline__logreg` (`m41d6019`), finished, on its
+Charts tab: the model's weights (top 20) and the out-of-fold reliability chart.*
+
+![Agent Platform Pipelines, Runs: six runs, all succeeded](pipeline-runs.png)
+
+*Agent Platform › Pipelines › Runs: all six runs succeeded: `train-20261111-051511` (25 min 15 s),
+`train-20261110-190909` (21 min 11 s), `upload-20261110-024317-0d48` (13 min 19 s), `train-20261110-0242`
+(24 min 35 s) and two smoke runs, `trustmerge-smoke-20261110023830` and `trustmerge-smoke-20261110022802`.*
+
+![Agent Platform Pipelines: the run graph of upload-20261110-024317-0d48, with Ingestion, Matching and Fusion completed](upload-pipeline-terminal.png)
+
+*Agent Platform › Pipelines: the upload run `upload-20261110-024317-0d48`, started from the terminal: Ingestion,
+Matching and Fusion completed (3/3 steps, 13 min 19 s), run as `tm-train`, with the labels `tm_pipeline: upload`,
+`tm_source: sample_upload` and `tm_started_from: terminal`, and its parameters `run_id`, `source_name` and
+`started_from`.*
