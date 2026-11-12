@@ -1,0 +1,22 @@
+# Calls to the deployed API through the review app, with no API key (nginx in the app adds it).
+# Captured 2026-11-12 16:21 UTC (12 November 2026), against trustmerge-api-00005-8xt and trustmerge-app-00001-ckv.
+# The API's address needs the key header; these go to the app's /api/ path instead.
+# Carriage returns and the space after "HTTP/2 200" were removed; nothing else was changed.
+
+$ APP=https://trustmerge-app-587577989771.us-central1.run.app
+$ curl -s $APP/api/health
+{"status":"ok","version":"0.1.0","runs":4}
+
+$ curl -si "$APP/api/runs/20261109-2214_calibrated_validation_pipeline/cells?status=auto_accepted&limit=1"
+HTTP/2 200
+content-type: application/json
+vary: Origin
+x-request-id: dba9c9890f184e46ac02c77fb173a7f4
+x-cloud-trace-context: c29749451f183b93bcefd55c57644958
+alt-svc: h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+alt-svc: h3=":443"; ma=2592000,h3-29=":443"; ma=2592000
+date: Thu, 12 Nov 2026 16:21:03 GMT
+server: Google Frontend
+content-length: 892
+
+{"total":2819,"offset":0,"limit":1,"items":[{"cell_id":"320c3dfa12.founded","entity_key":"320c3dfa12","cluster_id":"c01122","entity_name":"Eastman Chemical","attribute":"founded","fused_value":"1920-01-01","confidence":0.9572,"confidence_source":"model","support":2,"n_sources":2,"auto_status":"auto_accepted","final_status":"auto_accepted","final_value":"1920-01-01","evidence":"2 of 2 sources agree with the selected value.","options":[{"value":"1920-01-01","sources":["dbpedia","fullcontact"],"record_ids":["http://dbpedia.org/resource/Maryland_Drydock_Company","fullcontact_275"],"support":2,"share":1.0,"score":0.9572,"is_selected":true}],"candidates":[{"record_id":"http://dbpedia.org/resource/Maryland_Drydock_Company","source":"dbpedia","value":"1920-01-01","score":0.9418},{"record_id":"fullcontact_275","source":"fullcontact","value":"1920-01-01","score":0.9572}],"decision":null}]}
