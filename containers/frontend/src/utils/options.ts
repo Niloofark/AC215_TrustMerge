@@ -22,7 +22,33 @@ export function isBroadLabel(attribute: string, option: OptionSources): boolean 
   return attribute !== "keypeople" && isCreditedWithoutSupport(option);
 }
 
-/** The plain sentence for a broad label, worded like the API's evidence text. */
+/**
+ * The sources whose own label agrees with the option. `support` counts the candidates that state the
+ * value as it is, and a source may have several candidates, so it is capped at the credited sources.
+ */
+export function agreeingSources(option: OptionSources): number {
+  return Math.min(option.support, option.sources.length);
+}
+
+/**
+ * An option that some sources state as it is and others reach only through a broad label that fusion
+ * mapped to it (support above 0, fewer agreeing sources than credited ones). The response does not say
+ * which credited source is the broad one, so the app does not name it.
+ */
+export function isMixed(attribute: string, option: OptionSources): boolean {
+  return attribute !== "keypeople" && option.support > 0 && option.sources.length > agreeingSources(option);
+}
+
+/** How many sources agree with a mixed option, and how many more only give a broad label for it. */
+export function mixedNote(option: OptionSources, nSources: number): string {
+  const broad = option.sources.length - agreeingSources(option);
+  return (
+    `${agreeingSources(option)} of ${nSources} ${nSources === 1 ? "source agrees" : "sources agree"}; ` +
+    `${broad} more ${broad === 1 ? "gives a broad label that fusion maps" : "give broad labels that fusion maps"} to this value`
+  );
+}
+
+/** The plain sentence for a broad label, in the spirit of the API's evidence text but worded for the card. */
 export function broadLabelNote(sources: string[]): string {
   return sources.length === 1
     ? `${sources[0]}'s label is broad; fusion maps it to this value, so it doesn't count as agreement`
@@ -32,7 +58,7 @@ export function broadLabelNote(sources: string[]): string {
 /**
  * Each source backs a combined list or a mapped broad label without agreeing with it, so it gets
  * no share: 2 of 2 would read as full agreement while its confidence stays low. `note` explains
- * the missing share.
+ * the missing share. A mixed option's share counts only the sources that agree.
  */
 export function optionBacking(
   attribute: string,
@@ -45,5 +71,14 @@ export function optionBacking(
   if (isBroadLabel(attribute, option)) {
     return { label: `${option.sources.join(", ")} · broad label`, share: null, note: broadLabelNote(option.sources) };
   }
-  return { label: option.sources.join(", ") || "no source", share: nSources > 0 ? option.sources.length / nSources : 0, note: null };
+  const share = nSources > 0 ? agreeingSources(option) / nSources : 0;
+  if (isMixed(attribute, option)) {
+    const broad = option.sources.length - agreeingSources(option);
+    return {
+      label: `${option.sources.join(", ")} · ${broad} broad ${broad === 1 ? "label" : "labels"}`,
+      share,
+      note: mixedNote(option, nSources),
+    };
+  }
+  return { label: option.sources.join(", ") || "no source", share, note: null };
 }

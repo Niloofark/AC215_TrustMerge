@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isBroadLabel, isCombined, optionBacking } from "./options";
+import { agreeingSources, isBroadLabel, isCombined, isMixed, optionBacking } from "./options";
 
 describe("optionBacking", () => {
   it("shows the share of sources that give an option", () => {
@@ -30,6 +30,54 @@ describe("optionBacking", () => {
     expect(optionBacking("industry", { sources: ["dbpedia", "forbes"], support: 0 }, 2).note).toBe(
       "The labels from dbpedia, forbes are broad; fusion maps them to this value, so they don't count as agreement",
     );
+  });
+
+  it("says how many sources agree when a broad label shares an option with a source that states the value", () => {
+    // dbpedia's "Telecommunication" is mapped; forbes states the GICS name itself, so only forbes agrees
+    expect(optionBacking("industry", { sources: ["dbpedia", "forbes"], support: 1 }, 2)).toEqual({
+      label: "dbpedia, forbes · 1 broad label",
+      share: 0.5,
+      note: "1 of 2 sources agree; 1 more gives a broad label that fusion maps to this value",
+    });
+    expect(optionBacking("industry", { sources: ["dbpedia", "forbes", "yahoo"], support: 1 }, 3)).toEqual({
+      label: "dbpedia, forbes, yahoo · 2 broad labels",
+      share: 1 / 3,
+      note: "1 of 3 sources agree; 2 more give broad labels that fusion maps to this value",
+    });
+  });
+
+  it("leaves a normal option, whose support equals its sources, as it was", () => {
+    for (const [sources, nSources] of [
+      [["dbpedia"], 1],
+      [["dbpedia"], 3],
+      [["dbpedia", "forbes"], 2],
+      [["dbpedia", "forbes"], 3],
+      [["dbpedia", "forbes", "yahoo"], 3],
+    ] as const) {
+      expect(optionBacking("industry", { sources: [...sources], support: sources.length }, nSources)).toEqual({
+        label: sources.join(", "),
+        share: sources.length / nSources,
+        note: null,
+      });
+    }
+    // support counts records, so two records of one source must not push the share past 1
+    expect(optionBacking("industry", { sources: ["dbpedia"], support: 2 }, 1).share).toBe(1);
+  });
+});
+
+describe("isMixed and agreeingSources", () => {
+  it("is mixed when some sources agree and others are only credited, on any attribute but key people", () => {
+    expect(isMixed("industry", { sources: ["dbpedia", "forbes"], support: 1 })).toBe(true);
+    expect(agreeingSources({ sources: ["dbpedia", "forbes"], support: 1 })).toBe(1);
+    expect(isMixed("keypeople", { sources: ["dbpedia", "forbes"], support: 1 })).toBe(false);
+  });
+
+  it("is not mixed for a normal, broad-only, combined or sourceless option", () => {
+    expect(isMixed("industry", { sources: ["dbpedia", "forbes"], support: 2 })).toBe(false);
+    expect(isMixed("industry", { sources: ["dbpedia"], support: 0 })).toBe(false);
+    expect(isMixed("industry", { sources: [], support: 0 })).toBe(false);
+    expect(agreeingSources({ sources: ["dbpedia"], support: 2 })).toBe(1);
+    expect(agreeingSources({ sources: [], support: 0 })).toBe(0);
   });
 });
 

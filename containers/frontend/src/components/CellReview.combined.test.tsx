@@ -51,7 +51,7 @@ const aMobile: Cell = {
   attribute: "industry",
   fused_value: "Diversified Telecommunication Services",
   confidence: 0.1132,
-  confidence_source: "agreement",
+  confidence_source: "model",
   support: 0,
   n_sources: 1,
   auto_status: "needs_review",
@@ -95,5 +95,21 @@ describe("CellReview industry options", () => {
     expect(html).toContain("no source · fused");
     expect(html).toContain('title="0 of 1 sources">0.00</span>');
     expect(html).not.toContain("broad label");
+  });
+
+  it("says a mixed option has only the source that states the value in agreement, not the broad label beside it", () => {
+    // dbpedia's "Telecommunication" is mapped and forbes states the GICS name itself: 1 of 2 sources agree
+    const html = renderCard({
+      ...aMobile,
+      n_sources: 2,
+      support: 1,
+      confidence: 0.6,
+      options: [{ ...aMobile.options[0], sources: ["dbpedia", "forbes"], record_ids: ["d3", "f3"], support: 1, share: 0.5, score: 0.6 }],
+    });
+    expect(html).toContain("dbpedia, forbes · 1 broad label · fused");
+    expect(html).toContain('title="1 of 2 sources agree; 1 more gives a broad label that fusion maps to this value">0.50</span>');
+    expect(html).not.toContain(">1.00<");
+    expect(html).not.toContain('title="2 of 2 sources"'); // the "2 of 2 sources provide a value" hint is a different fact
+    expect(html).not.toContain("combines");
   });
 });

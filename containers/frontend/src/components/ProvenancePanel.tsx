@@ -8,7 +8,7 @@ import {
   rawIfDifferent,
   shortRecordId,
 } from "../utils/format";
-import { broadLabelNote, isBroadLabel, isCombined } from "../utils/options";
+import { agreeingSources, broadLabelNote, isBroadLabel, isCombined, isMixed, mixedNote } from "../utils/options";
 import { useApi } from "../utils/hooks";
 import { actionLabel, fusionDecisionLabel, STATUS_INFO } from "../utils/status";
 import { LoadError } from "./LoadError";
@@ -78,9 +78,12 @@ export function ProvenancePanel({ runId, cellId, confidence, threshold, titleOf 
                       <>{broadLabelNote(option.sources)}.</>
                     ) : (
                       <>
-                        {option.sources.join(", ")}: {option.sources.length} of {cell.n_sources}{" "}
-                        {cell.n_sources === 1 ? "source" : "sources"},{" "}
-                        {option.score !== null ? `score ${option.score.toFixed(2)}` : `${formatPercent(option.sources.length, cell.n_sources)} source share`}
+                        {option.sources.join(", ")}:{" "}
+                        {isMixed(cell.attribute, option)
+                          ? mixedNote(option, cell.n_sources)
+                          : `${agreeingSources(option)} of ${cell.n_sources} ${cell.n_sources === 1 ? "source" : "sources"}`}
+                        ,{" "}
+                        {option.score !== null ? `score ${option.score.toFixed(2)}` : `${formatPercent(agreeingSources(option), cell.n_sources)} source share`}
                       </>
                     )}
                   </p>

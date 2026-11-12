@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Cell } from "../api/client";
 import { formatConfidence, formatValue, rawIfDifferent, shortRecordId, formatThreshold } from "../utils/format";
 import { useShortcuts } from "../utils/hooks";
-import { optionBacking } from "../utils/options";
+import { agreeingSources, optionBacking } from "../utils/options";
 import { acceptanceDecision, nameConflict, type Decision } from "../utils/review";
 
 export type { Decision } from "../utils/review";
@@ -96,7 +96,7 @@ export function CellReview({ cell, attributeTitle, sourceOrder, threshold, savin
                   {option.record_ids.length > 2 && ` +${option.record_ids.length - 2}`}
                 </span>
               </span>
-              <span className="option-score" title={backing.note ?? `${option.sources.length} of ${cell.n_sources} sources`}>
+              <span className="option-score" title={backing.note ?? `${agreeingSources(option)} of ${cell.n_sources} sources`}>
                 {backing.share === null ? "–" : backing.share.toFixed(2)}
               </span>
             </label>

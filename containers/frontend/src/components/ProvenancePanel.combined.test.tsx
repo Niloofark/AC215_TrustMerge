@@ -61,7 +61,7 @@ const aMobile: CellDetail = {
   attribute: "industry",
   fused_value: "Diversified Telecommunication Services",
   confidence: 0.1132,
-  confidence_source: "agreement",
+  confidence_source: "model",
   support: 0,
   n_sources: 1,
   auto_status: "needs_review",
@@ -111,5 +111,30 @@ describe("ProvenancePanel industry options", () => {
     expect(html).toContain(": 0 of 1 source,");
     expect(html).toContain("0% source share");
     expect(html).not.toContain("broad");
+  });
+
+  it("says a mixed option has one of two sources in agreement, with the model's score and not a full source share", () => {
+    // dbpedia's "Telecommunication" is mapped and forbes states the GICS name itself
+    const html = renderPanel({
+      ...aMobile,
+      n_sources: 2,
+      support: 1,
+      confidence: 0.6,
+      options: [{ ...aMobile.options[0], sources: ["dbpedia", "forbes"], record_ids: ["d3", "f3"], support: 1, share: 0.5, score: 0.6 }],
+    });
+    expect(html).toContain("dbpedia, forbes: 1 of 2 sources agree; 1 more gives a broad label that fusion maps to this value, score 0.60");
+    expect(html).not.toContain("2 of 2 sources");
+    expect(html).not.toContain("100% source share");
+  });
+
+  it("gives a mixed option without a score its share of agreeing sources", () => {
+    const html = renderPanel({
+      ...aMobile,
+      n_sources: 2,
+      support: 1,
+      options: [{ ...aMobile.options[0], sources: ["dbpedia", "forbes"], record_ids: ["d3", "f3"], support: 1, share: 0.5, score: null }],
+    });
+    expect(html).toContain("1 of 2 sources agree; 1 more gives a broad label that fusion maps to this value, 50% source share");
+    expect(html).not.toContain("100% source share");
   });
 });

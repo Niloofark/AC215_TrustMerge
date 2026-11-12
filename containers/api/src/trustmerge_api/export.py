@@ -26,9 +26,11 @@ def spreadsheet_safe(text: str) -> str:
 def export_csv(run: Run, threshold: float, decisions: dict[str, dict]) -> str:
     """One row per entity. For each attribute: value, status, confidence, and source records.
 
-    `<attr>_sources` lists the source records whose value agrees with the exported value (for key
-    people, the lists it combines; see agreement.backing), or `reviewer` when a reviewer typed a
-    value that no source provides. A source's value is the one fusion compared (Candidate.compared).
+    `<attr>_sources` lists the source records behind the exported value (for key people, the lists it
+    combines; see agreement.backing), or `reviewer` when a reviewer typed a value that no source
+    provides. A source's value is the one fusion compared (Candidate.compared), so a source whose broad
+    industry label fusion maps to the exported value is listed although it does not count as agreement;
+    agreement is in `<attr>_confidence` and the cell's evidence.
     """
     header = ["entity_key", "cluster_id", "member_records"]
     for attr in run.attributes:
