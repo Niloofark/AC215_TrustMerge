@@ -522,7 +522,7 @@ export interface components {
             value: string;
             /**
              * Sources
-             * @description Sources that give this value. A selected option with `support` 0 and sources is a key-people list that combines those sources' lists: they are credited, but none gives it whole, and each backs it by construction, so show them as combined, not as a share.
+             * @description Sources that give this value. An option with `support` 0 and sources is credited but not agreement: for key people, a list that combines those sources' lists (none gives it whole, and each backs it by construction); for another attribute, a source's broad label that fusion maps to this value (an industry). Show them without a share.
              */
             sources: string[];
             /**

@@ -71,7 +71,7 @@ run under `data/runs/<run_id>/`. The run id is the folder name (letters, digits,
 | File | Required | Content |
 |---|---|---|
 | `fused.csv` | yes | One row per entity. `_id` is the cluster id. One column per target attribute: `name, founded, country, city, industry, assets, revenue, keypeople`. Optional `_fusion_sources` as PyDI writes it. |
-| `candidates.csv` | for review | One row per cluster, attribute, and source record: `cluster_id, attribute, record_id, source, value`. Optional `score`: the model's probability that this candidate is correct. |
+| `candidates.csv` | for review | One row per cluster, attribute, and source record: `cluster_id, attribute, record_id, source, value`. Optional `score`: the model's probability that this candidate is correct. Optional `fusion_value`: the value fusion compared, when `value` is the source's own label. |
 | `membership.csv` | no | `record_id, source, cluster_id`, the format `madi-score-fusion` takes. |
 | `scores.json` | no | The JSON written by `madi-score-fusion`, keyed by split (`validation`, `test`). |
 | `run.json` | no | `{"method": ..., "description": ..., "created_at": ...}` shown in the app. Optional `threshold`, the run's default auto-accept threshold, used when a request passes none: fusion writes the threshold its decisions used, with `tolerance` and, for calibrated runs, `model_version`. `null` means fusion accepted nothing at that tolerance, so the app also accepts nothing by default (shown as 1.0); without the key (older runs) the server default `TM_DEFAULT_THRESHOLD` applies. A `threshold` that is not a number from 0 to 1 or `null` makes the run invalid. A run made by the upload pipeline also has `added_source` (the source it added), `started_from` (`app` or `terminal`) and `added_source_columns` (`[{"name", "attribute"}]`, that source's columns and the attribute each was mapped to): the API passes them on (`added_source` and `started_from` on every run, `columns` on that source in the run summary), dropping any malformed value without making the run invalid. Fusion's `matching_pairs` is not read. |
@@ -132,6 +132,20 @@ review. When `candidates.csv` carries a `score` column (MS3 calibrated model), c
 the highest score among the candidates that agree with the fused value, and the app shows
 `confidence_source: "model"`.
 
+Fusion maps each source's industry label to a GICS industry before it compares values. A broad ("ambiguous")
+label is kept as the source wrote it in `value`, so that it does not count as agreement, and the GICS name fusion
+compared goes in `fusion_value`. The API follows that: support and agreement confidence compare `value`, so a
+broad label is no agreement. When a row has a non-empty `fusion_value`, the API also uses it to show and credit
+the source behind the mapped value (the options, `final_sources`, the export's `industry_sources`, and what
+accept takes), and for the model score: the highest `score` among the candidates whose `fusion_value` agrees
+with the fused value, including that broad label, which the model scored. The evidence says so ("dbpedia's
+label 'Telecommunication' is broad; fusion maps it to this industry, so it doesn't count as agreement"). An
+option's `support` and `share` count only the sources that state the value as it is, so a broad label's option
+has support 0 and lists its source (like a combined key-people list, which clients show without a share).
+`candidates[].value` stays the source's own label. A run without the column, and a row with an empty one, behave
+as before. Accept takes the fused value or a compared value; a source's own label that maps elsewhere is
+refused with a 422 and goes through `edit`.
+
 P1's own resolver reports confidence 1.0 for most of its choices, including JPMorgan Chase
 merged with DBpedia's Chase Aircraft. That is why the API does not reuse it.
 
@@ -152,7 +166,7 @@ Full schema at `/docs` (Swagger) and `/openapi.json`. The frontend builds its ty
 | GET | `/api/runs/{run_id}` | Counts per status and attribute, sources (the source an upload run added with its `columns`), benchmark scores |
 | GET | `/api/runs/{run_id}/cells` | Review queue. Filters: `status`, `reviewed`, `attribute`, `q`; `sort`, `offset`, `limit` |
 | GET | `/api/runs/{run_id}/cells/{cell_id}` | One value with candidate options, evidence, and decision history |
-| POST | `/api/runs/{run_id}/decisions` | `{cell_id, action: accept/edit/unresolved, value, reviewer, note}`. Accept takes the fused value or a value some source gives; anything else must be an edit |
+| POST | `/api/runs/{run_id}/decisions` | `{cell_id, action: accept/edit/unresolved, value, reviewer, note}`. Accept takes the fused value or a value some source gives (for a mapped industry, the value fusion compared); anything else must be an edit |
 | GET | `/api/runs/{run_id}/decisions` | Decision log |
 | GET | `/api/runs/{run_id}/records` | Consolidated records with the status of every value |
 | GET | `/api/runs/{run_id}/export.csv` | Consolidated CSV with status, confidence, and source records per value. Confidence is blank when a reviewer chose a value other than the fused one. Text that a spreadsheet would run as a formula gets a leading `'` |

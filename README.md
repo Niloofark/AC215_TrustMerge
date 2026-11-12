@@ -274,7 +274,7 @@ curl -s -X POST localhost:9000/api/runs/p1_sample/decisions \
 
 The log is append-only, so this demo decision stays: the app and the exports show it from then on. `data/reviews/` is ignored by Git; to remove the decision, delete `data/reviews/p1_sample.jsonl`, if it holds no decisions you want to keep.
 
-`action` is `accept`, `edit`, or `unresolved`. Accept takes the fused value or a value some source gives; any other value needs `edit`, and the API answers 422 otherwise. The consolidated records and the decision log download as files:
+`action` is `accept`, `edit`, or `unresolved`. Accept takes the fused value or a value some source gives (for a broad industry label that fusion maps to a GICS industry, the mapped name; the label itself needs `edit`); any other value needs `edit`, and the API answers 422 otherwise. The consolidated records and the decision log download as files:
 
 ```bash
 curl -s -o p1_sample.csv localhost:9000/api/runs/p1_sample/export.csv   # status, confidence, and sources per value

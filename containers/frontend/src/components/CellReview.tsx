@@ -73,7 +73,7 @@ export function CellReview({ cell, attributeTitle, sourceOrder, threshold, savin
         {cell.options.length === 0 && <p className="muted">No source gives a value for this attribute.</p>}
         {cell.options.map((option, index) => {
           const raw = rawIfDifferent(cell.attribute, option.value);
-          const backing = optionBacking(option, cell.n_sources);
+          const backing = optionBacking(cell.attribute, option, cell.n_sources);
           return (
             <label key={option.value} className={`option${option.value === chosen ? " is-chosen" : ""}`}>
               <input
@@ -96,7 +96,7 @@ export function CellReview({ cell, attributeTitle, sourceOrder, threshold, savin
                   {option.record_ids.length > 2 && ` +${option.record_ids.length - 2}`}
                 </span>
               </span>
-              <span className="option-score" title={backing.share === null ? "No source gives this list whole" : `${option.sources.length} of ${cell.n_sources} sources`}>
+              <span className="option-score" title={backing.note ?? `${option.sources.length} of ${cell.n_sources} sources`}>
                 {backing.share === null ? "–" : backing.share.toFixed(2)}
               </span>
             </label>

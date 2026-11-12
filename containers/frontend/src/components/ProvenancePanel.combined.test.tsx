@@ -51,3 +51,65 @@ describe("ProvenancePanel combined key people", () => {
     expect(html).toContain("50% source share"); // the single-source option keeps its share
   });
 });
+
+// A-Mobile: dbpedia's label "Telecommunication" is broad, so fusion maps it to a GICS industry.
+const aMobile: CellDetail = {
+  cell_id: "a-mobile.industry",
+  entity_key: "a-mobile",
+  cluster_id: "c3",
+  entity_name: "A-Mobile",
+  attribute: "industry",
+  fused_value: "Diversified Telecommunication Services",
+  confidence: 0.1132,
+  confidence_source: "agreement",
+  support: 0,
+  n_sources: 1,
+  auto_status: "needs_review",
+  final_status: "needs_review",
+  final_value: "Diversified Telecommunication Services",
+  final_sources: ["dbpedia"],
+  evidence: "The only source gives a different value.",
+  options: [
+    {
+      value: "Diversified Telecommunication Services", sources: ["dbpedia"], record_ids: ["d3"],
+      support: 0, share: 0, score: 0.1132, is_selected: true,
+    },
+  ],
+  candidates: [],
+  decision: null,
+  history: [],
+};
+
+const renderPanel = (cell: CellDetail) => {
+  vi.mocked(useApi).mockReturnValue({ data: cell, loading: false, reload: vi.fn() });
+  return renderToStaticMarkup(
+    <ProvenancePanel runId="demo" cellId={cell.cell_id} confidence={cell.confidence} titleOf={() => "Industry"} />,
+  );
+};
+
+describe("ProvenancePanel industry options", () => {
+  it("says a mapped broad label does not count as agreement, instead of combining sources", () => {
+    const html = renderPanel(aMobile);
+    expect(html).toContain("dbpedia&#x27;s label is broad; fusion maps it to this value, so it doesn&#x27;t count as agreement.");
+    expect(html).not.toContain("Combines");
+    expect(html).not.toContain("no source gives this list whole");
+  });
+
+  it("leaves a normal option as it was", () => {
+    const html = renderPanel({
+      ...aMobile,
+      n_sources: 2,
+      options: [{ ...aMobile.options[0], sources: ["dbpedia", "forbes"], support: 2, share: 1, score: null }],
+    });
+    expect(html).toContain("dbpedia, forbes: 2 of 2 sources,");
+    expect(html).toContain("100% source share");
+    expect(html).not.toContain("broad");
+  });
+
+  it("leaves an option no source gives as it was", () => {
+    const html = renderPanel({ ...aMobile, options: [{ ...aMobile.options[0], sources: [], record_ids: [], score: null }] });
+    expect(html).toContain(": 0 of 1 source,");
+    expect(html).toContain("0% source share");
+    expect(html).not.toContain("broad");
+  });
+});

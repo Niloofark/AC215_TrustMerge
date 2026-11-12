@@ -5,7 +5,17 @@ from pathlib import Path
 
 import pytest
 
-from conftest import FUSED, SCHEMA, write_run
+from conftest import (
+    CANDIDATES,
+    FUSED,
+    MAPPED_CANDIDATES,
+    MAPPED_FUSED,
+    SCHEMA,
+    WEAK_CANDIDATES,
+    WEAK_FUSED,
+    write_run,
+)
+from trustmerge_api.review import evidence_for, options_for
 from trustmerge_api.runs import (
     CONFIDENCE_AGREEMENT,
     CONFIDENCE_MODEL,
@@ -153,6 +163,78 @@ class TestSourceCounting:
         cell = _cell(load_run(write_run(tmp_path, candidates=cands), ATTRS), "c1", "city")
         # one source agrees out of one source: (1 + 1) / (1 + 2), not (2 + 1) / (2 + 2)
         assert (cell.support, cell.n_sources, cell.confidence) == (1, 1, 0.6667)
+
+
+class TestFusionValue:
+    """candidates.csv may carry `fusion_value`: the value fusion compared, where `value` is the source's own
+    label (a weak industry label, which must not count as agreement). The model's score for a candidate counts
+    where `fusion_value` agrees with the fused value; support and agreement confidence compare `value`."""
+
+    @pytest.fixture
+    def mapped(self, tmp_path):
+        return load_run(write_run(tmp_path, fused=MAPPED_FUSED, candidates=MAPPED_CANDIDATES), ATTRS)
+
+    def test_a_weak_label_takes_the_model_score_but_is_not_agreement(self, mapped):
+        cell = _cell(mapped, "m1", "industry")
+        assert (cell.support, cell.n_sources) == (0, 1)
+        assert (cell.confidence, cell.confidence_source) == (0.1132, CONFIDENCE_MODEL)
+
+    def test_the_candidate_keeps_the_source_s_own_label(self, mapped):
+        (cand,) = _cell(mapped, "m1", "industry").candidates
+        assert cand.value == "Telecommunication"
+        assert cand.compared == "Diversified Telecommunication Services"
+
+    def test_confidence_is_the_highest_score_among_the_candidates_that_agree(self, mapped):
+        cell = _cell(mapped, "m4", "industry")  # both labels map to the fused name; scores 0.4 and 0.2
+        assert (cell.support, cell.n_sources, cell.confidence) == (0, 2, 0.4)
+        cell = _cell(mapped, "m2", "industry")  # fused Banks; dbpedia's Diversified Financials does not agree
+        assert (cell.support, cell.n_sources, cell.confidence) == (1, 2, 0.9)
+
+    def test_a_row_without_a_fusion_value_is_compared_as_it_is(self, mapped):
+        cell = _cell(mapped, "m3", "industry")
+        assert (cell.support, cell.n_sources, cell.confidence) == (1, 1, 0.8)
+        assert cell.candidates[0].compared == "Software"
+
+    def test_an_agreement_scored_run_keeps_its_support_and_confidence(self, tmp_path):
+        """No `score` column: a weak label is not agreement, so mapping it must not raise the confidence."""
+        run = load_run(write_run(tmp_path, fused=WEAK_FUSED, candidates=WEAK_CANDIDATES), ATTRS)
+        both = _cell(run, "w1", "industry")  # forbes agrees; dbpedia's weak label does not
+        assert (both.support, both.n_sources, both.confidence) == (1, 2, 0.5)
+        weak_only = _cell(run, "w2", "industry")
+        assert (weak_only.support, weak_only.n_sources, weak_only.confidence) == (0, 1, 0.3333)
+        assert both.confidence_source == weak_only.confidence_source == CONFIDENCE_AGREEMENT
+        # the column changes nothing for these cells: without it they read the same
+        plain = (
+            "\n".join(",".join(line.split(",")[:-1]) for line in WEAK_CANDIDATES.strip().split("\n")) + "\n"
+        )
+        without = load_run(write_run(tmp_path / "x", fused=WEAK_FUSED, candidates=plain), ATTRS)
+        for cluster in ("w1", "w2"):
+            a, b = _cell(run, cluster, "industry"), _cell(without, cluster, "industry")
+            assert (a.support, a.n_sources, a.confidence) == (b.support, b.n_sources, b.confidence)
+
+    def test_without_the_column_a_mapped_label_still_does_not_agree(self, tmp_path):
+        # A run from before the column: the label is all the API sees, so nothing agrees with the fused value
+        without = CANDIDATES.replace("c1,founded", "c1,industry,r9,dbpedia,Telecommunication\nc1,founded", 1)
+        fused = FUSED.replace(",Software,", ",Diversified Telecommunication Services,")
+        cell = _cell(load_run(write_run(tmp_path, fused=fused, candidates=without), ATTRS), "c1", "industry")
+        assert (cell.support, cell.confidence_source) == (0, CONFIDENCE_AGREEMENT)
+
+    @pytest.mark.parametrize("fill", ["copy", "empty"])
+    def test_a_fusion_value_that_adds_nothing_changes_nothing(self, tmp_path, fill):
+        """An all-equal or all-empty column behaves like no column: same cells, options and evidence."""
+        lines = CANDIDATES.strip().split("\n")
+        extra = ["fusion_value"] + [line.split(",")[4] if fill == "copy" else "" for line in lines[1:]]
+        with_column = "\n".join(f"{line},{col}" for line, col in zip(lines, extra, strict=True)) + "\n"
+        base = load_run(write_run(tmp_path / "a", candidates=CANDIDATES), ATTRS)
+        other = load_run(write_run(tmp_path / "b", candidates=with_column), ATTRS)
+
+        def view(run):
+            return [
+                (c.cell_id, c.fused_value, c.support, c.n_sources, c.confidence, c.confidence_source)
+                for c in run.cells.values()
+            ] + [(options_for(c), evidence_for(c, options_for(c))) for c in run.cells.values()]
+
+        assert view(other) == view(base)
 
 
 class TestInvalidRunFiles:

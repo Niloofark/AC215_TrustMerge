@@ -28,7 +28,7 @@ def export_csv(run: Run, threshold: float, decisions: dict[str, dict]) -> str:
 
     `<attr>_sources` lists the source records whose value agrees with the exported value (for key
     people, the lists it combines; see agreement.backing), or `reviewer` when a reviewer typed a
-    value that no source provides.
+    value that no source provides. A source's value is the one fusion compared (Candidate.compared).
     """
     header = ["entity_key", "cluster_id", "member_records"]
     for attr in run.attributes:
@@ -42,7 +42,7 @@ def export_csv(run: Run, threshold: float, decisions: dict[str, dict]) -> str:
         for attr in run.attributes:
             cell = entity.cells[attr]
             status, value = final_state(cell, threshold, decisions.get(cell.cell_id))
-            credited = backing(attr, [c.value for c in cell.candidates], value)
+            credited = backing(attr, [c.compared for c in cell.candidates], value)
             agreeing = [c.record_id for c, ok in zip(cell.candidates, credited, strict=True) if ok]
             if status == REVIEWER_EDITED and not agreeing:
                 agreeing = ["reviewer"]

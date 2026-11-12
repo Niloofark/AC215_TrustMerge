@@ -41,3 +41,59 @@ describe("CellReview combined key people", () => {
     expect(html).toContain('title="1 of 2 sources">0.50</span>');
   });
 });
+
+// A-Mobile: dbpedia's label "Telecommunication" is broad, so fusion maps it to a GICS industry.
+const aMobile: Cell = {
+  cell_id: "a-mobile.industry",
+  entity_key: "a-mobile",
+  cluster_id: "c3",
+  entity_name: "A-Mobile",
+  attribute: "industry",
+  fused_value: "Diversified Telecommunication Services",
+  confidence: 0.1132,
+  confidence_source: "agreement",
+  support: 0,
+  n_sources: 1,
+  auto_status: "needs_review",
+  final_status: "needs_review",
+  final_value: "Diversified Telecommunication Services",
+  evidence: "The only source gives a different value.",
+  options: [
+    { value: "Diversified Telecommunication Services", sources: ["dbpedia"], record_ids: ["d3"], support: 0, share: 0, score: 0.1132, is_selected: true },
+  ],
+  candidates: [],
+  decision: null,
+};
+
+const renderCard = (cell: Cell) =>
+  renderToStaticMarkup(
+    <CellReview cell={cell} attributeTitle="Industry" sourceOrder={["dbpedia", "forbes"]} threshold={0.75} saving={false} onDecide={() => {}} />,
+  );
+
+describe("CellReview industry options", () => {
+  it("labels a mapped broad label as such, with no share and not as a combined list", () => {
+    const html = renderCard(aMobile);
+    expect(html).toContain("dbpedia · broad label · fused");
+    expect(html).toContain("dbpedia&#x27;s label is broad; fusion maps it to this value, so it doesn&#x27;t count as agreement\">–</span>");
+    expect(html).not.toContain("combines");
+    expect(html).not.toContain("No source gives this list whole");
+  });
+
+  it("leaves a normal option as it was, with its share of sources", () => {
+    const html = renderCard({
+      ...aMobile,
+      n_sources: 2,
+      options: [{ ...aMobile.options[0], value: "Telecommunications", sources: ["dbpedia", "forbes"], support: 2, share: 1, score: null, is_selected: true }],
+    });
+    expect(html).toContain("dbpedia, forbes · fused");
+    expect(html).toContain('title="2 of 2 sources">1.00</span>');
+    expect(html).not.toContain("broad label");
+  });
+
+  it("leaves an option no source gives as it was", () => {
+    const html = renderCard({ ...aMobile, options: [{ ...aMobile.options[0], sources: [], record_ids: [] }] });
+    expect(html).toContain("no source · fused");
+    expect(html).toContain('title="0 of 1 sources">0.00</span>');
+    expect(html).not.toContain("broad label");
+  });
+});

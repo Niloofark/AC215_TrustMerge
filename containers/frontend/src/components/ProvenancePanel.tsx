@@ -8,7 +8,7 @@ import {
   rawIfDifferent,
   shortRecordId,
 } from "../utils/format";
-import { isCombined } from "../utils/options";
+import { broadLabelNote, isBroadLabel, isCombined } from "../utils/options";
 import { useApi } from "../utils/hooks";
 import { actionLabel, fusionDecisionLabel, STATUS_INFO } from "../utils/status";
 import { LoadError } from "./LoadError";
@@ -72,8 +72,10 @@ export function ProvenancePanel({ runId, cellId, confidence, threshold, titleOf 
                     {option.is_selected && <span className="fused-tag">Fused value</span>}
                   </p>
                   <p className="prov-meta">
-                    {isCombined(option) ? (
+                    {isCombined(cell.attribute, option) ? (
                       <>Combines {option.sources.join(", ")}; no source gives this list whole.</>
+                    ) : isBroadLabel(cell.attribute, option) ? (
+                      <>{broadLabelNote(option.sources)}.</>
                     ) : (
                       <>
                         {option.sources.join(", ")}: {option.sources.length} of {cell.n_sources}{" "}

@@ -363,7 +363,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         base = cell_out(run, cell, t, current, entity_name(run, cell))
         # Match individual candidates, as the CSV export does. An option group's
         # representative need not share every member's relation to a reviewer edit.
-        credited = backing(cell.attribute, [c.value for c in cell.candidates], base.final_value)
+        credited = backing(cell.attribute, [c.compared for c in cell.candidates], base.final_value)
         final_sources = sorted(
             {c.source or c.record_id for c, ok in zip(cell.candidates, credited, strict=True) if ok}
         )
@@ -387,12 +387,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     status_code=422, detail="nothing to accept: choose a source value or use edit"
                 )
             from_source = values_agree(cell.attribute, value, cell.fused_value) or any(
-                values_agree(cell.attribute, c.value, value) for c in cell.candidates
+                values_agree(cell.attribute, c.compared, value) for c in cell.candidates
             )
             if not from_source:
+                # A source's own label (not the value fusion compared) is no accept value: the options
+                # show the compared values, and an ambiguous label is not a valid value for the attribute.
+                own_label = any(values_agree(cell.attribute, c.value, value) for c in cell.candidates)
                 raise HTTPException(
                     status_code=422,
-                    detail="accept takes the fused value or a source value; use edit for a new value",
+                    detail=(
+                        "that is a source's own label, which maps to another value; "
+                        "accept the mapped value or use edit"
+                        if own_label
+                        else "accept takes the fused value or a source value; use edit for a new value"
+                    ),
                 )
         if body.action == "unresolved":
             value = None
