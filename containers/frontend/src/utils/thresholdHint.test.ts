@@ -17,9 +17,9 @@ describe("thresholdHint", () => {
     expect(hint).toMatch(/not a guarantee/);
   });
 
-  it("says a default of 1 means fusion found no threshold within the tolerance, so nothing is accepted automatically", () => {
+  it("says a default of 1 accepts nothing automatically, and when fusion writes 1", () => {
     expect(thresholdHint({ default_threshold: 1 })).toBe(
-      "Run default 1.00: fusion found no threshold that met the run's error tolerance, so the run accepts nothing automatically.",
+      "Default 1.00: nothing is accepted automatically (fusion writes 1 when no threshold met the run's error tolerance).",
     );
   });
 

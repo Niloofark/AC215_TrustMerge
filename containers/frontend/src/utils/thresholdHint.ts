@@ -14,7 +14,7 @@ export const WHAT_IF_HINT =
 export function thresholdHint(run: Pick<RunSummary, "default_threshold">): string {
   const value = formatThreshold(run.default_threshold);
   if (run.default_threshold >= 1) {
-    return `Run default ${value}: fusion found no threshold that met the run's error tolerance, so the run accepts nothing automatically.`;
+    return `Default ${value}: nothing is accepted automatically (fusion writes 1 when no threshold met the run's error tolerance).`;
   }
   return `Default ${value}: fusion picks a run's threshold on its validation companies, for the run's error tolerance; a run saved without one uses the API's default. A validation result, not a guarantee.`;
 }
