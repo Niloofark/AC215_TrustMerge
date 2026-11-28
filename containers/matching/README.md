@@ -116,6 +116,40 @@ as before, and adding a source changes none of the existing pairs' rows in `pair
 records: [`docs/evidence/ms3-matching-fallback/`](../../docs/evidence/ms3-matching-fallback/README.md)
 (`evidence/fallback_evidence.py`).
 
+## Saved models
+
+Training is most of matching's time: about 45 of the 50 seconds on the benchmark go to estimating the u values,
+which compare all of the roughly 20 million pairs of each DBpedia pair. With `--model-store DIR`, `score` saves each
+trained pair's model and reuses it while nothing it was trained on has changed:
+
+- **Where:** `DIR/<a>__<b>/<key>/model.json` and `meta.json` (what the key is made of, the training counts and
+  prior, the commit). On Agent Platform `DIR` is `gs://trustmerge-models/matching` (the step's
+  `/gcs/trustmerge-models/matching`), shared by the training and upload pipelines; with Compose it is
+  `data/matching-models/`.
+- **The key** is the sha256 of both sources' normalized files, the target schema, the training settings
+  (`U_SAMPLE_PAIRS`, `SEED`, `MIN_SAME_NAME_PAIRS`, the block column), the Splink and DuckDB versions and
+  `MODEL_FORMAT`. `--cutoff` and `--min-training-pairs` are not part of it: they decide what is done with a model,
+  so changing them reuses the saved one. Raise `MODEL_FORMAT` in `cli.py` when a code change to the comparisons or
+  the training should retire every saved model.
+- **Load or train:** a pair whose key is in the store is scored with its saved model, as a borrowed pair is
+  (`score_with_model`); the rest train as before and save their model. `pairs.csv`, `membership.csv` and
+  `metrics.json` are byte-for-byte the same either way (`tests/test_model_store.py`; on the benchmark a run with every
+  model loaded takes about 6 seconds instead of 50). `score.json` records under `model_store` each pair's key and
+  whether it was loaded.
+- **New or changed sources:** adding a source trains only its own pairs; re-ingesting one source retrains only the
+  pairs it is in. Older keys stay in the store, so going back to earlier data finds its models again.
+- **Only trained models are saved:** a pair that fails the training checks borrows a model every run, as before.
+  `meta.json` is written last and holds the model's sha256, so a half-written or edited model is trained again.
+  A store matching can't write to (a local rerun of a cloud pipeline mounts the models bucket read-only) only
+  logs a warning.
+- **`--retrain`** trains every pair even if its model is saved, and saves the new models.
+- **`--wandb`** (the Agent Platform pipelines pass it) logs each newly saved model to Weights & Biases as the
+  artifact `matching-model-<a>__<b>`, aliased `key-<first 16 characters of the key>`, in the same project as
+  fusion's models (`tracking.py`). On Agent Platform the step gets `WANDB_API_KEY_SECRET`, the Secret Manager name
+  of the key, and reads the key as `tm-train` when it starts, as fusion-train does; locally, `WANDB_API_KEY` from
+  the repo's `.env`. A run that loads every model logs nothing, and a W&B failure only logs a warning: the store,
+  not W&B, is what matching reads back.
+
 ## Why categories are measured
 
 Splink's EM learns each column's m values from how it varies alongside the other columns. Forbes and FullContact
@@ -208,7 +242,13 @@ pairs' rows don't change, an empty or one-row source doesn't crash, a pair train
 errors other than Splink refusing to train stop the run, `cluster` alone applies a new `--borrowed-cutoff` to
 the borrowed pairs only (and never one below `--cutoff`), the three stages one at a time write the same files as
 `all` with a borrowed pair, `cluster` alone still reads a `score.json` written before the fallback, and trained
-and borrowed pairs each report their own count of dropped links. CI runs
+and borrowed pairs each report their own count of dropped links.
+
+`tests/test_model_store.py` checks the saved models: a run that fills a store and one that loads from it write the
+same files as a run without one, a loaded pair is not trained, `--retrain` trains every pair, a changed source
+retrains only its pairs and a new source trains only its own, a half-written or edited model is trained again,
+the key follows the inputs and not the cutoff, `--wandb` logs only the models trained in that run and needs
+`--model-store`, and neither a W&B failure nor a read-only store stops matching. CI runs
 all of them as the `Matching (pytest)` job.
 
 ## Known gaps / next steps

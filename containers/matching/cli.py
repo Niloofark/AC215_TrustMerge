@@ -41,6 +41,15 @@ Outputs in --out-dir (fusion reads membership.csv and pairs.csv with --clusters 
     manifest.json    versions, parameters and the sha256 of every file read and written            (cluster)
     block.json, score.json   each stage's own report, which cluster gathers into metrics.json
     run.log          the log of every stage since the last `all`
+
+Saved models (--model-store DIR, on Vertex AI gs://trustmerge-models/matching): `score` keeps each pair's trained
+model in DIR/<a>__<b>/<key>/ (model.json, meta.json). The key is the sha256 of everything training depends on: both
+sources' normalized files, the schema, the training settings, the Splink and DuckDB versions and MODEL_FORMAT. When a
+model with that key is in the store, the pair is scored with it and not trained again (the same pairs.csv, about 5
+seconds instead of 50 for the benchmark); otherwise the pair is trained and its model saved. So adding a source
+trains only its new pairs, and changing one source retrains only the pairs it is in. --retrain trains every pair
+and overwrites its saved model. Only models that pass the training checks are saved; borrowed models are not.
+With --wandb, each newly saved model is also logged to W&B as the artifact matching-model-<a>__<b> (tracking.py).
 """
 
 import argparse
@@ -102,6 +111,9 @@ DEFAULT_MIN_TRAINING_PAIRS = 100
 DEFAULT_BORROWED_CUTOFF = 0.5
 # Share of the new source's records expected in the other source, for a borrowed pair's starting chance
 DEFAULT_MATCH_SHARE = 1.0
+# Part of every saved model's key: raise it when a change to the comparisons or the training (steps 4's code, not its
+# settings) makes models saved before it describe a different model
+MODEL_FORMAT = 1
 
 STAGES = ("block", "score", "cluster")
 
@@ -494,6 +506,53 @@ def keep_one_record_per_source(raw: dict[str, pd.DataFrame], trained_links: pd.D
     return pd.DataFrame(kept, columns=trained_links.columns), dict(dropped)
 
 
+# ---------------------------------------------------------------- Step 4: saved models
+
+
+def model_key(args: argparse.Namespace, a: str, b: str) -> tuple[str, dict[str, Any]]:
+    """The saved-model key of the pair (a, b), and what it is made of: the sha256 of both sources' files, the
+    schema, every setting training reads, the Splink and DuckDB versions and MODEL_FORMAT. The cutoff and
+    --min-training-pairs are not in it: they decide what is done with a model, not what it is."""
+    inputs = {
+        "model_format": MODEL_FORMAT,
+        "pair": f"{a}__{b}",
+        "sources": {s: sha256(Path(args.normalized_dir) / f"{s}.csv") for s in (a, b)},
+        "schema": sha256(args.schema),
+        "settings": {"block_col": BLOCK_COL, "min_same_name_pairs": MIN_SAME_NAME_PAIRS,
+                     "u_sample_pairs": U_SAMPLE_PAIRS, "seed": SEED},
+        "versions": {p: version(p) for p in ("splink", "duckdb")},
+    }
+    return hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest(), inputs
+
+
+def load_saved_model(store: Path, name: str, key: str) -> tuple[dict[str, Any], dict[str, Any]] | None:
+    """(model, meta) saved for this pair and key, or None. meta.json is written last, so a model without it (a save
+    that stopped halfway) is not used."""
+    folder = store / name / key
+    if not (folder / "meta.json").is_file() or not (folder / "model.json").is_file():
+        return None
+    meta = json.loads((folder / "meta.json").read_text())
+    model_bytes = (folder / "model.json").read_bytes()
+    if meta.get("model_sha256") != hashlib.sha256(model_bytes).hexdigest():
+        log.warning("Step 4: %s: saved model %s does not match its meta.json, training again", name, folder)
+        return None
+    return json.loads(model_bytes), meta
+
+
+def save_model(store: Path, name: str, key: str, key_inputs: dict[str, Any], model: dict[str, Any],
+               info: dict[str, Any]) -> tuple[Path, dict[str, Any]]:
+    """Write model.json, then meta.json (which marks the save complete), in store/<pair>/<key>/."""
+    folder = store / name / key
+    folder.mkdir(parents=True, exist_ok=True)
+    model_bytes = (json.dumps(model, indent=2, sort_keys=True) + "\n").encode()
+    (folder / "model.json").write_bytes(model_bytes)
+    meta = {"pair": name, "key": key, "key_inputs": key_inputs, "model_sha256": hashlib.sha256(model_bytes).hexdigest(),
+            "info": {k: v for k, v in info.items() if k != "pairs_at_or_above_cutoff"},
+            "git_sha": os.environ.get("GIT_SHA", "")}
+    write_json(folder / "meta.json", meta)
+    return folder, meta
+
+
 def has_names(df):
     """Whether any record of a source has a name to block on."""
     return BLOCK_COL in df.columns and bool(df[BLOCK_COL].notna().any())
@@ -657,7 +716,8 @@ def run_score(args: argparse.Namespace, kinds: dict[str, str], raw: dict[str, pd
         mine = candidates[(candidates["record_id_l"].map(source) == a) & (candidates["record_id_r"].map(source) == b)]
         return mine.reset_index(drop=True)
 
-    out, report, linkers, untrained = [], {}, {}, []
+    store = Path(args.model_store) if args.model_store else None
+    out, report, linkers, untrained, saved, new_models = [], {}, {}, [], {}, []
     for a, b in source_pairs(raw):
         name = f"{a}__{b}"
         if not (has_names(prepared[a]) and has_names(prepared[b])):
@@ -666,19 +726,44 @@ def run_score(args: argparse.Namespace, kinds: dict[str, str], raw: dict[str, pd
                             "training_pairs": None, "untrained_levels": None, "prior": None}
             log.warning("Step 4: %s skipped: %s", name, report[name]["reason"])
             continue
-        try:
-            pairs, linker, info = train_and_score(a, b, prepared[a].copy(), prepared[b].copy(), kinds,
-                                                  candidates_of(a, b), args.cutoff)
+        key, key_inputs = model_key(args, a, b) if store else (None, None)
+        found = load_saved_model(store, name, key) if store and not args.retrain else None
+        if found:
+            # A model trained earlier on these same inputs: score with it, as `train_and_score` would have
+            model, meta = found
+            mine = candidates_of(a, b)
+            pairs, linker = score_with_model(a, b, prepared[a].copy(), prepared[b].copy(), kinds, mine,
+                                             args.cutoff, model)
+            info = {**meta["info"], "pairs_at_or_above_cutoff": len(pairs)}
+            log.info("Step 4: %s: loaded the saved model %s: %d of %d candidates scored >= %s", name, key[:12],
+                     len(pairs), len(mine), args.cutoff)
             error = None
-        except TrainingRefused as e:
-            log.warning("Step 4: %s: Splink could not train", name, exc_info=True)
-            pairs, linker, info = None, None, {"training_pairs": None, "untrained_levels": None, "prior": None}
-            error = str(e)
+        else:
+            try:
+                pairs, linker, info = train_and_score(a, b, prepared[a].copy(), prepared[b].copy(), kinds,
+                                                      candidates_of(a, b), args.cutoff)
+                error = None
+            except TrainingRefused as e:
+                log.warning("Step 4: %s: Splink could not train", name, exc_info=True)
+                pairs, linker, info = None, None, {"training_pairs": None, "untrained_levels": None, "prior": None}
+                error = str(e)
         reason = training_verdict(info["training_pairs"], info["untrained_levels"], error, args.min_training_pairs)
         report[name] = {**info, "mode": "trained" if reason is None else "untrained", "reason": reason}
+        if store:
+            saved[name] = {"key": key, "loaded": bool(found)}
         if reason is None:
             linkers[name] = linker
             out.append(pairs)
+            if store and not found:
+                try:
+                    folder, meta = save_model(store, name, key, key_inputs, linker.misc.save_model_to_json(), info)
+                except OSError as e:
+                    # A store this run can only read (a local rerun of a cloud pipeline): matching goes on, the
+                    # pair just trains again next time
+                    log.warning("Step 4: %s: could not save its model in %s: %s", name, store, e)
+                else:
+                    new_models.append({"pair": name, "key": key, "dir": str(folder), "meta": meta})
+                    log.info("Step 4: %s: saved its model as %s", name, folder)
         else:
             log.warning("Step 4: %s not trained: %s", name, reason)
             untrained.append((a, b))
@@ -714,10 +799,20 @@ def run_score(args: argparse.Namespace, kinds: dict[str, str], raw: dict[str, pd
         linker.misc.save_model_to_json(str(args.out_dir / "models" / f"{name}.json"), overwrite=True)
     pairs = pd.concat(out, ignore_index=True).sort_values(["record_id_l", "record_id_r"])
     pairs.to_csv(args.out_dir / "pairs.csv", index=False)
-    # The score settings go in score.json too, so the manifest records them even when cluster runs on its own
-    write_json(args.out_dir / "score.json", {"cutoff": args.cutoff, "min_training_pairs": args.min_training_pairs,
-                                            "match_share": args.match_share, "inputs": inputs, "pairs": report,
-                                            "check": label_check("score", labels, pair_set(pairs))})
+    # The score settings go in score.json too, so the manifest records them even when cluster runs on its own.
+    # Which saved models were used sits apart from `pairs`, so metrics.json is the same whether a model was loaded
+    report_json = {"cutoff": args.cutoff, "min_training_pairs": args.min_training_pairs,
+                   "match_share": args.match_share, "inputs": inputs, "pairs": report,
+                   "check": label_check("score", labels, pair_set(pairs))}
+    if store:
+        report_json["model_store"] = {"path": str(store), "pairs": saved}
+    write_json(args.out_dir / "score.json", report_json)
+    if args.wandb:
+        import tracking  # W&B only when asked for
+
+        tracking.log_trained_models(new_models, {"cutoff": args.cutoff, "u_sample_pairs": U_SAMPLE_PAIRS,
+                                                 "seed": SEED, "model_format": MODEL_FORMAT,
+                                                 "sources": sorted(raw)})
 
 
 def run_cluster(args: argparse.Namespace, kinds: dict[str, str], raw: dict[str, pd.DataFrame],
@@ -834,8 +929,17 @@ def main(argv=None):
     ap.add_argument("--labels-dir", default=str(LABELS_DIR),
                     help="folder with MaDI's labelled *_val.csv pairs, for the read-only checks (skipped if absent)")
     ap.add_argument("--out-dir", default=str(OUTPUT_DIR))
+    ap.add_argument("--model-store", default=None,
+                    help="score: folder of saved models; a pair whose model is there is scored with it instead of "
+                         "trained, and a newly trained model is saved there (default: off, train every pair)")
+    ap.add_argument("--retrain", action="store_true",
+                    help="score: train every pair even if its model is saved, and save the new models")
+    ap.add_argument("--wandb", action="store_true",
+                    help="score: log each newly saved model to Weights & Biases (needs --model-store)")
     args = ap.parse_args(argv)
     args.out_dir = Path(args.out_dir)
+    if args.wandb and not args.model_store:
+        ap.error("--wandb logs the models saved in --model-store: give --model-store too")
     args.out_dir.mkdir(parents=True, exist_ok=True)
 
     # Log to the screen and run.log; `all` starts a fresh run.log, a single stage adds to it

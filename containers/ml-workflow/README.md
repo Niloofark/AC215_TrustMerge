@@ -51,6 +51,10 @@ Two kinds of steps, as in the course: **container components** run the ingestion
 `command=[]`, so each image's entrypoint runs the arguments; the **Python component** in `model.py` starts the
 training job. The training job runs as `tm-train` on an `n1-standard-4` (CPU) machine and gets the W&B secret's
 name (`WANDB_API_KEY_SECRET`), never the key: fusion reads the key from Secret Manager when the job starts.
+The Matching step of both pipelines saves its Splink models in `gs://trustmerge-models/matching/` and reuses them
+while the sources, schema and settings are unchanged (`--model-store`; see the matching README), so a run trains only
+the pairs whose inputs changed. It logs each newly trained model to W&B the same way: it gets the secret's name and
+reads the key as `tm-train`.
 
 ### Work folders
 
@@ -66,6 +70,7 @@ gs://trustmerge-data/pipeline/train-<stamp>/
     matching/                                     matching's output
     runs/<stamp>_tuned_validation_pipeline/       the tuned fusion run, with features.csv
 gs://trustmerge-models/<stamp>_tuned_validation_pipeline__logreg/   the trained model folder
+gs://trustmerge-models/matching/<a>__<b>/<key>/   matching's saved Splink model of each pair of sources
 gs://trustmerge-data/pipeline/upload-<time>-<id>/
     input/data/<source>.csv (+ <source>_metadata.json)   the new source and the benchmark sources it does not replace
     input/schema_mapping.csv                      the benchmark mapping plus the new source's (if given)
