@@ -50,6 +50,10 @@ seconds instead of 50 for the benchmark); otherwise the pair is trained and its 
 trains only its new pairs, and changing one source retrains only the pairs it is in. --retrain trains every pair
 and overwrites its saved model. Only models that pass the training checks are saved; borrowed models are not.
 With --wandb, each newly saved model is also logged to W&B as the artifact matching-model-<a>__<b> (tracking.py).
+
+Training in parallel (--workers N, 0 for one per pair): `score` trains up to N pairs at once, each in its own process
+with its own DuckDB. The models and every output are the same as one at a time; only the time and the memory change
+(each large pair peaks at about 8 GiB). The Agent Platform pipelines use 0 on a 16-CPU, 32 GB step.
 """
 
 import argparse
@@ -58,9 +62,11 @@ import hashlib
 import itertools
 import json
 import logging
+import multiprocessing
 import os
 import re
 from collections import Counter
+from concurrent.futures import ProcessPoolExecutor
 from importlib.metadata import version
 from pathlib import Path
 from typing import Any
@@ -418,6 +424,68 @@ def train_and_score(a, b, left, right, kinds, candidates, cutoff):
     return pairs, linker, info
 
 
+class SavedModel:
+    """A trained model that came back from a worker process as its JSON, in place of the Linker that trained it:
+    run_score only saves a trained pair's model (models/, the store) or lends it to a borrowing pair."""
+
+    def __init__(self, model: dict[str, Any]):
+        self.model = model
+        self.misc = self
+
+    def save_model_to_json(self, out_path: str | None = None, overwrite: bool = False) -> dict[str, Any]:
+        if out_path:
+            # As Splink's own save_model_to_json writes it
+            with open(out_path, "w", encoding="utf-8") as f:
+                json.dump(self.model, f, indent=4)
+        return copy.deepcopy(self.model)
+
+
+def setup_logging(out_dir: Path, mode: str) -> None:
+    """Log to the screen and out_dir/run.log: this script's INFO lines, PyDI's and Splink's warnings."""
+    path = Path(out_dir) / "run.log"
+    if mode == "w":
+        path.write_text("")
+    # Always appending: worker processes (--workers) add their lines to the same file, and a handler that opened it
+    # for writing would write over them
+    log_file = logging.FileHandler(path, mode="a")
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s",
+                        handlers=[log_file, logging.StreamHandler()], force=True)
+    logging.getLogger().setLevel(logging.WARNING)
+    log.setLevel(logging.INFO)
+    quiet_splink()
+
+
+def _train_in_worker(job: tuple) -> tuple:
+    """One pair's train_and_score in a worker process: (pairs, model JSON, info, None), or (None, None, None, the
+    reason) when Splink refuses to train. Any other error is raised in the parent by future.result()."""
+    a, b, left, right, kinds, candidates, cutoff, out_dir = job
+    setup_logging(out_dir, "a")
+    try:
+        pairs, linker, info = train_and_score(a, b, left, right, kinds, candidates, cutoff)
+    except TrainingRefused as e:
+        return None, None, None, str(e)
+    return pairs, linker.misc.save_model_to_json(), info, None
+
+
+def train_in_parallel(jobs: list[tuple], workers: int) -> dict[str, tuple]:
+    """Train several pairs at once, one process each (each runs its own DuckDB, which uses every core it sees, so the
+    small pairs finishing early leave their cores to the large ones). Returns {pair: _train_in_worker's result}.
+
+    Training a pair reads nothing another pair writes, and a pair's model does not depend on how many threads
+    DuckDB had, so the results are the ones one at a time would give. "spawn" starts clean processes on Linux and macOS
+    alike, without copying the parent's DuckDB or thread state."""
+    context = multiprocessing.get_context("spawn")
+    with ProcessPoolExecutor(max_workers=workers, mp_context=context) as pool:
+        futures = {f"{job[0]}__{job[1]}": pool.submit(_train_in_worker, job) for job in jobs}
+        return {name: future.result() for name, future in futures.items()}
+
+
+def resolve_workers(requested: int, pairs_to_train: int) -> int:
+    """How many pairs to train at once: --workers 0 means one per pair to train, at most one per CPU."""
+    wanted = requested if requested > 0 else (os.cpu_count() or 1)
+    return max(1, min(wanted, pairs_to_train))
+
+
 def untrained_levels(model):
     """Comparison levels training never estimated: non-null levels without an m or u value in the saved model."""
     return sum(1 for comparison in model["comparisons"] for level in comparison["comparison_levels"]
@@ -717,17 +785,33 @@ def run_score(args: argparse.Namespace, kinds: dict[str, str], raw: dict[str, pd
         return mine.reset_index(drop=True)
 
     store = Path(args.model_store) if args.model_store else None
+    # Which pairs have a saved model, and which have to train
+    plans = {}
+    for a, b in source_pairs(raw):
+        if has_names(prepared[a]) and has_names(prepared[b]):
+            key, key_inputs = model_key(args, a, b) if store else (None, None)
+            found = load_saved_model(store, f"{a}__{b}", key) if store and not args.retrain else None
+            plans[f"{a}__{b}"] = (key, key_inputs, found)
+    to_train = [(a, b) for a, b in source_pairs(raw) if f"{a}__{b}" in plans and not plans[f"{a}__{b}"][2]]
+    workers = resolve_workers(args.workers, len(to_train))
+    trained_elsewhere = {}
+    if workers > 1:
+        log.info("Step 4: training %d pairs in %d processes: %s", len(to_train), workers,
+                 ", ".join(f"{a}__{b}" for a, b in to_train))
+        trained_elsewhere = train_in_parallel(
+            [(a, b, prepared[a].copy(), prepared[b].copy(), kinds, candidates_of(a, b), args.cutoff, args.out_dir)
+             for a, b in to_train], workers)
+
     out, report, linkers, untrained, saved, new_models = [], {}, {}, [], {}, []
     for a, b in source_pairs(raw):
         name = f"{a}__{b}"
-        if not (has_names(prepared[a]) and has_names(prepared[b])):
+        if name not in plans:
             side = a if not has_names(prepared[a]) else b
             report[name] = {"mode": "skipped", "reason": f"{side} has no record with a name",
                             "training_pairs": None, "untrained_levels": None, "prior": None}
             log.warning("Step 4: %s skipped: %s", name, report[name]["reason"])
             continue
-        key, key_inputs = model_key(args, a, b) if store else (None, None)
-        found = load_saved_model(store, name, key) if store and not args.retrain else None
+        key, key_inputs, found = plans[name]
         if found:
             # A model trained earlier on these same inputs: score with it, as `train_and_score` would have
             model, meta = found
@@ -738,6 +822,12 @@ def run_score(args: argparse.Namespace, kinds: dict[str, str], raw: dict[str, pd
             log.info("Step 4: %s: loaded the saved model %s: %d of %d candidates scored >= %s", name, key[:12],
                      len(pairs), len(mine), args.cutoff)
             error = None
+        elif name in trained_elsewhere:
+            pairs, model, info, error = trained_elsewhere[name]
+            linker = SavedModel(model) if model is not None else None
+            if error:
+                log.warning("Step 4: %s: Splink could not train: %s", name, error)
+                info = {"training_pairs": None, "untrained_levels": None, "prior": None}
         else:
             try:
                 pairs, linker, info = train_and_score(a, b, prepared[a].copy(), prepared[b].copy(), kinds,
@@ -934,22 +1024,23 @@ def main(argv=None):
                          "trained, and a newly trained model is saved there (default: off, train every pair)")
     ap.add_argument("--retrain", action="store_true",
                     help="score: train every pair even if its model is saved, and save the new models")
+    ap.add_argument("--workers", type=int, default=1,
+                    help="score: how many pairs of sources to train at once, each in its own process; 0: one per "
+                         "pair to train, at most one per CPU (default %(default)s: one at a time). Each large pair "
+                         "peaks at about 8 GiB, so give the machine that much per worker")
     ap.add_argument("--wandb", action="store_true",
                     help="score: log each newly saved model to Weights & Biases (needs --model-store)")
     args = ap.parse_args(argv)
     args.out_dir = Path(args.out_dir)
+    if args.workers < 0:
+        ap.error("--workers must be 0 (one per pair to train) or more")
     if args.wandb and not args.model_store:
         ap.error("--wandb logs the models saved in --model-store: give --model-store too")
     args.out_dir.mkdir(parents=True, exist_ok=True)
 
-    # Log to the screen and run.log; `all` starts a fresh run.log, a single stage adds to it
-    log_file = logging.FileHandler(args.out_dir / "run.log", mode="w" if args.stage == "all" else "a")
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s",
-                        handlers=[log_file, logging.StreamHandler()], force=True)
-    # PyDI and Splink log every step; keep their warnings, and this script's INFO lines
-    logging.getLogger().setLevel(logging.WARNING)
-    log.setLevel(logging.INFO)
-    quiet_splink()
+    # Log to the screen and run.log; `all` starts a fresh run.log, a single stage adds to it. PyDI and Splink log
+    # every step; keep their warnings, and this script's INFO lines
+    setup_logging(args.out_dir, "w" if args.stage == "all" else "a")
     log.info("=== matching %s (cutoff %s)", args.stage, args.cutoff)
 
     # Every stage needs the sources (steps 1-2); they take about a second to load

@@ -150,6 +150,16 @@ trained pair's model and reuses it while nothing it was trained on has changed:
   the repo's `.env`. A run that loads every model logs nothing, and a W&B failure only logs a warning: the store,
   not W&B, is what matching reads back.
 
+## Training pairs in parallel
+
+`--workers N` trains up to N pairs of sources at once in `score`, each in its own process with its own DuckDB
+(`0`: one per pair to train, at most one per CPU; the default `1` trains one at a time). Only pairs without a saved
+model go to the workers. The models and every output file are the same as one at a time (`tests/test_workers.py`);
+what changes is the time and the memory: on 4 cores the benchmark took 43 s instead of 50 and peaked at 12 GiB
+instead of 8, because the two DBpedia pairs, each about 8 GiB at its peak, run side by side. The Agent Platform
+pipelines run the Matching step with `--workers 0` on 16 CPUs and 32 GB. Compose keeps the default, so Docker
+Desktop's 12 GB is still enough.
+
 ## Why categories are measured
 
 Splink's EM learns each column's m values from how it varies alongside the other columns. Forbes and FullContact
@@ -248,7 +258,10 @@ and borrowed pairs each report their own count of dropped links.
 same files as a run without one, a loaded pair is not trained, `--retrain` trains every pair, a changed source
 retrains only its pairs and a new source trains only its own, a half-written or edited model is trained again,
 the key follows the inputs and not the cutoff, `--wandb` logs only the models trained in that run and needs
-`--model-store`, and neither a W&B failure nor a read-only store stops matching. CI runs
+`--model-store`, and neither a W&B failure nor a read-only store stops matching. `tests/test_workers.py` checks that `--workers 0`
+writes the same files and models as one pair at a time, also when Splink refuses a pair in a worker (it borrows, as
+before), that only pairs without a saved model go to the workers, and that the workers' log lines reach `run.log`.
+CI runs
 all of them as the `Matching (pytest)` job.
 
 ## Known gaps / next steps

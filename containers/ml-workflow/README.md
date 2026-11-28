@@ -54,7 +54,8 @@ name (`WANDB_API_KEY_SECRET`), never the key: fusion reads the key from Secret M
 The Matching step of both pipelines saves its Splink models in `gs://trustmerge-models/matching/` and reuses them
 while the sources, schema and settings are unchanged (`--model-store`; see the matching README), so a run trains only
 the pairs whose inputs changed. It logs each newly trained model to W&B the same way: it gets the secret's name and
-reads the key as `tm-train`.
+reads the key as `tm-train`. Matching runs on 16 CPUs and 32 GB (`MATCHING_CPU`, `MATCHING_MEMORY`; every other
+container step on 4 and 16 GB, ingestion on 2 and 8) and trains the pairs that need it at once (`--workers 0`).
 
 ### Work folders
 
