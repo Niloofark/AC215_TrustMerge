@@ -56,6 +56,8 @@ def test_the_first_run_saves_every_pair_and_the_second_loads_them(stored) -> Non
         meta = json.loads((folder / "meta.json").read_text())
         assert meta["key"] == report["key"] and meta["pair"] == pair
         assert set(meta["key_inputs"]["sources"]) == set(pair.split("__"))
+        # The same file as models/<pair>.json: both are written as Splink writes a model
+        assert (folder / "model.json").read_bytes() == (first / "models" / f"{pair}.json").read_bytes()
 
 
 def test_a_loaded_model_is_not_trained_again(stored, normalized: Path, schema: Path, tmp_path: Path,
@@ -121,6 +123,21 @@ def test_a_half_written_model_is_trained_again(stored, normalized: Path, schema:
     assert sorted(trained) == ["dbpedia__forbes", "forbes__fullcontact"]
 
 
+@pytest.mark.parametrize("meta", ["{", "[]", "{}", '{"info": null}', b"\xff\xfe"])
+def test_a_damaged_meta_json_is_trained_again(stored, normalized: Path, schema: Path, tmp_path: Path,
+                                              monkeypatch: pytest.MonkeyPatch, meta: str | bytes) -> None:
+    store = tmp_path / "store"
+    shutil.copytree(stored[0], store)
+    key = _store_report(stored[1])["dbpedia__fullcontact"]["key"]
+    path = store / "dbpedia__fullcontact" / key / "meta.json"
+    # Truncated, not an object, without "info", not text: none of them stops matching
+    path.write_bytes(meta) if isinstance(meta, bytes) else path.write_text(meta)
+    trained = _count_training(monkeypatch)
+    out = _match(normalized, schema, tmp_path / "out", "--model-store", str(store))
+    assert trained == ["dbpedia__fullcontact"]
+    assert "training again" in (out / "run.log").read_text()
+
+
 def test_the_key_follows_the_inputs_not_the_cutoff(normalized: Path, schema: Path, tmp_path: Path) -> None:
     def key(folder: Path, **settings) -> str:
         args = cli.argparse.Namespace(normalized_dir=str(folder), schema=str(schema), **settings)
@@ -178,3 +195,15 @@ def test_a_store_it_cannot_write_to_does_not_stop_matching(run: Path, normalized
     out = _match(normalized, schema, tmp_path / "out", "--model-store", str(tmp_path / "store"))
     for name in SAME:
         assert (out / name).read_bytes() == (run / name).read_bytes(), name
+    # Not silent: score.json and run.log both say which pairs were not saved
+    assert {p: r.get("save_error") for p, r in _store_report(out).items()} == dict.fromkeys(
+        PAIRS, "PermissionError: read-only file system")
+    assert (out / "run.log").read_text().count("NOT SAVED") == len(PAIRS)
+
+
+def test_the_code_saved_models_depend_on_is_pinned() -> None:
+    # Fails when preparing, comparing or training changes. If models saved before the change would now come out
+    # different, raise MODEL_FORMAT (which retires them); either way, set TRAINING_CODE_SHA256 to the new value
+    assert cli.training_code_sha256() == cli.TRAINING_CODE_SHA256, (
+        f"the code saved models depend on changed: raise cli.MODEL_FORMAT (now {cli.MODEL_FORMAT}) if old models "
+        f"no longer fit, then set cli.TRAINING_CODE_SHA256 = \"{cli.training_code_sha256()}\"")

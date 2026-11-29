@@ -45,20 +45,21 @@ Outputs in --out-dir (fusion reads membership.csv and pairs.csv with --clusters 
 Saved models (--model-store DIR, on Vertex AI gs://trustmerge-models/matching): `score` keeps each pair's trained
 model in DIR/<a>__<b>/<key>/ (model.json, meta.json). The key is the sha256 of everything training depends on: both
 sources' normalized files, the schema, the training settings, the Splink and DuckDB versions and MODEL_FORMAT. When a
-model with that key is in the store, the pair is scored with it and not trained again (the same pairs.csv, about 5
+model with that key is in the store, the pair is scored with it and not trained again (the same pairs.csv, about 6
 seconds instead of 50 for the benchmark); otherwise the pair is trained and its model saved. So adding a source
 trains only its new pairs, and changing one source retrains only the pairs it is in. --retrain trains every pair
 and overwrites its saved model. Only models that pass the training checks are saved; borrowed models are not.
 With --wandb, each newly saved model is also logged to W&B as the artifact matching-model-<a>__<b> (tracking.py).
 
-Training in parallel (--workers N, 0 for one per pair): `score` trains up to N pairs at once, each in its own process
-with its own DuckDB. The models and every output are the same as one at a time; only the time and the memory change
+Training in parallel (--workers N; 0 for one per pair, at most one per CPU and per 8 GiB of memory): `score` trains
+up to N pairs at once, each in its own process with its own DuckDB. The models and every output are the same as one at a time; only the time and the memory change
 (each large pair peaks at about 8 GiB). The Agent Platform pipelines use 0 on a 16-CPU, 32 GB step.
 """
 
 import argparse
 import copy
 import hashlib
+import inspect
 import itertools
 import json
 import logging
@@ -117,9 +118,13 @@ DEFAULT_MIN_TRAINING_PAIRS = 100
 DEFAULT_BORROWED_CUTOFF = 0.5
 # Share of the new source's records expected in the other source, for a borrowed pair's starting chance
 DEFAULT_MATCH_SHARE = 1.0
-# Part of every saved model's key: raise it when a change to the comparisons or the training (steps 4's code, not its
+# Part of every saved model's key: raise it when a change to the comparisons or the training (step 4's code, not its
 # settings) makes models saved before it describe a different model
 MODEL_FORMAT = 1
+# The sha256 of the code a saved model depends on (training_code_sha256). tests/test_model_store.py fails when that
+# code changes, so whoever changes it decides: raise MODEL_FORMAT if saved models no longer fit, then update this
+# (a comment or a rename only needs this updated). Not part of the key, so such edits don't retrain every pair
+TRAINING_CODE_SHA256 = "7d7cde3d7d86293ac7d315a8d5bd89db147487b5313da8a3a5b7cf66ddab0a9d"
 
 STAGES = ("block", "score", "cluster")
 
@@ -434,9 +439,8 @@ class SavedModel:
 
     def save_model_to_json(self, out_path: str | None = None, overwrite: bool = False) -> dict[str, Any]:
         if out_path:
-            # As Splink's own save_model_to_json writes it
             with open(out_path, "w", encoding="utf-8") as f:
-                json.dump(self.model, f, indent=4)
+                f.write(model_json(self.model))
         return copy.deepcopy(self.model)
 
 
@@ -455,7 +459,17 @@ def setup_logging(out_dir: Path, mode: str) -> None:
     quiet_splink()
 
 
-def _train_in_worker(job: tuple) -> tuple:
+# One pair to train in a worker process: a, b, their prepared records, the attribute kinds, the pair's candidates,
+# the cutoff and the output folder (for run.log)
+TrainJob = tuple[str, str, pd.DataFrame, pd.DataFrame, dict[str, str], pd.DataFrame, float, Path]
+# What the worker sends back: the pairs at or above the cutoff, the model JSON, the training info and, when Splink
+# refused to train, the reason (the other three are then None)
+TrainResult = tuple[pd.DataFrame | None, dict[str, Any] | None, dict[str, Any] | None, str | None]
+# The peak memory of training one large pair (dbpedia with forbes or fullcontact, about 20M comparisons)
+WORKER_MEMORY = 8 * 1024**3
+
+
+def _train_in_worker(job: TrainJob) -> TrainResult:
     """One pair's train_and_score in a worker process: (pairs, model JSON, info, None), or (None, None, None, the
     reason) when Splink refuses to train. Any other error is raised in the parent by future.result()."""
     a, b, left, right, kinds, candidates, cutoff, out_dir = job
@@ -467,7 +481,7 @@ def _train_in_worker(job: tuple) -> tuple:
     return pairs, linker.misc.save_model_to_json(), info, None
 
 
-def train_in_parallel(jobs: list[tuple], workers: int) -> dict[str, tuple]:
+def train_in_parallel(jobs: list[TrainJob], workers: int) -> dict[str, TrainResult]:
     """Train several pairs at once, one process each (each runs its own DuckDB, which uses every core it sees, so the
     small pairs finishing early leave their cores to the large ones). Returns {pair: _train_in_worker's result}.
 
@@ -480,9 +494,33 @@ def train_in_parallel(jobs: list[tuple], workers: int) -> dict[str, tuple]:
         return {name: future.result() for name, future in futures.items()}
 
 
+def memory_limit() -> int | None:
+    """Bytes of memory this process may use: the container's limit (cgroup v2 or v1) when it has one, else the
+    machine's; None when neither can be read."""
+    for path in ("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"):
+        try:
+            text = Path(path).read_text().strip()
+        except OSError:
+            continue
+        # "max" (v2) or a huge number (v1) means no limit: fall through to the machine's memory
+        if text.isdigit() and int(text) < 2**60:
+            return int(text)
+    try:
+        return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+    except (ValueError, OSError, AttributeError):
+        return None
+
+
 def resolve_workers(requested: int, pairs_to_train: int) -> int:
-    """How many pairs to train at once: --workers 0 means one per pair to train, at most one per CPU."""
-    wanted = requested if requested > 0 else (os.cpu_count() or 1)
+    """How many pairs to train at once: --workers N as given; --workers 0 one per pair to train, at most one per
+    CPU and one per WORKER_MEMORY of memory (a large pair peaks at about 8 GiB)."""
+    if requested > 0:
+        wanted = requested
+    else:
+        wanted = os.cpu_count() or 1
+        memory = memory_limit()
+        if memory is not None:
+            wanted = min(wanted, memory // WORKER_MEMORY)
     return max(1, min(wanted, pairs_to_train))
 
 
@@ -577,6 +615,20 @@ def keep_one_record_per_source(raw: dict[str, pd.DataFrame], trained_links: pd.D
 # ---------------------------------------------------------------- Step 4: saved models
 
 
+def model_json(model: dict[str, Any]) -> str:
+    """A model as Splink's own save_model_to_json writes it (indent 4, keys in order), so models/<pair>.json is the
+    same file whether the pair trained in this process or in a worker, and the store's model.json matches it."""
+    return json.dumps(model, indent=4)
+
+
+def training_code_sha256() -> str:
+    """The sha256 of the source of the functions a trained model depends on: preparing the records, the comparisons
+    and their settings, and the training calls (checked against TRAINING_CODE_SHA256 by the tests)."""
+    functions = (load_attribute_kinds, words, parse_list, prepare, comparison, coverage, same_name_mismatch_rate,
+                 shared_columns, build_pair_settings, train_and_score)
+    return hashlib.sha256("\n".join(inspect.getsource(f) for f in functions).encode()).hexdigest()
+
+
 def model_key(args: argparse.Namespace, a: str, b: str) -> tuple[str, dict[str, Any]]:
     """The saved-model key of the pair (a, b), and what it is made of: the sha256 of both sources' files, the
     schema, every setting training reads, the Splink and DuckDB versions and MODEL_FORMAT. The cutoff and
@@ -599,8 +651,15 @@ def load_saved_model(store: Path, name: str, key: str) -> tuple[dict[str, Any], 
     folder = store / name / key
     if not (folder / "meta.json").is_file() or not (folder / "model.json").is_file():
         return None
-    meta = json.loads((folder / "meta.json").read_text())
-    model_bytes = (folder / "model.json").read_bytes()
+    try:
+        meta = json.loads((folder / "meta.json").read_text())
+        model_bytes = (folder / "model.json").read_bytes()
+    except (json.JSONDecodeError, UnicodeDecodeError, OSError) as e:
+        log.warning("Step 4: %s: cannot read the saved model %s (%s), training again", name, folder, e)
+        return None
+    if not isinstance(meta, dict) or not isinstance(meta.get("info"), dict):
+        log.warning("Step 4: %s: saved model %s has an incomplete meta.json, training again", name, folder)
+        return None
     if meta.get("model_sha256") != hashlib.sha256(model_bytes).hexdigest():
         log.warning("Step 4: %s: saved model %s does not match its meta.json, training again", name, folder)
         return None
@@ -612,7 +671,7 @@ def save_model(store: Path, name: str, key: str, key_inputs: dict[str, Any], mod
     """Write model.json, then meta.json (which marks the save complete), in store/<pair>/<key>/."""
     folder = store / name / key
     folder.mkdir(parents=True, exist_ok=True)
-    model_bytes = (json.dumps(model, indent=2, sort_keys=True) + "\n").encode()
+    model_bytes = model_json(model).encode()
     (folder / "model.json").write_bytes(model_bytes)
     meta = {"pair": name, "key": key, "key_inputs": key_inputs, "model_sha256": hashlib.sha256(model_bytes).hexdigest(),
             "info": {k: v for k, v in info.items() if k != "pairs_at_or_above_cutoff"},
@@ -848,9 +907,13 @@ def run_score(args: argparse.Namespace, kinds: dict[str, str], raw: dict[str, pd
                 try:
                     folder, meta = save_model(store, name, key, key_inputs, linker.misc.save_model_to_json(), info)
                 except OSError as e:
-                    # A store this run can only read (a local rerun of a cloud pipeline): matching goes on, the
-                    # pair just trains again next time
-                    log.warning("Step 4: %s: could not save its model in %s: %s", name, store, e)
+                    # A store this run can only read (a local rerun of a cloud pipeline, or a step whose service
+                    # account cannot write the bucket): matching goes on, the pair just trains again next time.
+                    # score.json says so too, so a store that never fills is visible without reading the log
+                    saved[name]["save_error"] = f"{type(e).__name__}: {e}"
+                    log.warning("Step 4: %s: NOT SAVED: could not write its model to the model store %s (%s). "
+                                "Matching goes on, but this pair will train again on every run until the store "
+                                "is writable", name, store, e)
                 else:
                     new_models.append({"pair": name, "key": key, "dir": str(folder), "meta": meta})
                     log.info("Step 4: %s: saved its model as %s", name, folder)
@@ -1026,8 +1089,8 @@ def main(argv=None):
                     help="score: train every pair even if its model is saved, and save the new models")
     ap.add_argument("--workers", type=int, default=1,
                     help="score: how many pairs of sources to train at once, each in its own process; 0: one per "
-                         "pair to train, at most one per CPU (default %(default)s: one at a time). Each large pair "
-                         "peaks at about 8 GiB, so give the machine that much per worker")
+                         "pair to train, at most one per CPU and one per 8 GiB of memory (default %(default)s: one at a "
+                         "time). Each large pair peaks at about 8 GiB, so give the machine that much per worker")
     ap.add_argument("--wandb", action="store_true",
                     help="score: log each newly saved model to Weights & Biases (needs --model-store)")
     args = ap.parse_args(argv)

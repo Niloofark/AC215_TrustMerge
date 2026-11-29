@@ -153,8 +153,8 @@ trained pair's model and reuses it while nothing it was trained on has changed:
 ## Training pairs in parallel
 
 `--workers N` trains up to N pairs of sources at once in `score`, each in its own process with its own DuckDB
-(`0`: one per pair to train, at most one per CPU; the default `1` trains one at a time). Only pairs without a saved
-model go to the workers. The models and every output file are the same as one at a time (`tests/test_workers.py`);
+(`0`: one per pair to train, at most one per CPU and one per 8 GiB of the container's memory, so 3 on the 32 GB
+step; the default `1` trains one at a time). Only pairs without a saved model go to the workers. The models and every output file are the same as one at a time (`tests/test_workers.py`);
 what changes is the time and the memory: on 4 cores the benchmark took 43 s instead of 50 and peaked at 12 GiB
 instead of 8, because the two DBpedia pairs, each about 8 GiB at its peak, run side by side. The Agent Platform
 pipelines run the Matching step with `--workers 0` on 16 CPUs and 32 GB. Compose keeps the default, so Docker

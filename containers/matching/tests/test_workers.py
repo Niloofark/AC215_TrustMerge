@@ -11,6 +11,13 @@ from test_borrowed import UPLOAD, _write_upload
 from test_run import _match, normalized, restore_logging, run  # noqa: F401 (the fixtures)
 
 SAME = ("candidates.csv", "pairs.csv", "membership.csv", "metrics.json", "score.json")
+MEMORY_LIMIT = cli.memory_limit
+
+
+@pytest.fixture(autouse=True)
+def memory_is_no_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The test sources need far less than 8 GiB a pair, so the runs here use processes on any machine."""
+    monkeypatch.setattr(cli, "memory_limit", lambda: None)
 
 
 def test_workers_zero_means_one_per_pair_to_train_at_most_one_per_cpu(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -20,6 +27,22 @@ def test_workers_zero_means_one_per_pair_to_train_at_most_one_per_cpu(monkeypatc
     assert cli.resolve_workers(2, 3) == 2
     assert cli.resolve_workers(1, 3) == 1
     assert cli.resolve_workers(0, 0) == 1  # nothing to train: no processes
+
+
+def test_workers_zero_leaves_each_worker_8_gib(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(cli.os, "cpu_count", lambda: 16)
+    monkeypatch.setattr(cli, "memory_limit", lambda: 32 * 10**9)  # the Vertex step's 32G
+    assert cli.resolve_workers(0, 6) == 3
+    monkeypatch.setattr(cli, "memory_limit", lambda: 12 * 1024**3)  # Docker Desktop
+    assert cli.resolve_workers(0, 3) == 1
+    monkeypatch.setattr(cli, "memory_limit", lambda: 4 * 1024**3)  # less than one pair needs: still one at a time
+    assert cli.resolve_workers(0, 3) == 1
+    assert cli.resolve_workers(3, 3) == 3  # a number given is used as given
+
+
+def test_the_memory_limit_is_read() -> None:
+    limit = MEMORY_LIMIT()
+    assert limit is None or limit > 0
 
 
 def test_pairs_trained_at_once_write_the_same_files(run: Path, normalized: Path, schema: Path) -> None:
