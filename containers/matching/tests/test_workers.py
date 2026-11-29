@@ -54,7 +54,9 @@ def test_the_memory_limit_is_the_containers_or_else_the_machines(tmp_path: Path)
     assert MEMORY_LIMIT((missing,)) == machine
 
 
-def test_pairs_trained_at_once_write_the_same_files(run: Path, normalized: Path, schema: Path) -> None:
+def test_pairs_trained_at_once_write_the_same_files(run: Path, normalized: Path, schema: Path,
+                                                    monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(cli.os, "cpu_count", lambda: 16)  # CI runners have 2 CPUs
     out = _match(normalized, schema, normalized.parent / "workers", "--workers", "0")
     for name in SAME:
         assert (out / name).read_bytes() == (run / name).read_bytes(), name
