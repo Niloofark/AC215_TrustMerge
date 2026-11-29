@@ -40,9 +40,18 @@ def test_workers_zero_leaves_each_worker_8_gib(monkeypatch: pytest.MonkeyPatch) 
     assert cli.resolve_workers(3, 3) == 3  # a number given is used as given
 
 
-def test_the_memory_limit_is_read() -> None:
-    limit = MEMORY_LIMIT()
-    assert limit is None or limit > 0
+def test_the_memory_limit_is_the_containers_or_else_the_machines(tmp_path: Path) -> None:
+    machine = cli.os.sysconf("SC_PAGE_SIZE") * cli.os.sysconf("SC_PHYS_PAGES")
+    v2, v1, missing = tmp_path / "memory.max", tmp_path / "memory.limit_in_bytes", tmp_path / "none"
+    v2.write_text("34359738368\n")
+    assert MEMORY_LIMIT((v2, v1)) == 32 * 1024**3
+    v2.write_text("max\n")  # cgroup v2 without a limit
+    assert MEMORY_LIMIT((v2, missing)) == machine
+    v1.write_text("9223372036854771712\n")  # cgroup v1 without a limit
+    assert MEMORY_LIMIT((missing, v1)) == machine
+    v1.write_text("17179869184\n")
+    assert MEMORY_LIMIT((missing, v1)) == 16 * 1024**3  # no v2 file: v1's limit
+    assert MEMORY_LIMIT((missing,)) == machine
 
 
 def test_pairs_trained_at_once_write_the_same_files(run: Path, normalized: Path, schema: Path) -> None:

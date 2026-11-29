@@ -124,7 +124,7 @@ MODEL_FORMAT = 1
 # The sha256 of the code a saved model depends on (training_code_sha256). tests/test_model_store.py fails when that
 # code changes, so whoever changes it decides: raise MODEL_FORMAT if saved models no longer fit, then update this
 # (a comment or a rename only needs this updated). Not part of the key, so such edits don't retrain every pair
-TRAINING_CODE_SHA256 = "7d7cde3d7d86293ac7d315a8d5bd89db147487b5313da8a3a5b7cf66ddab0a9d"
+TRAINING_CODE_SHA256 = "64fa6ddd4af3a588c607d2cdb4d8caf3a3d37fb43435c5302797f81afa074e82"
 
 STAGES = ("block", "score", "cluster")
 
@@ -494,10 +494,14 @@ def train_in_parallel(jobs: list[TrainJob], workers: int) -> dict[str, TrainResu
         return {name: future.result() for name, future in futures.items()}
 
 
-def memory_limit() -> int | None:
+# Where a container's memory limit is: cgroup v2, then v1
+CGROUP_MEMORY_FILES = ("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes")
+
+
+def memory_limit(paths: tuple[str | Path, ...] = CGROUP_MEMORY_FILES) -> int | None:
     """Bytes of memory this process may use: the container's limit (cgroup v2 or v1) when it has one, else the
     machine's; None when neither can be read."""
-    for path in ("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"):
+    for path in paths:
         try:
             text = Path(path).read_text().strip()
         except OSError:
@@ -625,7 +629,7 @@ def training_code_sha256() -> str:
     """The sha256 of the source of the functions a trained model depends on: preparing the records, the comparisons
     and their settings, and the training calls (checked against TRAINING_CODE_SHA256 by the tests)."""
     functions = (load_attribute_kinds, words, parse_list, prepare, comparison, coverage, same_name_mismatch_rate,
-                 shared_columns, build_pair_settings, train_and_score)
+                 shared_columns, build_pair_settings, train_and_score, untrained_levels)
     return hashlib.sha256("\n".join(inspect.getsource(f) for f in functions).encode()).hexdigest()
 
 
@@ -657,7 +661,8 @@ def load_saved_model(store: Path, name: str, key: str) -> tuple[dict[str, Any], 
     except (json.JSONDecodeError, UnicodeDecodeError, OSError) as e:
         log.warning("Step 4: %s: cannot read the saved model %s (%s), training again", name, folder, e)
         return None
-    if not isinstance(meta, dict) or not isinstance(meta.get("info"), dict):
+    if not isinstance(meta, dict) or not isinstance(meta.get("info"), dict) or not (
+            {"training_pairs", "untrained_levels", "prior"} <= meta["info"].keys()):
         log.warning("Step 4: %s: saved model %s has an incomplete meta.json, training again", name, folder)
         return None
     if meta.get("model_sha256") != hashlib.sha256(model_bytes).hexdigest():
@@ -1099,6 +1104,9 @@ def main(argv=None):
         ap.error("--workers must be 0 (one per pair to train) or more")
     if args.wandb and not args.model_store:
         ap.error("--wandb logs the models saved in --model-store: give --model-store too")
+    if args.retrain and not args.model_store:
+        ap.error("--retrain replaces the models saved in --model-store: give --model-store too (without it, "
+                 "every pair is trained anyway)")
     args.out_dir.mkdir(parents=True, exist_ok=True)
 
     # Log to the screen and run.log; `all` starts a fresh run.log, a single stage adds to it. PyDI and Splink log

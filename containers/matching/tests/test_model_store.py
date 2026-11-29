@@ -123,7 +123,7 @@ def test_a_half_written_model_is_trained_again(stored, normalized: Path, schema:
     assert sorted(trained) == ["dbpedia__forbes", "forbes__fullcontact"]
 
 
-@pytest.mark.parametrize("meta", ["{", "[]", "{}", '{"info": null}', b"\xff\xfe"])
+@pytest.mark.parametrize("meta", ["{", "[]", "{}", '{"info": null}', '{"info": {}}', b"\xff\xfe"])
 def test_a_damaged_meta_json_is_trained_again(stored, normalized: Path, schema: Path, tmp_path: Path,
                                               monkeypatch: pytest.MonkeyPatch, meta: str | bytes) -> None:
     store = tmp_path / "store"
@@ -155,6 +155,11 @@ def test_the_key_follows_the_inputs_not_the_cutoff(normalized: Path, schema: Pat
 def test_wandb_needs_a_store(normalized: Path, schema: Path, tmp_path: Path) -> None:
     with pytest.raises(SystemExit):
         _match(normalized, schema, tmp_path / "out", "--wandb")
+
+
+def test_retrain_needs_a_store(normalized: Path, schema: Path, tmp_path: Path) -> None:
+    with pytest.raises(SystemExit):
+        _match(normalized, schema, tmp_path / "out", "--retrain")
 
 
 def test_wandb_logs_only_the_models_trained_in_the_run(normalized: Path, schema: Path, tmp_path: Path,
