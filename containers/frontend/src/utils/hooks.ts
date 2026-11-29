@@ -30,6 +30,7 @@ export function useApi<T>(load: () => Promise<T>, deps: DependencyList) {
       current = false;
     };
     // `load` is a new function on every render, so the caller lists what it depends on.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- deps come from the caller, as documented above
   }, [...deps, version]);
 
   return { ...state, reload: () => setVersion((v) => v + 1) };

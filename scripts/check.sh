@@ -13,10 +13,13 @@ usage() {
     cat >&2 <<EOF
 Usage: scripts/check.sh [part ...]
   With no parts, checks all of them: $ALL_PARTS
-  Python parts: uv.lock is current, then the tests (the API also runs Ruff lint and format checks).
-  frontend: unit tests, type check and build, generated API types match openapi.json, and nginx accepts the
-            configuration the runtime image renders (it builds that image once and removes it afterwards).
+  Python parts: uv.lock is current, Ruff lint and format checks, then pytest with coverage
+            (fails under ${COVERAGE_FLOOR}%; writes report.xml and coverage.xml in containers/<part>/).
+  frontend: ESLint, unit tests, type check and build, generated API types match openapi.json, and nginx accepts
+            the configuration the runtime image renders (it builds that image once and removes it afterwards).
   compose: docker-compose.yml parses with and without the batch profiles.
+  e2e:     system test, not run by default (a few minutes): starts the app with scripts/app.sh up and an empty
+           review log, runs the Playwright tests in containers/frontend/e2e against it, then stops the app.
 EOF
 }
 
@@ -37,6 +40,52 @@ check_nginx_config() {
         status=1
     fi
     docker rmi "$image" >/dev/null 2>&1 || true
+    return "$status"
+}
+
+# System test: the real app (scripts/app.sh up: the API and nginx serving the built frontend) driven by a browser.
+# The API writes decisions to an empty in-memory folder (containers/frontend/e2e/compose.e2e.yml), so the test starts
+# with nothing reviewed and data/reviews is untouched. Playwright runs in its own image, the version package.json
+# pins, on the app's Compose network. The app is stopped whether or not the tests pass. Reports go to
+# containers/frontend/test-results/ (JUnit) and containers/frontend/playwright-report/ (HTML, with traces on failure).
+# Stops an already running `scripts/app.sh up` at the end, since both use the same containers.
+check_e2e() {
+    local status=0 version user_args=()
+    version="$(sed -nE 's/.*"@playwright\/test": "([0-9.]+)".*/\1/p' containers/frontend/package.json)"
+    if [ -z "$version" ]; then echo "No pinned @playwright/test version in containers/frontend/package.json" >&2; return 1; fi
+    # On Linux, run as you, so the reports belong to you (Docker Desktop on macOS maps ownership itself).
+    if [ "$(uname -s)" = Linux ] && [ "$(id -u)" != 0 ]; then user_args=(--user "$(id -u):$(id -g)"); fi
+    export COMPOSE_FILE="docker-compose.yml:containers/frontend/e2e/compose.e2e.yml"
+    scripts/app.sh up >&2 || status=$?
+    if [ "$status" -eq 0 ]; then
+        local tries=0
+        until curl -fsS http://localhost:3000/api/health >/dev/null 2>&1; do
+            tries=$((tries + 1))
+            if [ "$tries" -ge 60 ]; then echo "The review app did not answer on http://localhost:3000 within 2 minutes" >&2; status=1; break; fi
+            sleep 2
+        done
+    fi
+    if [ "$status" -eq 0 ]; then
+        # The tests run from a copy inside the container, so its packages never land in containers/frontend; only
+        # the reports are copied back.
+        # Single quotes on purpose: the variables expand inside the container.
+        # shellcheck disable=SC2016
+        docker run --rm "${user_args[@]}" --network trustmerge_default --ipc=host \
+            -e CI="${CI:-}" -e HOME=/tmp -e PLAYWRIGHT_BASE_URL=http://frontend \
+            -v "$ROOT/containers/frontend":/src "mcr.microsoft.com/playwright:v$version-noble" bash -c '
+                set -e
+                mkdir /tmp/work && cd /tmp/work
+                cp -r /src/package.json /src/package-lock.json /src/playwright.config.ts /src/e2e .
+                npm ci --no-audit --no-fund >/dev/null
+                rc=0
+                npx playwright test || rc=$?
+                rm -rf /src/test-results /src/playwright-report
+                cp -r test-results playwright-report /src/ 2>/dev/null || true
+                exit "$rc"' >&2 || status=$?
+    fi
+    if [ "$status" -ne 0 ]; then docker compose logs api frontend >&2 || true; fi
+    scripts/app.sh down >&2 || true
+    unset COMPOSE_FILE
     return "$status"
 }
 
@@ -61,7 +110,7 @@ check() {
             # shellcheck disable=SC2016
             containers/frontend/docker-shell.sh bash -c '
                 set -e
-                npm test && npm run build && {
+                npm run lint && npm test && npm run build && {
                     generated=$(mktemp)
                     trap "rm -f \"$generated\"" EXIT
                     npm exec --no -- openapi-typescript openapi.json --output "$generated" >/dev/null
@@ -71,6 +120,8 @@ check() {
                     fi
                 }'
             check_nginx_config ;;
+        e2e)
+            check_e2e ;;
         compose)
             docker compose config -q
             docker compose --profile pipeline config -q

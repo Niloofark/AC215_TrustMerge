@@ -1,0 +1,8 @@
+# Added to docker-compose.yml by `scripts/check.sh e2e` (through COMPOSE_FILE): the API writes reviewer decisions to
+# an empty in-memory folder, so the system test starts with nothing reviewed and leaves data/reviews untouched.
+services:
+  api:
+    environment:
+      TM_REVIEWS_DIR: /e2e-reviews
+    tmpfs:
+      - /e2e-reviews:mode=1777

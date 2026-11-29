@@ -15,5 +15,7 @@ export default defineConfig({
   },
   test: {
     include: ["src/**/*.test.{ts,tsx}"],
+    // Playwright's system tests (npm run e2e) need the running app.
+    exclude: ["e2e/**", "node_modules/**"],
   },
 });
