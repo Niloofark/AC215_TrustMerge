@@ -15,7 +15,7 @@ Usage: scripts/check.sh [part ...]
   With no parts, checks all of them: $ALL_PARTS
   Python parts: uv.lock is current, Ruff lint and format checks, then pytest with coverage
             (fails under ${COVERAGE_FLOOR}%; writes report.xml and coverage.xml in containers/<part>/).
-  frontend: ESLint, unit tests, type check and build, generated API types match openapi.json, and nginx accepts
+  frontend: ESLint, unit tests (writes containers/frontend/report.xml), type check and build, generated API types match openapi.json, and nginx accepts
             the configuration the runtime image renders (it builds that image once and removes it afterwards).
   compose: docker-compose.yml parses with and without the batch profiles.
   e2e:     system test, not run by default (a few minutes): starts the app with scripts/app.sh up and an empty
@@ -110,7 +110,7 @@ check() {
             # shellcheck disable=SC2016
             containers/frontend/docker-shell.sh bash -c '
                 set -e
-                npm run lint && npm test && npm run build && {
+                npm run lint && npm test -- --reporter=default --reporter=junit --outputFile.junit=report.xml && npm run build && {
                     generated=$(mktemp)
                     trap "rm -f \"$generated\"" EXIT
                     npm exec --no -- openapi-typescript openapi.json --output "$generated" >/dev/null
