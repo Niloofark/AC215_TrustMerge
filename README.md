@@ -926,6 +926,15 @@ Every Python part runs `uv lock --check`, Ruff lint and format checks, and pytes
 CI ([Tests workflow](.github/workflows/tests.yml)) runs every part, `e2e` included, on each pull request and push to
 `main`, adds the test counts and coverage to each run's summary page, and uploads the JUnit and coverage reports.
 
+### Test suite: MS3 and MS4
+
+| | What | Tests |
+|---|---|---|
+| **MS3** (existing) | Unit and integration tests in every part, run in CI on each PR: ingestion (normalization, schema mapping, versioning), matching (Splink training, borrowed models, links and clusters), fusion (rules, confidence model, prediction service, output formats), evaluation (grading against the gold), ml-workflow (pipelines compile), API (every route on the sample run, Ruff, coverage), frontend (Vitest unit and component tests, type check, build) | 737 pytest, 165 Vitest |
+| **MS4** (added) | Ruff lint and format checks in all Python parts, not only the API; a 50% coverage floor in every Python part (measured 62–99%); ESLint for the frontend; a system test (Playwright on the app as Compose runs it: health through `/api/`, accepting a value, downloading the CSV with provenance); test counts and coverage on each CI run's summary page, with the reports uploaded | 3 Playwright system tests |
+
+Details per part, the coverage numbers and a manual test script are in [docs/testing.md](docs/testing.md).
+
 The other scripts:
 
 | Script | Purpose |
