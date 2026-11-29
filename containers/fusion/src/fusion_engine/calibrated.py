@@ -36,8 +36,9 @@ def schema_checks(bench: str | Path) -> SchemaChecks | None:
         return None
 
 
-def score_candidates(cands: pd.DataFrame, membership: pd.DataFrame, model: ConfidenceModel,
-                     checks: SchemaChecks | None) -> pd.Series:
+def score_candidates(
+    cands: pd.DataFrame, membership: pd.DataFrame, model: ConfidenceModel, checks: SchemaChecks | None
+) -> pd.Series:
     """P(correct) for every candidate row (same index as `cands`)."""
     feats = build_features(cands, checks, membership)
     return pd.Series(model.predict(feats).round(4), index=cands.index, name="score")
@@ -60,5 +61,12 @@ def apply_scores(decisions: dict[Key, FusionDecision], cands: pd.DataFrame, mode
             best[norm_text(v)] = max(best.get(norm_text(v), 0.0), float(s))
         for view in d.candidates:
             view.score = best.get(norm_text(view.value))
-        d.reason = explain(d.candidates, d.chosen_value, d.confidence, len(d.supporting_sources),
-                           len(set(g["source"])), int(g.loc[g["_weak"], "source"].nunique()), d.attribute)
+        d.reason = explain(
+            d.candidates,
+            d.chosen_value,
+            d.confidence,
+            len(d.supporting_sources),
+            len(set(g["source"])),
+            int(g.loc[g["_weak"], "source"].nunique()),
+            d.attribute,
+        )

@@ -33,7 +33,9 @@ class MadiScorer:
     def prep(self, attribute: str, value):
         if value is None:
             return None
-        return symmetric_prep(pd.DataFrame({attribute: [value]}, dtype=object), self.domain)[attribute].iloc[0]
+        return symmetric_prep(pd.DataFrame({attribute: [value]}, dtype=object), self.domain)[attribute].iloc[
+            0
+        ]
 
     def is_correct(self, attribute: str, predicted, gold) -> bool:
         if predicted is None or madi_rules.is_missing(predicted):
@@ -41,7 +43,7 @@ class MadiScorer:
         compare = self._cmp.get(attribute, madi_rules.exact_match)
         try:
             return bool(compare(self.prep(attribute, predicted), gold))
-        except Exception:  # noqa: BLE001 — as the benchmark: a comparator that cannot read the value says wrong
+        except Exception:
             return False
 
 
@@ -91,12 +93,16 @@ def values_agree(attribute: str, candidate, fused) -> bool:
     if attribute == "keypeople":
         names = _person_names(candidate)
         return bool(names) and names == _person_names(fused)
-    if attribute in ("name", "country", "city"):  # same set of words after folding case and accents, as the app
+    if attribute in (
+        "name",
+        "country",
+        "city",
+    ):  # same set of words after folding case and accents, as the app
         return _word_set(str(candidate)) == _word_set(str(fused))  # as the app's _same_words
     compare = madi_rules.comparator_for(DOMAIN, attribute)
     try:
         return bool(compare(_light_prep(attribute, fused), _light_prep(attribute, candidate)))
-    except Exception:  # noqa: BLE001 - unreadable value: no agreement
+    except Exception:
         return False
 
 
@@ -104,6 +110,7 @@ def lenient_match(attribute: str, value, gold) -> bool:
     """Loose comparison used ONLY by error analysis to find the correct value in raw, un-normalized
     source values (wrong scale, casing, punctuation, list format). Never used for reported accuracy."""
     import re
+
     if value is None or gold is None or str(value).strip() == "":
         return False
     if attribute in ("assets", "revenue"):
@@ -118,6 +125,7 @@ def lenient_match(attribute: str, value, gold) -> bool:
 
     def tokens(x):
         return set(re.sub(r"[^\w\s]", " ", str(x).casefold()).split())
+
     if attribute == "keypeople":
         items = gold if isinstance(gold, (list, tuple, set)) else madi_rules.parse_list_literal(gold)
         items = items if isinstance(items, (list, tuple, set)) else [items]

@@ -40,7 +40,7 @@ class RuleChoice:
         return {"rule": self.rule, "priority": list(self.priority), "label": self.label}
 
     @classmethod
-    def from_dict(cls, d: dict) -> "RuleChoice":
+    def from_dict(cls, d: dict) -> RuleChoice:
         return cls(d["rule"], tuple(d["priority"]))
 
 
@@ -49,16 +49,21 @@ def naive_choices() -> dict[str, RuleChoice]:
 
 
 def save_choices(choices: dict[str, RuleChoice], path: Path, meta: dict) -> None:
-    path.write_text(json.dumps({**meta, "rules": {a: c.to_dict() for a, c in choices.items()}}, indent=2),
-                    encoding="utf-8")
+    path.write_text(
+        json.dumps({**meta, "rules": {a: c.to_dict() for a, c in choices.items()}}, indent=2),
+        encoding="utf-8",
+    )
 
 
 def load_choices(path: str | Path) -> tuple[dict[str, RuleChoice], dict]:
     d = json.loads(Path(path).read_text(encoding="utf-8"))
-    return {a: RuleChoice.from_dict(c) for a, c in d["rules"].items()}, {k: v for k, v in d.items() if k != "rules"}
+    return {a: RuleChoice.from_dict(c) for a, c in d["rules"].items()}, {
+        k: v for k, v in d.items() if k != "rules"
+    }
 
 
 # ---------------------------------------------------------------- fusing
+
 
 def group_candidates(cands: pd.DataFrame) -> dict[Key, list[Candidate]]:
     groups: dict[Key, list[Candidate]] = {}
@@ -66,19 +71,26 @@ def group_candidates(cands: pd.DataFrame) -> dict[Key, list[Candidate]]:
     has_prob = "match_probability" in cands.columns
     has_weak = "weak" in cands.columns
     for row in cands.itertuples(index=False):
-        prob = getattr(row, "match_probability") if has_prob else None
+        prob = row.match_probability if has_prob else None
         groups.setdefault((str(row.cluster_id), row.attribute), []).append(
-            Candidate(value=str(row.value), source=row.source, record_id=str(row.record_id),
-                      source_date=getattr(row, "source_date") if has_date else None,
-                      match_probability=None if prob is None or pd.isna(prob) else float(prob),
-                      weak=bool(getattr(row, "weak")) if has_weak else False))
+            Candidate(
+                value=str(row.value),
+                source=row.source,
+                record_id=str(row.record_id),
+                source_date=row.source_date if has_date else None,
+                match_probability=None if prob is None or pd.isna(prob) else float(prob),
+                weak=bool(row.weak) if has_weak else False,
+            )
+        )
     return groups
 
 
 def candidate_views(cands: list[Candidate]) -> list[CandidateView]:
     by_value: dict[str, CandidateView] = {}
     for c in cands:
-        view = by_value.setdefault(norm_text(c.value), CandidateView(value=c.value, sources=[], record_ids=[]))
+        view = by_value.setdefault(
+            norm_text(c.value), CandidateView(value=c.value, sources=[], record_ids=[])
+        )
         if c.source not in view.sources:
             view.sources.append(c.source)
         view.record_ids.append(c.record_id)
@@ -87,27 +99,53 @@ def candidate_views(cands: list[Candidate]) -> list[CandidateView]:
     return list(by_value.values())
 
 
-def fuse_one(run_id: str, cluster_id: str, attribute: str, cands: list[Candidate], choice: RuleChoice,
-             threshold: float | None = None, tolerance: float | None = None) -> FusionDecision:
+def fuse_one(
+    run_id: str,
+    cluster_id: str,
+    attribute: str,
+    cands: list[Candidate],
+    choice: RuleChoice,
+    threshold: float | None = None,
+    tolerance: float | None = None,
+) -> FusionDecision:
     chosen, _ = apply_rule(choice.rule, cands, list(choice.priority))
     views = candidate_views(cands)
     # count sources, not records; a source supports the value when it states the same fact (as in the app)
     total_sources = len({c.source for c in cands})
-    support = sorted({c.source for c in cands if not c.weak and values_agree(attribute, c.value, chosen)}) \
-        if chosen is not None else []
+    support = (
+        sorted({c.source for c in cands if not c.weak and values_agree(attribute, c.value, chosen)})
+        if chosen is not None
+        else []
+    )
     conf = agreement_confidence(len(support), total_sources) if chosen is not None else None
     return FusionDecision(
-        run_id=run_id, cluster_id=cluster_id, attribute=attribute, candidates=views,
-        chosen_value=chosen, supporting_sources=support, method=choice.label,
-        confidence=None if conf is None else round(conf, 4), confidence_type="agreement",
-        decision=decide(conf, chosen, threshold), reason=explain(views, chosen, conf, len(support), total_sources,
-                                                         weak_sources=len({c.source for c in cands if c.weak}),
-                                                         attribute=attribute),
-        tolerance=tolerance, threshold=threshold)
+        run_id=run_id,
+        cluster_id=cluster_id,
+        attribute=attribute,
+        candidates=views,
+        chosen_value=chosen,
+        supporting_sources=support,
+        method=choice.label,
+        confidence=None if conf is None else round(conf, 4),
+        confidence_type="agreement",
+        decision=decide(conf, chosen, threshold),
+        reason=explain(
+            views,
+            chosen,
+            conf,
+            len(support),
+            total_sources,
+            weak_sources=len({c.source for c in cands if c.weak}),
+            attribute=attribute,
+        ),
+        tolerance=tolerance,
+        threshold=threshold,
+    )
 
 
-def fuse_all(groups: dict[Key, list[Candidate]], choices: dict[str, RuleChoice], run_id: str
-             ) -> dict[Key, FusionDecision]:
+def fuse_all(
+    groups: dict[Key, list[Candidate]], choices: dict[str, RuleChoice], run_id: str
+) -> dict[Key, FusionDecision]:
     return {key: fuse_one(run_id, key[0], key[1], cands, choices[key[1]]) for key, cands in groups.items()}
 
 
@@ -121,8 +159,14 @@ def fused_table(decisions: dict[Key, FusionDecision], cluster_ids) -> pd.DataFra
 
 # ---------------------------------------------------------------- scoring against gold cells
 
-def score_cells(gold: pd.DataFrame, anchor_to_cluster: dict[str, str], groups: dict[Key, list[Candidate]],
-                decisions: dict[Key, FusionDecision], scorer: Scorer) -> pd.DataFrame:
+
+def score_cells(
+    gold: pd.DataFrame,
+    anchor_to_cluster: dict[str, str],
+    groups: dict[Key, list[Candidate]],
+    decisions: dict[Key, FusionDecision],
+    scorer: Scorer,
+) -> pd.DataFrame:
     """One row per graded gold cell. A gold entity without a cluster, or a cell without candidates,
     counts as wrong (as the benchmark's all-gold accuracy)."""
     rows = []
@@ -132,19 +176,34 @@ def score_cells(gold: pd.DataFrame, anchor_to_cluster: dict[str, str], groups: d
         cands = groups.get(key, []) if key else []
         d = decisions.get(key) if key else None
         chosen = d.chosen_value if d else None
-        rows.append({
-            "anchor_id": g.anchor_id, "gold_id": g.gold_id, "cluster_id": cid, "attribute": g.attribute,
-            "gold_value": g.gold_value, "chosen_value": chosen, "method": d.method if d else None,
-            "confidence": d.confidence if d else None,
-            "n_values": len(d.candidates) if d else 0, "n_sources": len({c.source for c in cands}),
-            "gold_in_candidates": any(scorer.is_correct(g.attribute, c.value, g.gold_value) for c in cands),
-            "correct": scorer.is_correct(g.attribute, chosen, g.gold_value),
-        })
+        rows.append(
+            {
+                "anchor_id": g.anchor_id,
+                "gold_id": g.gold_id,
+                "cluster_id": cid,
+                "attribute": g.attribute,
+                "gold_value": g.gold_value,
+                "chosen_value": chosen,
+                "method": d.method if d else None,
+                "confidence": d.confidence if d else None,
+                "n_values": len(d.candidates) if d else 0,
+                "n_sources": len({c.source for c in cands}),
+                "gold_in_candidates": any(
+                    scorer.is_correct(g.attribute, c.value, g.gold_value) for c in cands
+                ),
+                "correct": scorer.is_correct(g.attribute, chosen, g.gold_value),
+            }
+        )
     return pd.DataFrame(rows)
 
 
-def tune_choices(gold: pd.DataFrame, anchor_to_cluster: dict[str, str], groups: dict[Key, list[Candidate]],
-                 scorer: Scorer, run_id: str) -> tuple[dict[str, RuleChoice], pd.DataFrame]:
+def tune_choices(
+    gold: pd.DataFrame,
+    anchor_to_cluster: dict[str, str],
+    groups: dict[Key, list[Candidate]],
+    scorer: Scorer,
+    run_id: str,
+) -> tuple[dict[str, RuleChoice], pd.DataFrame]:
     """Per attribute, try every applicable rule on the given (VALIDATION) gold cells and keep the best.
     Ties keep the earlier rule in config order (stable sort)."""
     trials = []
@@ -160,11 +219,21 @@ def tune_choices(gold: pd.DataFrame, anchor_to_cluster: dict[str, str], groups: 
                 choice = RuleChoice(rule, tuple(order))
                 dec = {k: fuse_one(run_id, k[0], k[1], c, choice) for k, c in sub.items()}
                 cells = score_cells(gold_a, anchor_to_cluster, sub, dec, scorer)
-                trials.append({"attribute": attribute, "method": choice.label, "accuracy": cells["correct"].mean(),
-                               "n_cells": len(cells), "choice": choice})
+                trials.append(
+                    {
+                        "attribute": attribute,
+                        "method": choice.label,
+                        "accuracy": cells["correct"].mean(),
+                        "n_cells": len(cells),
+                        "choice": choice,
+                    }
+                )
     trials_df = pd.DataFrame(trials)
-    best = (trials_df.sort_values(["attribute", "accuracy"], ascending=[True, False], kind="stable")
-            .groupby("attribute").head(1))
+    best = (
+        trials_df.sort_values(["attribute", "accuracy"], ascending=[True, False], kind="stable")
+        .groupby("attribute")
+        .head(1)
+    )
     choices = {r.attribute: r.choice for r in best.itertuples()}
     for attribute in ATTRIBUTES:  # attributes without gold cells fall back to the naive rule
         choices.setdefault(attribute, naive_choices()[attribute])

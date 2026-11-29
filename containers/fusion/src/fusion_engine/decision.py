@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Literal
 
 from . import __version__
@@ -39,15 +39,15 @@ class FusionDecision:
     candidates: list[CandidateView]
     chosen_value: str | None
     supporting_sources: list[str]
-    method: str                      # e.g. "rule:voting", "rule:favour_sources[dbpedia>forbes>fullcontact]"
-    confidence: float | None         # agreement share in MS2; calibrated probability in MS3
+    method: str  # e.g. "rule:voting", "rule:favour_sources[dbpedia>forbes>fullcontact]"
+    confidence: float | None  # agreement share in MS2; calibrated probability in MS3
     confidence_type: ConfidenceType = "agreement"
     decision: Decision = "review"
     reason: str = ""
     tolerance: float | None = None
     threshold: float | None = None
     model_version: str = f"fusion-engine {__version__}"
-    timestamp: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat(timespec="seconds"))
+    timestamp: str = field(default_factory=lambda: datetime.now(UTC).isoformat(timespec="seconds"))
     schema_version: int = SCHEMA_VERSION
 
     def to_dict(self) -> dict:
@@ -72,9 +72,15 @@ def decide(confidence: float | None, chosen_value: str | None, threshold: float 
 NUMERIC_OR_DATE = {"assets", "revenue", "founded"}
 
 
-def explain(cands: list[CandidateView], chosen: str | None, confidence: float | None,
-            agreeing: int | None = None, total_sources: int | None = None,
-            weak_sources: int = 0, attribute: str | None = None) -> str:
+def explain(
+    cands: list[CandidateView],
+    chosen: str | None,
+    confidence: float | None,
+    agreeing: int | None = None,
+    total_sources: int | None = None,
+    weak_sources: int = 0,
+    attribute: str | None = None,
+) -> str:
     """Short, template-based reason shown to reviewers (no model-generated text)."""
     if chosen is None:
         return "No source provides a value."
@@ -91,7 +97,11 @@ def explain(cands: list[CandidateView], chosen: str | None, confidence: float | 
             givers = f"All {total_sources} sources give" if total_sources > 1 else "Only one source gives"
             head = f"{givers} this value, but {who} not count as support{why}."
         else:
-            head = f"All {total_sources} sources agree." if total_sources > 1 else "Only one source provides a value."
+            head = (
+                f"All {total_sources} sources agree."
+                if total_sources > 1
+                else "Only one source provides a value."
+            )
         return head + conf
     if agreeing == total_sources:  # same fact, written differently ("Crédit"/"Credit", or numbers within 2%)
         how = "within tolerance" if attribute in NUMERIC_OR_DATE else "written slightly differently"

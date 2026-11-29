@@ -1,8 +1,13 @@
 import pandas as pd
 import pytest
 
-from fusion_engine.agreement import (accuracy_coverage_curve, apply_threshold, bootstrap_ratio,
-                                     error_upper_bound, threshold_for_tolerance)
+from fusion_engine.agreement import (
+    accuracy_coverage_curve,
+    apply_threshold,
+    bootstrap_ratio,
+    error_upper_bound,
+    threshold_for_tolerance,
+)
 
 
 def test_upper_bound_rule_of_three():
@@ -13,9 +18,13 @@ def test_upper_bound_rule_of_three():
 
 
 def test_curve_and_thresholds():
-    df = pd.DataFrame({"anchor_id": list("abcde"),
-                       "confidence": [1.0, 1.0, 0.67, 0.5, 0.5],
-                       "correct": [True, True, True, False, True]})
+    df = pd.DataFrame(
+        {
+            "anchor_id": list("abcde"),
+            "confidence": [1.0, 1.0, 0.67, 0.5, 0.5],
+            "correct": [True, True, True, False, True],
+        }
+    )
     curve = accuracy_coverage_curve(df)
     assert list(curve["accepted"]) == [2, 3, 5]
     point = threshold_for_tolerance(curve, 0.0, "point")
@@ -26,8 +35,9 @@ def test_curve_and_thresholds():
 
 
 def test_bootstrap_ratio_is_record_level_and_reproducible():
-    df = pd.DataFrame({"anchor_id": ["a", "a", "b", "b", "c", "c"],
-                       "correct": [True, True, False, False, True, False]})
+    df = pd.DataFrame(
+        {"anchor_id": ["a", "a", "b", "b", "c", "c"], "correct": [True, True, False, False, True, False]}
+    )
     ones = pd.Series(1.0, index=df.index)
     ci1 = bootstrap_ratio(df, df["correct"], ones, n_boot=500)
     ci2 = bootstrap_ratio(df, df["correct"], ones, n_boot=500)
@@ -36,6 +46,7 @@ def test_bootstrap_ratio_is_record_level_and_reproducible():
 
 def test_confidence_matches_the_app_formula():
     from fusion_engine.agreement import agreement_confidence
+
     # the app's documented values (containers/api/README.md)
     assert round(agreement_confidence(1, 1), 2) == 0.67
     assert agreement_confidence(2, 2) == 0.75

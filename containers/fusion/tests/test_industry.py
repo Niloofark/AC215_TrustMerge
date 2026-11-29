@@ -34,19 +34,23 @@ def test_mapping_rules():
     assert to_gics("Life & Health Insurance", industries, sub, table) == ("Insurance", "subindustry")
     assert to_gics("Major Banks", industries, sub, table) == ("Banks", "table")
     assert to_gics("Internet", industries, sub, table)[1] == "ambiguous"
-    assert to_gics("Retail", industries, sub, table) == ("Retail", "none")      # vague: unchanged
+    assert to_gics("Retail", industries, sub, table) == ("Retail", "none")  # vague: unchanged
 
 
-CANDS = pd.DataFrame({"attribute": ["industry", "industry", "name"],
-                      "value": ["Regional Banks", "Internet", "Regional Banks"]})
+CANDS = pd.DataFrame(
+    {"attribute": ["industry", "industry", "name"], "value": ["Regional Banks", "Internet", "Regional Banks"]}
+)
 
 
-@pytest.mark.parametrize("mode, values, weak", [
-    ("flagged", ["Banks", "Interactive Media & Services", "Regional Banks"], [False, True, False]),
-    ("all", ["Banks", "Interactive Media & Services", "Regional Banks"], [False, False, False]),
-    ("clear", ["Banks", "Internet", "Regional Banks"], [False, False, False]),
-    ("none", ["Regional Banks", "Internet", "Regional Banks"], [False, False, False]),
-])
+@pytest.mark.parametrize(
+    "mode, values, weak",
+    [
+        ("flagged", ["Banks", "Interactive Media & Services", "Regional Banks"], [False, True, False]),
+        ("all", ["Banks", "Interactive Media & Services", "Regional Banks"], [False, False, False]),
+        ("clear", ["Banks", "Internet", "Regional Banks"], [False, False, False]),
+        ("none", ["Regional Banks", "Internet", "Regional Banks"], [False, False, False]),
+    ],
+)
 def test_modes(mode, values, weak):
     out = map_industry_candidates(CANDS, mode=mode)
     assert list(out["value"]) == values and list(out["weak"]) == weak
@@ -58,8 +62,10 @@ def test_flagged_value_is_shown_raw_to_the_app_and_never_counts_as_agreement():
     out = for_app(mapped)
     assert list(out["value"])[:2] == ["Banks", "Internet"]
     assert list(out["fusion_value"]) == list(mapped["value"])  # what the error analysis reads
-    ambiguous = [Candidate("Interactive Media & Services", "dbpedia", weak=True),
-                 Candidate("Interactive Media & Services", "forbes")]
+    ambiguous = [
+        Candidate("Interactive Media & Services", "dbpedia", weak=True),
+        Candidate("Interactive Media & Services", "forbes"),
+    ]
     d = fuse_one("r", "c", "industry", ambiguous, RuleChoice("voting"))
     assert d.chosen_value == "Interactive Media & Services" and d.supporting_sources == ["forbes"]
     # the reason must not claim that all sources agree (Amphenol case from the MS2 run)
@@ -68,10 +74,14 @@ def test_flagged_value_is_shown_raw_to_the_app_and_never_counts_as_agreement():
 
 
 def test_reason_when_every_source_uses_a_vague_label():
-    both = [Candidate("Electronic Equipment, Instruments & Components", "dbpedia", weak=True),
-            Candidate("Electronic Equipment, Instruments & Components", "forbes", weak=True)]
+    both = [
+        Candidate("Electronic Equipment, Instruments & Components", "dbpedia", weak=True),
+        Candidate("Electronic Equipment, Instruments & Components", "forbes", weak=True),
+    ]
     d = fuse_one("r", "c", "industry", both, RuleChoice("voting"))
     assert d.confidence == 0.25
-    assert d.reason == ("All 2 sources give this value, but 2 of them do not count as support (a vague label)."
-                        " Confidence 0.25.")
+    assert d.reason == (
+        "All 2 sources give this value, but 2 of them do not count as support (a vague label)."
+        " Confidence 0.25."
+    )
     assert MAP_PATH.is_file()

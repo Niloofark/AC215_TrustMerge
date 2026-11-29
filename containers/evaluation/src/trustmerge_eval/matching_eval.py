@@ -34,8 +34,16 @@ def _prf(df: pd.DataFrame) -> dict[str, float | int]:
     precision = tp / (tp + fp) if tp + fp else 0.0
     recall = tp / (tp + fn) if tp + fn else 0.0
     f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
-    return {"precision": precision, "recall": recall, "f1": f1, "tp": tp, "fp": fp, "fn": fn,
-            "pairs": int(len(df)), "matches_in_gold": int(df["label"].sum())}
+    return {
+        "precision": precision,
+        "recall": recall,
+        "f1": f1,
+        "tp": tp,
+        "fp": fp,
+        "fn": fn,
+        "pairs": len(df),
+        "matches_in_gold": int(df["label"].sum()),
+    }
 
 
 class MembershipError(ValueError):
@@ -51,16 +59,20 @@ def evaluate_membership(membership: pd.DataFrame, task_dir: Path, split: str) ->
         raise MembershipError("membership has rows without a record_id")
     duplicated = membership["record_id"].astype(str).duplicated()
     if duplicated.any():
-        raise MembershipError(f"membership lists {int(duplicated.sum())} record_id(s) more than once; "
-                         "each record needs one cluster")
+        raise MembershipError(
+            f"membership lists {int(duplicated.sum())} record_id(s) more than once; "
+            "each record needs one cluster"
+        )
     # a record without a cluster_id is treated as unmatched (not as one shared "nan" cluster)
     known = membership.dropna(subset=["cluster_id"])
-    cluster = dict(zip(known["record_id"].astype(str), known["cluster_id"].astype(str)))
+    cluster = dict(zip(known["record_id"].astype(str), known["cluster_id"].astype(str), strict=False))
     pairs = load_pairs(task_dir, split)
     left, right = pairs["record_id_l"].map(cluster), pairs["record_id_r"].map(cluster)
     pairs["predicted"] = left.notna() & (left == right)
     labelled = set(pairs["record_id_l"]) | set(pairs["record_id_r"])
-    result = {"overall": _prf(pairs),
-              "per_pair_file": {name: _prf(group) for name, group in pairs.groupby("pair_file")},
-              "labelled_records_in_membership": len(labelled & set(cluster)) / len(labelled) if labelled else 0.0}
+    result = {
+        "overall": _prf(pairs),
+        "per_pair_file": {name: _prf(group) for name, group in pairs.groupby("pair_file")},
+        "labelled_records_in_membership": len(labelled & set(cluster)) / len(labelled) if labelled else 0.0,
+    }
     return result

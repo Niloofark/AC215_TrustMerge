@@ -19,9 +19,14 @@ from fusion_engine.train import copy_schema
 REPO = Path(__file__).resolve().parents[3]
 BENCH = REPO / "data" / "raw" / "madi"  # input files tracked in Git, so this also runs in CI
 THRESHOLD = 0.6
-CITY = {"attribute": "city", "candidates": [{"value": "Wolfsburg", "source": "forbes"},
-                                            {"value": "Wolfsburg", "source": "dbpedia"},
-                                            {"value": "Berlin", "source": "fullcontact"}]}
+CITY = {
+    "attribute": "city",
+    "candidates": [
+        {"value": "Wolfsburg", "source": "forbes"},
+        {"value": "Wolfsburg", "source": "dbpedia"},
+        {"value": "Berlin", "source": "fullcontact"},
+    ],
+}
 
 
 def training_rows(seed=0):
@@ -32,11 +37,26 @@ def training_rows(seed=0):
             agree = int(rng.integers(1, 4))
             for s in ["forbes", "dbpedia", "fullcontact"]:
                 row = {col: 0 for col in FEATURE_COLUMNS}
-                row.update({"cluster_id": f"c{c}", "attribute": a, "source": s, "n_sources": 3, "n_records": 3,
-                            "n_agree_sources": agree, "agree_share": agree / 3, "unanimous": int(agree == 3),
-                            "valid": 1, "match_prob": 1.0, "match_prob_min": 1.0, "match_prob_mean": 1.0,
-                            "cluster_size": 3, "cluster_n_sources": 3, "source_set": "dbpedia+forbes+fullcontact",
-                            "label": int(rng.random() < 0.15 + 0.28 * agree)})
+                row.update(
+                    {
+                        "cluster_id": f"c{c}",
+                        "attribute": a,
+                        "source": s,
+                        "n_sources": 3,
+                        "n_records": 3,
+                        "n_agree_sources": agree,
+                        "agree_share": agree / 3,
+                        "unanimous": int(agree == 3),
+                        "valid": 1,
+                        "match_prob": 1.0,
+                        "match_prob_min": 1.0,
+                        "match_prob_mean": 1.0,
+                        "cluster_size": 3,
+                        "cluster_n_sources": 3,
+                        "source_set": "dbpedia+forbes+fullcontact",
+                        "label": int(rng.random() < 0.15 + 0.28 * agree),
+                    }
+                )
                 rows.append(row)
     return pd.DataFrame(rows)
 
@@ -46,9 +66,15 @@ def model_dir(fixtures, tmp_path):
     folder = tmp_path / "model"
     folder.mkdir()
     joblib.dump(ConfidenceModel(kind="logreg", seed=0, c=1.0).fit(training_rows()), folder / "model.joblib")
-    (folder / "model.json").write_text(json.dumps({
-        "model_version": "test-model", "tolerance": 0.05,
-        "thresholds": {"0.01": None, "0.02": 0.9, "0.05": THRESHOLD}}))
+    (folder / "model.json").write_text(
+        json.dumps(
+            {
+                "model_version": "test-model",
+                "tolerance": 0.05,
+                "thresholds": {"0.01": None, "0.02": 0.9, "0.05": THRESHOLD},
+            }
+        )
+    )
     shutil.copyfile(fixtures / "validation_run" / "tuned_rules.json", folder / "tuned_rules.json")
     copy_schema(BENCH, folder / "schema", required=True)  # the inputs are in Git, so this never skips
     return folder
@@ -86,19 +112,27 @@ def test_tolerance_without_threshold_accepts_nothing(model_dir):
 @pytest.mark.skipif(not BENCH.is_dir(), reason="needs data/raw/madi for the GICS taxonomy")
 def test_value_backed_only_by_an_ambiguous_industry_label_is_review(client):
     # "Electronics" maps to a GICS industry only ambiguously (resources/industry_to_gics.csv), so it never supports
-    body = client.post("/predict", json={"attribute": "industry",
-                                         "candidates": [{"value": "Electronics", "source": "forbes"}]}).json()
+    body = client.post(
+        "/predict",
+        json={"attribute": "industry", "candidates": [{"value": "Electronics", "source": "forbes"}]},
+    ).json()
     assert body["value"] == "Electronic Equipment Instruments & Components"
     assert body["confidence"] == 0.0 and body["decision"] == "review"
     assert body["candidates"][0]["value"] == "Electronics"  # shown as the source wrote it
 
 
-@pytest.mark.parametrize("bad", [
-    {"attribute": "ceo", "candidates": [{"value": "x", "source": "forbes"}]},       # unknown attribute
-    {"attribute": "city", "candidates": []},                                         # nothing to decide
-    {"attribute": "city", "candidates": [{"value": "", "source": "forbes"}]},       # empty value
-    {"attribute": "city", "candidates": [{"value": "Paris", "source": "forbes", "match_probability": 1.5}]},
-])
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"attribute": "ceo", "candidates": [{"value": "x", "source": "forbes"}]},  # unknown attribute
+        {"attribute": "city", "candidates": []},  # nothing to decide
+        {"attribute": "city", "candidates": [{"value": "", "source": "forbes"}]},  # empty value
+        {
+            "attribute": "city",
+            "candidates": [{"value": "Paris", "source": "forbes", "match_probability": 1.5}],
+        },
+    ],
+)
 def test_invalid_requests_are_refused(client, bad):
     assert client.post("/predict", json=bad).status_code == 422
 
@@ -146,8 +180,13 @@ def test_metrics_count_unknown_paths_in_one_bucket(client):
 
 
 def test_a_default_record_id_never_collides_with_a_given_one(client):
-    body = {"attribute": "city", "candidates": [{"value": "Wolfsburg", "source": "forbes"},
-                                                {"value": "Berlin", "source": "dbpedia", "record_id": "forbes_0"}]}
+    body = {
+        "attribute": "city",
+        "candidates": [
+            {"value": "Wolfsburg", "source": "forbes"},
+            {"value": "Berlin", "source": "dbpedia", "record_id": "forbes_0"},
+        ],
+    }
     ids = [c["record_id"] for c in client.post("/predict", json=body).json()["candidates"]]
     assert len(set(ids)) == 2 and "forbes_0" in ids
 
@@ -156,8 +195,10 @@ def test_the_industry_taxonomy_is_read_once(client):
     from fusion_engine import industry
 
     industry.read_taxonomy.cache_clear()
-    body = {"attribute": "industry", "candidates": [{"value": "Banks", "source": "forbes"},
-                                                    {"value": "Banks", "source": "dbpedia"}]}
+    body = {
+        "attribute": "industry",
+        "candidates": [{"value": "Banks", "source": "forbes"}, {"value": "Banks", "source": "dbpedia"}],
+    }
     for _ in range(3):
         assert client.post("/predict", json=body).status_code == 200
     assert industry.read_taxonomy.cache_info().misses == 1

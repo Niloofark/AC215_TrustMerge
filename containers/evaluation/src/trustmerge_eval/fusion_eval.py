@@ -14,8 +14,17 @@ from ._madi.fusion_gold import gold_version as _madi_gold_version
 from ._madi.fusion_score import load_table, score_fusion
 from .config import TASK_SUBDIR
 
-KEYS = ("overall_accuracy_all_gold", "overall_accuracy_evaluated", "gold_coverage", "attribute_cell_coverage",
-        "gold_cells_total", "gold_cells_gradeable", "n_gold", "n_gold_evaluated", "per_attribute_accuracy_all_gold")
+KEYS = (
+    "overall_accuracy_all_gold",
+    "overall_accuracy_evaluated",
+    "gold_coverage",
+    "attribute_cell_coverage",
+    "gold_cells_total",
+    "gold_cells_gradeable",
+    "n_gold",
+    "n_gold_evaluated",
+    "per_attribute_accuracy_all_gold",
+)
 
 
 def task_dir(bench: str | Path) -> Path:
@@ -41,7 +50,10 @@ def run_split(run_dir: str | Path) -> str | None:
         return None
     try:
         return json.loads(info.read_text(encoding="utf-8")).get("split")
-    except (ValueError, AttributeError) as err:  # ValueError covers bad JSON and bad UTF-8; AttributeError a non-object
+    except (
+        ValueError,
+        AttributeError,
+    ) as err:  # ValueError covers bad JSON and bad UTF-8; AttributeError a non-object
         raise SplitMismatch(f"{info} is not a readable run.json ({err})") from err
 
 
@@ -52,9 +64,13 @@ def evaluate_run(run_dir: str | Path, bench: str | Path, split: str) -> dict[str
     run_dir = Path(run_dir)
     fused_on = run_split(run_dir)
     if fused_on == "none":
-        raise SplitMismatch(f"{run_dir.name} was fused without gold (--split none); there is nothing to grade")
+        raise SplitMismatch(
+            f"{run_dir.name} was fused without gold (--split none); there is nothing to grade"
+        )
     if fused_on is not None and fused_on != split:
-        raise SplitMismatch(f"{run_dir.name} was fused on the {fused_on!r} split; grade it with --split {fused_on}")
+        raise SplitMismatch(
+            f"{run_dir.name} was fused on the {fused_on!r} split; grade it with --split {fused_on}"
+        )
     fused = load_table(run_dir / "fused.csv")
     membership_path = run_dir / "membership.csv"
     membership = load_table(membership_path) if membership_path.is_file() else None

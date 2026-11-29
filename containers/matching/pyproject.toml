@@ -16,7 +16,7 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["pytest>=8.0"]
+dev = ["pytest>=8.0", "pytest-cov>=5.0", "ruff>=0.6"]
 
 [tool.uv]
 # PyDI depends on torch, transformers and profiling libraries that matching never imports.
@@ -33,3 +33,24 @@ override-dependencies = [
 # cli.py sits at the container root, next to tests/
 pythonpath = ["."]
 testpaths = ["tests"]
+
+# Coverage measures the code in this folder (scripts/check.sh runs pytest --cov=.), not the tests themselves.
+[tool.coverage.run]
+omit = ["tests/*", ".venv/*"]
+
+# Lint settings follow the API's (containers/api/pyproject.toml).
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "RUF"]
+# E501: `ruff format` keeps code within line-length; long lines left are docstring and comment prose.
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+# F811: the test imports test_run's fixtures, and pytest passes them back in as same-named arguments.
+"tests/test_borrowed.py" = ["F811"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["cli", "conftest"]

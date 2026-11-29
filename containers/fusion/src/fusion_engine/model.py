@@ -31,8 +31,8 @@ from .config import SEED
 from .features import CATEGORICAL_FEATURES, FEATURE_COLUMNS
 
 KINDS = ("logreg", "gbm")
-C_GRID = (0.01, 0.1, 1.0, 10.0)   # L2 strength tried by inner cross-validation (logistic regression)
-RELIABILITY_PRIOR = 5.0           # pseudo-counts pulling a source's rate toward the overall rate
+C_GRID = (0.01, 0.1, 1.0, 10.0)  # L2 strength tried by inner cross-validation (logistic regression)
+RELIABILITY_PRIOR = 5.0  # pseudo-counts pulling a source's rate toward the overall rate
 N_FOLDS = 5
 INNER_FOLDS = 3
 CATEGORICAL = ["source", "attribute", "source_attribute", *CATEGORICAL_FEATURES]
@@ -40,11 +40,15 @@ CATEGORICAL = ["source", "attribute", "source_attribute", *CATEGORICAL_FEATURES]
 # encodes which sources cover the cell (FullContact is the newest), and its weight read as "older data is better".
 # source_set states the same thing directly (validation: same calibration, ECE 0.025). It stays in features.csv.
 DROPPED = ("recency_gap_days",)
-NUMERIC = [c for c in FEATURE_COLUMNS if c not in (*DROPPED, "cluster_size")] + ["log_cluster_size", "source_reliability"]
+NUMERIC = [c for c in FEATURE_COLUMNS if c not in (*DROPPED, "cluster_size")] + [
+    "log_cluster_size",
+    "source_reliability",
+]
 EPS = 1e-6
 
 
 # ---------------------------------------------------------------- folds and reliability
+
 
 def company_folds(groups: pd.Series, k: int = N_FOLDS, seed: int = SEED) -> np.ndarray:
     """Fold number (0..k-1) per row; all rows of a company (cluster_id) share one fold."""
@@ -59,14 +63,19 @@ def reliability_table(train: pd.DataFrame, prior_strength: float = RELIABILITY_P
     """(source, attribute) -> smoothed share of correct candidates, and the overall share (for unseen pairs)."""
     overall = float(train["label"].mean()) if len(train) else 0.5
     stats = train.groupby(["source", "attribute"])["label"].agg(["sum", "count"])
-    table = {k: float((r["sum"] + prior_strength * overall) / (r["count"] + prior_strength))
-             for k, r in stats.iterrows()}
+    table = {
+        k: float((r["sum"] + prior_strength * overall) / (r["count"] + prior_strength))
+        for k, r in stats.iterrows()
+    }
     return table, overall
 
 
 def apply_reliability(df: pd.DataFrame, table: dict, overall: float) -> pd.Series:
-    return pd.Series([table.get((s, a), overall) for s, a in zip(df["source"], df["attribute"])],
-                     index=df.index, dtype=float)
+    return pd.Series(
+        [table.get((s, a), overall) for s, a in zip(df["source"], df["attribute"], strict=False)],
+        index=df.index,
+        dtype=float,
+    )
 
 
 def oof_reliability(df: pd.DataFrame, k: int = INNER_FOLDS, seed: int = SEED) -> pd.Series:
@@ -81,6 +90,7 @@ def oof_reliability(df: pd.DataFrame, k: int = INNER_FOLDS, seed: int = SEED) ->
 
 
 # ---------------------------------------------------------------- design matrix
+
 
 def design(df: pd.DataFrame, reliability: pd.Series) -> pd.DataFrame:
     """Model inputs: the numeric clues (two rescaled) and the categorical ones."""
@@ -97,14 +107,25 @@ def design(df: pd.DataFrame, reliability: pd.Series) -> pd.DataFrame:
 
 def base_estimator(kind: str, c: float = 1.0, seed: int = SEED) -> Pipeline:
     if kind == "logreg":
-        prep = ColumnTransformer([("num", StandardScaler(), NUMERIC),
-                                  ("cat", OneHotEncoder(handle_unknown="ignore"), CATEGORICAL)])
+        prep = ColumnTransformer(
+            [("num", StandardScaler(), NUMERIC), ("cat", OneHotEncoder(handle_unknown="ignore"), CATEGORICAL)]
+        )
         clf = LogisticRegression(C=c, max_iter=5000)
     elif kind == "gbm":
-        prep = ColumnTransformer([("num", "passthrough", NUMERIC),
-                                  ("cat", OneHotEncoder(handle_unknown="ignore", sparse_output=False), CATEGORICAL)])
-        clf = HistGradientBoostingClassifier(max_depth=3, learning_rate=0.05, max_iter=200,
-                                             min_samples_leaf=20, l2_regularization=1.0, random_state=seed)
+        prep = ColumnTransformer(
+            [
+                ("num", "passthrough", NUMERIC),
+                ("cat", OneHotEncoder(handle_unknown="ignore", sparse_output=False), CATEGORICAL),
+            ]
+        )
+        clf = HistGradientBoostingClassifier(
+            max_depth=3,
+            learning_rate=0.05,
+            max_iter=200,
+            min_samples_leaf=20,
+            l2_regularization=1.0,
+            random_state=seed,
+        )
     else:
         raise ValueError(f"unknown model kind {kind!r}; choose from {KINDS}")
     return Pipeline([("prep", prep), ("clf", clf)])
@@ -121,13 +142,14 @@ def raw_score(est: Pipeline, x: pd.DataFrame) -> np.ndarray:
 
 # ---------------------------------------------------------------- the model
 
+
 @dataclass
 class ConfidenceModel:
     """Base model + source reliability + Platt calibration, fitted on labelled candidates."""
 
     kind: str = "logreg"
     seed: int = SEED
-    c: float | None = None                 # chosen by inner cross-validation when None (logreg only)
+    c: float | None = None  # chosen by inner cross-validation when None (logreg only)
     reliability: dict = field(default_factory=dict)
     reliability_overall: float = 0.5
     platt: tuple[float, float] = (1.0, 0.0)  # p = sigmoid(a * raw + b)
@@ -164,7 +186,9 @@ class ConfidenceModel:
             return pd.Series(dtype=float)
         names = self.estimator.named_steps["prep"].get_feature_names_out()
         coefs = self.estimator.named_steps["clf"].coef_[0]
-        return pd.Series(coefs, index=[n.split("__", 1)[1] for n in names]).sort_values(key=abs, ascending=False)
+        return pd.Series(coefs, index=[n.split("__", 1)[1] for n in names]).sort_values(
+            key=abs, ascending=False
+        )
 
 
 def _labelled(df: pd.DataFrame) -> pd.DataFrame:
@@ -208,7 +232,10 @@ def platt_apply(raw: np.ndarray, platt: tuple[float, float]) -> np.ndarray:
 
 # ---------------------------------------------------------------- honest (out-of-fold) predictions
 
-def cross_validate(df: pd.DataFrame, kind: str = "logreg", k: int = N_FOLDS, seed: int = SEED) -> pd.DataFrame:
+
+def cross_validate(
+    df: pd.DataFrame, kind: str = "logreg", k: int = N_FOLDS, seed: int = SEED
+) -> pd.DataFrame:
     """Out-of-fold predictions for every labelled candidate, split by company.
 
     For each fold, a model trained on the other folds (with its own C choice and reliability) gives raw scores;
@@ -232,11 +259,13 @@ def cross_validate(df: pd.DataFrame, kind: str = "logreg", k: int = N_FOLDS, see
 
 # ---------------------------------------------------------------- calibration checks
 
+
 def expected_calibration_error(p: np.ndarray, y: np.ndarray, bins: int = 10) -> float:
     """Average gap between predicted and actual correctness over equal-width bins, weighted by bin size."""
     table = reliability_bins(p, y, bins)
-    return float((table["count"] * (table["mean_predicted"] - table["fraction_correct"]).abs()).sum()
-                 / max(len(p), 1))
+    return float(
+        (table["count"] * (table["mean_predicted"] - table["fraction_correct"]).abs()).sum() / max(len(p), 1)
+    )
 
 
 def reliability_bins(p: np.ndarray, y: np.ndarray, bins: int = 10) -> pd.DataFrame:
@@ -248,15 +277,27 @@ def reliability_bins(p: np.ndarray, y: np.ndarray, bins: int = 10) -> pd.DataFra
     for b in range(bins):
         sel = idx == b
         if sel.any():
-            rows.append({"bin_low": edges[b], "bin_high": edges[b + 1], "count": int(sel.sum()),
-                         "mean_predicted": float(p[sel].mean()), "fraction_correct": float(y[sel].mean())})
+            rows.append(
+                {
+                    "bin_low": edges[b],
+                    "bin_high": edges[b + 1],
+                    "count": int(sel.sum()),
+                    "mean_predicted": float(p[sel].mean()),
+                    "fraction_correct": float(y[sel].mean()),
+                }
+            )
     return pd.DataFrame(rows, columns=["bin_low", "bin_high", "count", "mean_predicted", "fraction_correct"])
 
 
 def probability_scores(p: np.ndarray, y: np.ndarray) -> dict:
     p = np.clip(np.asarray(p, dtype=float), EPS, 1 - EPS)
-    return {"log_loss": float(log_loss(y, p, labels=[0, 1])), "brier": float(brier_score_loss(y, p)),
-            "ece": expected_calibration_error(p, y), "n": len(y), "share_correct": float(np.mean(y))}
+    return {
+        "log_loss": float(log_loss(y, p, labels=[0, 1])),
+        "brier": float(brier_score_loss(y, p)),
+        "ece": expected_calibration_error(p, y),
+        "n": len(y),
+        "share_correct": float(np.mean(y)),
+    }
 
 
 def load(model_dir: str | Path) -> tuple[ConfidenceModel, dict]:

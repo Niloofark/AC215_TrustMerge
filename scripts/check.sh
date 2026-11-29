@@ -6,6 +6,8 @@ if [ -z "$BASH_VERSION" ]; then exec bash "$0" "$@"; fi  # started as `sh check.
 set -eo pipefail
 
 ALL_PARTS="ingestion matching fusion evaluation ml-workflow api frontend compose"
+# Minimum line coverage, in percent, of each Python part's code (Milestone 4 asks for at least 50).
+COVERAGE_FLOOR=50
 
 usage() {
     cat >&2 <<EOF
@@ -41,11 +43,18 @@ check_nginx_config() {
 check() {
     echo "== $1" >&2
     case "$1" in
-        ingestion | matching | fusion | evaluation | ml-workflow)
-            "containers/$1/docker-shell.sh" bash -c "uv lock --check && pytest -q" ;;
-        api)
-            containers/api/docker-shell.sh bash -c \
-                "uv lock --check && ruff check . && ruff format --check . && pytest --cov=trustmerge_api --cov-report=term-missing" ;;
+        ingestion | matching | fusion | evaluation | ml-workflow | api)
+            # Coverage of the part's own code; the scripts-only parts measure their folder (tests are omitted in
+            # each pyproject.toml). report.xml (JUnit) and coverage.xml land in containers/<part>/ for CI to upload.
+            local cov=.
+            case "$1" in
+                api) cov=trustmerge_api ;;
+                fusion) cov=fusion_engine ;;
+                evaluation) cov=trustmerge_eval ;;
+            esac
+            "containers/$1/docker-shell.sh" bash -c "uv lock --check && ruff check . && ruff format --check . && \
+                pytest -q --cov=$cov --cov-report=term-missing --cov-report=xml --junitxml=report.xml \
+                --cov-fail-under=$COVERAGE_FLOOR" ;;
         frontend)
             # The last step regenerates the API types into a temporary file and compares them.
             # Single quotes on purpose: the variables expand inside the container.

@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parents[3]
-BENCH = REPO / "data/raw/madi"          # committed benchmark inputs, including the fusion gold and labelled pairs
+BENCH = REPO / "data/raw/madi"  # committed benchmark inputs, including the fusion gold and labelled pairs
 TASK = BENCH / "use cases/companies/base"
 
 

@@ -60,6 +60,6 @@ def test_a_refused_secret_names_the_secret_not_the_key(monkeypatch):
             return io.BytesIO(json.dumps({"access_token": "tok"}).encode())
         raise urllib.error.HTTPError(request.full_url, 403, "Forbidden", {}, None)
 
-    with pytest.raises(RuntimeError, match="wandb-api-key.*HTTP 403"):
+    with pytest.raises(RuntimeError, match=r"wandb-api-key.*HTTP 403"):
         tracking.ensure_api_key(urlopen=refusing_urlopen)
     assert "WANDB_API_KEY" not in os.environ

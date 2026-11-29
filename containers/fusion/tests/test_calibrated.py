@@ -26,11 +26,25 @@ def tiny_training_set(seed=0):
             agree = int(rng.integers(1, 4))
             for s in ["forbes", "dbpedia", "fullcontact"]:
                 row = {col: 0 for col in FEATURE_COLUMNS}
-                row.update({"cluster_id": f"c{c}", "attribute": a, "source": s, "n_sources": 3, "n_records": 3,
-                            "n_agree_sources": agree, "agree_share": agree / 3, "valid": 1, "match_prob": 1.0,
-                            "match_prob_min": 1.0, "match_prob_mean": 1.0, "cluster_size": 3,
-                            "cluster_n_sources": 3, "source_set": "dbpedia+forbes+fullcontact",
-                            "label": int(rng.random() < 0.2 + 0.25 * agree)})
+                row.update(
+                    {
+                        "cluster_id": f"c{c}",
+                        "attribute": a,
+                        "source": s,
+                        "n_sources": 3,
+                        "n_records": 3,
+                        "n_agree_sources": agree,
+                        "agree_share": agree / 3,
+                        "valid": 1,
+                        "match_prob": 1.0,
+                        "match_prob_min": 1.0,
+                        "match_prob_mean": 1.0,
+                        "cluster_size": 3,
+                        "cluster_n_sources": 3,
+                        "source_set": "dbpedia+forbes+fullcontact",
+                        "label": int(rng.random() < 0.2 + 0.25 * agree),
+                    }
+                )
                 rows.append(row)
     return pd.DataFrame(rows)
 
@@ -39,19 +53,49 @@ def tiny_training_set(seed=0):
 def model_dir(fixtures, tmp_path):
     folder = tmp_path / "model"
     folder.mkdir()
-    joblib.dump(ConfidenceModel(kind="logreg", seed=0, c=1.0).fit(tiny_training_set()), folder / "model.joblib")
-    (folder / "model.json").write_text(json.dumps({
-        "model_version": "test-model", "tolerance": 0.05, "trained_on": "synthetic",
-        "thresholds": {"0.01": None, "0.02": None, "0.05": THRESHOLD}}))
+    joblib.dump(
+        ConfidenceModel(kind="logreg", seed=0, c=1.0).fit(tiny_training_set()), folder / "model.joblib"
+    )
+    (folder / "model.json").write_text(
+        json.dumps(
+            {
+                "model_version": "test-model",
+                "tolerance": 0.05,
+                "trained_on": "synthetic",
+                "thresholds": {"0.01": None, "0.02": None, "0.05": THRESHOLD},
+            }
+        )
+    )
     shutil.copyfile(fixtures / "validation_run" / "tuned_rules.json", folder / "tuned_rules.json")
     return folder
 
 
 def run(fixtures, tmp_path, model_dir, *extra):
-    return main(["--method", "calibrated", "--model", str(model_dir), "--split", "none", "--clusters", "pipeline",
-                 "--normalized-dir", str(fixtures / "normalized"), "--membership", str(fixtures / "membership.csv"),
-                 "--pairs", str(fixtures / "pairs.csv"), "--out-root", str(tmp_path / "runs"),
-                 "--run-id", "20261106-1200_calibrated_none_pipeline", "--bench", str(tmp_path / "no-bench"), *extra])
+    return main(
+        [
+            "--method",
+            "calibrated",
+            "--model",
+            str(model_dir),
+            "--split",
+            "none",
+            "--clusters",
+            "pipeline",
+            "--normalized-dir",
+            str(fixtures / "normalized"),
+            "--membership",
+            str(fixtures / "membership.csv"),
+            "--pairs",
+            str(fixtures / "pairs.csv"),
+            "--out-root",
+            str(tmp_path / "runs"),
+            "--run-id",
+            "20261106-1200_calibrated_none_pipeline",
+            "--bench",
+            str(tmp_path / "no-bench"),
+            *extra,
+        ]
+    )
 
 
 def test_candidates_get_a_score_the_api_can_read(fixtures, tmp_path, model_dir):
@@ -89,12 +133,15 @@ def test_tolerance_without_a_threshold_accepts_nothing(fixtures, tmp_path, model
     assert run_info["threshold"] is None and run_info["tolerance"] == 0.01
 
 
-@pytest.mark.parametrize("argv", [
-    ["--method", "calibrated"],                                            # no model folder
-    ["--method", "tuned", "--model", "m"],                                 # model without calibrated
-    ["--method", "calibrated", "--model", "m", "--from-run", "r"],         # rules come from the model folder
-    ["--method", "calibrated", "--model", "m", "--split", "test"],          # test needs --final
-])
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["--method", "calibrated"],  # no model folder
+        ["--method", "tuned", "--model", "m"],  # model without calibrated
+        ["--method", "calibrated", "--model", "m", "--from-run", "r"],  # rules come from the model folder
+        ["--method", "calibrated", "--model", "m", "--split", "test"],  # test needs --final
+    ],
+)
 def test_invalid_combinations_are_refused(argv):
     with pytest.raises(SystemExit):
         parse_args(argv)

@@ -19,7 +19,8 @@ def _run_from_gold(bench, tmp_path, breaks: int = 0):
     fused.to_csv(run / "fused.csv", index=False)
     # each gold company is one cluster holding its own (Forbes) record, so the scorer can find the anchor
     pd.DataFrame({"record_id": fused["_id"], "source": "forbes", "cluster_id": fused["_id"]}).to_csv(
-        run / "membership.csv", index=False)
+        run / "membership.csv", index=False
+    )
     return run, len(gold)
 
 
@@ -65,14 +66,14 @@ def test_a_run_without_gold_or_with_a_broken_run_json_is_refused(bench, tmp_path
     with pytest.raises(SplitMismatch, match="nothing to grade"):
         evaluate_run(run, bench, "validation")
     (run / "run.json").write_text("{not json")
-    with pytest.raises(SplitMismatch, match="not a readable run.json"):
+    with pytest.raises(SplitMismatch, match=r"not a readable run\.json"):
         evaluate_run(run, bench, "validation")
 
 
 def test_a_run_json_with_invalid_bytes_is_refused(bench, tmp_path) -> None:
     run, _ = _run_from_gold(bench, tmp_path)
     (run / "run.json").write_bytes(b"\xff\xfe not utf-8")
-    with pytest.raises(SplitMismatch, match="not a readable run.json"):
+    with pytest.raises(SplitMismatch, match=r"not a readable run\.json"):
         evaluate_run(run, bench, "validation")
 
 
@@ -84,7 +85,10 @@ def test_a_broken_scores_json_does_not_stop_grading(bench, tmp_path) -> None:
     assert scores["run_scores_json_agrees"] is None and "could not be read" in scores["run_scores_json_note"]
     (run / "scores.json").write_text(json.dumps({"test": {"overall_accuracy_all_gold": 0.8}}))
     scores = evaluate_run(run, bench, "validation")
-    assert scores["run_scores_json_agrees"] is None and "no overall_accuracy_all_gold" in scores["run_scores_json_note"]
+    assert (
+        scores["run_scores_json_agrees"] is None
+        and "no overall_accuracy_all_gold" in scores["run_scores_json_note"]
+    )
 
 
 def test_a_run_without_scores_json_has_no_agreement_key(bench, tmp_path) -> None:

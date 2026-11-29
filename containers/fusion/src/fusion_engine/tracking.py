@@ -36,7 +36,9 @@ import pandas as pd
 log = logging.getLogger(__name__)
 DEFAULT_PROJECT = "trustmerge"
 # The job's own service-account token, from the metadata server every Google Cloud machine has
-METADATA_TOKEN_URL = "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token"
+METADATA_TOKEN_URL = (
+    "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token"
+)
 
 
 def read_secret(name: str, urlopen: Callable[..., Any] = urllib.request.urlopen) -> str:
@@ -44,8 +46,9 @@ def read_secret(name: str, urlopen: Callable[..., Any] = urllib.request.urlopen)
     request = urllib.request.Request(METADATA_TOKEN_URL, headers={"Metadata-Flavor": "Google"})
     with urlopen(request, timeout=10) as response:
         token = json.load(response)["access_token"]
-    request = urllib.request.Request(f"https://secretmanager.googleapis.com/v1/{name}:access",
-                                     headers={"Authorization": f"Bearer {token}"})
+    request = urllib.request.Request(
+        f"https://secretmanager.googleapis.com/v1/{name}:access", headers={"Authorization": f"Bearer {token}"}
+    )
     with urlopen(request, timeout=10) as response:
         return base64.b64decode(json.load(response)["payload"]["data"]).decode()
 
@@ -68,18 +71,33 @@ def log_training_run(out: Path, meta: dict, metrics: dict, config: dict, tags: l
     import wandb  # imported here so the rest of the container works without it
 
     ensure_api_key()
-    run = wandb.init(entity=os.environ.get("WANDB_ENTITY") or None,
-                     project=os.environ.get("WANDB_PROJECT") or DEFAULT_PROJECT,
-                     name=meta["model_version"], job_type="train", tags=tags, config=config,
-                     dir=os.environ.get("WANDB_DIR") or tempfile.mkdtemp(prefix="wandb-"),
-                     reinit="finish_previous")
+    run = wandb.init(
+        entity=os.environ.get("WANDB_ENTITY") or None,
+        project=os.environ.get("WANDB_PROJECT") or DEFAULT_PROJECT,
+        name=meta["model_version"],
+        job_type="train",
+        tags=tags,
+        config=config,
+        dir=os.environ.get("WANDB_DIR") or tempfile.mkdtemp(prefix="wandb-"),
+        reinit="finish_previous",
+    )
     try:
         run.summary.update(_summary(metrics))
         _log_charts(run, out)
-        artifact = wandb.Artifact(f"confidence-model-{meta.get('clusters') or 'unknown'}", type="model",
-                                  description="Calibrated confidence model (fusion-train)", metadata=_meta(meta))
-        for name in ("model.joblib", "model.json", "tuned_rules.json", "metrics.json", "coefficients.csv",
-                     "reliability.csv"):
+        artifact = wandb.Artifact(
+            f"confidence-model-{meta.get('clusters') or 'unknown'}",
+            type="model",
+            description="Calibrated confidence model (fusion-train)",
+            metadata=_meta(meta),
+        )
+        for name in (
+            "model.joblib",
+            "model.json",
+            "tuned_rules.json",
+            "metrics.json",
+            "coefficients.csv",
+            "reliability.csv",
+        ):
             if (out / name).is_file():
                 artifact.add_file(str(out / name))
         run.log_artifact(artifact)
@@ -117,30 +135,65 @@ def _log_charts(run, out: Path) -> None:
 
     rel = pd.read_csv(out / "reliability.csv")
     rel_table = wandb.Table(dataframe=rel[["mean_predicted", "fraction_correct", "count"]])
-    run.log({"reliability_diagram": wandb.plot.scatter(rel_table, "mean_predicted", "fraction_correct",
-                                                       title="Reliability (out-of-fold, candidates)")})
+    run.log(
+        {
+            "reliability_diagram": wandb.plot.scatter(
+                rel_table, "mean_predicted", "fraction_correct", title="Reliability (out-of-fold, candidates)"
+            )
+        }
+    )
     curves = []
-    for name, file in [("MS2 agreement", None), ("model (rules pick)", "curve_rules_pick.csv"),
-                       ("model (model picks)", "curve.csv")]:
+    for name, file in [
+        ("MS2 agreement", None),
+        ("model (rules pick)", "curve_rules_pick.csv"),
+        ("model (model picks)", "curve.csv"),
+    ]:
         if file and (out / file).is_file():
             c = pd.read_csv(out / file)
             curves.append(c.assign(method=name))
     cells = out / "oof_cells.csv"
     if cells.is_file():
         from .agreement import accuracy_coverage_curve
+
         cc = pd.read_csv(cells)
         cc["correct"] = cc["correct"].astype(bool)
         curves.append(accuracy_coverage_curve(cc, "confidence", "correct").assign(method="MS2 agreement"))
     if curves:
-        table = pd.concat(curves, ignore_index=True)[["method", "coverage", "accuracy", "error_ucb", "threshold"]]
+        table = pd.concat(curves, ignore_index=True)[
+            ["method", "coverage", "accuracy", "error_ucb", "threshold"]
+        ]
         run.log({"accuracy_coverage": wandb.Table(dataframe=table)})
     if (out / "coefficients.csv").is_file():
         coefs = pd.read_csv(out / "coefficients.csv").head(20)
-        run.log({"weights": wandb.plot.bar(wandb.Table(dataframe=coefs), "input", "weight",
-                                           title="Model weights (top 20, standardized clues)")})
+        run.log(
+            {
+                "weights": wandb.plot.bar(
+                    wandb.Table(dataframe=coefs),
+                    "input",
+                    "weight",
+                    title="Model weights (top 20, standardized clues)",
+                )
+            }
+        )
 
 
 def _meta(meta: dict) -> dict:
-    keep = ("model_version", "kind", "c", "platt", "pick", "tolerance", "threshold", "thresholds", "trained_on",
-            "split", "clusters", "gold_version", "inputs", "fusion_engine", "madi_commit", "git_sha")
+    keep = (
+        "model_version",
+        "kind",
+        "c",
+        "platt",
+        "pick",
+        "tolerance",
+        "threshold",
+        "thresholds",
+        "trained_on",
+        "split",
+        "clusters",
+        "gold_version",
+        "inputs",
+        "fusion_engine",
+        "madi_commit",
+        "git_sha",
+    )
     return {k: meta[k] for k in keep if k in meta}

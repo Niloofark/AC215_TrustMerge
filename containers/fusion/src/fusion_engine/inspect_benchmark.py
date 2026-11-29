@@ -17,15 +17,23 @@ from pathlib import Path
 import pandas as pd
 
 TASK = Path("use cases") / "companies" / "base"
-FOLDERS = ["input/data", "input/schemamatching", "input/entitymatching",
-           "input/fusion", "input/normalization", "output"]
+FOLDERS = [
+    "input/data",
+    "input/schemamatching",
+    "input/entitymatching",
+    "input/fusion",
+    "input/normalization",
+    "output",
+]
 
 
 def describe_csv(path: Path) -> str:
     df = pd.read_csv(path, nrows=5)
     n_rows = sum(1 for _ in open(path, encoding="utf-8", errors="replace")) - 1
-    return (f"  rows (approx): {n_rows}\n  columns: {list(df.columns)}\n"
-            f"  head:\n{df.head(3).to_string(max_colwidth=40)}\n")
+    return (
+        f"  rows (approx): {n_rows}\n  columns: {list(df.columns)}\n"
+        f"  head:\n{df.head(3).to_string(max_colwidth=40)}\n"
+    )
 
 
 def describe_json(path: Path) -> str:

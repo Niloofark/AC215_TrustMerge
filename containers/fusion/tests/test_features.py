@@ -17,37 +17,49 @@ DBPEDIA = "http://dbpedia.org/resource/Volkswagen"
 DBPEDIA_2 = "http://dbpedia.org/resource/Volkswagen_Group"
 FULLCONTACT = "fullcontact_7"
 
-SCHEMA = {"properties": {
-    "founded": {"x-pydi-consistency": {"minimumDate": "1700-01-01", "maximumDate": "2016-12-31"}},
-    "assets": {"minimum": 0, "maximum": 4_000_000_000_000},
-    "revenue": {"minimum": 0, "maximum": 1_000_000_000_000},
-    "keypeople": {"minItems": 1, "maxItems": 20},
-    "city": {"minLength": 1, "maxLength": 128},
-}}
+SCHEMA = {
+    "properties": {
+        "founded": {"x-pydi-consistency": {"minimumDate": "1700-01-01", "maximumDate": "2016-12-31"}},
+        "assets": {"minimum": 0, "maximum": 4_000_000_000_000},
+        "revenue": {"minimum": 0, "maximum": 1_000_000_000_000},
+        "keypeople": {"minItems": 1, "maxItems": 20},
+        "city": {"minLength": 1, "maxLength": 128},
+    }
+}
 CHECKS = SchemaChecks(SCHEMA, countries={"Germany", "United States"}, industries={"Automobiles", "Banks"})
 
 
 def cand(attribute, record_id, source, value, date="2014-01-01", prob="", weak="False"):
-    return {"cluster_id": "c1", "attribute": attribute, "record_id": record_id, "source": source, "value": value,
-            "source_date": date, "match_probability": prob, "weak": weak}
+    return {
+        "cluster_id": "c1",
+        "attribute": attribute,
+        "record_id": record_id,
+        "source": source,
+        "value": value,
+        "source_date": date,
+        "match_probability": prob,
+        "weak": weak,
+    }
 
 
 @pytest.fixture
 def cands():
-    return pd.DataFrame([
-        cand("city", FORBES, "forbes", "Wolfsburg", "2013-12-31", "0.98"),
-        cand("city", DBPEDIA, "dbpedia", "wolfsburg", "2014-04-30", "0.90"),
-        cand("city", DBPEDIA_2, "dbpedia", "Wolfsburg", "2014-04-30", "0.80"),  # same source twice
-        cand("city", FULLCONTACT, "fullcontact", "Berlin", "2014-06-01", "0.70"),
-        cand("country", FORBES, "forbes", "Germany", "2013-12-31", "0.98"),
-        cand("assets", FORBES, "forbes", "446900000000", "2013-12-31", "0.98"),
-        cand("assets", DBPEDIA, "dbpedia", "446900", "2014-04-30", "0.90"),  # wrong scale
-        cand("revenue", FORBES, "forbes", "261600000000", "2013-12-31", "0.98"),
-        cand("revenue", DBPEDIA, "dbpedia", "261600000000", "2014-04-30", "0.90"),
-        cand("industry", FORBES, "forbes", "Automobiles", "2013-12-31", "0.98"),
-        cand("industry", DBPEDIA, "dbpedia", "Automobiles", "2014-04-30", "0.90", weak="True"),
-        cand("name", FULLCONTACT, "fullcontact", "VolkswagenÃ© AG", "2014-06-01", "0.70"),
-    ])
+    return pd.DataFrame(
+        [
+            cand("city", FORBES, "forbes", "Wolfsburg", "2013-12-31", "0.98"),
+            cand("city", DBPEDIA, "dbpedia", "wolfsburg", "2014-04-30", "0.90"),
+            cand("city", DBPEDIA_2, "dbpedia", "Wolfsburg", "2014-04-30", "0.80"),  # same source twice
+            cand("city", FULLCONTACT, "fullcontact", "Berlin", "2014-06-01", "0.70"),
+            cand("country", FORBES, "forbes", "Germany", "2013-12-31", "0.98"),
+            cand("assets", FORBES, "forbes", "446900000000", "2013-12-31", "0.98"),
+            cand("assets", DBPEDIA, "dbpedia", "446900", "2014-04-30", "0.90"),  # wrong scale
+            cand("revenue", FORBES, "forbes", "261600000000", "2013-12-31", "0.98"),
+            cand("revenue", DBPEDIA, "dbpedia", "261600000000", "2014-04-30", "0.90"),
+            cand("industry", FORBES, "forbes", "Automobiles", "2013-12-31", "0.98"),
+            cand("industry", DBPEDIA, "dbpedia", "Automobiles", "2014-04-30", "0.90", weak="True"),
+            cand("name", FULLCONTACT, "fullcontact", "VolkswagenÃ© AG", "2014-06-01", "0.70"),
+        ]
+    )
 
 
 def row(feats, attribute, record_id):
@@ -90,7 +102,10 @@ def test_weak_industry_label_does_not_count_as_agreement(cands):
 def test_recency_gap_counts_days_to_the_newest_source(cands):
     feats = build_features(cands, CHECKS)
     assert row(feats, "city", FULLCONTACT)["recency_gap_days"] == 0
-    assert row(feats, "city", FORBES)["recency_gap_days"] == (pd.Timestamp("2014-06-01") - pd.Timestamp("2013-12-31")).days
+    assert (
+        row(feats, "city", FORBES)["recency_gap_days"]
+        == (pd.Timestamp("2014-06-01") - pd.Timestamp("2013-12-31")).days
+    )
 
 
 def test_money_scale_clues(cands):
@@ -123,9 +138,13 @@ def test_gold_clusters_without_match_probabilities_get_one():
 
 
 def test_cluster_size_comes_from_membership_when_given(cands):
-    membership = pd.DataFrame({"record_id": [FORBES, DBPEDIA, DBPEDIA_2, FULLCONTACT, "fullcontact_8"],
-                               "source": ["forbes", "dbpedia", "dbpedia", "fullcontact", "fullcontact"],
-                               "cluster_id": ["c1"] * 5})
+    membership = pd.DataFrame(
+        {
+            "record_id": [FORBES, DBPEDIA, DBPEDIA_2, FULLCONTACT, "fullcontact_8"],
+            "source": ["forbes", "dbpedia", "dbpedia", "fullcontact", "fullcontact"],
+            "cluster_id": ["c1"] * 5,
+        }
+    )
     assert build_features(cands, CHECKS, membership).loc[0, "cluster_size"] == 5
 
 
@@ -135,14 +154,26 @@ def test_fusion_value_is_the_value_scored():
     assert feats.loc[0, "value"] == "Banks" and feats.loc[0, "valid"] == 1
 
 
-@pytest.mark.parametrize("attribute, value, ok", [
-    ("country", "Germany", True), ("country", "Germania", False),
-    ("industry", "Banks", True), ("industry", "Major Banks", False),
-    ("founded", "1937-01-01", True), ("founded", "1650-01-01", False), ("founded", "2020-01-01", False),
-    ("assets", "446900000000", True), ("assets", "-5", False), ("revenue", "5000000000000", False),
-    ("keypeople", '["Ferdinand Porsche"]', True), ("keypeople", "[]", False),
-    ("city", "Wolfsburg", True), ("city", "12345", False), ("city", "", False),
-])
+@pytest.mark.parametrize(
+    "attribute, value, ok",
+    [
+        ("country", "Germany", True),
+        ("country", "Germania", False),
+        ("industry", "Banks", True),
+        ("industry", "Major Banks", False),
+        ("founded", "1937-01-01", True),
+        ("founded", "1650-01-01", False),
+        ("founded", "2020-01-01", False),
+        ("assets", "446900000000", True),
+        ("assets", "-5", False),
+        ("revenue", "5000000000000", False),
+        ("keypeople", '["Ferdinand Porsche"]', True),
+        ("keypeople", "[]", False),
+        ("city", "Wolfsburg", True),
+        ("city", "12345", False),
+        ("city", "", False),
+    ],
+)
 def test_schema_checks(attribute, value, ok):
     assert CHECKS.is_valid(attribute, value) is ok
 
@@ -153,11 +184,16 @@ class EqualScorer:
 
 
 def test_labels_only_for_graded_cells(cands):
-    membership = pd.DataFrame({"record_id": [FORBES, DBPEDIA, DBPEDIA_2, FULLCONTACT],
-                               "source": ["forbes", "dbpedia", "dbpedia", "fullcontact"],
-                               "cluster_id": ["c1"] * 4})
-    gold = pd.DataFrame({"anchor_id": [FORBES], "gold_id": [FORBES], "attribute": ["city"],
-                         "gold_value": ["Wolfsburg"]})
+    membership = pd.DataFrame(
+        {
+            "record_id": [FORBES, DBPEDIA, DBPEDIA_2, FULLCONTACT],
+            "source": ["forbes", "dbpedia", "dbpedia", "fullcontact"],
+            "cluster_id": ["c1"] * 4,
+        }
+    )
+    gold = pd.DataFrame(
+        {"anchor_id": [FORBES], "gold_id": [FORBES], "attribute": ["city"], "gold_value": ["Wolfsburg"]}
+    )
     feats = add_labels(build_features(cands, CHECKS, membership), gold, membership, EqualScorer())
     city = feats[feats["attribute"] == "city"]
     assert city["graded"].tolist() == [1, 1, 1, 1]

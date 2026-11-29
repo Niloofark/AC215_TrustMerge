@@ -19,14 +19,16 @@ from pathlib import Path
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # containers/matching, for cli.py
-import cli  # noqa: E402
+import cli
 
 REPO = Path(__file__).resolve().parents[3]
 DATA = REPO / "data"
 BASE_INPUT = DATA / "raw/madi/use cases/companies/base/input"
 SCHEMA = BASE_INPUT / "schemamatching/target_schema.json"
-GOLD = {"dbpedia": BASE_INPUT / "entitymatching/forbes_2_dbpedia_all.csv",
-        "fullcontact": BASE_INPUT / "entitymatching/forbes_2_fullcontact_all.csv"}
+GOLD = {
+    "dbpedia": BASE_INPUT / "entitymatching/forbes_2_dbpedia_all.csv",
+    "fullcontact": BASE_INPUT / "entitymatching/forbes_2_fullcontact_all.csv",
+}
 MADE_UP = [
     ("Blue Harbor Bank", "United States", "Banks"),
     ("Pinecrest Energy Holdings", "United States", "Oil & Gas"),
@@ -38,8 +40,11 @@ MADE_UP = [
 
 def gold_positives(path):
     gold = pd.read_csv(path, header=None, names=["forbes", "other", "label"], dtype=str)
-    return set(gold.loc[gold["label"].str.strip().str.lower() == "true", ["forbes", "other"]].itertuples(index=False,
-                                                                                                         name=None))
+    return set(
+        gold.loc[gold["label"].str.strip().str.lower() == "true", ["forbes", "other"]].itertuples(
+            index=False, name=None
+        )
+    )
 
 
 def main(argv=None):
@@ -59,22 +64,33 @@ def main(argv=None):
     forbes = pd.read_csv(DATA / "normalized/forbes.csv", dtype=str, keep_default_na=False)
     with_dbpedia = {f for f, _ in positives["dbpedia"]}
     chosen = forbes[forbes["record_id"].isin(with_dbpedia)].sort_values("record_id").head(args.n)
-    made_up = pd.DataFrame([{"record_id": f"made_up:{i}", "name": name, "country": country, "industry": industry}
-                            for i, (name, country, industry) in enumerate(MADE_UP, start=1)])
+    made_up = pd.DataFrame(
+        [
+            {"record_id": f"made_up:{i}", "name": name, "country": country, "industry": industry}
+            for i, (name, country, industry) in enumerate(MADE_UP, start=1)
+        ]
+    )
     upload = pd.concat([chosen, made_up], ignore_index=True).fillna("").assign(source="upload")
     upload.to_csv(normalized / "upload.csv", index=False)
 
-    cli.main(["--normalized-dir", str(normalized), "--schema", str(SCHEMA), "--out-dir", str(args.out_dir / "out")])
+    cli.main(
+        ["--normalized-dir", str(normalized), "--schema", str(SCHEMA), "--out-dir", str(args.out_dir / "out")]
+    )
     logging.disable(logging.CRITICAL)
     metrics = json.loads((args.out_dir / "out/metrics.json").read_text())
     membership = pd.read_csv(args.out_dir / "out/membership.csv", dtype=str, keep_default_na=False)
 
-    print(f"\nNew source: {len(chosen)} Forbes records with a gold DBpedia match, {len(made_up)} made-up companies")
+    print(
+        f"\nNew source: {len(chosen)} Forbes records with a gold DBpedia match, {len(made_up)} made-up companies"
+    )
     print("Pairs:")
     for pair, m in sorted((p, m) for p, m in metrics.items() if "__" in p):  # skip validation_checks
-        detail = (f"borrowed from {m['borrowed_from']}, prior {m['prior']:.3g}, cutoff {m['cutoff']}, "
-                  f"links {m['links_after_one_to_one']}, dropped {m.get('borrowed_links_dropped', 0)}"
-                  if m["mode"] == "borrowed" else f"training pairs {m['training_pairs']}, cutoff {m.get('cutoff')}")
+        detail = (
+            f"borrowed from {m['borrowed_from']}, prior {m['prior']:.3g}, cutoff {m['cutoff']}, "
+            f"links {m['links_after_one_to_one']}, dropped {m.get('borrowed_links_dropped', 0)}"
+            if m["mode"] == "borrowed"
+            else f"training pairs {m['training_pairs']}, cutoff {m.get('cutoff')}"
+        )
         print(f"  {pair}: {m['mode']}; {detail}" + (f"; reason: {m['reason']}" if m.get("reason") else ""))
 
     cluster = membership.set_index("record_id")["cluster_id"]
@@ -90,15 +106,23 @@ def main(argv=None):
         correct = linked & expected
         precision = len(correct) / len(linked) if linked else float("nan")
         recall = len(correct) / len(expected) if expected else float("nan")
-        print(f"  upload-{source}: {len(linked)} links, {len(correct)} correct, {len(expected)} gold matches; "
-              f"precision {precision:.2f}, recall {recall:.2f}")
+        print(
+            f"  upload-{source}: {len(linked)} links, {len(correct)} correct, {len(expected)} gold matches; "
+            f"precision {precision:.2f}, recall {recall:.2f}"
+        )
     print("Made-up companies:")
     for rid, (name, *_) in zip(made_up["record_id"], MADE_UP, strict=True):
         group = members.get_group(cluster[rid])
         others = group[group["record_id"] != rid]
-        names = pd.concat([pd.read_csv(normalized / f"{s}.csv", dtype=str, keep_default_na=False)
-                           for s in ("dbpedia", "fullcontact")]).set_index("record_id")["name"]
-        partners = [f"{names.get(o, o)} ({s})" for o, s in zip(others["record_id"], others["source"], strict=True)]
+        names = pd.concat(
+            [
+                pd.read_csv(normalized / f"{s}.csv", dtype=str, keep_default_na=False)
+                for s in ("dbpedia", "fullcontact")
+            ]
+        ).set_index("record_id")["name"]
+        partners = [
+            f"{names.get(o, o)} ({s})" for o, s in zip(others["record_id"], others["source"], strict=True)
+        ]
         print(f"  {name}: " + (f"linked to {', '.join(partners)}" if partners else "alone (not linked)"))
 
 

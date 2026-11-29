@@ -30,8 +30,10 @@ MODES = ("flagged", "all", "clear", "none")
 def load_map(path: str = str(MAP_PATH)) -> dict[str, tuple[str, bool]]:
     """label (casefolded) -> (GICS industry, ambiguous?)."""
     with open(path, encoding="utf-8") as f:
-        return {row["label"].strip().casefold(): (row["gics_industry"], row.get("ambiguous", "no") == "yes")
-                for row in csv.DictReader(f)}
+        return {
+            row["label"].strip().casefold(): (row["gics_industry"], row.get("ambiguous", "no") == "yes")
+            for row in csv.DictReader(f)
+        }
 
 
 def load_taxonomy(path: str | Path | None) -> tuple[set[str], dict[str, str]]:
@@ -47,11 +49,14 @@ def read_taxonomy(path: str) -> tuple[set[str], dict[str, str]]:
     the result, so the cached objects are shared."""
     with open(path, encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
-    return {r["Industry Name"] for r in rows}, {r["Sub-Industry Name"].casefold(): r["Industry Name"] for r in rows}
+    return {r["Industry Name"] for r in rows}, {
+        r["Sub-Industry Name"].casefold(): r["Industry Name"] for r in rows
+    }
 
 
-def to_gics(label: str, industries: set[str], sub_to_industry: dict[str, str],
-            table: dict[str, tuple[str, bool]]) -> tuple[str, str]:
+def to_gics(
+    label: str, industries: set[str], sub_to_industry: dict[str, str], table: dict[str, tuple[str, bool]]
+) -> tuple[str, str]:
     """(GICS industry or the original label, how it was mapped)."""
     text = str(label).strip()
     if text in industries:
@@ -65,8 +70,9 @@ def to_gics(label: str, industries: set[str], sub_to_industry: dict[str, str],
     return text, "none"
 
 
-def map_industry_candidates(cands: pd.DataFrame, taxonomy_path: str | Path | None = None,
-                            mode: str = "flagged") -> pd.DataFrame:
+def map_industry_candidates(
+    cands: pd.DataFrame, taxonomy_path: str | Path | None = None, mode: str = "flagged"
+) -> pd.DataFrame:
     """Candidates with industry values mapped to GICS.
 
     Adds `raw_value` (the source's original value), `industry_mapping` (exact/subindustry/table/ambiguous/none,
