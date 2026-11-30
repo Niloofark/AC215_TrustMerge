@@ -61,16 +61,8 @@ def capabilities(
         calibrated = {"available": True, "reason": None}
     else:
         calibrated = {"available": False, "reason": "The calibrated model is not on the worker."}
-    # Jev matching also needs the matching tool's `merge` stage, which part M adds to the image.
-    if not jev["available"]:
-        jev_matching = dict(jev)
-    elif not jev_probe([*settings.matching_cmd, "merge"]):
-        jev_matching = {"available": False, "reason": "The matching tool in the worker has no merge stage."}
-    else:
-        jev_matching = {"available": True, "reason": None}
     return {
         "jev": jev,
-        "jev_matching": jev_matching,
         "calibrated": calibrated,
         "chunk_rows": settings.chunk_rows,
         "worker_version": __version__,
