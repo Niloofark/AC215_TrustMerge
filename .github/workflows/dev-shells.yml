@@ -10,6 +10,7 @@ on:
       - 'containers/*/docker-shell.sh'
       - 'containers/*/docker-entrypoint.sh'
       - 'containers/*/.dockerignore'
+      - 'containers/*/Dockerfile.dockerignore'
       - 'containers/*/pyproject.toml'
       - 'containers/*/uv.lock'
       - 'containers/*/.python-version'
@@ -38,7 +39,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [ingestion, matching, fusion, evaluation, ml-workflow, api, frontend]
+        part: [ingestion, matching, fusion, evaluation, ml-workflow, api, worker, frontend]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -57,7 +58,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # A hosted runner has about 14 GB free, less than the six images and their build cache need together.
+      # A hosted runner has about 14 GB free, less than the images and their build cache need together.
       # Remove preinstalled toolchains this job never uses, and images and cache from the runner image.
       - name: Free disk space
         run: |
@@ -66,7 +67,7 @@ jobs:
           df -h
 
       # The Dockerfiles also hold the dev stages, so check that the images Compose runs still build. One image at a
-      # time, dropping the build cache in between, so the cache of all six never has to fit at once; the images
+      # time, dropping the build cache in between, so the cache of all of them never has to fit at once; the images
       # themselves are kept for the next step.
       - name: Build every Compose image
         run: |
@@ -83,7 +84,7 @@ jobs:
       - name: Compose images have no development tools
         run: |
           # Exit 1 means neither was found. Any other failure, such as a missing image, fails the step instead of passing.
-          for image in api frontend ingestion matching fusion evaluation; do
+          for image in api frontend worker ingestion matching fusion evaluation; do
             rc=0
             docker run --rm --entrypoint sh "trustmerge-$image" -c 'command -v gh || test -e /devhome' || rc=$?
             if [ "$rc" -eq 0 ]; then

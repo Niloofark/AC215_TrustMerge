@@ -2,6 +2,8 @@
 # ingestion, matching, and fusion sequentially as one-off jobs, then starts the app and
 # waits for the API to be healthy. The profiles also allow running batch services with Compose up.
 # Ports are bound to localhost: the API has no authentication yet.
+# `scripts/app.sh up` also starts redis (the job queue) and one worker. Several copies of the app can run side by side:
+# set COMPOSE_PROJECT_NAME, TM_API_PORT and TM_WEB_PORT (defaults trustmerge, 9000 and 3000).
 # Fusion and the P1 importer write runs to ./data/runs, which the API reads; the API appends
 # reviewer actions to ./data/reviews. Evaluation grades on demand (`scripts/pipeline.sh eval`).
 name: trustmerge
@@ -83,16 +85,61 @@ services:
         condition: service_completed_successfully
         required: false
 
+  # The job queue: job state and the RQ queues. It writes to its own volume and has no host port.
+  redis:
+    image: redis:7.4.2-alpine
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec", "--save", ""]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Takes jobs from the queue and runs the ingestion, matching and fusion tools, which are inside its image.
+  # Built from ./containers, not from its own folder, because the image holds the code of those three parts.
+  # A matching run peaks at about 8 GiB, so mem_limit is 10g. Run more than one worker only with 8 GiB each to
+  # spare: `scripts/app.sh workers N`. No container_name, so it can be scaled.
+  worker:
+    build:
+      context: ./containers
+      dockerfile: worker/Dockerfile
+    image: trustmerge-worker
+    command: ["tm-worker"]
+    mem_limit: ${TM_WORKER_MEM_LIMIT:-10g}
+    environment:
+      TM_REDIS_URL: redis://redis:6379/0
+      TM_JOBS_DIR: /data/jobs
+      TM_APP_RUNS_DIR: /data/app_runs
+      TM_RUNS_DIR: /data/runs
+      TM_MODEL_STORE: /data/matching-models
+      # Empty without a .env file, so a clean clone still starts. Jev is off unless TM_JEV_ENABLED is true.
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      TM_JEV_ENABLED: ${TM_JEV_ENABLED:-false}
+    volumes:
+      - ./data:/data
+      - ./data/raw:/data/raw:ro
+    depends_on:
+      redis:
+        condition: service_healthy
+
   api:
     build: ./containers/api
     image: trustmerge-api
-    container_name: trustmerge-api
+    container_name: ${COMPOSE_PROJECT_NAME:-trustmerge}-api
     ports:
-      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:${TM_API_PORT:-9000}:9000"
     environment:
       TM_RUNS_DIR: /data/runs
       TM_REVIEWS_DIR: /data/reviews
       TM_CORS_ORIGINS: http://localhost:3000,http://localhost:5173
+      # Jobs are on only here: the code default is off, so the deployed API keeps them off. The API does not wait
+      # for Redis; with no queue, /api/capabilities says so.
+      TM_JOBS_ENABLED: "true"
+      TM_REDIS_URL: redis://redis:6379/0
+      TM_JOBS_DIR: /data/jobs
+      TM_APP_RUNS_DIR: /data/app_runs
     volumes:
       - ./data:/data
     healthcheck:
@@ -112,9 +159,9 @@ services:
   frontend:
     build: ./containers/frontend
     image: trustmerge-frontend
-    container_name: trustmerge-frontend
+    container_name: ${COMPOSE_PROJECT_NAME:-trustmerge}-frontend
     ports:
-      - "127.0.0.1:3000:80"
+      - "127.0.0.1:${TM_WEB_PORT:-3000}:80"
     depends_on:
       api:
         condition: service_healthy
@@ -132,3 +179,6 @@ services:
     volumes:
       - ./data:/data
       - ./data/raw:/data/raw:ro
+
+volumes:
+  redis-data:
