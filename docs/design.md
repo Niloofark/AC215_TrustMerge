@@ -31,9 +31,9 @@ Two status words are used below.
 | Ingestion, matching, fusion and evaluation containers, run from Docker Compose | Built |
 | Calibrated confidence model, Cloud Run deployment, Vertex AI pipelines (MS3) | Built |
 | CI, lint, unit, integration and system tests, a 50% coverage floor (PR #44) | Built |
-| Job queue: Redis, RQ, a worker, uploads split into chunks, six job routes, job screens (MS4 phase B) | In progress |
-| Matching `merge` step that combines the chunks' matches (MS4 phase B) | In progress |
-| Jev as a matching and a fusion method (MS4 phase C) | In progress |
+| Job queue: Redis, RQ, a worker, uploads split into chunks, six job routes, job screens (MS4 phase B). Tested end to end in Compose by `scripts/check.sh e2e` | Built |
+| Matching `merge` step that combines the chunks' matches (MS4 phase B) | Built |
+| Jev as a matching and a fusion method (MS4 phase C). The code is merged and tested with fixtures. The end-to-end test against a fake service is not done, and live calls stay off until the team approves the key, the data and the budget | In progress |
 
 ## 1. User Interface Mockups / Wireframes
 
@@ -53,8 +53,8 @@ earliest design we have. The frontend README lists what changed since, and why
 
 These are captures of the running app on the 39-company sample run, `p1_sample`, with the auto-accept threshold at
 0.75. The screens match the mockups. The main button on Sources now reads **Review this run**, because the app did
-not start a pipeline when it was built. The job flow below, in progress, brings back the mockup's idea of a button
-that runs the pipeline.
+not start a pipeline when it was built. The job flow below brings back the mockup's idea of a button that runs the
+pipeline. Its own screens are shown under [flow 2](#primary-user-flows).
 
 ![The built Sources screen](screenshots/sources.png)
 
@@ -75,19 +75,28 @@ that runs the pipeline.
    only changes the view. The URL keeps the threshold.
 5. Open **Export**. Download the CSV with provenance, or the decision log.
 
-**Flow 2: add a CSV source.** The first steps are built. The rest is in progress (MS4 phase B).
+**Flow 2: add a CSV source.** Built (MS4 phase B). With jobs off (the deployed app), Sources says so in one line and
+shows no button.
 
 | Step | Status |
 |---|---|
 | On Sources, choose a CSV under **Preview another source (CSV)**. The API shows each column, sample values and the attribute it suggests. Nothing is stored and nothing runs. | Built |
-| Press **Run the pipeline with this file**. The New job page opens with the mapping filled in from the preview. | In progress |
-| Pick the ID column, check the mapping, pick the matching and fusion methods, press **Run**. The upload is limited to 25 MB, 20,000 rows and 50 columns. | In progress |
-| The job page follows the job: queued, preparing, matching ("k of N chunks matched"), merging, fusing, publishing, done. It survives a page refresh because the job ID is in the URL. | In progress |
-| On success, **Open the run** goes to the Review screen for the new run (flow 1). On failure, a plain message and **Retry** appear. | In progress |
+| Press **Run the pipeline with this file**. The New job page opens with the mapping filled in from the preview. | Built |
+| Pick the ID column, check the mapping, pick the matching and fusion methods, press **Start the job**. The upload is limited to 25 MB, 20,000 rows and 50 columns. | Built |
+| The job page follows the job: queued, preparing, matching ("k of N chunks matched"), merging, fusing, publishing, done. It survives a page refresh because the job ID is in the URL. | Built |
+| On success, **Open the run** goes to the Review screen for the new run (flow 1). On failure, a plain message and **Retry** appear. | Built |
 
-**Flow 3: add one company.** In progress (MS4 phase B). It is the same job flow, started from a **One company** tab:
-type the company's fields (name, country, founded year and so on), run, follow the job, review the new run. It
-produces a run from the three benchmark sources plus that one company.
+![The New job page with the mapping filled in from a CSV preview](screenshots/ms4-new-job.png)
+
+![The job page while the chunks are matched](screenshots/ms4-job-running.png)
+
+![A failed job with its message and Retry](screenshots/ms4-job-failed.png)
+
+![The Review screen on the run the job made](screenshots/ms4-job-run-review.png)
+
+**Flow 3: add one company.** Built (MS4 phase B). It is the same job flow, started from the **One company** tab:
+type the company's fields (name, country, founded year and so on), press **Start the job**, follow the job, review the
+new run. It produces a run from the three benchmark sources plus that one company.
 
 Link corrections (splitting or moving matched records) are not part of MS4. Value corrections are: that is the
 **Edit** button.
@@ -180,20 +189,20 @@ flowchart LR
 | `fusion` | Picks one value per company and attribute, with a confidence. Has a calibrated confidence model. | Built |
 | `evaluation` | Grades runs and matching output with the benchmark's own scorer. | Built |
 | `ml-workflow` | Two Kubeflow pipelines that run the containers above on Vertex AI. | Built (MS3) |
-| `redis` | Keeps the job records and the two job queues. | In progress |
-| `worker` | Takes jobs from Redis and runs ingestion, matching and fusion as separate commands. | In progress |
+| `redis` | Keeps the job records and the two job queues. | Built |
+| `worker` | Takes jobs from Redis and runs ingestion, matching and fusion as separate commands. | Built |
 
 ### What the job queue adds
 
-In progress (MS4 phase B). Today the app can only open runs that the pipeline already wrote. The job queue lets a
-user start a run from the browser.
+Built (MS4 phase B). Before it, the app could only open runs that the pipeline had already written. The job queue lets
+a user start a run from the browser.
 
 Two new containers do the work. **Redis** is a small database that keeps data in memory and also writes it to disk.
 **RQ** (Redis Queue) is a Python library: the API puts jobs in Redis, and separate **worker** processes take them
 out and run them. Starting more worker containers runs more jobs at the same time.
 
 The [data flow diagram](#4-data-flow-diagram) shows where Redis and the worker sit (dashed). The [sequence
-diagram](#upload-a-csv-follow-the-job-review-the-run-in-progress) shows the steps.
+diagram](#upload-a-csv-follow-the-job-review-the-run) shows the steps.
 
 The design choices, in short:
 
@@ -232,13 +241,12 @@ Versions are the ones pinned in the lock files and Dockerfiles.
 | Packaging | Docker, Docker Compose 2.20 or newer, uv, Bash scripts in `scripts/` | One command runs the app. Each container has its own `pyproject.toml` and `uv.lock`. |
 | Cloud (MS3) | Cloud Run, Cloud Logging, Secret Manager, Artifact Registry, Vertex AI training and Pipelines, Kubeflow Pipelines 2.18 | The public app and API, the training pipeline and the upload pipeline. |
 | CI and tests | GitHub Actions, pytest and pytest-cov, Ruff, Vitest, ESLint, Playwright, httpx | Lint, tests, a 50% coverage floor and system tests on every pull request. See [testing](testing.md). |
-| Job queue (in progress) | Redis 7.4, RQ 2, a `tm-worker` process | Background jobs and chunked uploads. |
+| Job queue | Redis 7.4, RQ 2, a `tm-worker` process | Background jobs and chunked uploads. |
 | Jev (in progress) | Jev model through OpenRouter's alpha endpoint | An extra matching method and an extra fusion method, run only in the worker. |
 
 ### Design patterns
 
-Each pattern below was checked against the file named. "Built" patterns are in the code today. "In progress" patterns
-are planned for the job queue (MS4 phase B) and are not in the repository yet.
+Each pattern below was checked against the file named. All of them are in the code today.
 
 | Pattern | How it is used here | Where | Status |
 |---|---|---|---|
@@ -252,11 +260,11 @@ are planned for the job queue (MS4 phase B) and are not in the repository yet.
 | Cache | Matching saves each pair's trained model and reuses it while the sources, schema and settings are unchanged | `containers/matching/cli.py` (`--model-store`) | Built |
 | Files, not code | Containers exchange files whose formats are JSON Schemas. No container imports another's code ([decision 8](decisions.md)) | `docs/shared_formats/` | Built |
 | Secret kept at the edge | nginx adds the API key to forwarded calls, so the browser never holds it | `containers/frontend/nginx.conf.template` | Built |
-| Producer and consumer (job queue) | The API is the producer: it validates a request, saves the input, and queues a job in Redis. Worker processes are the consumers: they take jobs through RQ and run them. More worker containers means more consumers | `containers/api/.../jobs/`, `containers/worker/` | In progress |
-| Map and reduce over chunks | The upload is split into chunks of 2,000 rows. Each `match_chunk` job matches one chunk (the map). The reduce step merges all chunks' links with the same one-to-one and one-record-per-source rules that matching already uses, then runs fusion once. The result does not depend on the order the chunks finish in | `containers/worker/`, matching's `merge` stage | In progress |
-| Idempotent request | The browser sends an `Idempotency-Key` with each start request. The same request twice gives back the first job | `containers/api/.../jobs/` | In progress |
-| Atomic publish | The worker writes a run to a staging folder and renames it into `data/app_runs/` in one step | `containers/worker/` | In progress |
-| Feature flag | `TM_JOBS_ENABLED` is off by default, so the deployed API has no job routes that work | `containers/api/.../config.py` | In progress |
+| Producer and consumer (job queue) | The API is the producer: it validates a request, saves the input, and queues a job in Redis. Worker processes are the consumers: they take jobs through RQ and run them. More worker containers means more consumers | `containers/api/.../jobs/`, `containers/worker/` | Built |
+| Map and reduce over chunks | The upload is split into chunks of 2,000 rows. Each `match_chunk` job matches one chunk (the map). The reduce step merges all chunks' links with the same one-to-one and one-record-per-source rules that matching already uses, then runs fusion once. The result does not depend on the order the chunks finish in | `containers/worker/`, matching's `merge` stage | Built |
+| Idempotent request | The browser sends an `Idempotency-Key` with each start request. The same request twice gives back the first job | `containers/api/.../jobs/` | Built |
+| Atomic publish | The worker writes a run to a staging folder and renames it into `data/app_runs/` in one step | `containers/worker/` | Built |
+| Feature flag | `TM_JOBS_ENABLED` is off by default, so the deployed API has no job routes that work | `containers/api/.../config.py` | Built |
 
 ## 4. Data Flow Diagram
 
@@ -290,7 +298,7 @@ flowchart TB
         log[("<b>Decision log</b><br/><small>data/reviews, append-only</small>")]
         export["<b>Export</b><br/><small>CSV with provenance,<br/>decision log</small>"]
     end
-    subgraph jobpath["In progress: the job path"]
+    subgraph jobpath["The job path"]
         redis[("<b>Redis</b><br/><small>job records, queues</small>")]
         jobs[("<b>Job folder</b><br/><small>data/jobs</small>")]
         worker["<b>Worker</b><br/><small>ingestion, chunk matching,<br/>merge, fusion</small>"]
@@ -333,12 +341,12 @@ What each step passes on:
 | API → browser | Runs, the review queue, records and the CSV preview | JSON over HTTP |
 | Browser → API → decision log | A reviewer's decision | JSON, one line per decision in `data/reviews/<run_id>.jsonl` |
 | API → browser | The consolidated CSV with provenance and the decision log | CSV, JSON Lines |
-| Browser → API → job folder (in progress) | An upload with its confirmed column mapping, or one company | multipart form, JSON |
-| Job folder → worker → app runs (in progress) | Ingestion, chunk matching, merge and fusion output, published as a new run | CSV, JSON |
+| Browser → API → job folder | An upload with its confirmed column mapping, or one company | multipart form, JSON |
+| Job folder → worker → app runs | Ingestion, chunk matching, merge and fusion output, published as a new run | CSV, JSON |
 
 ## 5. Sequence Diagram
 
-Two flows. The first is built. The second is the new job flow, in progress, and ends with the same review steps.
+Two flows. The first is the review of a run. The second is the job flow, and it ends with the same review steps.
 
 ### Review a run (built)
 
@@ -376,10 +384,10 @@ sequenceDiagram
     A-->>W: the CSV with provenance, decisions applied
 ```
 
-### Upload a CSV, follow the job, review the run (in progress)
+### Upload a CSV, follow the job, review the run
 
-The preview step and the review steps exist today. The steps in between are the job queue, MS4 phase B. `JOB_ID`
-stands for the job's 16-character ID, and `RUN_ID` for the new run's ID (`upload-<date>-<time>-<first 8 of JOB_ID>`).
+The steps between the preview and the review are the job queue (MS4 phase B). `JOB_ID` stands for the job's
+16-character ID, and `RUN_ID` for the new run's ID (`upload-<date>-<time>-<first 8 of JOB_ID>`).
 
 ```mermaid
 sequenceDiagram
@@ -394,7 +402,7 @@ sequenceDiagram
     R->>W: choose a CSV
     W->>A: POST /api/sources/preview
     A-->>W: columns and a suggested mapping
-    R->>W: confirm the mapping and press Run
+    R->>W: confirm the mapping and press Start the job
     W->>A: POST /api/jobs/batch with file, spec and Idempotency-Key
     A->>A: check size, rows, columns, mapping and key
     A->>D: save data/jobs/JOB_ID/input
@@ -462,11 +470,10 @@ Errors: 404 for an unknown run or cell, 422 for an invalid request (an edit with
 for a preview over 25 MB, 507 when a run's decision log is full (when the deployment sets a limit), and 401 when the
 deployed API's key is missing or wrong. Locally, no key is needed.
 
-### Job endpoints (in progress)
+### Job endpoints
 
-Planned contract, MS4 phase B. The exact models will live in `containers/api/src/trustmerge_api/jobs/models.py`.
-If they differ from this summary, the code is right. The routes are always registered, so the OpenAPI file does not
-change with settings. With `TM_JOBS_ENABLED` off, every job route except `/api/capabilities` answers 503
+Built (MS4 phase B). The exact models are in `containers/api/src/trustmerge_api/jobs/models.py`. If they differ from
+this summary, the code is right. The routes are always registered, so the OpenAPI file does not change with settings. With `TM_JOBS_ENABLED` off, every job route except `/api/capabilities` answers 503
 `jobs_disabled`. They sit behind the same API-key check as the other routes.
 
 | Method | Path | Request | Response |
@@ -476,7 +483,7 @@ change with settings. With `TM_JOBS_ENABLED` off, every job route except `/api/c
 | GET | `/api/jobs` | `limit` (1 to 100, default 20), `offset`, `state` | `{items[], total}`, newest first |
 | GET | `/api/jobs/{job_id}` | none | `JobStatus` |
 | POST | `/api/jobs/{job_id}/retry` | header `Idempotency-Key` | A new job's `JobStatus`, with `retry_of` set |
-| GET | `/api/capabilities` | none | Whether jobs are enabled and a worker is alive, the limits, and which methods are available and why not. Never 503 |
+| GET | `/api/capabilities` | none | `{jobs_enabled, queue_reachable, workers, jobs_available, max_upload_bytes, max_rows, max_columns, chunk_rows, jev_max_rows, matching, fusion}`: whether jobs are on and a worker is alive, the limits, and for each method whether it is available and why not. Never 503 |
 
 `JobStatus` has `job_id`, `input_kind` (`batch` or `single`), `source_name`, `filename`, `n_rows`,
 `matching_method` (`splink` or `jev`), `fusion_method` (`tuned`, `calibrated` or `jev`), `state` (`queued`,
@@ -487,8 +494,10 @@ success), `retry_of` and `error` (a code and a plain message, set only on failur
 Every error body is `{"detail": {"code": "...", "message": "..."}}`. The main codes: `request_invalid` (422),
 `jobs_disabled` and `queue_unavailable` (503), `idempotency_key_required` (400), `file_too_large`, `too_many_rows`
 and `too_many_columns` (413), `idempotency_conflict`, `source_name_taken` and `job_not_failed` (409),
-`job_not_found` (404), and a set of 422 codes for a bad CSV or mapping (`csv_unreadable`, `csv_empty`,
-`mapping_missing_id`, `id_duplicate` and others).
+`job_not_found` (404), `method_unavailable` (503, a chosen method is not available, or a Jev job is over its row
+cap), `method_combination_unsupported` (422, Jev matching with calibrated fusion), and a set of 422 codes for a bad
+CSV or mapping (`csv_unreadable`, `csv_empty`, `spec_invalid`, `mapping_missing_id`, `id_empty`, `id_duplicate` and
+others). The full table is in the [API README](../containers/api/README.md#jobs-ms4).
 
 ## 7. Code Organization
 
@@ -500,7 +509,7 @@ container with its own dependencies, tests and README.
 ├── containers/
 │   ├── frontend/      FRONTEND. React app and nginx: src/, e2e/ (Playwright), design/ (mockups), openapi.json
 │   ├── api/           BACKEND. FastAPI service: src/trustmerge_api/, tests/, sample_data/ (the 39-company sample run)
-│   ├── worker/        BACKEND (in progress). RQ worker that runs the three stage commands for a job
+│   ├── worker/        BACKEND. RQ worker that runs the three stage commands for a job
 │   ├── ingestion/     DATA SCIENCE. Schema mapping and normalization
 │   ├── matching/      DATA SCIENCE. Splink blocking, scoring and clustering
 │   ├── fusion/        DATA SCIENCE. Fusion rules, confidence model, prediction service (fusion-serve)
@@ -519,7 +528,7 @@ The rules that keep the three areas apart:
 - **The frontend talks only to the API.** It calls relative `/api/...` URLs, and its types are generated from the
   API's OpenAPI file. It has no access to `data/`.
 - **The backend never runs data-science code in its own process.** The API reads the files that the
-  data-science containers wrote. The worker (in progress) runs ingestion, matching and fusion as separate commands
+  data-science containers wrote. The worker runs ingestion, matching and fusion as separate commands
   and never imports them. The one exception on the data-science side is `fusion-serve`, a small prediction service
   that is tested but not deployed.
 - **The data-science containers are command-line programs.** Each reads files and writes files, and none runs a web

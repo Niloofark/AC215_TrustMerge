@@ -91,11 +91,11 @@ check_merge_json() {
 
 # One phase of the restart tests: its own pytest call, so the stack can be restarted between phases (the tests skip
 # without TM_RESTART_PHASE). Phase 1 makes a finished job, 2 checks it after Redis restarted and starts a slow job,
-# 3 checks that the job lost with the workers is failed as worker_lost and that Retry succeeds.
+# 3 checks that the job lost with the workers is failed as worker_lost and that Retry succeeds. Reports: containers/api/test-results/.
 run_restart_phase() {
     local phase="$1" project="$2"
     containers/api/docker-shell.sh bash -c "TM_SYSTEM_API_URL=http://$project-api:9000 TM_RESTART_PHASE=$phase \
-        pytest -q tests/system -k restart_phase$phase --junitxml=system-report-restart$phase.xml" >&2
+        pytest -q tests/system -k restart_phase$phase --junitxml=test-results/system-restart$phase.xml" >&2
 }
 
 check_restarts() {
