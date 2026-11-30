@@ -29,15 +29,15 @@ The first call can take 10 to 15 s while Cloud Run starts instances (both servic
 
 The [Milestone 4 page](https://harvard-iacs.github.io/2026-AC215/milestone4/) asks for the application (frontend and API) in containers, a design document, CI, tests with a coverage report, test documentation, and a team presentation. It is due on 1 December at 22:00 ET: the `milestone4` branch, and its full commit hash on Canvas. Each requirement, its status, and where to find it.
 
-**In progress** means another MS4 part is building it now (the real job steps, parts B and AD, and Jev). Those pieces are described as planned. The job queue, the worker process, the job contract and the stub job routes are done (part F). The release step updates this table before we submit, and anything that did not land is named as cut under [Limitations](#limitations-of-milestone-4).
+**In progress** means another MS4 part is still building it (Jev). The job flow is done: the job queue, the worker with chunked uploads, the job routes and screens, and the matching `merge` step, proved end to end in Compose by `scripts/check.sh e2e`. The release step updates this table before we submit, and anything that did not land is named as cut under [Limitations](#limitations-of-milestone-4).
 
 | Requirement | Status | Where |
 |---|---|---|
-| Design document: UI mockups and user flows, solution architecture, technical architecture, data flow diagram, sequence diagram, API contract summary, code organization | Done. The job queue parts of it are marked in progress | [docs/design.md](docs/design.md) |
-| Frontend and API containerized with the MS2 and MS3 services, started with one command, no manual setup | Done: `scripts/app.sh up` builds and starts the API, the review app, the job queue (Redis) and one worker. The worker takes jobs but only marks them `not_implemented` until the real job steps land (in progress) | [Run the app](#run-the-app), [Run the application](#run-the-application) |
+| Design document: UI mockups and user flows, solution architecture, technical architecture, data flow diagram, sequence diagram, API contract summary, code organization | Done. Only the Jev parts are marked in progress | [docs/design.md](docs/design.md) |
+| Frontend and API containerized with the MS2 and MS3 services, started with one command, no manual setup | Done: `scripts/app.sh up` builds and starts the API, the review app, the job queue (Redis) and one worker; `scripts/app.sh workers N` runs more | [Run the app](#run-the-app), [Run the application](#run-the-application) |
 | Documented local URLs | Done: the app at <http://localhost:3000>, the API's docs at <http://localhost:9000/docs> | [Run the app](#run-the-app) |
-| A screenshot or demo of the frontend calling the API | Done for the review flow: the Sources, Review and Export screens with a real API. Screenshots of the new job screens are added by part J | [Screenshots](#ms4-screenshots), [Application screenshots](#application-screenshots) |
-| Loading, error and empty states in the frontend | Done on the existing pages: "Loading the review queue…", "Could not load … Check that the API is running", "Nothing is waiting for review", "No values match these filters", "No runs available". The job pages get the same three states (in progress) | `containers/frontend/src/pages/`, `containers/frontend/src/components/LoadError.tsx` |
+| A screenshot or demo of the frontend calling the API | Done: the Sources, Review and Export screens with a real API, and the new job screens (New job, a running job, a failed job, the run a job made) | [Screenshots](#ms4-screenshots), [Application screenshots](#application-screenshots) |
+| Loading, error and empty states in the frontend | Done on the existing pages: "Loading the review queue…", "Could not load … Check that the API is running", "Nothing is waiting for review", "No values match these filters", "No runs available". The job pages have the same three states: "Loading the job…", "Could not load the job: …" and "This job does not exist", and a Recent jobs list says "No jobs yet" | `containers/frontend/src/pages/`, `containers/frontend/src/components/LoadError.tsx` |
 | CI that builds, lints and tests on every push and pull request | Done: PR #44 is merged (`9e76444`). Every pull request, every push to `main` or `milestone4`, and every manual run is linted, built and tested. The worker has its own job, and the system test job also runs the worker image's three-stage smoke run | [CI](#ci), [`tests.yml`](.github/workflows/tests.yml) |
 | Unit, integration and system tests, with their results reported | Done in PR #44 (5 API system tests over HTTP and 3 Playwright tests, on top of the MS3 unit and integration tests). The worker has its own 104 tests and a check that runs all three stage tools in its image (done). Tests of the whole job flow are in progress | [Tests](#tests), [docs/testing.md](docs/testing.md) |
 | Coverage of at least 50% for the API and backend code, in CI | Done in PR #44, and the worker's in PR #47: every Python part fails below 50% (measured 62% to 99.7%; the worker 99.7%) | [docs/testing.md](docs/testing.md#what-each-parts-tests-cover) |
@@ -68,23 +68,38 @@ scripts/app.sh down       # stop
 - **Docker memory.** Reviewing and exporting need little. Matching peaks at about 8 GiB of memory, so give Docker Desktop **12 GB or more** to run the pipeline (`scripts/pipeline.sh run`) or, when the real job steps land, jobs started from the app. Without enough memory, matching is killed and the job fails; review and export still work.
 - **Ports.** The app listens on 127.0.0.1 only, on ports 3000 and 9000 by default. To run a second copy next to the first, give it its own project name and ports, e.g. `COMPOSE_PROJECT_NAME=tm-two TM_API_PORT=9101 TM_WEB_PORT=3101 scripts/app.sh up` (0 picks a free port). The image names are the same in every project, so a build in another worktree retags them ([worker README](containers/worker/README.md#run-it)). Redis has no host port.
 
-### Start a run from the app (in progress)
+### Start a run from the app
 
-MS4 phases B and AD. Today the Sources page previews an uploaded CSV and suggests its column mapping, but starts nothing. The queue, the worker process and the job routes exist, but the job routes answer 501 `not_implemented` (503 `jobs_disabled` when jobs are off) and the worker marks every job it takes as failed with the same code. The job flow adds a queue so the app can run ingestion, matching and fusion on an upload, or on one typed-in company, and open the new run for review. Its design is in [docs/design.md](docs/design.md) (the [job queue](docs/design.md#what-the-job-queue-adds), the [job sequence](docs/design.md#upload-a-csv-follow-the-job-review-the-run-in-progress) and the [job endpoints](docs/design.md#job-endpoints-in-progress)). In short:
+Done (MS4 phases B and AD, proved end to end by `scripts/check.sh e2e`). The Sources page can add a CSV file or one typed-in company to the three benchmark sources, run ingestion, matching and fusion on it in the background, and open the result as a new run in the Review and Export screens.
 
-- A **Redis** container keeps the job records and the queues. A **worker** container takes jobs from it with RQ (Redis Queue) and runs the three stages as separate commands.
-- An upload of up to 25 MB, 20,000 rows and 50 columns is split into chunks of 2,000 rows. Each chunk is matched as its own job. A final step merges the matches and runs fusion once. The finished run lands in `data/app_runs/`, which the API reads next to `data/runs/`.
-- The API setting `TM_JOBS_ENABLED` is off by default. Only the local Compose app turns it on, so the deployed Cloud Run API keeps jobs off.
+1. Run `scripts/app.sh up` and open <http://localhost:3000>.
+2. On Sources, choose a CSV under **Preview another source (CSV)** and press **Run the pipeline with this file**, or press **One company**.
+3. Check the ID column and the column mapping (the preview suggests one), name the new source, and press **Start the job**. Matching and fusion use Splink and the tuned rules by default; the other methods are listed there too, each saying why it is off when it is.
+4. The job page follows the job: queued, preparing the data, matching ("1 of 3 chunks matched"), merging, fusing, publishing, done. The job's ID is in the page address, so a reload finds it again. **Recent jobs** on Sources lists the latest jobs.
+5. When it says **The run is ready**, press **Open the run**. If the job failed, the page says which stage failed and why, in plain words, and **Retry** makes a new job from the same file.
+
+The design is in [docs/design.md](docs/design.md) (the [job queue](docs/design.md#what-the-job-queue-adds), the [job sequence](docs/design.md#upload-a-csv-follow-the-job-review-the-run) and the [job endpoints](docs/design.md#job-endpoints)). In short:
+
+- A **Redis** container keeps the job records and the queues. A **worker** container takes jobs from it with RQ (Redis Queue) and runs the three stages as separate commands ([worker README](containers/worker/README.md)).
+- An upload of up to 25 MB, 20,000 rows and 50 columns is split into chunks of 2,000 rows (`TM_CHUNK_ROWS`, from 200 to 20,000). Each chunk is matched as its own job, so several workers can share one upload. A `merge` step in matching then combines the chunks' matches with matching's own one-to-one and one-record-per-source rules, and fusion runs once. Without it, two chunks could each link one of their records to the same benchmark record. The result does not depend on the order the chunks finish in. Each chunk trains its own Splink model for its upload pairs, so scores from different chunks come from different models: that is the one known difference from a one-chunk run.
+- The finished run is moved into `data/app_runs/` in one step, so the API never sees a half-written run. The API reads `data/app_runs/` next to `data/runs/`.
+- The API setting `TM_JOBS_ENABLED` is off by default. Only the local Compose app turns it on, so the deployed Cloud Run API keeps jobs off, and its Sources page shows one line that says so and no button.
 - A new run is named `upload-<date>-<time>-<first 8 characters of the job ID>`, so the app labels it like the runs from the Vertex AI upload pipeline.
+- No gold labels reach a job: matching gets an empty labels folder and fusion runs with `--split none`. The worker has no Google credentials, so a mapping that lacks a column fails the job instead of calling Gemini.
+- Jobs survive restarts. Redis keeps its data in an append-only file, and a worker that dies mid-job is found by the other workers: the job fails with `worker_lost` within about two minutes, and **Retry** works. The restart test in `scripts/check.sh e2e` runs this.
 
-**Scale the workers** (`scripts/app.sh up` starts one worker by default; the commands below work today, and the jobs the workers take are stubs until part B):
+**Scale the workers** (`scripts/app.sh up` starts one worker by default):
 
 ```bash
 scripts/app.sh workers 2                                       # two workers
 docker compose up -d --no-deps --scale worker=2 worker         # the same, without the script
 ```
 
-Each worker's matching peaks at about 8 GiB, so run N workers only when Docker has at least N × 8 GiB + 2 GiB. On a 16 GB laptop that is one worker. Matching also uses every CPU for part of its work, so N workers are less than N times faster. The measured speed-up goes in `docs/evidence/ms4-throughput/` when the throughput demo has run.
+Each worker's matching peaks at about 8 GiB on the full benchmark, so run N workers only when Docker has at least N × 8 GiB + 2 GiB. On a 16 GB laptop that is one worker. Matching also uses every CPU for part of its work, so N workers are less than N times faster.
+
+**Job times.** On the small benchmark copy that the system tests use (`containers/worker/tests/fixtures/baseline_small`, 1,200 Forbes rows) with one worker, a 30-row upload took @@T30@@ s and a 450-row upload, in 3 chunks of 200 rows, took @@T450@@ s (read from the jobs' own timestamps, 2026-11-30, 6 CPUs). @@THROUGHPUT@@
+
+**Without the app.** `docker compose exec worker tm-worker submit-local <csv> <mapping csv>` starts a job from the command line; see the [worker README](containers/worker/README.md#tm-worker-submit-local).
 
 ### Tests
 
