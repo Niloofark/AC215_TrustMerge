@@ -25,7 +25,9 @@ class TestComposeMapping:
             ("Company Name", "name"),
             ("Country", "country"),
         ]
-        assert {(r["target_dataset"], r["score"], r["notes"]) for r in mine} == {("target_schema", "1.0", "confirmed")}
+        assert {(r["target_dataset"], r["score"], r["notes"]) for r in mine} == {
+            ("target_schema", "1.0", "confirmed")
+        }
 
     def test_rows_of_the_same_source_in_the_benchmark_mapping_are_replaced(self):
         stale = BENCH_MAPPING + "acme_list,old,target_schema,city,0.95,llm_based_matching\n"
@@ -51,7 +53,9 @@ class TestCoverage:
         data = tmp_path / "data"
         write_rows(data / "forbes.csv", ["a"], [["1"]])
         mapping = tmp_path / "m.csv"
-        mapping.write_text("source_dataset,source_column,target_dataset,target_column\nforbes,a,target_schema,name\n")
+        mapping.write_text(
+            "source_dataset,source_column,target_dataset,target_column\nforbes,a,target_schema,name\n"
+        )
         with pytest.raises(inputs.InputError, match="id"):
             inputs.check_coverage(data, mapping)
 
@@ -106,6 +110,11 @@ class TestStageEnvironment:
         assert "PATH" in names
 
     def test_the_jev_variables_reach_only_the_jev_stages(self):
-        env = {"PATH": "/bin", "OPENROUTER_API_KEY": "k", "TM_JEV_MODEL": "m", "GOOGLE_APPLICATION_CREDENTIALS": "/c"}
+        env = {
+            "PATH": "/bin",
+            "OPENROUTER_API_KEY": "k",
+            "TM_JEV_MODEL": "m",
+            "GOOGLE_APPLICATION_CREDENTIALS": "/c",
+        }
         assert set(stages.stage_env(env)) == {"PATH"}
         assert set(stages.stage_env(env, jev=True)) == {"PATH", "OPENROUTER_API_KEY", "TM_JEV_MODEL"}
