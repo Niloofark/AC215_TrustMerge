@@ -1,6 +1,10 @@
 """The job contract: OpenAPI lists the six routes, the stubs answer as specified, the models hold limits."""
 
 import json
+import shutil
+import socket
+import subprocess
+import time
 from dataclasses import replace
 from pathlib import Path
 from typing import get_args
@@ -9,6 +13,9 @@ import jsonschema
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
+from redis import Redis
+from redis.exceptions import RedisError
+from rq import Worker
 
 from trustmerge_api.config import Settings, load_settings
 from trustmerge_api.jobs import models
@@ -30,6 +37,64 @@ SPEC = (
 )
 CSV = ("upload.csv", b"Id,Name\n1,Acme\n", "text/csv")
 HEADERS = {"Idempotency-Key": "key-0123456789"}
+
+
+def free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+@pytest.fixture(scope="module")
+def redis_url(tmp_path_factory):
+    """A real redis-server of this test run, on a free port."""
+    binary = shutil.which("redis-server")
+    if binary is None:
+        pytest.fail(
+            "redis-server is not installed: run these tests in the API dev container (scripts/check.sh api)"
+        )
+    port = free_port()
+    proc = subprocess.Popen(
+        [
+            binary,
+            "--port",
+            str(port),
+            "--bind",
+            "127.0.0.1",
+            "--dir",
+            str(tmp_path_factory.mktemp("redis")),
+            "--save",
+            "",
+            "--appendonly",
+            "no",
+        ],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    url = f"redis://127.0.0.1:{port}/0"
+    try:
+        for _ in range(100):
+            try:
+                if Redis.from_url(url).ping():
+                    break
+            except (OSError, RedisError):
+                time.sleep(0.1)
+        else:
+            pytest.fail("redis-server did not start")
+        yield url
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+
+
+@pytest.fixture
+def redis(redis_url) -> Redis:
+    conn = Redis.from_url(redis_url)
+    conn.flushall()
+    yield conn
+    conn.flushall()
+    conn.close()
+
 
 # (method, path, success status, error statuses documented for it): the table in the plan's "HTTP routes".
 ROUTES = [
@@ -147,33 +212,120 @@ class TestStubsWhenJobsAreOff:
             assert body["detail"]["code"] == "jobs_disabled", name
             assert ErrorResponse.model_validate(body)
 
-    def test_capabilities_never_answers_503(self, jobs_off):
-        reply = jobs_off.get("/api/capabilities")
-        assert reply.status_code == 200
-        caps = Capabilities.model_validate(reply.json())
-        assert (caps.jobs_enabled, caps.jobs_available) == (False, False)
-
-    def test_capabilities_state_the_limits(self, jobs_off):
-        caps = Capabilities.model_validate(jobs_off.get("/api/capabilities").json())
-        assert (caps.max_upload_bytes, caps.max_rows, caps.max_columns) == (26_214_400, 20_000, 50)
-        assert caps.max_upload_bytes == MAX_UPLOAD_BYTES
-        assert caps.chunk_rows is None
+    def test_a_missing_key_is_503_before_it_is_400(self, jobs_off):
+        assert jobs_off.post("/api/jobs/single", json={"entry": {"name": "A"}}).status_code == 503
 
 
 class TestStubsWhenJobsAreOn:
     def test_every_job_route_but_capabilities_answers_501_not_implemented(self, jobs_on):
         for name, reply in call_each_job_route(jobs_on).items():
             assert reply.status_code == 501, name
-            assert reply.json()["detail"]["code"] == "not_implemented", name
+            assert reply.json() == {
+                "detail": {"code": "not_implemented", "message": "Job routes are being built (MS4 phase B)."}
+            }
 
-    def test_capabilities_say_jobs_are_on_but_not_available(self, jobs_on):
-        caps = Capabilities.model_validate(jobs_on.get("/api/capabilities").json())
+    @pytest.mark.parametrize("key", [None, "short", "has spaces in it", "x" * 129, "ok-but-bad-char-!"])
+    def test_a_missing_or_malformed_key_is_400_on_the_three_post_routes(self, jobs_on, key):
+        headers = {"Idempotency-Key": key} if key else {}
+        replies = [
+            jobs_on.post("/api/jobs/batch", files={"file": CSV}, data={"spec": SPEC}, headers=headers),
+            jobs_on.post("/api/jobs/single", json={"entry": {"name": "A"}}, headers=headers),
+            jobs_on.post("/api/jobs/0123456789abcdef/retry", headers=headers),
+        ]
+        for reply in replies:
+            assert reply.status_code == 400
+            assert ErrorResponse.model_validate(reply.json()).detail.code == "idempotency_key_required"
+
+    def test_the_get_routes_need_no_key(self, jobs_on):
+        assert jobs_on.get("/api/jobs").status_code == 501
+        assert jobs_on.get("/api/jobs/0123456789abcdef").status_code == 501
+
+
+class TestCapabilities:
+    OFF = "Background jobs are turned off on this server."
+
+    def caps(self, settings: Settings, **changes) -> Capabilities:
+        client = TestClient(create_app(replace(settings, **changes)))
+        reply = client.get("/api/capabilities")
+        assert reply.status_code == 200
+        return Capabilities.model_validate(reply.json())
+
+    def test_when_jobs_are_off_nothing_is_available_and_redis_is_not_asked(self, settings):
+        caps = self.caps(settings, jobs_enabled=False, redis_url=f"redis://127.0.0.1:{free_port()}/0")
         assert (caps.jobs_enabled, caps.queue_reachable, caps.workers, caps.jobs_available) == (
-            True,
+            False,
             False,
             0,
             False,
         )
+        assert caps.chunk_rows is None
+        for method in (caps.matching.splink, caps.matching.jev, caps.fusion.tuned, caps.fusion.calibrated):
+            assert (method.available, method.reason) == (False, self.OFF)
+
+    def test_the_limits_are_always_stated(self, settings):
+        caps = self.caps(settings, jobs_enabled=False)
+        assert (caps.max_upload_bytes, caps.max_rows, caps.max_columns) == (26_214_400, 20_000, 50)
+        assert caps.max_upload_bytes == MAX_UPLOAD_BYTES
+        assert self.caps(settings, max_rows=500, max_columns=7).max_rows == 500
+
+    def test_an_unreachable_queue_is_reported_within_a_few_seconds(self, settings):
+        started = time.monotonic()
+        caps = self.caps(settings, jobs_enabled=True, redis_url=f"redis://127.0.0.1:{free_port()}/0")
+        assert time.monotonic() - started < 5
+        assert (caps.queue_reachable, caps.workers, caps.jobs_available) == (False, 0, False)
+        assert caps.matching.splink.reason == "The job queue is not reachable."
+
+    def test_a_queue_with_no_worker_is_not_available(self, settings, redis, redis_url):
+        caps = self.caps(settings, jobs_enabled=True, redis_url=redis_url)
+        assert (caps.queue_reachable, caps.workers, caps.jobs_available) == (True, 0, False)
+        assert caps.fusion.tuned.reason == "No worker is running."
+        assert caps.chunk_rows is None
+
+    def test_a_live_worker_makes_jobs_available_and_its_report_sets_the_methods(
+        self, settings, redis, redis_url
+    ):
+        redis.set(
+            "tm:capabilities",
+            json.dumps(
+                {
+                    "jev": {"available": False, "reason": "Jev is turned off."},
+                    "calibrated": {"available": True, "reason": None},
+                    "chunk_rows": 2000,
+                    "worker_version": "0.1.0",
+                    "written_at": "2026-11-30T14:00:00Z",
+                }
+            ),
+        )
+        worker = Worker(["tm-high"], connection=redis, name="test-worker")
+        worker.register_birth()
+        try:
+            caps = self.caps(settings, jobs_enabled=True, redis_url=redis_url)
+        finally:
+            worker.register_death()
+        assert (caps.queue_reachable, caps.workers, caps.jobs_available) == (True, 1, True)
+        assert caps.chunk_rows == 2000
+        assert caps.matching.splink.available and caps.fusion.tuned.available
+        assert caps.fusion.calibrated.available
+        assert (caps.matching.jev.available, caps.matching.jev.reason) == (False, "Jev is turned off.")
+        assert (caps.fusion.jev.available, caps.fusion.jev.reason) == (False, "Jev is turned off.")
+
+    def test_a_method_the_worker_did_not_report_is_unavailable(self, settings, redis, redis_url):
+        worker = Worker(["tm-high"], connection=redis, name="test-worker")
+        worker.register_birth()
+        try:
+            caps = self.caps(settings, jobs_enabled=True, redis_url=redis_url)
+        finally:
+            worker.register_death()
+        assert caps.jobs_available
+        assert caps.matching.splink.available
+        assert not caps.matching.jev.available and not caps.fusion.calibrated.available
+
+    @pytest.mark.parametrize("junk", ["not json", "[1, 2]", '{"chunk_rows": "many", "jev": 3}'])
+    def test_a_garbled_worker_report_is_ignored(self, settings, redis, redis_url, junk):
+        redis.set("tm:capabilities", junk)
+        caps = self.caps(settings, jobs_enabled=True, redis_url=redis_url)
+        assert caps.chunk_rows is None
+        assert not caps.matching.jev.available
 
 
 class TestRequestInvalid:

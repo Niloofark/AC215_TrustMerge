@@ -22,8 +22,8 @@ RUN set -ex; \
     pip install --no-cache-dir --upgrade pip && \
     pip install --no-cache-dir uv==0.12.23 && \
     useradd -ms /bin/bash app -d /home/app -u "$APP_UID" && \
-    mkdir -p /app /.venv /data && \
-    chown app:app /app /.venv /data
+    mkdir -p /app /.venv /data /e2e && \
+    chown app:app /app /.venv /data /e2e
 
 USER app
 WORKDIR /app

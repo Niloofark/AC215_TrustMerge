@@ -993,8 +993,8 @@ requires-dist = [
     { name = "fastapi", specifier = ">=0.115" },
     { name = "pandas", specifier = ">=2.2" },
     { name = "python-multipart", specifier = ">=0.0.9" },
-    { name = "redis", specifier = ">=5.0,<8" },
-    { name = "rq", specifier = ">=2.0,<3" },
+    { name = "redis", specifier = ">=5" },
+    { name = "rq", specifier = ">=2,<3" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.30" },
 ]
 

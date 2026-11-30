@@ -1,22 +1,30 @@
 """The job routes. Stubs for now: 503 `jobs_disabled` when jobs are off, else 501 `not_implemented`.
 
-The routes are always registered, so the OpenAPI document never depends on the settings. Request-shape errors
-come first (422, from FastAPI), so the stubs check the settings inside the route, after validation.
+`GET /api/capabilities` is real. The routes are always registered, so the OpenAPI document never depends on
+the settings. A request of the wrong shape is a 422 from FastAPI before a route runs, so the stubs check the
+settings and the Idempotency-Key header inside the route.
 """
 
 from __future__ import annotations
 
-from typing import Any, NoReturn
+import json
+import re
+from typing import Any
 
-from fastapi import APIRouter, File, Form, Header, HTTPException, Query, Request, Security, UploadFile
+from fastapi import APIRouter, File, Form, Header, Query, Request, Security, UploadFile
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
+from redis import Redis
+from redis.exceptions import RedisError
+from rq import Worker
 
 from ..auth import api_key_scheme
 from ..config import MAX_UPLOAD_BYTES, Settings
 from .models import (
+    IDEMPOTENCY_KEY,
     ApiError,
+    ApiErrorCode,
     Capabilities,
     ErrorResponse,
     FieldError,
@@ -29,6 +37,10 @@ from .models import (
     SingleJobRequest,
 )
 
+CAPABILITIES_KEY = "tm:capabilities"  # written by each worker at start
+REDIS_TIMEOUT_S = 1
+JOB_PATHS = ("/api/jobs", "/api/capabilities")
+STUB_MESSAGE = "Job routes are being built (MS4 phase B)."
 IdempotencyKeyHeader = Header(
     default=None,
     alias="Idempotency-Key",
@@ -45,22 +57,28 @@ STATUS_TEXT = {
     422: "The request, the CSV or the column mapping is not valid.",
     503: "Jobs are off, the queue is down, or the chosen method is unavailable.",
 }
-JOB_PATHS = ("/api/jobs", "/api/capabilities")
 
 
 def _errors(*statuses: int) -> dict[int | str, dict[str, Any]]:
     return {s: {"model": ErrorResponse, "description": STATUS_TEXT[s]} for s in statuses}
 
 
-def _api_error(status: int, code: str, message: str) -> HTTPException:
-    body = ApiError.model_construct(code=code, message=message)  # not_implemented is not an ApiErrorCode
-    return HTTPException(status_code=status, detail=body.model_dump(exclude={"errors"}))
+def _refuse(status: int, code: ApiErrorCode, message: str) -> JSONResponse:
+    body = ErrorResponse(detail=ApiError(code=code, message=message))
+    return JSONResponse(status_code=status, content=body.model_dump(mode="json", exclude_none=True))
 
 
-def _stub(settings: Settings) -> NoReturn:
+def _stub(settings: Settings, key: str | None = None, *, needs_key: bool = False) -> JSONResponse:
     if not settings.jobs_enabled:
-        raise _api_error(503, "jobs_disabled", "Background jobs are turned off on this server.")
-    raise _api_error(501, "not_implemented", "This job route is not built yet.")
+        return _refuse(503, "jobs_disabled", "Background jobs are turned off on this server.")
+    if needs_key and not (key and re.fullmatch(IDEMPOTENCY_KEY, key)):
+        return _refuse(
+            400, "idempotency_key_required", "Send an Idempotency-Key header (8 to 128 characters)."
+        )
+    # 501 is not an ApiErrorCode and not in the OpenAPI document: AD deletes the stubs.
+    return JSONResponse(
+        status_code=501, content={"detail": {"code": "not_implemented", "message": STUB_MESSAGE}}
+    )
 
 
 def _is_job_path(path: str) -> bool:
@@ -78,6 +96,68 @@ async def request_invalid_handler(request: Request, exc: RequestValidationError)
     return JSONResponse(status_code=422, content=body.model_dump(mode="json"))
 
 
+def _read_queue(settings: Settings) -> tuple[bool, int, dict[str, Any]]:
+    """Whether Redis answers PING, how many RQ workers are alive, and what the workers reported at start."""
+    redis = Redis.from_url(
+        settings.redis_url, socket_connect_timeout=REDIS_TIMEOUT_S, socket_timeout=REDIS_TIMEOUT_S
+    )
+    try:
+        redis.ping()
+        workers = len(Worker.all(connection=redis))
+        raw = redis.get(CAPABILITIES_KEY)
+    except (RedisError, OSError):
+        return False, 0, {}
+    finally:
+        redis.close()
+    try:
+        reported = json.loads(raw) if raw else {}
+    except ValueError:
+        reported = {}
+    return True, workers, reported if isinstance(reported, dict) else {}
+
+
+def _method(reported: Any, why_not: str | None) -> MethodAvailability:
+    """A method's availability: the reason jobs can't run, else what the worker said about it."""
+    if why_not:
+        return MethodAvailability(available=False, reason=why_not)
+    if not isinstance(reported, dict):
+        return MethodAvailability(available=False, reason="No worker has reported this method yet.")
+    reason = reported.get("reason")
+    return MethodAvailability(
+        available=reported.get("available") is True, reason=reason if isinstance(reason, str) else None
+    )
+
+
+def build_capabilities(settings: Settings) -> Capabilities:
+    reachable, workers, reported = _read_queue(settings) if settings.jobs_enabled else (False, 0, {})
+    available = settings.jobs_enabled and reachable and workers > 0
+    why_not = None
+    if not settings.jobs_enabled:
+        why_not = "Background jobs are turned off on this server."
+    elif not reachable:
+        why_not = "The job queue is not reachable."
+    elif workers == 0:
+        why_not = "No worker is running."
+    chunk_rows = reported.get("chunk_rows")
+    base = MethodAvailability(available=available, reason=why_not)
+    return Capabilities(
+        jobs_enabled=settings.jobs_enabled,
+        queue_reachable=reachable,
+        workers=workers,
+        jobs_available=available,
+        max_upload_bytes=MAX_UPLOAD_BYTES,
+        max_rows=settings.max_rows,
+        max_columns=settings.max_columns,
+        chunk_rows=chunk_rows if isinstance(chunk_rows, int) and not isinstance(chunk_rows, bool) else None,
+        matching=MatchingMethods(splink=base, jev=_method(reported.get("jev"), why_not)),
+        fusion=FusionMethods(
+            tuned=base,
+            calibrated=_method(reported.get("calibrated"), why_not),
+            jev=_method(reported.get("jev"), why_not),
+        ),
+    )
+
+
 def build_jobs_router(settings: Settings) -> APIRouter:
     router = APIRouter(dependencies=[Security(api_key_scheme)], tags=["jobs"])
 
@@ -92,9 +172,9 @@ def build_jobs_router(settings: Settings) -> APIRouter:
         file: UploadFile = File(..., description="The CSV."),
         spec: str = Form(..., description="A JobSpec as JSON text: source name, column mapping, methods."),
         idempotency_key: str | None = IdempotencyKeyHeader,
-    ) -> JobStatus:
+    ) -> Response:
         """Upload a CSV with its confirmed column mapping and queue a job for it."""
-        _stub(settings)
+        return _stub(settings, idempotency_key, needs_key=True)
 
     @router.post(
         "/api/jobs/single",
@@ -104,25 +184,24 @@ def build_jobs_router(settings: Settings) -> APIRouter:
         | _errors(400, 409, 422, 503),
     )
     async def create_single_job(
-        body: SingleJobRequest,
-        idempotency_key: str | None = IdempotencyKeyHeader,
-    ) -> JobStatus:
+        body: SingleJobRequest, idempotency_key: str | None = IdempotencyKeyHeader
+    ) -> Response:
         """Queue a job for one company typed in by hand."""
-        _stub(settings)
+        return _stub(settings, idempotency_key, needs_key=True)
 
     @router.get("/api/jobs", response_model=JobPage, responses=_errors(422, 503))
     def list_jobs(
         limit: int = Query(default=20, ge=1, le=100),
         offset: int = Query(default=0, ge=0),
         state: JobState | None = Query(default=None, description="Only jobs in this state."),
-    ) -> JobPage:
+    ) -> Response:
         """Jobs, newest first."""
-        _stub(settings)
+        return _stub(settings)
 
     @router.get("/api/jobs/{job_id}", response_model=JobStatus, responses=_errors(404, 422, 503))
-    def get_job(job_id: str) -> JobStatus:
+    def get_job(job_id: str) -> Response:
         """One job's state, stage and chunk progress."""
-        _stub(settings)
+        return _stub(settings)
 
     @router.post(
         "/api/jobs/{job_id}/retry",
@@ -131,29 +210,13 @@ def build_jobs_router(settings: Settings) -> APIRouter:
         responses={200: {"model": JobStatus, "description": "The same request again: the first retry."}}
         | _errors(400, 404, 409, 422, 503),
     )
-    def retry_job(
-        job_id: str,
-        idempotency_key: str | None = IdempotencyKeyHeader,
-    ) -> JobStatus:
+    def retry_job(job_id: str, idempotency_key: str | None = IdempotencyKeyHeader) -> Response:
         """Queue a new job from a failed one. The new job has `retry_of` set."""
-        _stub(settings)
+        return _stub(settings, idempotency_key, needs_key=True)
 
     @router.get("/api/capabilities", response_model=Capabilities)
     def capabilities() -> Capabilities:
         """What this server can do now: whether jobs are on, the queue answers, and which methods work."""
-        reason = "Not built yet." if settings.jobs_enabled else "Background jobs are turned off here."
-        off = MethodAvailability(available=False, reason=reason)
-        return Capabilities(
-            jobs_enabled=settings.jobs_enabled,
-            queue_reachable=False,
-            workers=0,
-            jobs_available=False,
-            max_upload_bytes=MAX_UPLOAD_BYTES,
-            max_rows=settings.max_rows,
-            max_columns=settings.max_columns,
-            chunk_rows=None,
-            matching=MatchingMethods(splink=off, jev=off),
-            fusion=FusionMethods(tuned=off, calibrated=off, jev=off),
-        )
+        return build_capabilities(settings)
 
     return router
