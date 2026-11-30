@@ -180,17 +180,22 @@ python cli.py merge --chunk-dirs chunks/000 chunks/001 --normalized-dir normaliz
 `--normalized-dir` is the whole upload's normalized folder (the benchmark sources and all of the upload).
 
 1. **Checks.** Each one that fails stops the run with a message and exit code 2:
+   - `--added-source` is a source in `--normalized-dir`, and each chunk has its `normalized/<added-source>.csv`,
+     `matching/score.json`, `pairs.csv` and `membership.csv`;
    - each chunk's `score.json` has the sha256 of the same benchmark sources and schema as `--normalized-dir`, and of
      the chunk's own `<added-source>.csv`;
    - no upload record appears twice across the chunks, the chunks together hold exactly the records of
      `<added-source>.csv`, and each chunk's records have the same values as the whole file's (a re-normalized upload
      would otherwise mix links scored on old values into the result);
    - every pair names upload records of its own chunk only (also in `jev_pairs.csv`);
-   - every chunk has the same set of benchmark pairs (their scores may differ by 1e-6, the last digit of a rounded
-     score; `merge.json` counts the pairs that differ by more);
    - either every chunk has a `jev_pairs.csv` or none does, and every pair names known records of the sources in order
      (see "Jev" below);
    - `--cutoff` is not below the cutoff a chunk was scored at.
+
+   The chunks' benchmark pairs are not a check. Each chunk scored them itself, so a score can differ in the last digit
+   and a pair at the cutoff edge can be in one chunk's `pairs.csv` only. `merge` uses the first chunk's pairs and counts
+   the differences in `merge.json`: `benchmark_pairs_differing` (pairs in both whose scores differ by more than 1e-6)
+   and `benchmark_pair_keys_differing` (pairs in the first chunk's file or another's, but not both).
 2. **Links.** The benchmark pairs come from the first chunk by folder name. The pairs with the upload come from every
    chunk, each with its chunk's mode (`trained` or `borrowed`) and cutoff (`--cutoff`; a borrowed pair at least
    `--borrowed-cutoff`). A chunk that skipped a pair adds no links for it. Chunks are read in folder-name order, so the
@@ -213,7 +218,9 @@ records are made as in `all`. Jev's pairs go through `one_to_one` per pair of so
 `keep_one_record_per_source` adds them last, so a Jev link never displaces a benchmark link. So a Splink link that Jev
 scored under `--jev-cutoff`, or never scored, is not in a cluster. `pairs.csv` keeps Splink's probabilities, and
 `jev_pairs.csv` is the union of the chunks' files. In a Jev run `metrics.json` has no `links_after_one_to_one` for the
-pairs with the upload (Splink made none): their `jev` block has the counts, and their `cutoff` is the one Splink scored at.
+pairs with the upload (Splink made none): their `jev` block has the counts, their `mode` is `"jev"` and their `cutoff`
+is `--jev-cutoff`. Splink's own values stay under `splink_mode` and `splink_cutoff`, and `borrowed_from`, `prior` and
+`training_pairs` still describe the Splink model. So fusion does not take a Jev-decided pair for a borrowed one.
 
 Orientation of a `jev_pairs.csv` row: `record_id_l` is the record of the source that comes first in `source_pairs` order
 (sources sorted by name, for example `dbpedia`, `forbes`, `fullcontact`, `upload`), and `record_id_r` is the
@@ -231,8 +238,8 @@ left out of that decision.
 | `membership.csv` | As in `all`: every record once, with its cluster. |
 | `pairs.csv` | The union of the chunks' Splink pairs (benchmark pairs once), with Splink's probability, also in a Jev run (where the pairs with the upload make no links). |
 | `jev_pairs.csv` | Jev runs only: the union of the chunks' Jev pairs. |
-| `metrics.json` | Per pair of sources: `mode` (what the chunks that scored it agree on, else `mixed`; `skipped` if none did), `borrowed_from`, `cutoff` and `prior` (`mixed` when the chunks differ), `training_pairs` (added up pass by pass), `links_after_one_to_one`, the links dropped in step 6, and a `chunks` list with each chunk's own values. A Jev run adds a `jev` block to each pair with the upload, and those pairs have no `links_after_one_to_one`. Plus `validation_checks`, as in `all`. |
-| `merge.json` | `chunks`; `links_dropped_one_to_one_cross_chunk` (links a chunk's own one-to-one kept that the merge dropped); `links_dropped_one_per_source_cross_chunk` (links the merge dropped in step 6 that a chunk kept in its clusters); `benchmark_pairs_differing` (benchmark pairs whose scores differ between chunks by more than 1e-6). |
+| `metrics.json` | Per pair of sources: `mode` (what the chunks that scored it agree on, else `mixed`; `skipped` if none did), `borrowed_from`, `cutoff` and `prior` (`mixed` when the chunks differ), `training_pairs` (added up pass by pass), `links_after_one_to_one`, the links dropped in step 6, and a `chunks` list with each chunk's own values. A Jev run adds a `jev` block to each pair with the upload; those pairs have `mode` `"jev"`, `cutoff` `--jev-cutoff`, `splink_mode` and `splink_cutoff`, and no `links_after_one_to_one`. Plus `validation_checks`, as in `all`. |
+| `merge.json` | `chunks`; `links_dropped_one_to_one_cross_chunk` (links a chunk's own one-to-one kept that the merge dropped); `links_dropped_one_per_source_cross_chunk` (links the merge dropped in step 6 that a chunk kept in its clusters; in a Jev run, benchmark links only, because the chunks' clusters were built on Splink's upload links); `benchmark_pairs_differing` (benchmark pairs whose scores differ between chunks by more than 1e-6); `benchmark_pair_keys_differing` (benchmark pairs in the first chunk's file or another chunk's, but not both). |
 | `manifest.json` | As in `all`, with the sha256 of the files read from every chunk. |
 
 ## Why categories are measured
@@ -341,11 +348,12 @@ run, compared byte for byte). The other tests use small hand-built chunks (`test
 `membership.csv` comes from the real `cluster` stage: two chunks that link one record keep the stronger link, and on a
 tie the smaller record IDs (the loser takes its next best link); reversing the chunk order changes no file; no cluster
 holds two records of one source; the cutoff for each chunk's mode applies to its links; a pair's mode is `mixed` only
-when the chunks that scored it disagree; benchmark scores that differ in the last digit pass and bigger differences are
-counted; in a Jev run Jev decides the upload's links (a Splink link that Jev scored under its cutoff is in no cluster)
-and `pairs.csv` keeps Splink's probabilities; and each failed check (other benchmark data, an upload that changed since
-the chunks ran, overlapping or missing upload records, a pair naming another chunk's record, Jev in only some chunks, an
-unknown record) exits 2.
+when the chunks that scored it disagree; benchmark scores that differ in the last digit pass, bigger differences are
+counted, and so are benchmark pairs that only some chunks have; in a Jev run Jev decides the upload's links (a Splink
+link that Jev scored under its cutoff is in no cluster), the pairs with the upload have `mode` `jev`, and `pairs.csv`
+keeps Splink's probabilities; and each failed check (other benchmark data, an upload that changed since the chunks ran,
+overlapping or missing upload records, a pair naming another chunk's record, Jev in only some chunks, an unknown record,
+a missing chunk file, a `--cutoff` below the chunks' and an `--added-source` that is not a source) exits 2.
 CI runs
 all of them as the `Matching (pytest)` job.
 

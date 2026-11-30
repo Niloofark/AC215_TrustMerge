@@ -1419,8 +1419,9 @@ def load_chunk(
     return Chunk(folder, score, upload, pairs[~is_upload], pairs[is_upload], jev)
 
 
-def check_chunks(chunks: list[Chunk], raw: dict[str, pd.DataFrame], added: str) -> int:
-    """Check the chunks fit together; returns how many benchmark pairs score differently, beyond the tolerance."""
+def check_chunks(chunks: list[Chunk], raw: dict[str, pd.DataFrame], added: str) -> tuple[int, int]:
+    """Check the chunks fit together. Returns how many benchmark pairs score differently beyond the tolerance, and
+    how many benchmark pairs are in some chunk's file but not in chunk 000's, or the other way round."""
     counts = Counter(i for c in chunks for i in c.records["record_id"])
     overlap = sorted(i for i, n in counts.items() if n > 1)
     if overlap:
@@ -1441,16 +1442,18 @@ def check_chunks(chunks: list[Chunk], raw: dict[str, pd.DataFrame], added: str) 
             raise MergeError(f"the {added} records in {chunk.folder} are not those of the whole {added}.csv")
     if len({c.jev is None for c in chunks}) > 1:
         raise MergeError("jev_pairs.csv is in some chunks and not in others")
-    # Each chunk scored the benchmark pairs itself: the same pairs, scores may differ in the last digit
+    # Each chunk scored the benchmark pairs itself, so scores can differ in the last digit and a pair at the cutoff
+    # edge can be in one chunk's file only. Chunk 000's are used
     first = chunks[0].bench.set_index(["record_id_l", "record_id_r"])["match_probability"].astype(float)
     differing: set[tuple[str, str]] = set()
+    other_keys: set[tuple[str, str]] = set()
     for chunk in chunks[1:]:
         other = chunk.bench.set_index(["record_id_l", "record_id_r"])["match_probability"].astype(float)
-        if set(other.index) != set(first.index):
-            raise MergeError(f"{chunk.folder} has other benchmark pairs than {chunks[0].folder}")
-        far = (other - first.reindex(other.index)).abs().round(9) > BENCHMARK_TOLERANCE
+        other_keys |= set(other.index) ^ set(first.index)
+        common = other.index.intersection(first.index)
+        far = (other[common] - first[common]).abs().round(9) > BENCHMARK_TOLERANCE
         differing |= set(far[far].index)
-    return len(differing)
+    return len(differing), len(other_keys)
 
 
 def pair_mode(score: dict[str, Any], name: str) -> str:
@@ -1553,7 +1556,7 @@ def run_merge(
     # By folder name, so the order of --chunk-dirs does not matter
     folders = sorted((Path(d) for d in args.chunk_dirs), key=lambda d: (d.name, str(d)))
     chunks = [load_chunk(folder, args, raw, source, current) for folder in folders]
-    differing = check_chunks(chunks, raw, added)
+    differing, other_keys = check_chunks(chunks, raw, added)
     jev_run = chunks[0].jev is not None
     log.info(
         "Merge: %d chunks, %d %s records%s",
@@ -1605,8 +1608,8 @@ def run_merge(
         .to_dict()
         for c in chunks
     ]
-    dropped_links = links_of(links) | (links_of(jev_links) if jev_links is not None else set())
-    dropped_links -= links_of(kept)
+    # In a Jev run `links` holds the benchmark links only: the chunks' clusters were built on Splink's upload links
+    dropped_links = links_of(links) - links_of(kept)
     cross_one_per_source = sum(
         any(c.get(a) is not None and c.get(a) == c.get(b) for c in clusters) for a, b in dropped_links
     )
@@ -1622,6 +1625,9 @@ def run_merge(
             key = "borrowed_links_dropped" if m["mode"] == "borrowed" else "links_dropped_same_source"
             m[key] = dropped.get(name, 0)
         if jev_links is not None and added in (a, b):
+            # Jev decided these links: Splink's own mode and cutoff stay under splink_*
+            m["splink_mode"], m["splink_cutoff"] = m["mode"], m["cutoff"]
+            m["mode"], m["cutoff"] = "jev", args.jev_cutoff
             m["jev"] = {
                 "cutoff": args.jev_cutoff,
                 "links_after_one_to_one": int((jev_links["pair"] == f"{name}:jev").sum()),
@@ -1655,6 +1661,7 @@ def run_merge(
             "links_dropped_one_to_one_cross_chunk": cross_one_to_one,
             "links_dropped_one_per_source_cross_chunk": cross_one_per_source,
             "benchmark_pairs_differing": differing,
+            "benchmark_pair_keys_differing": other_keys,
         },
     )
     write_manifest(

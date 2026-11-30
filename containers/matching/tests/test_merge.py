@@ -134,10 +134,10 @@ def merge(job: Job, *options: str, reverse: bool = False, out: str = "merged") -
     return job.root / out
 
 
-def assert_exit_2(job: Job, capsys: pytest.CaptureFixture[str], message: str) -> None:
+def assert_exit_2(job: Job, capsys: pytest.CaptureFixture[str], message: str, *options: str) -> None:
     capsys.readouterr()
     with pytest.raises(SystemExit) as exit_:
-        merge(job)
+        merge(job, *options)
     assert exit_.value.code == 2
     assert message in capsys.readouterr().err
     assert not (job.root / "merged" / "membership.csv").exists()
@@ -213,6 +213,7 @@ def test_one_chunk_merged_gives_what_all_gives(
         "links_dropped_one_to_one_cross_chunk": 0,
         "links_dropped_one_per_source_cross_chunk": 0,
         "benchmark_pairs_differing": 0,
+        "benchmark_pair_keys_differing": 0,
     }
 
 
@@ -268,28 +269,76 @@ def test_no_cluster_holds_two_records_of_one_source(tmp_path: Path, schema: Path
     assert read(out, "merge.json")["links_dropped_one_per_source_cross_chunk"] == 1  # d1-f1
 
 
-@pytest.mark.parametrize("difference", ["sha256", "pair keys"])
-def test_a_chunk_with_other_benchmark_data_exits_2(
-    difference: str, tmp_path: Path, schema: Path, capsys: pytest.CaptureFixture[str]
+def test_a_chunk_matched_on_other_benchmark_sources_exits_2(
+    tmp_path: Path, schema: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    if difference == "sha256":
-        job = competing_job(tmp_path, schema)
-        score_file = job.chunks[1] / "matching" / "score.json"
-        score = json.loads(score_file.read_text())
-        score["inputs"]["forbes.csv"] = hashlib.sha256(b"another forbes").hexdigest()
-        score_file.write_text(json.dumps(score))
-        message = f"{job.chunks[1]} was matched on other forbes.csv"
-    else:
-        job = make_job(
-            tmp_path,
-            schema,
-            {
-                "000": Spec(ids=["upload:1"], bench=[("d1", "f1", 0.5)]),
-                "001": Spec(ids=["upload:2"], bench=[("d1", "f1", 0.5), ("d2", "f2", 0.5)]),
-            },
-        )
-        message = f"{job.chunks[1]} has other benchmark pairs than {job.chunks[0]}"
-    assert_exit_2(job, capsys, message)
+    job = competing_job(tmp_path, schema)
+    score_file = job.chunks[1] / "matching" / "score.json"
+    score = json.loads(score_file.read_text())
+    score["inputs"]["forbes.csv"] = hashlib.sha256(b"another forbes").hexdigest()
+    score_file.write_text(json.dumps(score))
+    assert_exit_2(job, capsys, f"{job.chunks[1]} was matched on other forbes.csv")
+
+
+def test_other_benchmark_pair_keys_in_one_chunk_use_chunk_000s_and_are_counted(
+    tmp_path: Path, schema: Path
+) -> None:
+    job = make_job(
+        tmp_path,
+        schema,
+        {
+            "000": Spec(ids=["upload:1"], bench=[("d1", "f1", 0.5), ("d3", "f3", 0.5)]),
+            # Has d2-f2, which chunk 000 does not, and lacks d3-f3, which it does
+            "001": Spec(ids=["upload:2"], bench=[("d1", "f1", 0.5), ("d2", "f2", 0.5)]),
+        },
+    )
+    out = merge(job)
+    assert read(out, "merge.json")["benchmark_pair_keys_differing"] == 2
+    assert read(out, "merge.json")["benchmark_pairs_differing"] == 0
+    assert (out / "pairs.csv").read_text().splitlines()[1:] == ["d1,f1,0.5", "d3,f3,0.5"]
+    assert {frozenset({"d1", "f1"}), frozenset({"d3", "f3"})} <= clusters(out)
+    assert frozenset({"d2"}) in clusters(out)
+
+
+@pytest.mark.parametrize("missing", ["matching/score.json", "matching/pairs.csv", "normalized/upload.csv"])
+def test_a_chunk_file_that_is_missing_exits_2(
+    missing: str, tmp_path: Path, schema: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    job = competing_job(tmp_path, schema)
+    (job.chunks[1] / missing).unlink()
+    assert_exit_2(
+        job, capsys, f"{job.chunks[1] / missing} not found: run `python cli.py all` on the chunk first"
+    )
+
+
+def test_a_chunk_membership_file_that_is_missing_exits_2(
+    tmp_path: Path, schema: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    job = competing_job(tmp_path, schema)
+    (job.chunks[0] / "matching" / "membership.csv").unlink()
+    assert_exit_2(job, capsys, f"{job.chunks[0] / 'matching' / 'membership.csv'} not found")
+
+
+def test_a_cutoff_below_the_one_the_chunks_were_scored_at_exits_2(
+    tmp_path: Path, schema: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    job = competing_job(tmp_path, schema)
+    assert_exit_2(
+        job,
+        capsys,
+        f"--cutoff 0.0001 is below the 0.001 that {job.chunks[0]} was scored at",
+        "--cutoff",
+        "0.0001",
+    )
+
+
+def test_an_added_source_that_is_not_a_source_exits_2(
+    tmp_path: Path, schema: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    job = competing_job(tmp_path, schema)
+    assert_exit_2(
+        job, capsys, f"--added-source nope is not a source in {job.normalized}", "--added-source", "nope"
+    )
 
 
 @pytest.mark.parametrize(
@@ -373,8 +422,9 @@ def test_in_a_jev_run_jev_decides_the_upload_links_and_pairs_keep_splinks_probab
             ),
             "001": Spec(
                 ids=["upload:2", "upload:3"],
-                # Jev has no row for upload:2 and d3, so Splink's 0.9 makes no link
-                pairs=[("d3", "upload:2", 0.9)],
+                # Jev has no row for upload:2 and d3, so Splink's 0.9 makes no link. Splink's f2-upload:3 is
+                # in this chunk's own clusters, but Jev's f2 link is the one the merge drops in step 6
+                pairs=[("d3", "upload:2", 0.9), ("f2", "upload:3", 0.9)],
                 bench=[("d2", "f2", 0.8)],
                 jev=[
                     ("d1", "upload:2", 0.95),
@@ -397,7 +447,7 @@ def test_in_a_jev_run_jev_decides_the_upload_links_and_pairs_keep_splinks_probab
     assert frozenset({"x2"}) in found
     # pairs.csv keeps every Splink pair, linked or not, with Splink's probability
     assert (out / "pairs.csv").read_text() == (
-        "record_id_l,record_id_r,match_probability\nd1,upload:1,0.6\nd2,f2,0.8\nd3,upload:2,0.9\n"
+        "record_id_l,record_id_r,match_probability\nd1,upload:1,0.6\nd2,f2,0.8\nd3,upload:2,0.9\nf2,upload:3,0.9\n"
     )
     assert (out / "jev_pairs.csv").read_text() == (
         "record_id_l,record_id_r,match_probability\n"
@@ -407,6 +457,20 @@ def test_in_a_jev_run_jev_decides_the_upload_links_and_pairs_keep_splinks_probab
     assert metrics["dbpedia__forbes"]["links_after_one_to_one"] == 1
     for name in ("dbpedia__upload", "forbes__upload", "fullcontact__upload"):
         assert "links_after_one_to_one" not in metrics[name]  # Splink makes no links with the upload here
+    # Jev decided these pairs, so fusion must not read them as borrowed; Splink's own values are kept
+    for name in ("dbpedia__upload", "forbes__upload", "fullcontact__upload"):
+        assert (metrics[name]["mode"], metrics[name]["cutoff"]) == ("jev", 0.5), name
+    assert (metrics["dbpedia__upload"]["splink_mode"], metrics["dbpedia__upload"]["splink_cutoff"]) == (
+        "mixed",
+        "mixed",
+    )
+    assert (metrics["forbes__upload"]["splink_mode"], metrics["forbes__upload"]["splink_cutoff"]) == (
+        "trained",
+        0.001,
+    )
+    assert "splink_mode" not in metrics["dbpedia__forbes"]
+    # Only benchmark links count here: the chunk's own clusters were built on Splink's upload links
+    assert read(out, "merge.json")["links_dropped_one_per_source_cross_chunk"] == 0
     assert metrics["dbpedia__upload"]["jev"] == {
         "cutoff": 0.5,
         "links_after_one_to_one": 2,
@@ -464,7 +528,7 @@ def test_the_mode_is_mixed_when_chunks_score_a_pair_differently(tmp_path: Path, 
 
 
 def test_each_chunks_mode_cutoff_applies_to_its_own_links(tmp_path: Path, schema: Path) -> None:
-    # 0.2 is above the cutoff of the chunk that trained the pair (0.001) and below the one that borrowed (0.5)
+    # 0.2 passes the cutoff for the trained mode (--cutoff, 0.001) and fails the one for the borrowed mode (0.5)
     job = make_job(
         tmp_path,
         schema,
@@ -478,9 +542,9 @@ def test_each_chunks_mode_cutoff_applies_to_its_own_links(tmp_path: Path, schema
         },
     )
     out = merge(job)
-    assert frozenset({"d1", "upload:1"}) in clusters(out)  # kept: its own chunk's cutoff is 0.001
+    assert frozenset({"d1", "upload:1"}) in clusters(out)  # kept: 0.2 passes 0.001 (chunk 000 is trained)
     assert frozenset({"d3", "upload:4"}) in clusters(out)  # kept: 0.7 passes 0.5
-    assert frozenset({"d2"}) in clusters(out)  # dropped: 0.2 is under its chunk's 0.5
+    assert frozenset({"d2"}) in clusters(out)  # dropped: 0.2 is under 0.5 (chunk 001 is borrowed)
     assert frozenset({"upload:2"}) in clusters(out)
     # Every scored pair is written, linked or not
     assert len(pd.read_csv(out / "pairs.csv")) == 3
