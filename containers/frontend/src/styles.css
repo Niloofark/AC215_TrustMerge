@@ -345,7 +345,7 @@ input:disabled, select:disabled { opacity: .5; }
 
 /* Jobs: starting one, following it, and the list of recent ones. */
 .job-entry { display: grid; gap: 8px; padding: 12px 14px; border: 1.2px solid var(--rule); border-radius: 8px; }
-.jobs-reason { padding: 2px 2px 0; }
+.jobs-reason { margin: 0; }
 .recent-jobs { display: grid; gap: 8px; }
 .recent-jobs .table-tools { align-items: center; }
 .jobs-table th[scope="row"] { font-weight: 700; }
@@ -374,9 +374,9 @@ input:disabled, select:disabled { opacity: .5; }
 .tab.is-selected { background: var(--pen); border-color: var(--pen); color: white; }
 .job-form-body { display: grid; gap: 14px; max-width: 920px; }
 .file-picker { display: grid; gap: 8px; max-width: 520px; }
-.entry-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; }
+.entry-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 10px 16px; }
 .field > input[type="file"] { padding: 4px 8px; }
-.method-picker { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 20px; }
+.method-picker { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 12px 20px; }
 .method-picker .jev-notice { grid-column: 1 / -1; }
 .method-group { display: grid; gap: 6px; min-width: 0; margin: 0; padding: 0; border: 0; }
 .method-group legend { padding: 0 0 4px; }
