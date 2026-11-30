@@ -49,28 +49,60 @@ def worker_env(redis_url, monkeypatch):
 
 
 class TestCapabilities:
-    def test_jev_needs_the_flag_a_key_and_a_command_that_answers(self):
+    def test_jev_fusion_needs_the_flag_and_a_key(self):
         on = load_settings({"TM_JEV_ENABLED": "true"})
         key = {"OPENROUTER_API_KEY": "fake-key"}
-        assert worker_main.capabilities(on, key, jev_probe=lambda cmd: True)["jev"] == {
+        assert worker_main.capabilities(on, key, jev_probe=lambda cmd, env: True)["jev"] == {
             "available": True,
             "reason": None,
         }
-        no_key = worker_main.capabilities(on, {"OPENROUTER_API_KEY": "  "}, jev_probe=lambda cmd: True)["jev"]
-        assert no_key == {"available": False, "reason": "No Jev key is set on the worker."}
-        off = worker_main.capabilities(load_settings({}), key, jev_probe=lambda cmd: True)["jev"]
-        assert off == {"available": False, "reason": "Jev is turned off on the worker."}
-        no_command = worker_main.capabilities(on, key, jev_probe=lambda cmd: False)["jev"]
-        assert no_command == {"available": False, "reason": "The Jev matcher is not installed on the worker."}
+        no_key = worker_main.capabilities(on, {"OPENROUTER_API_KEY": "  "}, jev_probe=lambda cmd, env: True)
+        assert no_key["jev"] == {"available": False, "reason": "No Jev key is set on the worker."}
+        off = worker_main.capabilities(load_settings({}), key, jev_probe=lambda cmd, env: True)
+        assert off["jev"] == {"available": False, "reason": "Jev is turned off on the worker."}
 
-    def test_the_jev_command_is_not_tried_while_jev_is_off_or_has_no_key(self):
-        def probe(cmd):
+    def test_jev_matching_also_needs_a_matcher_command_that_answers(self):
+        on = load_settings({"TM_JEV_ENABLED": "true"})
+        key = {"OPENROUTER_API_KEY": "fake-key"}
+        works = worker_main.capabilities(on, key, jev_probe=lambda cmd, env: True)
+        assert works["jev_matching"] == {"available": True, "reason": None}
+        missing = worker_main.capabilities(on, key, jev_probe=lambda cmd, env: False)
+        assert missing["jev_matching"] == {
+            "available": False,
+            "reason": "The Jev matcher is not installed on the worker.",
+        }
+        # A missing matcher turns off Jev matching only, not Jev fusion.
+        assert missing["jev"] == {"available": True, "reason": None}
+
+    def test_jev_matching_is_off_wherever_jev_is_off(self):
+        key = {"OPENROUTER_API_KEY": "fake-key"}
+        off = worker_main.capabilities(load_settings({}), key, jev_probe=lambda cmd, env: True)
+        assert (
+            off["jev_matching"]
+            == off["jev"]
+            == {"available": False, "reason": "Jev is turned off on the worker."}
+        )
+        no_key = worker_main.capabilities(
+            load_settings({"TM_JEV_ENABLED": "true"}), {}, jev_probe=lambda cmd, env: True
+        )
+        assert no_key["jev_matching"] == no_key["jev"]
+        assert no_key["jev_matching"]["reason"] == "No Jev key is set on the worker."
+
+    def test_the_matcher_command_is_not_tried_while_jev_is_off_or_has_no_key(self):
+        def probe(cmd, env):
             raise AssertionError("the command must not run")
 
         worker_main.capabilities(load_settings({}), {"OPENROUTER_API_KEY": "fake-key"}, jev_probe=probe)
         worker_main.capabilities(load_settings({"TM_JEV_ENABLED": "true"}), {}, jev_probe=probe)
 
-    def test_the_probe_asks_the_command_for_help_with_no_credentials(self, tmp_path, monkeypatch):
+    def test_the_matcher_is_probed_with_its_own_command_and_the_given_env(self):
+        seen = []
+        settings = load_settings({"TM_JEV_ENABLED": "true", "TM_JEV_MATCH_CMD": "/x/python /x/jev_match.py"})
+        env = {"OPENROUTER_API_KEY": "fake-key"}
+        worker_main.capabilities(settings, env, jev_probe=lambda cmd, e: seen.append((cmd, e)) or True)
+        assert seen == [(("/x/python", "/x/jev_match.py"), env)]
+
+    def test_the_probe_asks_the_command_for_help_with_no_credentials(self, tmp_path):
         seen = tmp_path / "seen.json"
         script = tmp_path / "jev.py"
         script.write_text(
@@ -78,11 +110,12 @@ class TestCapabilities:
             "seen = {'argv': sys.argv[1:], 'env': sorted(os.environ)}\n"
             f"open({str(seen)!r}, 'w').write(json.dumps(seen))\n"
         )
-        monkeypatch.setenv("OPENROUTER_API_KEY", "fake-key-123")
-        assert worker_main.command_answers_help([sys.executable, str(script)]) is True
+        env = {"PATH": "/usr/bin", "HOME": "/tmp", "OPENROUTER_API_KEY": "fake-key-123"}
+        assert worker_main.command_answers_help([sys.executable, str(script)], env) is True
         called = json.loads(seen.read_text())
         assert called["argv"] == ["--help"]
         assert "OPENROUTER_API_KEY" not in called["env"]
+        assert "HOME" in called["env"]
 
     @pytest.mark.parametrize(
         "cmd",
@@ -94,13 +127,13 @@ class TestCapabilities:
         ids=["exits-nonzero", "missing", "hangs"],
     )
     def test_the_probe_is_false_when_the_command_fails_is_missing_or_hangs(self, cmd):
-        assert worker_main.command_answers_help(cmd, timeout_s=1) is False
+        assert worker_main.command_answers_help(cmd, {}, timeout_s=1) is False
 
     def test_the_key_itself_is_never_in_the_report(self):
         report = worker_main.capabilities(
             load_settings({"TM_JEV_ENABLED": "true"}),
             {"OPENROUTER_API_KEY": "fake-key-123"},
-            jev_probe=lambda cmd: True,
+            jev_probe=lambda cmd, env: True,
         )
         assert "fake-key-123" not in json.dumps(report)
 
@@ -228,6 +261,7 @@ class TestWorker:
         written = json.loads(redis.get("tm:capabilities"))
         assert written["chunk_rows"] == 500
         assert written["jev"]["available"] is False
+        assert written["jev_matching"]["available"] is False
         assert written["calibrated"]["available"] is False
 
 

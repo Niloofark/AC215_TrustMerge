@@ -31,7 +31,7 @@ Usage: scripts/check.sh [part ...]
            TM_E2E_ONLY: only the Playwright tests that match these words (file names or --grep options).
            TM_E2E_NO_BUILD=1: start the images that are already built.
            TM_E2E_SYSTEM_ARGS: what pytest runs in the API system tests (default tests/system).
-           With jobs off (TM_JOBS_ENABLED=false) the queue and shared-volume checks are skipped.
+           TM_JOBS_ENABLED (default true): the app must report that value; with jobs off, the queue and shared-volume checks are skipped.
 EOF
 }
 
@@ -116,9 +116,18 @@ check_e2e() {
             sleep 2
         done
     fi
+    # Jobs are on unless TM_JOBS_ENABLED says otherwise (Compose passes it to the API, which reads it the same way).
+    # The API must say the same, so a failed call cannot skip the queue checks.
     local jobs_on=false
-    if [ "$status" -eq 0 ] && curl -fsS "http://localhost:$web_port/api/capabilities" 2>/dev/null | grep -q '"jobs_enabled":true'; then
-        jobs_on=true
+    case "$(printf '%s' "${TM_JOBS_ENABLED:-true}" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')" in
+        1 | true | yes | on) jobs_on=true ;;
+    esac
+    if [ "$status" -eq 0 ]; then
+        echo "e2e: jobs_enabled=$jobs_on" >&2
+        if ! curl -fsS "http://localhost:$web_port/api/capabilities" 2>/dev/null | grep -q "\"jobs_enabled\":$jobs_on"; then
+            echo "/api/capabilities did not answer with \"jobs_enabled\":$jobs_on (TM_JOBS_ENABLED=${TM_JOBS_ENABLED:-true})" >&2
+            status=1
+        fi
     fi
     if [ "$status" -eq 0 ] && [ "$jobs_on" = true ]; then
         # The worker registered with the queue, so the API sees jobs as available.

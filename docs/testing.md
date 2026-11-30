@@ -54,19 +54,18 @@ excluded).
 Fusion and evaluation coverage includes the vendored MaDI-Bench scorer (`_madi/`), which is only partly exercised
 here. The vendored files are excluded from Ruff, because they must stay byte-identical to the pinned clone.
 
-## Checks for the job worker (in progress)
+## Checks for the job worker
 
-MS4 part F adds a worker (the process that runs a queued job) and two checks for it. They are not in the repository yet.
-This section says what they will do. If a part does not land, the README names it as cut.
+MS4 part F adds a worker (the process that runs a queued job) and two checks for it. This section says what they do.
 
-| Check | What it will do |
+| Check | What it does |
 |---|---|
 | `scripts/check.sh worker` | The worker's `uv.lock` check, Ruff, and pytest with line coverage that fails under 50% (`--cov=tm_worker`). Its tests start their own `redis-server` on a free port in a temporary folder, and replace the ingestion, matching and fusion commands with small fake scripts. They need no network and no other stack's Redis |
 | `scripts/check.sh worker-image` | Builds the worker's runtime image, runs each stage command with `--help`, then runs `tm-worker smoke`: ingestion, matching and fusion on a small committed fixture plus a 30-row upload, and checks that `fused.csv` exists. It proves that the three stages run in one image |
 
 ```bash
-scripts/check.sh worker           # in progress (part F)
-scripts/check.sh worker-image     # in progress (part F)
+scripts/check.sh worker
+scripts/check.sh worker-image
 ```
 
 The worker's tests will cover: the settings and their limits, the job and chunk formats against their JSON Schemas,

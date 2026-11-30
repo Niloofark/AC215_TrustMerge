@@ -294,6 +294,7 @@ class TestCapabilities:
             json.dumps(
                 {
                     "jev": {"available": False, "reason": "Jev is turned off."},
+                    "jev_matching": {"available": False, "reason": "Jev is turned off."},
                     "calibrated": {"available": True, "reason": None},
                     "chunk_rows": 2000,
                     "worker_version": "0.1.0",
@@ -314,6 +315,48 @@ class TestCapabilities:
         assert (caps.matching.jev.available, caps.matching.jev.reason) == (False, "Jev is turned off.")
         assert (caps.fusion.jev.available, caps.fusion.jev.reason) == (False, "Jev is turned off.")
 
+    @pytest.mark.parametrize(
+        ("jev", "jev_matching"),
+        [(True, False), (False, True)],
+        ids=["matcher-missing-fusion-on", "fusion-off-matching-on"],
+    )
+    def test_jev_matching_and_jev_fusion_each_read_their_own_entry(
+        self, settings, redis, redis_url, jev, jev_matching
+    ):
+        redis.set(
+            "tm:capabilities",
+            json.dumps(
+                {
+                    "jev": {"available": jev, "reason": None if jev else "fusion off"},
+                    "jev_matching": {
+                        "available": jev_matching,
+                        "reason": None if jev_matching else "matcher off",
+                    },
+                }
+            ),
+        )
+        worker = Worker(["tm-high"], connection=redis, name="test-worker")
+        worker.register_birth()
+        try:
+            caps = self.caps(settings, jobs_enabled=True, redis_url=redis_url)
+        finally:
+            worker.register_death()
+        assert caps.fusion.jev.available is jev
+        assert caps.matching.jev.available is jev_matching
+        assert caps.fusion.jev.reason == (None if jev else "fusion off")
+        assert caps.matching.jev.reason == (None if jev_matching else "matcher off")
+
+    def test_a_worker_that_reports_only_jev_has_no_jev_matching(self, settings, redis, redis_url):
+        redis.set("tm:capabilities", json.dumps({"jev": {"available": True, "reason": None}}))
+        worker = Worker(["tm-high"], connection=redis, name="test-worker")
+        worker.register_birth()
+        try:
+            caps = self.caps(settings, jobs_enabled=True, redis_url=redis_url)
+        finally:
+            worker.register_death()
+        assert caps.fusion.jev.available is True
+        assert caps.matching.jev.available is False
+
     def test_a_method_the_worker_did_not_report_is_unavailable(self, settings, redis, redis_url):
         worker = Worker(["tm-high"], connection=redis, name="test-worker")
         worker.register_birth()
@@ -325,7 +368,9 @@ class TestCapabilities:
         assert caps.matching.splink.available
         assert not caps.matching.jev.available and not caps.fusion.calibrated.available
 
-    @pytest.mark.parametrize("junk", ["not json", "[1, 2]", '{"chunk_rows": "many", "jev": 3}'])
+    @pytest.mark.parametrize(
+        "junk", ["not json", "[1, 2]", '{"chunk_rows": "many", "jev": 3, "jev_matching": 3}']
+    )
     def test_a_garbled_worker_report_is_ignored(self, settings, redis, redis_url, junk):
         redis.set("tm:capabilities", junk)
         caps = self.caps(settings, jobs_enabled=True, redis_url=redis_url)
