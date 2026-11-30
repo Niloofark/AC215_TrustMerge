@@ -93,7 +93,7 @@ scripts/check.sh api frontend    # only these parts
 scripts/check.sh e2e             # system tests: start the app, call the API over HTTP, drive it in Chromium
 ```
 
-There are 601 pytest tests and 165 Vitest tests from MS3 and earlier, plus 5 API system tests (pytest over HTTP, the course tutorial's pattern) and 3 browser tests (Playwright). Every Python part fails under 50% line coverage. The tools, what each part's tests cover, the coverage per part and a manual click-through script are in [docs/testing.md](docs/testing.md). Two more checks, `worker` and `worker-image`, arrive with the worker (in progress). Details of what MS4 adds: [Test suite: MS3 and MS4](#test-suite-ms3-and-ms4).
+There are 601 pytest tests and 165 Vitest tests from MS3 and earlier, plus 5 API system tests (pytest over HTTP, the course tutorial's pattern) and 3 browser tests (Playwright). Every Python part fails under 50% line coverage. The tools, what each part's tests cover, the coverage per part and a manual click-through script are in [docs/testing.md](docs/testing.md). Two more checks cover the job worker: `worker` (its unit tests) and `worker-image` (ingestion, matching and fusion run in the worker image). Details of what MS4 adds: [Test suite: MS3 and MS4](#test-suite-ms3-and-ms4).
 
 ### CI
 
@@ -1040,7 +1040,7 @@ Every Python part runs `uv lock --check`, Ruff lint and format checks, and pytes
 | `api` | Lock, Ruff, coverage; tests, including one that `containers/frontend/openapi.json` matches the API |
 | `frontend` | ESLint; unit tests; type check and production build; generated API types match `openapi.json`; `nginx -t` passes on the configuration the runtime image renders (the script builds that image under its own tag and removes it again) |
 | `compose` | `docker-compose.yml` parses with and without the batch profiles |
-| `e2e` | Not run by default. `scripts/app.sh up` with an empty review log, then the API's system tests over HTTP (`containers/api/tests/system`), then Playwright in Chromium: `/api/health` through the app, accepting a value on the `p1_sample` run, downloading the CSV with provenance; then `scripts/app.sh down` |
+| `e2e` | Not run by default. Starts its own Compose project (`<project>-e2e`, free host ports) with an empty review log, then the API's system tests over HTTP (`containers/api/tests/system`), then Playwright in Chromium: `/api/health` through the app, accepting a value on the `p1_sample` run, downloading the CSV with provenance; then removes that project and its volumes |
 
 Two more checks, `worker` and `worker-image`, cover the job worker. [docs/testing.md](docs/testing.md#checks-for-the-job-worker) says what they do.
 
