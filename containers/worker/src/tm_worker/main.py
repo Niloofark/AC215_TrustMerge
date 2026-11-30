@@ -20,6 +20,7 @@ from rq.serializers import JSONSerializer
 from . import __version__
 from .reconcile import reconcile_loop
 from .settings import Settings, load_settings
+from .smoke import run_smoke
 from .stages import STAGE_ENV_KEYS
 from .state import Ctx, utc_now
 
@@ -31,9 +32,11 @@ WORKER_TTL_S = 60  # RQ keeps a worker's key 60 s longer, so a dead worker shows
 JEV_PROBE_TIMEOUT_S = 10
 
 
-def command_answers_help(cmd: Sequence[str], timeout_s: float = JEV_PROBE_TIMEOUT_S) -> bool:
-    """True if `<cmd> --help` runs and exits 0."""
-    stage_env = {k: os.environ[k] for k in STAGE_ENV_KEYS if k in os.environ}
+def command_answers_help(
+    cmd: Sequence[str], env: Mapping[str, str], timeout_s: float = JEV_PROBE_TIMEOUT_S
+) -> bool:
+    """True if `<cmd> --help` runs and exits 0. It gets only the stage environment, not the credentials."""
+    stage_env = {k: env[k] for k in STAGE_ENV_KEYS if k in env}
     try:
         args = [*cmd, "--help"]
         done = subprocess.run(args, env=stage_env, capture_output=True, timeout=timeout_s, check=False)
@@ -45,24 +48,32 @@ def command_answers_help(cmd: Sequence[str], timeout_s: float = JEV_PROBE_TIMEOU
 def capabilities(
     settings: Settings,
     env: Mapping[str, str],
-    jev_probe: Callable[[Sequence[str]], bool] = command_answers_help,
+    jev_probe: Callable[[Sequence[str], Mapping[str, str]], bool] = command_answers_help,
 ) -> dict[str, object]:
-    """What this worker can do, for the API's /api/capabilities."""
+    """What this worker can do. `jev` is Jev fusion; `jev_matching` also needs a working matcher command."""
     has_key = bool(env.get("OPENROUTER_API_KEY", "").strip())
     if not settings.jev_enabled:
-        jev = {"available": False, "reason": "Jev is turned off on the worker."}
+        jev = jev_matching = {"available": False, "reason": "Jev is turned off on the worker."}
     elif not has_key:
-        jev = {"available": False, "reason": "No Jev key is set on the worker."}
-    elif not jev_probe(settings.jev_match_cmd):
-        jev = {"available": False, "reason": "The Jev matcher is not installed on the worker."}
+        jev = jev_matching = {"available": False, "reason": "No Jev key is set on the worker."}
     else:
         jev = {"available": True, "reason": None}
+        if not jev_probe(settings.jev_match_cmd, env):
+            jev_matching = {"available": False, "reason": "The Jev matcher is not installed on the worker."}
+        elif not jev_probe([*settings.matching_cmd, "merge"], env):  # merging the chunks needs part M's stage
+            jev_matching = {
+                "available": False,
+                "reason": "The matching tool in the worker has no merge stage.",
+            }
+        else:
+            jev_matching = jev
     if settings.calibrated_model_dir.is_dir():
         calibrated = {"available": True, "reason": None}
     else:
         calibrated = {"available": False, "reason": "The calibrated model is not on the worker."}
     return {
         "jev": jev,
+        "jev_matching": jev_matching,
         "calibrated": calibrated,
         "chunk_rows": settings.chunk_rows,
         "worker_version": __version__,
@@ -130,8 +141,6 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
     env = os.environ if env is None else env
     settings = load_settings(env)
     if args.command == "smoke":
-        from .smoke import run_smoke
-
         return run_smoke(settings, args.fixtures, args.work_dir)
     if args.command == "submit-local":
         return submit_local_command(settings, args)

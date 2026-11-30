@@ -67,9 +67,10 @@ describes the shared checks.
 
 The job routes let a person add a source, or one company, to the benchmark from the app. A queue (Redis) holds the
 work and the [worker](../worker/README.md) runs it. **They are stubs for now**: the contract and the routes are in
-place and the real work is built in part AD, so every job route answers 503 `jobs_disabled` when jobs are off and
-501 `not_implemented` when they are on. A request of the wrong shape gets 422 `request_invalid` first, and the three
-POST routes need an `Idempotency-Key` header (400 `idempotency_key_required`).
+place. The real routes are built in part AD and the worker's steps in part B. Until then every job route answers 503
+`jobs_disabled` when jobs are off and 501 `not_implemented` when they are on. A request of the wrong shape gets 422
+`request_invalid` first, and the three POST routes need an `Idempotency-Key` header (400
+`idempotency_key_required`).
 
 | Route | What it does |
 |---|---|

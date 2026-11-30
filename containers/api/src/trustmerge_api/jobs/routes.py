@@ -150,7 +150,7 @@ def build_capabilities(settings: Settings) -> Capabilities:
         max_rows=settings.max_rows,
         max_columns=settings.max_columns,
         chunk_rows=chunk_rows if isinstance(chunk_rows, int) and not isinstance(chunk_rows, bool) else None,
-        matching=MatchingMethods(splink=base, jev=_method(reported.get("jev"), why_not)),
+        matching=MatchingMethods(splink=base, jev=_method(reported.get("jev_matching"), why_not)),
         fusion=FusionMethods(
             tuned=base,
             calibrated=_method(reported.get("calibrated"), why_not),

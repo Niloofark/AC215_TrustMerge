@@ -6,7 +6,7 @@ uploaded source, or one company typed in by hand, to the benchmark. The API puts
 
 **The jobs are stubs for now.** The worker starts, registers with the queue, reports what it can do to
 `GET /api/capabilities`, and takes the three jobs (`prepare`, `match_chunk`, `reduce`). Each one marks its job
-`failed` with `not_implemented`. The real steps are built in part AD. What already works is the image and
+`failed` with `not_implemented`. The real steps are built in part B, and the real API routes in part AD. What already works is the image and
 `tm-worker smoke`, which runs the real three stage tools on small files.
 
 ## The three stage environments
@@ -69,7 +69,7 @@ The API reads the same names for the settings it shares ([API settings](../api/R
 | `TM_FROZEN_TUNED_RUN` | `/opt/tm_worker/frozen/tuned_validation` | The run fusion takes its tuned rules from |
 | `TM_CALIBRATED_MODEL_DIR` | `/data/models/20261111-051511_tuned_validation_pipeline__logreg` | The calibrated confidence model ([below](#the-calibrated-model)) |
 | `TM_CHUNK_ROWS` | `2000` | Rows per matching chunk (200 to 20,000) |
-| `TM_JEV_ENABLED` | `false` | Turns the Jev method on. It also needs `OPENROUTER_API_KEY` and the Jev matcher in the image |
+| `TM_JEV_ENABLED` | `false` | Turns Jev on. Jev fusion needs a key too (`OPENROUTER_API_KEY`); Jev matching also needs the Jev matcher in the image |
 | `OPENROUTER_API_KEY` | empty | Jev's key. Not a `TM_` name; Compose passes it from your environment or `.env`, empty if unset |
 | `TM_JEV_MAX_USD_PER_RUN` | `1.0` | Most a Jev run may spend, in US dollars |
 | `TM_TIMEOUT_PREPARE_S` | `1200` | Time limit of `prepare`, in seconds |
@@ -79,9 +79,14 @@ The API reads the same names for the settings it shares ([API settings](../api/R
 | `TM_TEST_HOOKS` | off | `1` turns on the test hooks below. Only the system tests set it |
 | `TM_TEST_SLOW_SOURCE`, `TM_TEST_DELAY_S`, `TM_TEST_FAIL_ONCE_SOURCE` | unset | With hooks on: a source with this name makes every chunk wait first, or fails fusion on the job's first run only |
 
-At start the worker writes what it can do (`jev`, `calibrated`, `chunk_rows`, its version) to the Redis key
-`tm:capabilities`, and `GET /api/capabilities` passes it on. Jev counts as available only when `TM_JEV_ENABLED` is
-true, a key is set and the Jev matcher command answers `--help`. The key itself is never written.
+At start the worker writes what it can do (`jev`, `jev_matching`, `calibrated`, `chunk_rows`, its version) to the Redis
+key `tm:capabilities`, and `GET /api/capabilities` passes it on. Two entries are about Jev:
+
+- `jev` (shown as `fusion.jev`) is available when `TM_JEV_ENABLED` is true and a key is set.
+- `jev_matching` (shown as `matching.jev`) needs the same, and also the Jev matcher command must answer `--help` with
+  exit 0. A missing matcher turns off Jev matching only; Jev fusion stays on.
+
+The key itself is never written.
 
 ### The calibrated model
 
