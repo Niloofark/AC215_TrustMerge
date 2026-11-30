@@ -265,5 +265,6 @@ containers/fusion/outputs/
 
 # Test reports written by scripts/check.sh (JUnit XML, Playwright)
 report.xml
+system-report.xml
 test-results/
 playwright-report/

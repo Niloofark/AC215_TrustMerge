@@ -18,8 +18,9 @@ Usage: scripts/check.sh [part ...]
   frontend: ESLint, unit tests (writes containers/frontend/report.xml), type check and build, generated API types match openapi.json, and nginx accepts
             the configuration the runtime image renders (it builds that image once and removes it afterwards).
   compose: docker-compose.yml parses with and without the batch profiles.
-  e2e:     system test, not run by default (a few minutes): starts the app with scripts/app.sh up and an empty
-           review log, runs the Playwright tests in containers/frontend/e2e against it, then stops the app.
+  e2e:     system tests, not run by default (a few minutes): starts the app with scripts/app.sh up and an empty
+           review log, runs the API's system tests (containers/api/tests/system) and the Playwright tests
+           (containers/frontend/e2e) against it, then stops the app.
 EOF
 }
 
@@ -43,11 +44,13 @@ check_nginx_config() {
     return "$status"
 }
 
-# System test: the real app (scripts/app.sh up: the API and nginx serving the built frontend) driven by a browser.
+# System tests: the real app (scripts/app.sh up: the API and nginx serving the built frontend), first called over HTTP
+# by the API's system tests (pytest), then driven by a browser (Playwright).
 # The API writes decisions to an empty in-memory folder (containers/frontend/e2e/compose.e2e.yml), so the test starts
 # with nothing reviewed and data/reviews is untouched. Playwright runs in its own image, the version package.json
 # pins, on the app's Compose network. The app is stopped whether or not the tests pass. Reports go to
-# containers/frontend/test-results/ (JUnit) and containers/frontend/playwright-report/ (HTML, with traces on failure).
+# containers/api/system-report.xml and containers/frontend/test-results/ (JUnit), and containers/frontend/playwright-report/
+# (HTML, with traces on failure).
 # Stops an already running `scripts/app.sh up` at the end, since both use the same containers.
 check_e2e() {
     local status=0 version user_args=()
@@ -64,6 +67,16 @@ check_e2e() {
             if [ "$tries" -ge 60 ]; then echo "The review app did not answer on http://localhost:3000 within 2 minutes" >&2; status=1; break; fi
             sleep 2
         done
+    fi
+    if [ "$status" -eq 0 ]; then
+        # API system tests first (containers/api/tests/system, the course tutorial's pattern): pytest in the API's dev
+        # shell calls the running API over HTTP. The shell is on the dev network, so the API joins it for this.
+        docker network create trustmerge-dev >/dev/null 2>&1 || true
+        docker network connect trustmerge-dev trustmerge-api >&2 || status=$?
+        if [ "$status" -eq 0 ]; then
+            containers/api/docker-shell.sh bash -c "TM_SYSTEM_API_URL=http://trustmerge-api:9000 \
+                pytest -q tests/system --junitxml=system-report.xml" >&2 || status=$?
+        fi
     fi
     if [ "$status" -eq 0 ]; then
         # The tests run from a copy inside the container, so its packages never land in containers/frontend; only

@@ -77,8 +77,9 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # System test: the app as Compose runs it (scripts/app.sh up), driven by Playwright's Chromium through the reviewer's
-  # main flow on the bundled sample run. scripts/check.sh e2e stops the app afterwards.
+  # System tests on the app as Compose runs it (scripts/app.sh up): the API's pytest system tests call it over HTTP
+  # (the course tutorial's pattern), then Playwright's Chromium goes through the reviewer's main flow on the bundled
+  # sample run. scripts/check.sh e2e stops the app afterwards.
   e2e:
     name: System test (Compose + Playwright)
     runs-on: ubuntu-latest
@@ -93,14 +94,18 @@ jobs:
 
       - name: Summary
         if: always()
-        run: python3 scripts/test_summary.py "System test (Compose + Playwright)" containers/frontend/test-results/e2e-report.xml >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          python3 scripts/test_summary.py "System test: API over HTTP (pytest)" containers/api/system-report.xml >> "$GITHUB_STEP_SUMMARY"
+          python3 scripts/test_summary.py "System test: review app in the browser (Playwright)" containers/frontend/test-results/e2e-report.xml >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload test report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: test-reports-e2e
-          path: containers/frontend/test-results/e2e-report.xml
+          path: |
+            containers/api/system-report.xml
+            containers/frontend/test-results/e2e-report.xml
           if-no-files-found: ignore
           retention-days: 14
 

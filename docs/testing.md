@@ -6,13 +6,14 @@ yourself. Every check runs inside a Docker container, so Docker (with Compose 2.
 ## Strategy
 
 The tests form a pyramid: many fast unit tests, fewer integration tests that run a whole command or the API on
-small fixed data, and a few system tests that drive the running application in a real browser.
+small fixed data, and a few system tests that call the running application over HTTP and drive it in a real
+browser.
 
 | Level | What it exercises | Where |
 |---|---|---|
 | Unit | One function or component on hand-made inputs: name cleaning, fusion rules, agreement and confidence, the review queue, URL and threshold helpers, React components with a mocked API | `containers/*/tests/`, `containers/ingestion/test_*.py`, `containers/frontend/src/**/*.test.ts(x)` |
 | Integration | A part end to end on small fixtures: each CLI writes its output files and they match the shared formats ([docs/shared_formats](shared_formats/)); the FastAPI app answers through its HTTP routes (`TestClient`) on the bundled sample run; pipelines compile to the YAML Agent Platform runs | the same test folders |
-| System | The application as Compose runs it: nginx serving the built frontend in front of the API container, driven by Chromium through the reviewer's main flow | `containers/frontend/e2e/` (Playwright) |
+| System | The application as Compose runs it: nginx serving the built frontend in front of the API container. At the API level, pytest calls the running API over HTTP, the pattern of the course's CI tutorial (Lecture 21, `dlops-io/cheese-app-ci-cd`, `tests/system`); Playwright extends it to the reviewer's main flow in Chromium | `containers/api/tests/system/` (pytest), `containers/frontend/e2e/` (Playwright) |
 
 Every part is also linted, and the Python parts measure line coverage, with a floor of 50%. Tests use no network
 and no cloud account: Gemini, Vertex AI, Secret Manager and W&B calls are replaced by fakes, and the data is either
@@ -28,6 +29,7 @@ made up in the test or committed to the repo (the MaDI-Bench schema, gold and th
 | [Vitest](https://vitest.dev/) | Frontend unit and component tests, with the API mocked |
 | `tsc` | Frontend type check, run by `npm run build` |
 | [ESLint](https://eslint.org/) | Frontend lint: JavaScript and typescript-eslint recommended rules and the React hooks rules (`containers/frontend/eslint.config.js`); warnings fail it |
+| [httpx](https://www.python-httpx.org/) | The API's system tests call the running API with it |
 | [Playwright](https://playwright.dev/) | System tests in Chromium, run in Playwright's own Docker image |
 | Docker Compose | Starts the app for the system test (`scripts/app.sh up`) and checks that `docker-compose.yml` parses |
 | `uv lock --check`, `nginx -t` | The Python lock files match `pyproject.toml`; nginx accepts the review app's rendered configuration |
@@ -46,7 +48,8 @@ excluded).
 | ml-workflow | 24 | 77.4% | The Kubeflow pipelines compile to the shape Agent Platform runs, upload-run IDs and inputs, the training job definition, the local rerun commands |
 | api | 256 | 98.8% | Every route through FastAPI's `TestClient`: runs, summary, review queue, decisions and the append-only review log, CSV export with provenance, the decision log, uploads, the API key, logging and metrics, key-people agreement, the P1 importer; `openapi.json` matches the API |
 | frontend | 165 | not measured | API client, routes and thresholds, queue and review helpers, keyboard shortcuts, the cell review card, provenance panel, review and export pages, the source catalog, the nginx configuration template |
-| e2e (system) | 3 | n/a | `/api/health` answers through the app's `/api/` path; accepting a value on `p1_sample` saves it, the reviewed count goes up by one and the next value opens; the export page downloads the CSV with provenance, which includes the accepted value |
+| e2e (system), API | 5 | n/a | Over HTTP to the API container: health, the sample run is listed, the review queue is least confident first, a decision is saved, counted, logged and exported, invalid requests are refused (skipped in `scripts/check.sh api`) |
+| e2e (system), browser | 3 | n/a | `/api/health` answers through the app's `/api/` path; accepting a value on `p1_sample` saves it, the reviewed count goes up by one and the next value opens; the export page downloads the CSV with provenance, which includes the accepted value |
 
 Fusion and evaluation coverage includes the vendored MaDI-Bench scorer (`_madi/`), which is only partly exercised
 here. The vendored files are excluded from Ruff, because they must stay byte-identical to the pinned clone.
@@ -61,7 +64,7 @@ A failing lint, test, coverage floor or build fails its job, and so the PR's che
   Summary): tests passed, failed and skipped, and for the Python parts the line coverage. It runs even when the
   check failed, so a failure still shows how many tests failed.
 - **Artifacts.** Each job uploads its reports as `test-reports-<part>`: `report.xml` (JUnit) and, for Python parts,
-  `coverage.xml` (Cobertura). The system test uploads `e2e-report.xml`, and on failure `playwright-report`, the HTML
+  `coverage.xml` (Cobertura). The system test uploads `system-report.xml` (API) and `e2e-report.xml` (browser), and on failure `playwright-report`, the HTML
   report with each failed test's trace, screenshot and network calls (open it with `npx playwright show-report`).
 - **Logs.** The coverage table with missing lines (`--cov-report=term-missing`) is in each Python job's log. When the
   system test fails, the API and frontend container logs are printed too.
@@ -110,13 +113,18 @@ A one-off command works without opening the shell, e.g. `containers/fusion/docke
    `containers/frontend/e2e/compose.e2e.yml`, which gives the API an empty in-memory review log, so every run starts
    with nothing reviewed and `data/reviews` is never touched;
 2. waits until `http://localhost:3000/api/health` answers;
-3. runs `npx playwright test` in the `mcr.microsoft.com/playwright` image of the version `package.json` pins, on the
+3. runs the API's system tests (`pytest tests/system` in the API's dev shell, with `TM_SYSTEM_API_URL` set to the
+   running API, so they fail rather than skip when it does not answer);
+4. runs `npx playwright test` in the `mcr.microsoft.com/playwright` image of the version `package.json` pins, on the
    app's Compose network (base URL `http://frontend`);
-4. stops the app with `scripts/app.sh down`, whether or not the tests passed.
+5. stops the app with `scripts/app.sh down`, whether or not the tests passed.
 
 It is not part of the default `scripts/check.sh` run, because it builds and starts the app (a few minutes the first
 time). It uses the same containers as `scripts/app.sh up`, so it stops an app you already had running. Reports land in
-`containers/frontend/test-results/` and `containers/frontend/playwright-report/`.
+`containers/api/system-report.xml`, `containers/frontend/test-results/` and `containers/frontend/playwright-report/`.
+The API's system tests also run against an API you started yourself, e.g.
+`containers/api/docker-shell.sh bash -c "TM_SYSTEM_API_URL=http://trustmerge-api:9000 pytest tests/system"` after
+`docker network connect trustmerge-dev trustmerge-api` (decisions then go to `data/reviews`).
 
 To run the Playwright tests against an app you started yourself, e.g. while writing a test, from
 `containers/frontend` on a computer with Node 22 (the review decisions then go to `data/reviews`):
