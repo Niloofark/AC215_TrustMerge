@@ -52,7 +52,11 @@ def write_csv(path: Path, fields: list[str], rows: list[list[str]]) -> None:
 
 
 def ingestion(opts: dict[str, list[str]]) -> None:
-    data, mapping, out = Path(opts["--data-dir"][0]), Path(opts["--mapping"][0]), Path(opts["--output-dir"][0])
+    data, mapping, out = (
+        Path(opts["--data-dir"][0]),
+        Path(opts["--mapping"][0]),
+        Path(opts["--output-dir"][0]),
+    )
     rules = rows_of(mapping)
     for path in sorted(data.glob("*.csv")):
         mine = {r["target_column"]: r["source_column"] for r in rules if r["source_dataset"] == path.stem}
@@ -80,7 +84,9 @@ def matching_all(opts: dict[str, list[str]], key: str) -> dict:
     source = upload_source(norm)
     out.mkdir(parents=True, exist_ok=True)
     records = [r["record_id"] for p in sorted(norm.glob("*.csv")) for r in rows_of(p)]
-    write_csv(out / "membership.csv", ["record_id", "cluster_id"], [[r, f"c{i:05d}"] for i, r in enumerate(records)])
+    write_csv(
+        out / "membership.csv", ["record_id", "cluster_id"], [[r, f"c{i:05d}"] for i, r in enumerate(records)]
+    )
     write_csv(out / "pairs.csv", ["record_id_l", "record_id_r", "match_probability"], [])
     write_csv(out / "candidates.csv", ["record_id_l", "record_id_r"], [])
     (out / "metrics.json").write_text(json.dumps({"chunk": key}))
@@ -103,7 +109,9 @@ def matching_merge(opts: dict[str, list[str]]) -> None:
     out.mkdir(parents=True, exist_ok=True)
     sources = [p for p in sorted(norm.glob("*.csv")) if p.stem != "schema_mapping"]
     records = [r["record_id"] for p in sources for r in rows_of(p)]
-    write_csv(out / "membership.csv", ["record_id", "cluster_id"], [[r, f"c{i:05d}"] for i, r in enumerate(records)])
+    write_csv(
+        out / "membership.csv", ["record_id", "cluster_id"], [[r, f"c{i:05d}"] for i, r in enumerate(records)]
+    )
     write_csv(out / "pairs.csv", ["record_id_l", "record_id_r", "match_probability"], [])
     (out / "metrics.json").write_text("{}")
     (out / "manifest.json").write_text("{}")
@@ -133,7 +141,9 @@ def main() -> None:
     call = {"kind": kind, "key": keys[0], "args": args, "env": sorted(os.environ)}
     if kind == "match":
         norm = Path(opts["--normalized-dir"][0])
-        call["normalized"] = {p.name: {"sha256": sha256(p), "rows": len(rows_of(p))} for p in sorted(norm.glob("*.csv"))}
+        call["normalized"] = {
+            p.name: {"sha256": sha256(p), "rows": len(rows_of(p))} for p in sorted(norm.glob("*.csv"))
+        }
     with (control_dir / "calls.jsonl").open("a") as f:
         f.write(json.dumps(call) + "\n")
 

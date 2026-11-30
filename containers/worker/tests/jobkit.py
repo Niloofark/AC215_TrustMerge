@@ -95,9 +95,9 @@ class World:
 
     def work(self) -> None:
         """Run every queued RQ job, in this process, until the queues are empty."""
-        SimpleWorker(
-            ["tm-high", "tm-default"], connection=self.redis, serializer=JSONSerializer
-        ).work(burst=True)
+        SimpleWorker(["tm-high", "tm-default"], connection=self.redis, serializer=JSONSerializer).work(
+            burst=True
+        )
 
     def make_job(
         self,
@@ -168,7 +168,9 @@ def build_world(root: Path, redis_url: str, redis: Redis) -> World:
     data = root / "bench-data"
     for name, (id_col, name_col) in BENCH_COLUMNS.items():
         write_rows(
-            data / f"{name}.csv", [id_col, name_col], [[f"{name}:{i}", f"{name.title()} Co {i}"] for i in range(4)]
+            data / f"{name}.csv",
+            [id_col, name_col],
+            [[f"{name}:{i}", f"{name.title()} Co {i}"] for i in range(4)],
         )
         (data / f"{name}_metadata.json").write_text("{}")
     (root / "bench-mapping.csv").write_text(BENCH_MAPPING)
@@ -196,3 +198,24 @@ def build_world(root: Path, redis_url: str, redis: Redis) -> World:
         "TM_FUSION_CMD": tool("fusion"),
     }
     return world
+
+
+def mark_running(world: World, job_id: str, chunks: int | None = None, stage: str = "matching") -> None:
+    """Put a job in the state `prepare` leaves it in: running, and with `chunks` queued chunk entries."""
+    world.redis.hset(
+        f"tm:job:{job_id}", mapping={"state": "running", "stage": stage, "started_at": "2026-11-30T14:05:11Z"}
+    )
+    if chunks is not None:
+        world.redis.hset(f"tm:job:{job_id}", "chunks_total", str(chunks))
+        for k in range(chunks):
+            entry = {"state": "queued", "rows": 10, "worker": None, "started_at": None, "finished_at": None}
+            world.redis.hset(f"tm:job:{job_id}:chunks", str(k), json.dumps(entry | {"error_code": None}))
+
+
+def pid_is_gone(pid: int) -> bool:
+    """True if the process does not exist or is only a zombie (nobody has collected it yet)."""
+    try:
+        state = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
+    except (FileNotFoundError, ProcessLookupError):
+        return True
+    return state == "Z"
