@@ -17,8 +17,9 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -211,6 +212,25 @@ class JevClient:
         except OSError as exc:
             raise JevError(f"cannot write the Jev cache {self.cache_path}: {exc.strerror or exc}") from None
 
+    @contextmanager
+    def _reservation(self, key: str) -> Iterator[None]:
+        """Hold this request's cross-process reservation until its answer is cached."""
+        lock_dir = self.cache_path.parent / f".{self.cache_path.name}.locks"
+        lock_path = lock_dir / key
+        fd = -1
+        try:
+            lock_dir.mkdir(parents=True, exist_ok=True)
+            fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o600)
+            fcntl.flock(fd, fcntl.LOCK_EX)
+        except OSError as exc:
+            if fd >= 0:
+                os.close(fd)
+            raise JevError(f"cannot reserve the Jev cache {self.cache_path}: {exc.strerror or exc}") from None
+        try:
+            yield
+        finally:
+            os.close(fd)
+
     def _require_key(self) -> None:
         """Exit 4 unless the key is set and is one printable word: a CR, LF or space would break the header."""
         if not self._key:
@@ -289,6 +309,13 @@ class JevClient:
             return self._from_entry(entry, cached=True)
         self._require_key()
         self._ensure_writable()
+        with self._reservation(key):
+            entry = self._lookup(key)
+            if entry is not None:
+                return self._from_entry(entry, cached=True)
+            return self._decide_reserved(key, request, allow_partial)
+
+    def _decide_reserved(self, key: str, request: dict[str, Any], allow_partial: bool) -> JevAnswer:
         with self._lock:
             self._check_budget()
         body = json.dumps(request, ensure_ascii=False, separators=(",", ":")).encode("utf-8")

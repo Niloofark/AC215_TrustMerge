@@ -189,6 +189,32 @@ def test_two_processes_appending_to_one_cache_keep_every_line_whole(tmp_path):
     assert len(lines) == 2 * n and all(json.loads(line)["key"] for line in lines)
 
 
+def _decide_counted(cache, barrier, transport_calls):
+    def transport(url, body, headers, timeout):
+        with transport_calls.get_lock():
+            transport_calls.value += 1
+        return 200, {}, reply_for(json.loads(body))
+
+    client = JevClient(cache, api_key=KEY, transport=transport)
+    barrier.wait()
+    client.decide(REQUEST)
+
+
+def test_two_processes_requesting_the_same_answer_pay_once(tmp_path):
+    cache = tmp_path / "cache.jsonl"
+    ctx = multiprocessing.get_context("fork")
+    barrier = ctx.Barrier(2)
+    transport_calls = ctx.Value("i", 0)
+    procs = [ctx.Process(target=_decide_counted, args=(cache, barrier, transport_calls)) for _ in range(2)]
+    for proc in procs:
+        proc.start()
+    for proc in procs:
+        proc.join(timeout=10)
+    assert [proc.exitcode for proc in procs] == [0, 0]
+    assert transport_calls.value == 1
+    assert len(cache.read_text().splitlines()) == 1
+
+
 # ---- retries and refusals
 
 
