@@ -458,7 +458,7 @@ import sys
 
 for pair, m in sorted(json.load(open(sys.argv[1])).items()):
     if sys.argv[2] in pair.split("__"):
-        donor = f" (borrowed from {m['borrowed_from']})" if m.get("borrowed_from") else ""
+        donor = f" (borrowed from {m['borrowed_from']})" if m.get("borrowed_from") and m["mode"] == "borrowed" else ""
         print(f"  {pair}: {m['mode']}{donor}")
 PY
         echo "== rerunning the three steps locally with the images tagged $tag"

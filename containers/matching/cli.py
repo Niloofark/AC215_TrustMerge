@@ -4,6 +4,7 @@
     python cli.py score    [options]   Step 4:    train Splink, score the candidates   -> pairs.csv, models/
     python cli.py cluster  [options]   Steps 5-7: one-to-one links, then clusters      -> membership.csv, metrics.json
     python cli.py [all]    [options]   all three in order (what Compose runs)
+    python cli.py merge    [options]   Steps 5-7 on the chunk runs of one upload (--chunk-dirs)  -> membership.csv, pairs.csv
 
     Step 1: read the attribute types from the target schema
     Step 2: load every normalized CSV; each one is a source
@@ -51,6 +52,11 @@ trains only its new pairs, and changing one source retrains only the pairs it is
 and overwrites its saved model. Only models that pass the training checks are saved; borrowed models are not.
 With --wandb, each newly saved model is also logged to W&B as the artifact matching-model-<a>__<b> (tracking.py).
 
+Merging chunks (`merge --chunk-dirs A B ... --added-source upload`): a big upload is matched in chunks, each a run of `all`
+on the benchmark sources plus some of the upload's records. `merge` pools the chunks' links and runs steps 5-7 on them
+once, with the same code as `all`, so a benchmark record that two chunks link to is settled like any other conflict.
+It writes membership.csv, pairs.csv, jev_pairs.csv (only with Jev), metrics.json, manifest.json and merge.json.
+
 Training in parallel (--workers N; 0 for one per pair, at most one per CPU and per 8 GiB of memory): `score` trains
 up to N pairs at once, each in its own process with its own DuckDB. The models and every output are the same as one at a time; only the time and the memory change
 (each large pair peaks at about 8 GiB). The Agent Platform pipelines use 0 on a 16-CPU, 32 GB step.
@@ -66,11 +72,12 @@ import logging
 import multiprocessing
 import os
 import re
+import sys
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 from importlib.metadata import version
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import networkx as nx
 import pandas as pd
@@ -118,6 +125,10 @@ DEFAULT_MIN_TRAINING_PAIRS = 100
 DEFAULT_BORROWED_CUTOFF = 0.5
 # Share of the new source's records expected in the other source, for a borrowed pair's starting chance
 DEFAULT_MATCH_SHARE = 1.0
+# merge: Jev's pairs link at or above this probability (provisional: not yet chosen on validation labels)
+DEFAULT_JEV_CUTOFF = 0.5
+# merge: two chunks' scores for one benchmark pair may differ by this much (the last digit of a rounded score)
+BENCHMARK_TOLERANCE = 1e-6
 # Part of every saved model's key: raise it when a change to the comparisons or the training (step 4's code, not its
 # settings) makes models saved before it describe a different model
 MODEL_FORMAT = 1
@@ -127,6 +138,15 @@ MODEL_FORMAT = 1
 TRAINING_CODE_SHA256 = "8d6cf4fef2f1ef46a8368e784444d3591990d5c2233102584b8511831ba82de6"
 
 STAGES = ("block", "score", "cluster")
+PAIR_COLUMNS = ["record_id_l", "record_id_r", "match_probability"]
+MANIFEST_OUTPUTS = (
+    "candidates.csv",
+    "pairs.csv",
+    "membership.csv",
+    "metrics.json",
+    "block.json",
+    "score.json",
+)
 
 
 # ---------------------------------------------------------------- Step 1: attribute types
@@ -633,17 +653,20 @@ def score_with_model(a, b, left, right, kinds, candidates, cutoff, model):
 
 
 def keep_one_record_per_source(
-    raw: dict[str, pd.DataFrame], trained_links: pd.DataFrame, borrowed_links: pd.DataFrame | None = None
+    raw: dict[str, pd.DataFrame],
+    trained_links: pd.DataFrame,
+    borrowed_links: pd.DataFrame | None = None,
+    jev_links: pd.DataFrame | None = None,
 ) -> tuple[pd.DataFrame, dict[str, int]]:
     """Keep the links that join records into clusters with at most one record per source, strongest first.
 
     Weak links chained different companies into one cluster: a 0.01 link between DBpedia and FullContact joined
     two Forbes companies. Every record starts as its own cluster. A link inside one cluster is kept. A link between
     two clusters that share a source is dropped; otherwise the clusters merge and the link is kept. Trained links
-    go first, then borrowed ones, each strongest first with ties broken by record IDs, so the result does not
-    depend on the row order.
+    go first, then borrowed ones, then Jev's (merge), each strongest first with ties broken by record IDs, so the
+    result does not depend on the row order.
 
-    trained_links, borrowed_links: id1, id2, score, pair (the pair of sources, such as dbpedia__forbes).
+    trained_links, borrowed_links, jev_links: id1, id2, score, pair (the pair of sources, such as dbpedia__forbes).
     Returns the links kept, in the order they were processed, and the number dropped per pair."""
     parent = {rid: rid for df in raw.values() for rid in df["record_id"]}
     sources = {rid: {name} for name, df in raw.items() for rid in df["record_id"]}
@@ -655,7 +678,7 @@ def keep_one_record_per_source(
         return rid
 
     kept, dropped = [], Counter()
-    for links in (trained_links, borrowed_links):
+    for links in (trained_links, borrowed_links, jev_links):
         if links is None:
             continue
         ordered = links.sort_values(["score", "id1", "id2"], ascending=[False, True, True])
@@ -772,6 +795,11 @@ def has_names(df):
 # ---------------------------------------------------------------- Step 5: one-to-one links
 
 
+def link_cutoff(args: argparse.Namespace, mode: str) -> float:
+    """The cutoff a pair's links need: --cutoff, or for a borrowed pair at least --borrowed-cutoff."""
+    return max(args.borrowed_cutoff, args.cutoff) if mode == "borrowed" else args.cutoff
+
+
 def one_to_one(pairs: pd.DataFrame, cutoff: float) -> pd.DataFrame:
     """Greedy one-to-one cleanup on the pairs at or above the cutoff. [from MaDI P1] PyDI's
     GreedyOneToOneMatchingAlgorithm, with ties broken by record ID.
@@ -854,6 +882,19 @@ def label_check(
         "share": round(hits / len(true), 4),
         "labelled_non_matches_kept": false_hits,
     }
+
+
+def cluster_check(
+    labels: dict[frozenset[str], bool], membership: pd.DataFrame
+) -> dict[str, int | float] | None:
+    """Label check on the clusters: how many labelled true pairs share a cluster, as fusion sees them."""
+    cluster = membership.set_index("record_id")["cluster_id"].to_dict()
+    together = {
+        p
+        for p in labels
+        if len(p) == 2 and None not in (ids := [cluster.get(r) for r in p]) and ids[0] == ids[1]
+    }
+    return label_check("cluster (same cluster)", labels, together)
 
 
 def pair_set(df):
@@ -1195,7 +1236,7 @@ def run_cluster(
             metrics[name] = {**blocked["pairs"].get(name, {}), **info}
             continue
         # Never looser than --cutoff, which the trained pairs use
-        cutoff = max(args.borrowed_cutoff, args.cutoff) if mode == "borrowed" else args.cutoff
+        cutoff = link_cutoff(args, mode)
         mine = pairs[(pairs["record_id_l"].map(source) == a) & (pairs["record_id_r"].map(source) == b)]
         clean = one_to_one(mine.set_axis(["id1", "id2", "score"], axis=1), cutoff)
         log.info(
@@ -1234,16 +1275,10 @@ def run_cluster(
     membership = build_clusters(raw, kept)
 
     # Label checks: same cluster counts as matched, as fusion sees it
-    cluster = membership.set_index("record_id")["cluster_id"].to_dict()
-    together = {
-        p
-        for p in labels
-        if len(p) == 2 and None not in (ids := [cluster.get(r) for r in p]) and ids[0] == ids[1]
-    }
     checks = {
         "block": blocked.get("check"),
         "score": scored.get("check"),
-        "cluster": label_check("cluster (same cluster)", labels, together),
+        "cluster": cluster_check(labels, membership),
     }
 
     # Step 7
@@ -1253,15 +1288,22 @@ def run_cluster(
     log.info("Step 7: wrote membership.csv, metrics.json, manifest.json in %s", args.out_dir)
 
 
-def write_manifest(args: argparse.Namespace, raw: dict[str, pd.DataFrame], scored: dict[str, Any]) -> None:
+def write_manifest(
+    args: argparse.Namespace,
+    raw: dict[str, pd.DataFrame],
+    scored: dict[str, Any],
+    outputs: tuple[str, ...] | list[str] = MANIFEST_OUTPUTS,
+    extra_inputs: list[Path] | None = None,
+    extra_params: dict[str, Any] | None = None,
+) -> None:
     """manifest.json: versions, settings and file hashes, to trace a result back.
 
-    scored: score.json, for the settings the score stage used (it may have run with other options)."""
-    inputs = [Path(args.schema)] + [Path(args.normalized_dir) / f"{s}.csv" for s in raw]
-    outputs = [
-        args.out_dir / f
-        for f in ("candidates.csv", "pairs.csv", "membership.csv", "metrics.json", "block.json", "score.json")
-    ]
+    scored: score.json, for the settings the score stage used (it may have run with other options).
+    outputs, extra_inputs, extra_params: what `merge` adds (its files, the chunks' files, its settings)."""
+    inputs = (
+        [Path(args.schema)] + [Path(args.normalized_dir) / f"{s}.csv" for s in raw] + (extra_inputs or [])
+    )
+    outputs = [args.out_dir / f for f in outputs]
     write_json(
         args.out_dir / "manifest.json",
         {
@@ -1278,11 +1320,365 @@ def write_manifest(args: argparse.Namespace, raw: dict[str, pd.DataFrame], score
                 "min_same_name_pairs": MIN_SAME_NAME_PAIRS,
                 "u_sample_pairs": U_SAMPLE_PAIRS,
                 "seed": SEED,
+                **(extra_params or {}),
             },
             "inputs": {str(p): sha256(p) for p in inputs},
             "outputs": {str(p): sha256(p) for p in outputs},
         },
     )
+
+
+# ---------------------------------------------------------------- Merge: the chunks of one upload
+
+LINK_COLUMNS = ["id1", "id2", "score", "pair", "group", "cutoff"]
+
+
+class MergeError(Exception):
+    """A check of `merge` failed: main prints it and exits 2."""
+
+
+class Chunk(NamedTuple):
+    """One chunk's `all` output; its pair rows have a `pair` column (the pair of sources)."""
+
+    folder: Path
+    score: dict[str, Any]  # score.json
+    records: pd.DataFrame  # normalized/<added>.csv: the upload records of this chunk
+    bench: pd.DataFrame  # pairs.csv rows between benchmark records
+    upload: pd.DataFrame  # pairs.csv rows with an upload record
+    jev: pd.DataFrame | None  # jev_pairs.csv, if the chunk has one
+
+
+def chunk_file(folder: Path, name: str) -> Path:
+    path = folder / name
+    if not path.is_file():
+        raise MergeError(f"{path} not found: run `python cli.py all` on the chunk first")
+    return path
+
+
+def name_pairs(pairs: pd.DataFrame, source: pd.Series, allowed: set[str], path: Path) -> pd.DataFrame:
+    """Add `pair` (dbpedia__forbes) to each row; an unknown record or sources out of order is an error."""
+    names = pairs["record_id_l"].map(source) + "__" + pairs["record_id_r"].map(source)
+    bad = ~names.isin(allowed)
+    if bad.any():
+        raise MergeError(
+            f"{path}: {bad.sum()} pairs have an unknown record or a pair of sources not in {sorted(allowed)}"
+        )
+    return pairs.assign(pair=names)
+
+
+def check_upload_side(rows: pd.DataFrame, source: pd.Series, added: str, ids: set[str], path: Path) -> None:
+    """Every pair names only upload records of its own chunk."""
+    left = rows["record_id_l"]
+    upload_side = left.where(left.map(source) == added, rows["record_id_r"])
+    foreign = upload_side[~upload_side.isin(ids)]
+    if len(foreign):
+        raise MergeError(
+            f"{path}: {len(foreign)} pairs name {added} records not in this chunk, such as {foreign.iloc[0]}"
+        )
+
+
+def load_chunk(
+    folder: Path,
+    args: argparse.Namespace,
+    raw: dict[str, pd.DataFrame],
+    source: pd.Series,
+    current: dict[str, str],
+) -> Chunk:
+    """Read a chunk's files and check that its benchmark sources are the ones merge was given."""
+    added = args.added_source
+    score = read_json(chunk_file(folder, "matching/score.json"))
+    recorded = score.get("inputs", {})
+    changed = sorted(
+        k for k in set(recorded) | set(current) if k != f"{added}.csv" and recorded.get(k) != current.get(k)
+    )
+    if changed:
+        raise MergeError(
+            f"{folder} was matched on other {', '.join(changed)} than those in {args.normalized_dir}"
+        )
+    if args.cutoff < score["cutoff"]:
+        raise MergeError(
+            f"--cutoff {args.cutoff} is below the {score['cutoff']} that {folder} was scored at: "
+            f"run `python cli.py all --cutoff {args.cutoff}` on the chunk first"
+        )
+    upload_path = chunk_file(folder, f"normalized/{added}.csv")
+    if recorded.get(f"{added}.csv") != sha256(upload_path):
+        raise MergeError(f"{upload_path} is not the {added}.csv that {folder} was matched on")
+    upload = pd.read_csv(upload_path, dtype=str, keep_default_na=False)
+    ids = set(upload["record_id"])
+    everything = {f"{a}__{b}" for a, b in source_pairs(raw)}
+    with_upload = {f"{a}__{b}" for a, b in source_pairs(raw) if added in (a, b)}
+    path = chunk_file(folder, "matching/pairs.csv")
+    pairs = name_pairs(read_pairs(path, PAIR_COLUMNS), source, everything, path)
+    is_upload = pairs["pair"].isin(with_upload)
+    check_upload_side(pairs[is_upload], source, added, ids, path)
+    jev = None
+    if (folder / "matching/jev_pairs.csv").is_file():
+        path = folder / "matching/jev_pairs.csv"
+        jev = name_pairs(read_pairs(path, PAIR_COLUMNS), source, with_upload, path)
+        check_upload_side(jev, source, added, ids, path)
+    return Chunk(folder, score, upload, pairs[~is_upload], pairs[is_upload], jev)
+
+
+def check_chunks(chunks: list[Chunk], raw: dict[str, pd.DataFrame], added: str) -> tuple[int, int]:
+    """Check the chunks fit together. Returns how many benchmark pairs score differently beyond the tolerance, and
+    how many benchmark pairs are in some chunk's file but not in chunk 000's, or the other way round."""
+    counts = Counter(i for c in chunks for i in c.records["record_id"])
+    overlap = sorted(i for i, n in counts.items() if n > 1)
+    if overlap:
+        raise MergeError(
+            f"{len(overlap)} {added} record IDs appear more than once across the chunks, such as {overlap[0]}"
+        )
+    upload = set(raw[added]["record_id"])
+    if set(counts) != upload:
+        raise MergeError(
+            f"the chunks hold {len(set(counts) - upload)} records that are not in {added}.csv and miss "
+            f"{len(upload - set(counts))} of its {len(upload)}"
+        )
+    # The chunks were matched on the upload as it is now: the same values, not only the same IDs
+    whole = raw[added].sort_values("record_id").reset_index(drop=True)
+    for chunk in chunks:
+        mine = chunk.records.sort_values("record_id").reset_index(drop=True)
+        if not mine.equals(whole[whole["record_id"].isin(mine["record_id"])].reset_index(drop=True)):
+            raise MergeError(f"the {added} records in {chunk.folder} are not those of the whole {added}.csv")
+    if len({c.jev is None for c in chunks}) > 1:
+        raise MergeError("jev_pairs.csv is in some chunks and not in others")
+    # Each chunk scored the benchmark pairs itself, so scores can differ in the last digit and a pair at the cutoff
+    # edge can be in one chunk's file only. Chunk 000's are used
+    first = chunks[0].bench.set_index(["record_id_l", "record_id_r"])["match_probability"].astype(float)
+    differing: set[tuple[str, str]] = set()
+    other_keys: set[tuple[str, str]] = set()
+    for chunk in chunks[1:]:
+        other = chunk.bench.set_index(["record_id_l", "record_id_r"])["match_probability"].astype(float)
+        other_keys |= set(other.index) ^ set(first.index)
+        common = other.index.intersection(first.index)
+        far = (other[common] - first[common]).abs().round(9) > BENCHMARK_TOLERANCE
+        differing |= set(far[far].index)
+    return len(differing), len(other_keys)
+
+
+def pair_mode(score: dict[str, Any], name: str) -> str:
+    """How a chunk scored a pair of sources. A score.json from before the fallback has no mode: trained."""
+    return score["pairs"].get(name, {}).get("mode", "trained")
+
+
+def as_links(rows: pd.DataFrame, group: str, cutoff: float) -> pd.DataFrame:
+    """One chunk's rows for a pair of sources as links, each with its group (trained, borrowed, jev) and cutoff."""
+    return rows.set_axis(["id1", "id2", "score", "pair"], axis=1).assign(group=group, cutoff=cutoff)
+
+
+def one_to_one_each_cutoff(links: pd.DataFrame) -> pd.DataFrame:
+    """Step 5 on links that each carry their own cutoff: drop those below it, then `one_to_one` (cutoff 0)."""
+    return one_to_one(links[links["score"] >= links["cutoff"]], 0.0)
+
+
+def stack(frames: list[pd.DataFrame], columns: list[str]) -> pd.DataFrame:
+    """The rows of all the frames. Empty ones are left out: they would change the columns' dtypes."""
+    frames = [f for f in frames if len(f)]
+    return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(columns=columns)
+
+
+def links_of(links: pd.DataFrame) -> set[tuple[str, str]]:
+    return set(zip(links["id1"], links["id2"], strict=False))
+
+
+def merge_one_to_one(parts: dict[str, list[pd.DataFrame]]) -> tuple[pd.DataFrame, int]:
+    """Step 5 per pair of sources on all the chunks' links; also counts the links a chunk kept alone that it drops."""
+    kept, dropped = [], 0
+    for name in sorted(parts):
+        clean = one_to_one_each_cutoff(pd.concat(parts[name], ignore_index=True))
+        kept.append(clean)
+        if len(parts[name]) > 1:
+            alone = set().union(*(links_of(one_to_one_each_cutoff(f)) for f in parts[name]))
+            dropped += len(alone - links_of(clean))
+        log.info("Step 5: %s keeps %d links from %d chunks", name, len(clean), len(parts[name]))
+    return stack(kept, LINK_COLUMNS), dropped
+
+
+def same_or_mixed(values: list[Any]) -> Any:
+    """The value all the chunks have, "mixed" if they differ, None if there are none."""
+    unique = set(values)
+    if len(unique) > 1:
+        return "mixed"
+    return unique.pop() if unique else None
+
+
+def sum_training_pairs(values: list[list[int | None] | None]) -> list[int | None] | None:
+    """Add the chunks' training pairs (one count per training pass) pass by pass; None if no chunk has any."""
+    counts = [v for v in values if v]
+    totals = []
+    for passes in itertools.zip_longest(*counts):
+        known = [n for n in passes if n is not None]
+        totals.append(sum(known) if known else None)
+    return totals or None
+
+
+def pair_metrics(args: argparse.Namespace, chunks: list[Chunk], name: str) -> dict[str, Any]:
+    """metrics.json's entry for a pair of sources: what its chunks agree on, and each chunk's own."""
+    entries = []
+    for chunk in chunks:
+        info = chunk.score["pairs"].get(name, {})
+        mode = pair_mode(chunk.score, name)
+        entries.append(
+            {
+                "chunk": chunk.folder.name,
+                "mode": mode,
+                "borrowed_from": info.get("borrowed_from"),
+                "cutoff": None if mode == "skipped" else link_cutoff(args, mode),
+                "prior": info.get("prior"),
+                "training_pairs": info.get("training_pairs"),
+            }
+        )
+    # A chunk that did not score the pair has no say in it
+    scored = [e for e in entries if e["mode"] != "skipped"]
+    return {
+        "mode": same_or_mixed([e["mode"] for e in scored]) or "skipped",
+        "borrowed_from": same_or_mixed([e["borrowed_from"] for e in scored if e["borrowed_from"]]),
+        "cutoff": same_or_mixed([e["cutoff"] for e in scored]),
+        "prior": same_or_mixed([e["prior"] for e in scored]),
+        "training_pairs": sum_training_pairs([e["training_pairs"] for e in scored]),
+        "chunks": entries,
+    }
+
+
+def run_merge(
+    args: argparse.Namespace,
+    kinds: dict[str, str],
+    raw: dict[str, pd.DataFrame],
+    prepared: dict[str, pd.DataFrame],
+    labels: dict[frozenset[str], bool],
+) -> None:
+    """Steps 5-7 on the pooled links of an upload's chunks, so one benchmark record can't join two upload records."""
+    added = args.added_source
+    if added not in raw:
+        raise MergeError(f"--added-source {added} is not a source in {args.normalized_dir}: {sorted(raw)}")
+    source = pd.concat([df[["record_id", "source"]] for df in raw.values()]).set_index("record_id")["source"]
+    current = input_hashes(args, raw)
+    # By folder name, so the order of --chunk-dirs does not matter
+    folders = sorted((Path(d) for d in args.chunk_dirs), key=lambda d: (d.name, str(d)))
+    chunks = [load_chunk(folder, args, raw, source, current) for folder in folders]
+    differing, other_keys = check_chunks(chunks, raw, added)
+    if differing or other_keys:
+        log.warning(
+            "Merge: %d benchmark pairs score differently and %d are in only some chunks; chunk 000's are used",
+            differing,
+            other_keys,
+        )
+    jev_run = chunks[0].jev is not None
+    log.info(
+        "Merge: %d chunks, %d %s records%s",
+        len(chunks),
+        len(raw[added]),
+        added,
+        ", with Jev" if jev_run else "",
+    )
+
+    # Step 5: each link keeps its chunk's mode and cutoff. Benchmark pairs come from the first chunk only.
+    # In a Jev run Jev decides the upload's links: its Splink pairs go to pairs.csv and make none
+    parts: dict[str, list[pd.DataFrame]] = {}
+    jev_parts: dict[str, list[pd.DataFrame]] = {}
+    for i, chunk in enumerate(chunks):
+        scored = ([chunk.bench] if i == 0 else []) + ([] if jev_run else [chunk.upload])
+        for name, rows in stack(scored, [*PAIR_COLUMNS, "pair"]).groupby("pair"):
+            mode = pair_mode(chunk.score, name)
+            if mode != "skipped":
+                group = "borrowed" if mode == "borrowed" else "trained"
+                parts.setdefault(name, []).append(as_links(rows, group, link_cutoff(args, mode)))
+        if jev_run:
+            for name, rows in chunk.jev.groupby("pair"):
+                jev_parts.setdefault(name, []).append(as_links(rows, "jev", args.jev_cutoff))
+    links, cross_one_to_one = merge_one_to_one(parts)
+    columns = ["id1", "id2", "score", "pair"]
+    jev_links = None
+    if jev_run:
+        jev_links, jev_cross = merge_one_to_one(jev_parts)
+        # Named apart from the Splink links of the same pair, so step 6 counts them apart
+        jev_links = jev_links.assign(pair=jev_links["pair"] + ":jev")
+        cross_one_to_one += jev_cross
+
+    # Step 6: trained links, then borrowed, then Jev's
+    kept, dropped = keep_one_record_per_source(
+        raw,
+        links[links["group"] == "trained"][columns],
+        links[links["group"] == "borrowed"][columns],
+        jev_links[columns] if jev_links is not None else None,
+    )
+    log.info(
+        "Step 6: dropped %d links that would put two records of one source in a cluster",
+        sum(dropped.values()),
+    )
+    membership = build_clusters(raw, kept)
+    # A link is dropped across chunks when the merge drops it but a chunk's own clusters kept it
+    clusters = [
+        pd.read_csv(chunk_file(c.folder, "matching/membership.csv"), dtype=str)
+        .set_index("record_id")["cluster_id"]
+        .to_dict()
+        for c in chunks
+    ]
+    # In a Jev run `links` holds the benchmark links only: the chunks' clusters were built on Splink's upload links
+    dropped_links = links_of(links) - links_of(kept)
+    cross_one_per_source = sum(
+        any(c.get(a) is not None and c.get(a) == c.get(b) for c in clusters) for a, b in dropped_links
+    )
+
+    metrics = {}
+    for a, b in source_pairs(raw):
+        name = f"{a}__{b}"
+        # A pair with the upload has every chunk's say; a benchmark pair the first chunk's
+        m = pair_metrics(args, chunks if added in (a, b) else chunks[:1], name)
+        # Splink makes no links with the upload in a Jev run: the `jev` block below counts them
+        if m["mode"] != "skipped" and not (jev_run and added in (a, b)):
+            m["links_after_one_to_one"] = int((links["pair"] == name).sum())
+            key = "borrowed_links_dropped" if m["mode"] == "borrowed" else "links_dropped_same_source"
+            m[key] = dropped.get(name, 0)
+        if jev_links is not None and added in (a, b):
+            # Jev decided these links: Splink's own mode and cutoff stay under splink_*
+            m["splink_mode"], m["splink_cutoff"] = m["mode"], m["cutoff"]
+            m["mode"], m["cutoff"] = "jev", args.jev_cutoff
+            m["jev"] = {
+                "cutoff": args.jev_cutoff,
+                "links_after_one_to_one": int((jev_links["pair"] == f"{name}:jev").sum()),
+                "links_dropped_same_source": dropped.get(f"{name}:jev", 0),
+            }
+        metrics[name] = m
+
+    # Step 7: pairs.csv holds Splink's probabilities even in a Jev run
+    pairs = stack([chunks[0].bench, *(c.upload for c in chunks)], PAIR_COLUMNS).sort_values(
+        ["record_id_l", "record_id_r"]
+    )
+    membership.to_csv(args.out_dir / "membership.csv", index=False)
+    pairs[PAIR_COLUMNS].to_csv(args.out_dir / "pairs.csv", index=False)
+    outputs = ["pairs.csv", "membership.csv", "metrics.json", "merge.json"]
+    chunk_files = [f"normalized/{added}.csv"] + [
+        f"matching/{f}" for f in ("score.json", "pairs.csv", "membership.csv")
+    ]
+    if jev_run:
+        jev_all = stack([c.jev for c in chunks], PAIR_COLUMNS).sort_values(["record_id_l", "record_id_r"])
+        jev_all[PAIR_COLUMNS].to_csv(args.out_dir / "jev_pairs.csv", index=False)
+        outputs.append("jev_pairs.csv")
+        chunk_files.append("matching/jev_pairs.csv")
+    else:
+        (args.out_dir / "jev_pairs.csv").unlink(missing_ok=True)
+    checks = {"block": None, "score": None, "cluster": cluster_check(labels, membership)}
+    write_json(args.out_dir / "metrics.json", {**metrics, "validation_checks": checks})
+    write_json(
+        args.out_dir / "merge.json",
+        {
+            "chunks": len(chunks),
+            "links_dropped_one_to_one_cross_chunk": cross_one_to_one,
+            "links_dropped_one_per_source_cross_chunk": cross_one_per_source,
+            "benchmark_pairs_differing": differing,
+            "benchmark_pair_keys_differing": other_keys,
+        },
+    )
+    write_manifest(
+        args,
+        raw,
+        chunks[0].score,
+        outputs,
+        [c.folder / f for c in chunks for f in chunk_files],
+        {"jev_cutoff": args.jev_cutoff} if jev_run else None,
+    )
+    log.info("Step 7: wrote %s in %s", ", ".join(outputs), args.out_dir)
 
 
 # ---------------------------------------------------------------- main
@@ -1302,8 +1698,8 @@ def main(argv=None):
         "stage",
         nargs="?",
         default="all",
-        choices=("all", *STAGES),
-        help="which stage to run (default: all three in order)",
+        choices=("all", *STAGES, "merge"),
+        help="which stage to run (default: all three in order; merge: the chunks of one upload)",
     )
     ap.add_argument("--normalized-dir", default=str(NORMALIZED_DIR))
     ap.add_argument("--schema", default=str(SCHEMA_PATH), help="target_schema.json with the attribute types")
@@ -1341,6 +1737,22 @@ def main(argv=None):
     )
     ap.add_argument("--out-dir", default=str(OUTPUT_DIR))
     ap.add_argument(
+        "--chunk-dirs",
+        nargs="+",
+        default=None,
+        metavar="DIR",
+        help="merge: the chunks' folders, each with normalized/ and matching/ (what `all` wrote for the chunk)",
+    )
+    ap.add_argument(
+        "--added-source", default=None, help="merge: the source the chunks split (its CSV name, without .csv)"
+    )
+    ap.add_argument(
+        "--jev-cutoff",
+        type=share_value,
+        default=DEFAULT_JEV_CUTOFF,
+        help="merge: link Jev's pairs (jev_pairs.csv in the chunks) at or above this (default %(default)s)",
+    )
+    ap.add_argument(
         "--model-store",
         default=None,
         help="score: folder of saved models; a pair whose model is there is scored with it instead of "
@@ -1368,6 +1780,8 @@ def main(argv=None):
     args.out_dir = Path(args.out_dir)
     if args.workers < 0:
         ap.error("--workers must be 0 (one per pair to train) or more")
+    if args.stage == "merge" and not (args.chunk_dirs and args.added_source):
+        ap.error("merge needs --chunk-dirs and --added-source")
     if args.wandb and not args.model_store:
         ap.error("--wandb logs the models saved in --model-store: give --model-store too")
     if args.retrain and not args.model_store:
@@ -1379,7 +1793,7 @@ def main(argv=None):
 
     # Log to the screen and run.log; `all` starts a fresh run.log, a single stage adds to it. PyDI and Splink log
     # every step; keep their warnings, and this script's INFO lines
-    setup_logging(args.out_dir, "w" if args.stage == "all" else "a")
+    setup_logging(args.out_dir, "w" if args.stage in ("all", "merge") else "a")
     log.info("=== matching %s (cutoff %s)", args.stage, args.cutoff)
 
     # Every stage needs the sources (steps 1-2); they take about a second to load
@@ -1389,9 +1803,13 @@ def main(argv=None):
     if not labels:
         log.info("  no labelled pairs in %s: skipping the checks", args.labels_dir)
 
-    stages = {"block": run_block, "score": run_score, "cluster": run_cluster}
-    for stage in STAGES if args.stage == "all" else (args.stage,):
-        stages[stage](args, kinds, raw, prepared, labels)
+    stages = {"block": run_block, "score": run_score, "cluster": run_cluster, "merge": run_merge}
+    try:
+        for stage in STAGES if args.stage == "all" else (args.stage,):
+            stages[stage](args, kinds, raw, prepared, labels)
+    except MergeError as e:
+        log.error("merge: %s", e)
+        sys.exit(2)
 
 
 if __name__ == "__main__":
