@@ -1557,6 +1557,12 @@ def run_merge(
     folders = sorted((Path(d) for d in args.chunk_dirs), key=lambda d: (d.name, str(d)))
     chunks = [load_chunk(folder, args, raw, source, current) for folder in folders]
     differing, other_keys = check_chunks(chunks, raw, added)
+    if differing or other_keys:
+        log.warning(
+            "Merge: %d benchmark pairs score differently and %d are in only some chunks; chunk 000's are used",
+            differing,
+            other_keys,
+        )
     jev_run = chunks[0].jev is not None
     log.info(
         "Merge: %d chunks, %d %s records%s",

@@ -228,15 +228,15 @@ record of the other source. A row in the other order, or naming an unknown recor
 holds for `pairs.csv`.
 
 **After a merge, `metrics.json` can hold `"mixed"`.** When the chunks of a pair disagree, `mode`, `borrowed_from`,
-`cutoff` and `prior` are the string `"mixed"` where `all` writes a name or a number (each chunk's own values are in its
-`chunks` list). Fusion's `_matching_pairs` copies `mode`, `borrowed_from`, `cutoff`, `prior` and `training_pairs` from
+`cutoff` and `prior` are the string `"mixed"` where `all` writes a name or a number (in a Jev run, the upload pairs'
+`splink_mode` and `splink_cutoff` instead; each chunk's own values are in its `chunks` list). Fusion's `_matching_pairs` copies `mode`, `borrowed_from`, `cutoff`, `prior` and `training_pairs` from
 `metrics.json` into `run.json`, so a reader of `run.json` has to accept `"mixed"` there. A chunk that skipped a pair is
 left out of that decision.
 
 | File | Contents |
 |---|---|
 | `membership.csv` | As in `all`: every record once, with its cluster. |
-| `pairs.csv` | The union of the chunks' Splink pairs (benchmark pairs once), with Splink's probability, also in a Jev run (where the pairs with the upload make no links). |
+| `pairs.csv` | The chunks' Splink pairs with the upload, plus the first chunk's benchmark pairs, with Splink's probability, also in a Jev run (where the pairs with the upload make no links). |
 | `jev_pairs.csv` | Jev runs only: the union of the chunks' Jev pairs. |
 | `metrics.json` | Per pair of sources: `mode` (what the chunks that scored it agree on, else `mixed`; `skipped` if none did), `borrowed_from`, `cutoff` and `prior` (`mixed` when the chunks differ), `training_pairs` (added up pass by pass), `links_after_one_to_one`, the links dropped in step 6, and a `chunks` list with each chunk's own values. A Jev run adds a `jev` block to each pair with the upload; those pairs have `mode` `"jev"`, `cutoff` `--jev-cutoff`, `splink_mode` and `splink_cutoff`, and no `links_after_one_to_one`. Plus `validation_checks`, as in `all`. |
 | `merge.json` | `chunks`; `links_dropped_one_to_one_cross_chunk` (links a chunk's own one-to-one kept that the merge dropped); `links_dropped_one_per_source_cross_chunk` (links the merge dropped in step 6 that a chunk kept in its clusters; in a Jev run, benchmark links only, because the chunks' clusters were built on Splink's upload links); `benchmark_pairs_differing` (benchmark pairs whose scores differ between chunks by more than 1e-6); `benchmark_pair_keys_differing` (benchmark pairs in the first chunk's file or another chunk's, but not both). |
