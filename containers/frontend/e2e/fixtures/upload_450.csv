@@ -1,0 +1,451 @@
+Company ID,Company Name,Country,Industry,Assets (bn USD),Revenue (bn USD)
+http://www.forbes.com/companies/icbc/,ICBC,China,Major Banks,"3,124.90",148.70
+http://www.forbes.com/companies/china-construction-bank/,China Construction Bank,China,Regional Banks,"2,449.50",121.30
+http://www.forbes.com/companies/agricultural-bank-of-china/,Agricultural Bank of China,China,Regional Banks,"2,405.40",136.40
+http://www.forbes.com/companies/jpmorgan-chase/,JPMorgan Chase,United States of America,Major Banks,"2,435.30",105.70
+http://www.forbes.com/companies/berkshire-hathaway/,Berkshire Hathaway,United States of America,Investment Services,493.40,178.80
+http://www.forbes.com/companies/exxon-mobil/,Exxon Mobil,United States of America,Oil & Gas Operations,346.80,394
+http://www.forbes.com/companies/general-electric/,General Electric,United States of America,Conglomerates,656.60,
+http://www.forbes.com/companies/wells-fargo/,Wells Fargo,United States,Major Banks,"1,543",88.70
+http://www.forbes.com/companies/bank-of-china/,Bank of China,China,Major Banks,"2,291.80",105.10
+http://www.forbes.com/companies/petrochina/,PetroChina,China,Oil & Gas Operations,386.90,328.50
+http://www.forbes.com/companies/royal-dutch-shell/,Royal Dutch Shell,Netherlands,Oil & Gas Operations,357.50,451.40
+http://www.forbes.com/companies/toyota-motor/,Toyota Motor,Japan,Auto & Truck Manufacturers,385.50,255.60
+http://www.forbes.com/companies/bank-of-america/,Bank of America,United States of America,Major Banks,"2,113.80",101.50
+http://www.forbes.com/companies/hsbc-holdings/,HSBC Holdings,United Kingdom of Great Britain and Northern Ireland,Major Banks,"2,671.30",
+http://www.forbes.com/companies/apple/,Apple,United States,Computer Hardware,225.20,173.80
+http://www.forbes.com/companies/citigroup/,Citigroup,United States of America,Major Banks,"1,883.40",94.10
+http://www.forbes.com/companies/bp/,BP,England,Oil & Gas Operations,305.70,379.20
+http://www.forbes.com/companies/chevron/,Chevron,United States of America,Oil & Gas Operations,253.80,211.80
+http://www.forbes.com/companies/volkswagen-group/,Volkswagen Group,Germany,Auto & Truck Manufacturers,446.90,261.50
+http://www.forbes.com/companies/wal-mart-stores/,Wal-Mart Stores,United States of America,Discount Stores,204.80,476.50
+http://www.forbes.com/companies/gazprom/,Gazprom,Russian Federation,Oil & Gas Operations,397.20,164.60
+http://www.forbes.com/companies/samsung-electronics/,Samsung Electronics,Korea (Republic of),Semiconductors,202.80,208.90
+http://www.forbes.com/companies/att/,AT&T,United States of America,Telecommunications services,277.80,128.80
+http://www.forbes.com/companies/bnp-paribas/,BNP Paribas,France,Major Banks,"2,480.50",123.20
+http://www.forbes.com/companies/total/,Total,France,Oil & Gas Operations,239.10,227.90
+http://www.forbes.com/companies/verizon-communications/,Verizon Communications,United States of America,Telecommunications services,274.10,120.60
+http://www.forbes.com/companies/allianz/,Allianz,Germany,Diversified Insurance,963.10,131.40
+http://www.forbes.com/companies/china-mobile/,China Mobile,China,Telecommunications services,192.80,102.50
+http://www.forbes.com/companies/sinopec-china-petroleum/,Sinopec-China Petroleum,,Oil & Gas Operations,228.40,445.30
+http://www.forbes.com/companies/petrobras/,Petrobras,Brazil,Oil & Gas Operations,319.20,141.20
+http://www.forbes.com/companies/daimler/,Daimler,Germany,Auto & Truck Manufacturers,232.20,156.60
+http://www.forbes.com/companies/microsoft/,Microsoft,United States,Software & Programming,153.50,83.30
+http://www.forbes.com/companies/axa-group/,AXA Group,France,Diversified Insurance,"1,018.90",138.90
+http://www.forbes.com/companies/rosneft/,Rosneft,Russian Federation,Oil & Gas Operations,229.40,142.60
+http://www.forbes.com/companies/ibm/,IBM,United States of America,Computer Services,126.20,99.80
+http://www.forbes.com/companies/nestle/,Nestle,Switzerland,Food Processing,135.40,99.40
+http://www.forbes.com/companies/mitsubishi-ufj-financial/,Mitsubishi UFJ Financial,Japan,Major Banks,"2,458.90",48.60
+http://www.forbes.com/companies/vodafone/,Vodafone,United Kingdom of Great Britain and Northern Ireland,Telecommunications services,235.60,65.10
+http://www.forbes.com/companies/eni/,Eni,Italy,Oil & Gas Operations,186.60,152.70
+http://www.forbes.com/companies/procter-gamble/,Procter & Gamble,United States of America,Household/Personal Care,142.90,84.70
+http://www.forbes.com/companies/johnson-johnson/,Johnson & Johnson,United States of America,Medical Equipment & Supplies,132.70,71.30
+http://www.forbes.com/companies/american-international-group/,American International Group,United States of America,Diversified Insurance,,68.10
+http://www.forbes.com/companies/banco-santander/,"Santander Consumer Finance, Austria",Spain,Major Banks,"1,537.30",52.50
+http://www.forbes.com/companies/bhp-billiton/,BHP Billiton,Australia,Diversified Metals & Mining,,67.70
+http://www.forbes.com/companies/pfizer/,Pfizer,United States of America,Pharmaceuticals,172.10,52.70
+http://www.forbes.com/companies/itau-unibanco-holding/,Itaú Unibanco Holding,Brazil,Major Banks,435.40,67.20
+http://www.forbes.com/companies/ford-motor/,Ford Motor,United States of America,Auto & Truck Manufacturers,202,146.90
+http://www.forbes.com/companies/bmw-group/,BMW Group,Germany,Auto & Truck Manufacturers,190.70,101
+http://www.forbes.com/companies/commonwealth-bank/,Commonwealth Bank,Australia,Major Banks,699.90,41.50
+http://www.forbes.com/companies/edf/,Électricité de France,France,Electric Utilities,353.90,100.40
+http://www.forbes.com/companies/statoil/,Statoil,Norway,Oil & Gas Operations,146,105.20
+http://www.forbes.com/companies/google/,Google,United States of America,Computer Services,110.90,59.70
+http://www.forbes.com/companies/siemens/,Siemens,Canada,Conglomerates,140.10,99.70
+http://www.forbes.com/companies/novartis/,Novartis,Switzerland,Pharmaceuticals,126.30,57.90
+http://www.forbes.com/companies/royal-bank-of-canada/,Royal Bank of Canada,Canada,,811.40,37.80
+http://www.forbes.com/companies/sumitomo-mitsui-financial/,Sumitomo Mitsui Financial,Japan,Major Banks,"1,494.70",46.20
+http://www.forbes.com/companies/comcast/,Comcast,United States of America,Broadcasting & Cable,158.80,64.70
+http://www.forbes.com/companies/sberbank/,Sberbank,Russian Federation,Regional Banks,554.20,56.50
+http://www.forbes.com/companies/goldman-sachs-group/,Goldman Sachs Group,United States of America,Investment Services,911.50,39.50
+http://www.forbes.com/companies/westpac-banking/,Westpac Banking Group,Australia,Major Banks,651.40,38.40
+http://www.forbes.com/companies/nippon-tel-tel/,Nippon Telegraph & Tel,Japan,Telecommunications services,189.30,110.70
+http://www.forbes.com/companies/ping-an-insurance/,Ping An Insurance Group,China,Diversified Insurance,552.80,59
+http://www.forbes.com/companies/banco-bradesco/,Banco Bradesco,Brazil,Regional Banks,384.90,74.10
+http://www.forbes.com/companies/anheuser-busch-inbev/,Anheuser-Busch InBev,United States,Beverages,141.70,43.20
+http://www.forbes.com/companies/bank-of-communications/,Bank of Communications,China,Major Banks,942.20,46.60
+http://www.forbes.com/companies/china-life-insurance/,China Life Insurance,China,Life & Health Insurance,327.20,68.40
+http://www.forbes.com/companies/general-motors/,General Motors,United States of America,Auto & Truck Manufacturers,166.30,155.40
+http://www.forbes.com/companies/telefonica/,Telefónica,Spain,Telecommunications services,163.80,75.80
+http://www.forbes.com/companies/metlife/,MetLife,United States of America,Diversified Insurance,885.30,71
+http://www.forbes.com/companies/honda-motor/,Honda Motor,Japan,Auto & Truck Manufacturers,147.90,117.70
+http://www.forbes.com/companies/enel/,Enel,Italy,Electric Utilities,226.20,106.30
+http://www.forbes.com/companies/basf/,BASF,Germany,Diversified Chemicals,88.70,98.20
+http://www.forbes.com/companies/softbank/,Softbank,Japan,Telecommunications services,156.60,55.60
+http://www.forbes.com/companies/national-australia-bank/,National Australia Bank,Australia,Major Banks,755.90,36.90
+http://www.forbes.com/companies/anz/,ANZ,Australia,Major Banks,659.70,34
+http://www.forbes.com/companies/td-bank-group/,TD Bank Group,Canada,,815.20,31.30
+http://www.forbes.com/companies/conocophillips/,ConocoPhillips,United States of America,Oil & Gas Operations,118.10,55.60
+http://www.forbes.com/companies/intel/,Intel,United States of America,Semiconductors,92.40,52.70
+http://www.forbes.com/companies/ubs/,UBS,Switzerland,Investment Services,"1,135.50",39.70
+http://www.forbes.com/companies/hewlett-packard/,Hewlett-Packard,United States,Computer Hardware,105,112.10
+http://www.forbes.com/companies/coca-cola/,Coca-Cola,United States of America,Beverages,91.30,46.30
+http://www.forbes.com/companies/cisco-systems/,Cisco Systems,United States of America,Communications Equipment,98.40,47.90
+http://www.forbes.com/companies/lukoil/,LukOil,Russian Federation,Oil & Gas Operations,109.40,119.20
+http://www.forbes.com/companies/boeing/,Boeing,United States,Aerospace & Defense,92.70,86.60
+http://www.forbes.com/companies/zurich-insurance-group/,Zurich Insurance Group,Switzerland,Diversified Insurance,397.10,71.90
+http://www.forbes.com/companies/unitedhealth-group/,UnitedHealth Group,United States of America,Managed Health Care,81.90,122.50
+http://www.forbes.com/companies/hyundai-motor/,Hyundai Motor,Korea (Republic of),Auto & Truck Manufacturers,126.40,79.80
+http://www.forbes.com/companies/sanofi/,Sanofi,France,Pharmaceuticals,132.40,43.70
+http://www.forbes.com/companies/credit-agricole/,Credit Agricole,France,Major Banks,"2,117.70",65.30
+http://www.forbes.com/companies/united-technologies/,United Technologies,,Conglomerates,90.60,
+http://www.forbes.com/companies/roche-holding/,Roche Holding,Switzerland,Pharmaceuticals,69.90,50.50
+http://www.forbes.com/companies/munich-re/,Munich Re,,Diversified Insurance,343.10,88
+http://www.forbes.com/companies/pepsico/,PepsiCo,United States of America,Beverages,77.50,66.40
+http://www.forbes.com/companies/oracle/,Oracle,United States,Software & Programming,86.60,37.90
+http://www.forbes.com/companies/bank-of-nova-scotia/,Bank of Nova Scotia,Canada,Major Banks,702.10,27.70
+http://www.forbes.com/companies/cvs-caremark/,CVS Caremark,United States of America,Drug Retail,71.50,126.80
+http://www.forbes.com/companies/ing-group/,ING Group,Netherlands,Life & Health Insurance,"1,488.70",34.50
+http://www.forbes.com/companies/saudi-basic-industries/,Saudi Basic Industries,Saudi Arabia,Diversified Chemicals,90.40,50.40
+http://www.forbes.com/companies/merck-co/,Merck & Co,United States of America,Pharmaceuticals,105.60,44.10
+http://www.forbes.com/companies/walt-disney/,Walt Disney,United States of America,Broadcasting & Cable,83.20,
+http://www.forbes.com/companies/mizuho-financial/,Mizuho Financial,Japan,Major Banks,"1,791.60",28.50
+http://www.forbes.com/companies/china-merchants-bank/,China Merchants Bank,China,Major Banks,634.70,32.20
+http://www.forbes.com/companies/societe-generale/,Société Générale,Serbia,Major Banks,"1,702.10",45.60
+http://www.forbes.com/companies/american-express/,American Express,United States of America,Consumer Financial Services,,34.90
+http://www.forbes.com/companies/banco-do-brasil/,Banco do Brasil,Brazil,Major Banks,552.70,68.60
+http://www.forbes.com/companies/morgan-stanley/,Morgan Stanley,United States of America,Investment Services,832.70,40.80
+http://www.forbes.com/companies/prudential/,Prudential,United Kingdom of Great Britain and Northern Ireland,Life & Health Insurance,528.50,81.90
+http://www.forbes.com/companies/cnooc/,CNOOC,Hong Kong,Oil & Gas Operations,102.70,43
+http://www.forbes.com/companies/rio-tinto/,Rio Tinto,United Kingdom of Great Britain and Northern Ireland,Diversified Metals & Mining,111,51.20
+http://www.forbes.com/companies/unilever/,Unilever,Netherlands,Food Processing,62.70,66.10
+http://www.forbes.com/companies/nissan-motor/,Nissan Motor,Japan,Auto & Truck Manufacturers,137.20,104
+http://www.forbes.com/companies/credit-suisse-group/,Credit Suisse Group,Switzerland,Investment Services,981.20,39.50
+http://www.forbes.com/companies/eon/,E.ON,,Electric Utilities,180.10,162.60
+http://www.forbes.com/companies/generali-group/,Generali Group,Italy,Diversified Insurance,602.80,100.50
+http://www.forbes.com/companies/america-movil/,América Móvil,Mexico,Telecommunications services,79,61.60
+http://www.forbes.com/companies/glaxosmithkline/,GlaxoSmithKline,United Kingdom of Great Britain and Northern Ireland,Pharmaceuticals,69.70,41.40
+http://www.forbes.com/companies/schlumberger/,Schlumberger,United States,Oil Services & Equipment,67.10,45.40
+http://www.forbes.com/companies/bbva-banco-bilbao-vizcaya/,BBVA-Banco Bilbao Vizcaya,Spain,Major Banks,802.80,28.20
+http://www.forbes.com/companies/nordea-bank/,Nordea Bank,Sweden,Regional Banks,868.70,25.60
+http://www.forbes.com/companies/bayer/,Bayer,Germany,Diversified Chemicals,70.70,53.30
+http://www.forbes.com/companies/china-minsheng-banking/,China Minsheng Banking,China,Regional Banks,541.20,34.10
+http://www.forbes.com/companies/caterpillar/,Caterpillar,United States of America,Heavy Equipment,84.90,55.70
+http://www.forbes.com/companies/standard-chartered/,Standard Chartered,United Kingdom,Major Banks,674.40,25.60
+http://www.forbes.com/companies/china-shenhua-energy/,China Shenhua Energy Company,China,Diversified Metals & Mining,80.40,42.80
+http://www.forbes.com/companies/us-bancorp/,US Bancorp,United States of America,Major Banks,,20.20
+http://www.forbes.com/companies/mitsubishi-corp/,Mitsubishi Corp,Japan,Trading Companies,146.50,74.80
+http://www.forbes.com/companies/dow-chemical/,Dow Chemical,United States of America,Diversified Chemicals,,57.10
+http://www.forbes.com/companies/ecopetrol/,Ecopetrol,Colombia,Oil & Gas Operations,68.50,37.70
+http://www.forbes.com/companies/industrial-bank/,Industrial Bank,China,Regional Banks,593.50,32.70
+http://www.forbes.com/companies/shanghai-pudong-development/,Shanghai Pudong Development,China,Regional Banks,607.90,31.70
+http://www.forbes.com/companies/eads/,EADS,France,Aerospace & Defense,128.60,78.70
+http://www.forbes.com/companies/swiss-re/,Swiss Re,Switzerland,Diversified Insurance,205.20,36.80
+http://www.forbes.com/companies/iberdrola/,Iberdrola,Spain,Electric Utilities,127.30,43.60
+http://www.forbes.com/companies/china-citic-bank/,China Citic Bank,China,Regional Banks,555.60,
+http://www.forbes.com/companies/reliance-industries/,Reliance Industries,India,Oil & Gas Operations,67.20,72.80
+http://www.forbes.com/companies/hutchison-whampoa/,Hutchison Whampoa,China,Conglomerates,105.20,33
+http://www.forbes.com/companies/home-depot/,Home Depot,United States of America,Home Improvement Retail,40.50,78.80
+http://www.forbes.com/companies/hitachi/,Hitachi,Japan,Electronics,104.70,95.70
+http://www.forbes.com/companies/hon-hai-precision/,Hon Hai Precision,"Taiwan, Province of China",Electronics,68.20,127.20
+http://www.forbes.com/companies/phillips-66/,Phillips 66,United States of America,Oil & Gas Operations,51,
+http://www.forbes.com/companies/capital-one-financial/,Capital One Financial,United States of America,Consumer Financial Services,298.50,24.20
+http://www.forbes.com/companies/moller-maersk/,Møller-Maersk,Denmark,Other Transportation,74.50,47.40
+http://www.forbes.com/companies/aviva/,Aviva,United Kingdom of Great Britain and Northern Ireland,Life & Health Insurance,449.90,53.80
+http://www.forbes.com/companies/france-telecom/,France Telecom,France,Telecommunications services,118.30,54.40
+http://www.forbes.com/companies/deutsche-telekom/,Deutsche Telekom,,Telecommunications services,162.80,79.80
+http://www.forbes.com/companies/bank-of-montreal/,Bank of Montreal,Canada,Major Banks,531.60,20.10
+http://www.forbes.com/companies/vinci/,VINCI,France,Construction Services,86.90,54.10
+http://www.forbes.com/companies/mondelez-international/,Mondelēz International,United States of America,Food Processing,72.60,35.30
+http://www.forbes.com/companies/suncor-energy/,Suncor Energy,Canada,Oil & Gas Operations,73.70,38.40
+http://www.forbes.com/companies/china-telecom/,China Telecom,China,Telecommunications services,89.70,52.30
+http://www.forbes.com/companies/occidental-petroleum/,Occidental Petroleum,United States of America,Oil & Gas Operations,70.90,24.40
+http://www.forbes.com/companies/twenty-first-century-fox-inc/,"Twenty-First Century Fox, Inc.",United States of America,,,32
+http://www.forbes.com/companies/mitsui-co/,Mitsui & Co,Japan,Trading Companies,106.70,58.10
+http://www.forbes.com/companies/qualcomm/,Qualcomm,United States,Semiconductors,46.30,25.50
+http://www.forbes.com/companies/state-bank-of-india/,State Bank of India,India,Regional Banks,376.80,37.10
+http://www.forbes.com/companies/time-warner/,Time Warner,United States of America,,,29.80
+http://www.forbes.com/companies/philip-morris-international/,Philip Morris International,United States of America,Tobacco,38.20,30.90
+http://www.forbes.com/companies/honeywell-international/,Honeywell International,United States of America,Conglomerates,45.40,39.10
+http://www.forbes.com/companies/express-scripts/,Express Scripts,United States of America,Healthcare Services,53.50,104.20
+http://www.forbes.com/companies/united-parcel-service/,United Parcel Service,United States of America,Air Courier,36.20,55.50
+http://www.forbes.com/companies/barclays/,Barclays,United Kingdom of Great Britain and Northern Ireland,Major Banks,"2,173.40",55
+http://www.forbes.com/companies/pnc-financial-services/,PNC Financial Services,United States,Regional Banks,324.10,16.50
+http://www.forbes.com/companies/deutsche-post/,Deutsche Post,,Air Courier,48.90,73.10
+http://www.forbes.com/companies/aia-group/,AIA Group,Hong Kong,Life & Health Insurance,145.20,20.70
+http://www.forbes.com/companies/duke-energy/,Duke Energy,United States,Electric Utilities,114.80,
+http://www.forbes.com/companies/delta-air-lines/,Delta Air Lines,United States of America,Airline,59.40,37.70
+http://www.forbes.com/companies/deutsche-bank/,Deutsche Bank,United Kingdom,Major Banks,"2,220.40",61.10
+http://www.forbes.com/companies/national-grid/,National Grid,United Kingdom of Great Britain and Northern Ireland,Natural Gas Utilities,83.90,23.40
+http://www.forbes.com/companies/abb/,ABB,Switzerland,Conglomerates,48.40,41.80
+http://www.forbes.com/companies/amgen/,Amgen,United States of America,Biotechs,66.10,18.70
+http://www.forbes.com/companies/ei-du-pont-de-nemours/,EI du Pont de Nemours,United States of America,Diversified Chemicals,51.50,35.90
+http://www.forbes.com/companies/loreal-group/,L'Oréal Group,France,Household/Personal Care,43.10,30.50
+http://www.forbes.com/companies/manulife-financial/,Manulife Financial,Canada,Life & Health Insurance,467,17.60
+http://www.forbes.com/companies/british-american-tobacco/,British American Tobacco,United Kingdom of Great Britain and Northern Ireland,Tobacco,44.50,23.90
+http://www.forbes.com/companies/saic-motor/,SAIC Motor,China,Auto & Truck Manufacturers,56.40,88.30
+http://www.forbes.com/companies/oil-natural-gas/,Oil & Natural Gas,India,Oil & Gas Operations,53.80,
+http://www.forbes.com/companies/walgreen/,Walgreen,United States of America,Drug Retail,37.10,74.20
+http://www.forbes.com/companies/kddi/,KDDI,Japan,Telecommunications services,46.10,42.30
+http://www.forbes.com/companies/valero-energy/,Valero Energy,United States of America,Oil & Gas Operations,47.30,138.10
+http://www.forbes.com/companies/ptt-pcl/,PTT PCL,Thailand,Oil & Gas Operations,54.80,92.50
+http://www.forbes.com/companies/travelers-cos/,Travelers Cos,United States of America,Property & Casualty Insurance,105.60,26.20
+http://www.forbes.com/companies/canadian-imperial-bank/,Canadian Imperial Bank,Canada,Major Banks,359.60,16.70
+http://www.forbes.com/companies/astrazeneca/,AstraZeneca,United Kingdom of Great Britain and Northern Ireland,Pharmaceuticals,55.90,25.70
+http://www.forbes.com/companies/deere-co/,Deere & Co,United States of America,Heavy Equipment,57.70,38
+http://www.forbes.com/companies/union-pacific/,Union Pacific,United States of America,Railroads,49.70,22
+http://www.forbes.com/companies/mcdonalds/,McDonald's,United States,Restaurants,36.60,28.10
+http://www.forbes.com/companies/wellpoint/,WellPoint,United States of America,Managed Health Care,59.60,71.50
+http://www.forbes.com/companies/aflac/,Aflac,United States of America,Life & Health Insurance,124.30,24.10
+http://www.forbes.com/companies/tokio-marine-holdings/,Tokio Marine Holdings,Japan,Property & Casualty Insurance,181.20,42.70
+http://www.forbes.com/companies/taiwan-semiconductor/,Taiwan Semiconductor,"Taiwan, Province of China",Semiconductors,42.40,20.10
+http://www.forbes.com/companies/legal-general-group/,Legal & General Group,United Kingdom of Great Britain and Northern Ireland,Life & Health Insurance,,61.20
+http://www.forbes.com/companies/christian-dior/,Christian Dior,France,Apparel/Accessories,82.90,38.40
+http://www.forbes.com/companies/china-unicom/,China Unicom,Hong Kong,Telecommunications services,87.50,48
+http://www.forbes.com/companies/3m/,3M,United States of America,Conglomerates,33.60,30.90
+http://www.forbes.com/companies/allstate/,Allstate,United States of America,Diversified Insurance,123.50,34.20
+http://www.forbes.com/companies/schneider-electric/,Schneider Electric,France,Electrical Equipment,51,31.30
+http://www.forbes.com/companies/dnb/,DNB,Norway,Regional Banks,393.90,16.80
+http://www.forbes.com/companies/lockheed-martin/,Lockheed Martin,United States of America,Aerospace & Defense,36.20,45.40
+http://www.forbes.com/companies/surgutneftegas/,Surgutneftegas,Russian Federation,Oil & Gas Operations,68.80,26.90
+http://www.forbes.com/companies/target/,Target,United States of America,Discount Stores,44.60,72.60
+http://www.forbes.com/companies/ace/,ACE,Switzerland,Diversified Insurance,96.30,18.90
+http://www.forbes.com/companies/denso/,Denso,Japan,Auto & Truck Parts,41.30,41.30
+http://www.forbes.com/companies/nomura-holdings/,Nomura Holdings,Japan,Investment Services,415.20,21.50
+http://www.forbes.com/companies/nippon-steel-sumitomo-metal/,Nippon Steel & Sumitomo Metal,Japan,Iron & Steel,67.50,54.80
+http://www.forbes.com/companies/wesfarmers/,Wesfarmers,Australia,Food Retail,39.30,58.50
+http://www.forbes.com/companies/china-everbright-bank/,China Everbright Bank,China,Regional Banks,,21.20
+http://www.forbes.com/companies/sap/,SAP,Germany,Software & Programming,37.30,
+http://www.forbes.com/companies/jardine-matheson/,Jardine Matheson,Hong Kong,Conglomerates,63.80,
+http://www.forbes.com/companies/japan-tobacco/,Japan Tobacco,Japan,Tobacco,41.80,23.50
+http://www.forbes.com/companies/bg-group/,BG Group,United Kingdom of Great Britain and Northern Ireland,Oil & Gas Operations,66,19.20
+http://www.forbes.com/companies/itochu/,Itochu,Japan,Trading Companies,76.80,55
+http://www.forbes.com/companies/carrefour/,Carrefour,France,Food Retail,60,99.40
+http://www.forbes.com/companies/sabmiller/,SABMiller,United Kingdom of Great Britain and Northern Ireland,Beverages,53.70,17.50
+http://www.forbes.com/companies/bank-of-ny-mellon/,Bank of New York Mellon,United States of America,Major Banks,374.30,15.10
+http://www.forbes.com/companies/continental/,Continental,,Auto & Truck Parts,37,44.30
+http://www.forbes.com/companies/emc/,EMC,United States of America,Computer Storage Devices,45.80,23.20
+http://www.forbes.com/companies/costco-wholesale/,Costco Wholsale,United States,Discount Stores,31.60,107.90
+http://www.forbes.com/companies/bt-group/,BT Group,United Kingdom of Great Britain and Northern Ireland,Telecommunications services,39.90,28.60
+http://www.forbes.com/companies/eli-lilly-co/,Eli Lilly & Co,United States of America,Pharmaceuticals,35.20,23.10
+http://www.forbes.com/companies/seven-i-holdings/,Seven & I Holdings,Japan,Food Retail,46.40,
+http://www.forbes.com/companies/canon/,Canon,Japan,Business Products & Supplies,40.40,38.20
+http://www.forbes.com/companies/lowes-cos/,Lowe's Cos,United States of America,Home Improvement Retail,32.70,53.40
+http://www.forbes.com/companies/china-state-construction/,China State Construction,China,Construction Services,123.40,88.10
+http://www.forbes.com/companies/freeport-mcmoran-copper/,Freeport-McMoRan Copper,United States,Diversified Metals & Mining,63.50,21.60
+http://www.forbes.com/companies/telstra/,Telstra,Australia,Telecommunications services,35.60,24.70
+http://www.forbes.com/companies/lyondellbasell-industries/,LyondellBasell,United States,Diversified Chemicals,27.30,44.10
+http://www.forbes.com/companies/china-pacific-insurance/,China Pacific Insurance,China,Life & Health Insurance,118.60,33.20
+http://www.forbes.com/companies/diageo/,Diageo,United Kingdom of Great Britain and Northern Ireland,Beverages,40.20,17.70
+http://www.forbes.com/companies/abbott-laboratories/,Abbott Laboratories,United States of America,Pharmaceuticals,43,21.80
+http://www.forbes.com/companies/gas-natural-fenosa/,Gas Natural Fenosa,Spain,Natural Gas Utilities,61.90,33.10
+http://www.forbes.com/companies/danske-bank/,Danske Bank,Denmark,Major Banks,596,20.80
+http://www.forbes.com/companies/aetna/,Aetna,United States of America,Managed Health Care,49.90,47.30
+http://www.forbes.com/companies/sony/,Sony,Japan,Consumer Electronics,148.90,78.20
+http://www.forbes.com/companies/aegon/,Aegon,Netherlands,Diversified Insurance,473,40.20
+http://www.forbes.com/companies/ericsson/,Ericsson,Sweden,Communications Equipment,41.90,34.90
+http://www.forbes.com/companies/posco/,Posco,Korea (Republic of),Iron & Steel,80,56.50
+http://www.forbes.com/companies/east-japan-railway/,East Japan Railway,Japan,Railroads,68.80,27.70
+http://www.forbes.com/companies/brookfield-asset-management/,Brookfield Asset Management,Canada,Real Estate,112.70,20.80
+http://www.forbes.com/companies/altria-group/,Altria Group,United States of America,Tobacco,34.90,17.70
+http://www.forbes.com/companies/blackrock/,BlackRock,United States of America,Investment Services,220.60,10.40
+http://www.forbes.com/companies/exelon/,Exelon,United States,Electric Utilities,79.90,24.60
+http://www.forbes.com/companies/danone/,Danone,France,Food Processing,,28.30
+http://www.forbes.com/companies/archer-daniels-midland/,Archer Daniels Midland,United States of America,Food Processing,43.80,
+http://www.forbes.com/companies/mckesson/,McKesson,United States of America,Pharmaceuticals,36.50,130.10
+http://www.forbes.com/companies/heineken-holding/,Heineken Holding,Netherlands,Beverages,45.90,25.50
+http://www.forbes.com/companies/panasonic/,Panasonic,United States,Consumer Electronics,52.10,77.30
+http://www.forbes.com/companies/hess/,Hess,United States of America,Oil & Gas Operations,42.80,22.20
+http://www.forbes.com/companies/peoples-insurance-company/,People's Insurance Company,China,Property & Casualty Insurance,114.90,42.30
+http://www.forbes.com/companies/shinhan-financial-group/,Shinhan Financial Group,Korea (Republic of),Investment Services,295,19.60
+http://www.forbes.com/companies/ebay/,eBay,United States of America,Internet & Catalog Retail,41.50,16
+http://www.forbes.com/companies/natixis/,Natixis,France,Major Banks,,21.60
+http://www.forbes.com/companies/time-warner-cable/,Time Warner Cable,United States of America,Broadcasting & Cable,48.30,22.10
+http://www.forbes.com/companies/general-dynamics/,General Dynamics,United States of America,Aerospace & Defense,35.40,31.20
+http://www.forbes.com/companies/abbvie/,AbbVie,United States of America,Pharmaceuticals,29.20,18.80
+http://www.forbes.com/companies/medtronic/,Medtronic,United States of America,Medical Equipment & Supplies,37.20,
+http://www.forbes.com/companies/exor/,EXOR,Italy,Investment Services,170.70,143.70
+http://www.forbes.com/companies/bristol-myers-squibb/,Bristol-Myers Squibb,United States of America,Pharmaceuticals,38.60,16.40
+http://www.forbes.com/companies/kia-motors/,KIA Motors,Korea (Republic of),Auto & Truck Manufacturers,34.30,43.50
+http://www.forbes.com/companies/seb/,SEB,Sweden,Major Banks,,11.90
+http://www.forbes.com/companies/kbc-group/,KBC Group,Belgium,Major Banks,338.80,17.20
+http://www.forbes.com/companies/fedex/,FedEx,United States of America,Air Courier,32.70,45.20
+http://www.forbes.com/companies/renault/,Renault,France,Auto & Truck Manufacturers,103.30,54.30
+http://www.forbes.com/companies/vtb-bank/,VTB Bank,Russian Federation,Regional Banks,262,
+http://www.forbes.com/companies/sumitomo-corp/,Sumitomo Corp,Japan,Trading Companies,81.10,33.20
+http://www.forbes.com/companies/cnp-assurances/,CNP Assurances,France,Diversified Insurance,455.10,36.20
+http://www.forbes.com/companies/msad-insurance/,MS&AD Insurance,Japan,Property & Casualty Insurance,160.80,45.80
+http://www.forbes.com/companies/hyundai-mobis/,Hyundai Mobis,Korea (Republic of),Auto & Truck Parts,32.60,31.20
+http://www.forbes.com/companies/halliburton/,Halliburton,United States of America,Oil Services & Equipment,29.20,29.40
+http://www.forbes.com/companies/danaher/,Danaher,United States of America,Conglomerates,34.70,
+http://www.forbes.com/companies/apache/,Apache,United States of America,Oil & Gas Operations,61.60,16.50
+http://www.forbes.com/companies/sun-life-financial/,Sun Life Financial,Canada,Life & Health Insurance,184.40,17.90
+http://www.forbes.com/companies/marathon-petroleum/,Marathon Petroleum,United States,Oil & Gas Operations,28.40,93.90
+http://www.forbes.com/companies/southern-co/,Southern Co,United States of America,Electric Utilities,64.50,17.10
+http://www.forbes.com/companies/ping-an-bank/,Ping An Bank,China,Regional Banks,312.50,17.10
+http://www.forbes.com/companies/linde/,Linde,Germany,Diversified Chemicals,45.10,22.10
+http://www.forbes.com/companies/nextera-energy/,NextEra Energy,United States,Electric Utilities,69.30,14.60
+http://www.forbes.com/companies/saint-gobain/,Saint-Gobain,France,Construction Materials,63,55.50
+http://www.forbes.com/companies/canadian-natural-resources/,Canadian Natural Resources,Canada,Oil & Gas Operations,50.40,15.70
+http://www.forbes.com/companies/transneft/,Transneft,Russian Federation,Oil Services & Equipment,65.90,23.70
+http://www.forbes.com/companies/visa/,Visa,United States of America,Consumer Financial Services,,12.10
+http://www.forbes.com/companies/rolls-royce-holdings/,Rolls-Royce Holdings,United Kingdom of Great Britain and Northern Ireland,Aerospace & Defense,38.20,24.20
+http://www.forbes.com/companies/jx-holdings/,JX Holdings,Japan,Oil & Gas Operations,76.30,124.60
+http://www.forbes.com/companies/imperial-tobacco-group/,Imperial Tobacco Group,United Kingdom,Tobacco,46,22.80
+http://www.forbes.com/companies/woolworths/,Very.co.uk,Australia,Food Retail,21.70,58.30
+http://www.forbes.com/companies/bridgestone/,Bridgestone,Japan,Auto & Truck Parts,34,36.50
+http://www.forbes.com/companies/cigna/,Cigna,United States of America,Managed Health Care,55.50,32.40
+http://www.forbes.com/companies/standard-bank-group/,Standard Bank Group,South Africa,Major Banks,161.40,16.40
+http://www.forbes.com/companies/dbs-group/,DBS Group,Singapore,Major Banks,318.40,9.40
+http://www.forbes.com/companies/svenska-handelsbanken/,Svenska Handelsbanken,Sweden,Major Banks,387.70,10.10
+http://www.forbes.com/companies/bce/,BCE,Canada,Telecommunications services,42.70,19.80
+http://www.forbes.com/companies/centrica/,Centrica,United Kingdom of Great Britain and Northern Ireland,Natural Gas Utilities,38.80,
+http://www.forbes.com/companies/national-oilwell-varco/,National Oilwell Varco,United States of America,Oil Services & Equipment,34.80,22.90
+http://www.forbes.com/companies/air-liquide/,Air Liquide,France,Specialized Chemicals,34.60,20.20
+http://www.forbes.com/companies/teva-pharmaceutical/,Teva Pharmaceutical Inds,Israel,Pharmaceuticals,47.50,20.30
+http://www.forbes.com/companies/old-mutual/,Old Mutual,United Kingdom of Great Britain and Northern Ireland,Investment Services,229.30,31
+http://www.forbes.com/companies/philips/,Philips,Netherlands,Conglomerates,36.60,31
+http://www.forbes.com/companies/swedbank/,Swedbank,Sweden,Major Banks,283.50,10.70
+http://www.forbes.com/companies/oversea-chinese-banking/,Oversea-Chinese Banking,Singapore,Regional Banks,268.10,11.10
+http://www.forbes.com/companies/eaton/,Eaton,Ireland,Other Industrial Equipment,35.50,22
+http://www.forbes.com/companies/directv/,Directv,United States of America,Broadcasting & Cable,21.90,31.80
+http://www.forbes.com/companies/dai-ichi-life-insurance/,Dai-ichi Life Insurance,Japan,Life & Health Insurance,356.30,58.10
+http://www.forbes.com/companies/marubeni/,Marubeni,Japan,Trading Companies,68.40,66
+http://www.forbes.com/companies/fresenius/,Fresenius,Germany,Medical Equipment & Supplies,45.10,27
+http://www.forbes.com/companies/icici-bank/,ICICI Bank,India,Regional Banks,124.20,13.30
+http://www.forbes.com/companies/china-vanke/,China Vanke,China,Real Estate,79.20,22
+http://www.forbes.com/companies/china-communications-construction/,China Communications Construction,China,Construction Services,85.60,52.80
+http://www.forbes.com/companies/state-street/,State Street,United States of America,Investment Services,243.30,9.70
+http://www.forbes.com/companies/central-japan-railway/,Central Japan Railway,Japan,Railroads,50.60,16.70
+http://www.forbes.com/companies/kroger/,Kroger,United States,Food Retail,29.30,98.50
+http://www.forbes.com/companies/johnson-controls/,Johnson Controls,United States of America,Auto & Truck Parts,30.80,43.20
+http://www.forbes.com/companies/china-railway-construction/,China Railway Construction,China,Construction Services,87.50,89.90
+http://www.forbes.com/companies/henkel/,Henkel,Germany,,26.70,21.70
+http://www.forbes.com/companies/inditex/,Inditex,Spain,Apparel/Footwear Retail,18.60,22.20
+http://www.forbes.com/companies/emerson-electric/,Emerson Electric,United States of America,Electrical Equipment,,24.70
+http://www.forbes.com/companies/husky-energy/,Husky Energy,Canada,Oil & Gas Operations,35.60,22.30
+http://www.forbes.com/companies/wilmar-international/,Wilmar International,Singapore,Food Processing,46.60,
+http://www.forbes.com/companies/teliasonera/,Teliasonera,Sweden,Telecommunications services,39.40,15.60
+http://www.forbes.com/companies/dominion-resources/,Dominion Resources,United States of America,Electric Utilities,50.10,13.20
+http://www.forbes.com/companies/bbt/,BB&T,United States of America,Regional Banks,184.50,10.60
+http://www.forbes.com/companies/china-railway-group/,China Railway Group,Hong Kong,Construction Services,102.30,85.90
+http://www.forbes.com/companies/sasol/,Sasol,South Africa,Diversified Chemicals,24.50,20.10
+http://www.forbes.com/companies/nike/,NIKE,United States of America,Apparel/Accessories,17.80,27
+http://www.forbes.com/companies/kinder-morgan/,Kinder Morgan,United States of America,Oil Services & Equipment,75.20,14.10
+http://www.forbes.com/companies/singtel/,SingTel,Singapore,Telecommunications services,,13.70
+http://www.forbes.com/companies/caixabank/,CaixaBank,Spain,Regional Banks,,15.90
+http://www.forbes.com/companies/omv-group/,OMV Group,Austria,Oil & Gas Operations,43.80,56.30
+http://www.forbes.com/companies/maybank/,Maybank,Malaysia,Regional Banks,171.10,9.70
+http://www.forbes.com/companies/holcim/,Holcim,Switzerland,Construction Materials,42.70,21.30
+http://www.forbes.com/companies/reckitt-benckiser-group/,Reckitt Benckiser Group,United Kingdom of Great Britain and Northern Ireland,Household/Personal Care,25.10,
+http://www.forbes.com/companies/telenor/,Telenor,Norway,Telecommunications services,30.60,17.70
+http://www.forbes.com/companies/eog-resources/,EOG Resources,United States of America,Oil & Gas Operations,30.60,14.50
+http://www.forbes.com/companies/tata-motors/,Tata Motors,India,Auto & Truck Manufacturers,32.40,34.50
+http://www.forbes.com/companies/power-corp-of-canada/,Power Corp of Canada,Canada,Life & Health Insurance,319.90,31.70
+http://www.forbes.com/companies/monsanto/,Monsanto,United States of America,Specialized Chemicals,,15.40
+http://www.forbes.com/companies/raytheon/,Raytheon,United States of America,Aerospace & Defense,26,23.70
+http://www.forbes.com/companies/sse/,SSE,United Kingdom of Great Britain and Northern Ireland,Electric Utilities,31.10,47.50
+http://www.forbes.com/companies/mitsubishi-heavy-industries/,Mitsubishi Heavy Industries,Japan,Heavy Equipment,41.90,31.80
+http://www.forbes.com/companies/chubb/,Chubb,United States of America,Property & Casualty Insurance,52.70,13.90
+http://www.forbes.com/companies/accenture/,Accenture,Ireland,Computer Services,16.40,30.60
+http://www.forbes.com/companies/mitsubishi-electric/,Mitsubishi Electric,Japan,Electrical Equipment,32.50,38.80
+http://www.forbes.com/companies/american-electric/,American Electric,United States of America,Electric Utilities,,15.30
+http://www.forbes.com/companies/hca-holdings/,HCA Holdings,United States of America,Healthcare Services,28.80,34.20
+http://www.forbes.com/companies/standard-life/,Standard Life,United Kingdom of Great Britain and Northern Ireland,Life & Health Insurance,295.50,32.20
+http://www.forbes.com/companies/enbridge/,Enbridge,Canada,Oil Services & Equipment,,32.20
+http://www.forbes.com/companies/northrop-grumman/,Northrop Grumman,United States of America,Aerospace & Defense,26.40,24.70
+http://www.forbes.com/companies/wpp/,WPP,United Kingdom of Great Britain and Northern Ireland,Advertising,41.40,17.20
+http://www.forbes.com/companies/kraft-foods-group/,Kraft Foods Group,United States of America,Food Processing,23.10,18.30
+http://www.forbes.com/companies/takeda-pharmaceutical/,Takeda Pharmaceutical,Japan,Pharmaceuticals,42.10,17
+http://www.forbes.com/companies/discover-financial-services/,Discover Financial Services,United States of America,Consumer Financial Services,79.60,9.20
+http://www.forbes.com/companies/edp-energias-de-portugal/,EDP-Energias de Portugal,Portugal,Electric Utilities,58.80,21.40
+http://www.forbes.com/companies/safran/,Safran,France,Aerospace & Defense,33,19.50
+http://www.forbes.com/companies/volvo-group/,Volvo Group,Sweden,Heavy Equipment,53.70,41.80
+http://www.forbes.com/companies/investor/,Investor,Sweden,Investment Services,41.60,9.50
+http://www.forbes.com/companies/sumitomo-mitsui-trust/,Sumitomo Mitsui Trust,Japan,Major Banks,400.60,11.20
+http://www.forbes.com/companies/fannie-mae/,Fannie Mae,United States of America,Investment Services,"3,270.10",122.90
+http://www.forbes.com/companies/samsung-life-insurance/,Samsung Life Insurance,,Life & Health Insurance,182.80,21.80
+http://www.forbes.com/companies/las-vegas-sands/,Las Vegas Sands,United States of America,Casinos & Gaming,22.70,13.80
+http://www.forbes.com/companies/baxter-international/,Baxter International,United States of America,Medical Equipment & Supplies,25.90,15.30
+http://www.forbes.com/companies/michelin-group/,Michelin Group,France,Auto & Truck Parts,28.50,26.90
+http://www.forbes.com/companies/anadarko-petroleum/,Anadarko Petroleum,United States of America,Oil & Gas Operations,55.80,14.90
+http://www.forbes.com/companies/sun-hung-kai-properties/,Sun Hung Kai Properties,Hong Kong,Real Estate,69.50,7.10
+http://www.forbes.com/companies/ameriprise-financial/,Ameriprise Financial,United States of America,Investment Services,144.60,11.20
+http://www.forbes.com/companies/international-paper/,International Paper,United States of America,Paper & Paper Products,31.50,29.10
+http://www.forbes.com/companies/gilead-sciences/,Gilead Sciences,United States of America,Biotechs,22.50,11.20
+http://www.forbes.com/companies/huaxia-bank/,Huaxia Bank,China,Regional Banks,253.50,12.90
+http://www.forbes.com/companies/kimberly-clark/,Kimberly-Clark,United States of America,Household/Personal Care,18.90,21.20
+http://www.forbes.com/companies/united-overseas-bank/,United Overseas Bank,Singapore,Regional Banks,225.10,7
+http://www.forbes.com/companies/cbs/,CBS,United States,Broadcasting & Cable,26.40,15.30
+http://www.forbes.com/companies/toshiba/,Toshiba,Japan,Electronics,61.60,65
+http://www.forbes.com/companies/kb-financial-group/,KB Financial Group,Korea (Republic of),Investment Services,,15.80
+http://www.forbes.com/companies/richemont/,Richemont,Switzerland,Specialty Stores,21.10,13.60
+http://www.forbes.com/companies/merck/,Merck,United States,Pharmaceuticals,28.70,14.70
+http://www.forbes.com/companies/femsa/,Femsa,Mexico,,,20
+http://www.forbes.com/companies/marathon-oil/,Marathon Oil,United States,Oil & Gas Operations,35.80,14.80
+http://www.forbes.com/companies/carnival/,Carnival,United States,Hotels & Motels,40.10,15.50
+http://www.forbes.com/companies/mapfre/,Mapfre Inc.,Spain,Diversified Insurance,74.10,27.30
+http://www.forbes.com/companies/freddie-mac/,Freddie Mac,United States of America,Investment Services,"1,981.80",62.20
+http://www.forbes.com/companies/mtn-group/,MTN Group,South Africa,Telecommunications services,21.70,14.10
+http://www.forbes.com/companies/general-mills/,General Mills,United States of America,Food Processing,22.90,
+http://www.forbes.com/companies/viacom/,Viacom,United States,Broadcasting & Cable,22.80,13.70
+http://www.forbes.com/companies/lafarge/,LafargeHolcim,France,Construction Materials,51.10,20.20
+http://www.forbes.com/companies/grupo-acs/,Grupo ACS,Spain,Construction Services,54.80,50.90
+http://www.forbes.com/companies/thermo-fisher-scientific/,Thermo Fisher Scientific,United States of America,Precision Healthcare Equipment,31.90,13.10
+http://www.forbes.com/companies/sistema/,Sistema,Russian Federation,Telecommunications services,44.40,35.50
+http://www.forbes.com/companies/baker-hughes/,Baker Hughes,United States of America,Oil Services & Equipment,27.90,22.40
+http://www.forbes.com/companies/automatic-data/,Automatic Data,United States of America,Business & Personal Services,38.30,11.70
+http://www.forbes.com/companies/canadian-national-railway/,Canadian National Railway,Canada,Railroads,28.70,10.30
+http://www.forbes.com/companies/orix/,Orix,United States,Consumer Financial Services,82.50,12
+http://www.forbes.com/companies/talanx/,Talanx,,Diversified Insurance,174,36.70
+http://www.forbes.com/companies/transcanada/,TransCanada,Canada,Oil Services & Equipment,53.30,8.50
+http://www.forbes.com/companies/lloyds-banking-group/,Lloyds Banking Group,United Kingdom of Great Britain and Northern Ireland,,"1,402.90",58.60
+http://www.forbes.com/companies/isbank/,Isbank,Turkey,Regional Banks,114.30,14.60
+http://www.forbes.com/companies/saudi-telecom/,Saudi Telecom,Saudi Arabia,Telecommunications services,23.30,12.20
+http://www.forbes.com/companies/csx/,CSX,United States of America,Railroads,31.80,12
+http://www.forbes.com/companies/norfolk-southern/,Norfolk Southern,United States,Railroads,32.90,11.20
+http://www.forbes.com/companies/lincoln-national/,Lincoln National,United States of America,Life & Health Insurance,239,12.20
+http://www.forbes.com/companies/macys/,Macy's,United States,Department Stores,21.60,27.90
+http://www.forbes.com/companies/pernod-ricard/,Pernod Ricard,France,Beverages,38.30,10.90
+http://www.forbes.com/companies/novo-nordisk/,Novo Nordisk,Denmark,Pharmaceuticals,13,14.90
+http://www.forbes.com/companies/cathay-financial/,Cathay Financial,"Taiwan, Province of China",Life & Health Insurance,199.30,11
+http://www.forbes.com/companies/huaneng-power-international/,Huaneng Power International,China,Electric Utilities,43.10,
+http://www.forbes.com/companies/royal-ahold/,Royal Ahold,Netherlands,Food Retail,20.90,43.40
+http://www.forbes.com/companies/suntrust-banks/,SunTrust Banks,United States of America,Regional Banks,175.30,8.30
+http://www.forbes.com/companies/nksj-holdings/,NKSJ Holdings,Japan,Property & Casualty Insurance,90.40,30.10
+http://www.forbes.com/companies/gdf-suez/,GDF SUEZ,,Electric Utilities,219.90,118.60
+http://www.forbes.com/companies/glencore-international/,Glencore International,Switzerland,Diversified Metals & Mining,154.90,232.60
+http://www.forbes.com/companies/qatar-national-bank/,Qatar National Bank,Qatar,Regional Banks,121.80,5.40
+http://www.forbes.com/companies/sampo/,Sampo,Finland,Diversified Insurance,44.30,8.70
+http://www.forbes.com/companies/magna-international/,Magna International,Canada,Auto & Truck Parts,18,34.80
+http://www.forbes.com/companies/komatsu/,Komatsu,Japan,Heavy Equipment,,19.70
+http://www.forbes.com/companies/fubon-financial/,Fubon Financial,"Taiwan, Province of China",Investment Services,149.10,12.50
+http://www.forbes.com/companies/inpex/,Inpex,Japan,Oil & Gas Operations,37.70,13.60
+http://www.forbes.com/companies/pge/,PG&E,United States of America,Electric Utilities,57.30,15.60
+http://www.forbes.com/companies/garanti-bank/,Garanti Bank,Turkey,Regional Banks,101.30,9.50
+http://www.forbes.com/companies/illinois-tool-works/,Illinois Tool Works,United States of America,Other Industrial Equipment,20,15.40
+http://www.forbes.com/companies/indian-oil/,Indian Oil,India,Oil & Gas Operations,43.70,74.60
+http://www.forbes.com/companies/mitsui-fudosan/,Mitsui Fudosan,Japan,Real Estate,43,15.30
+http://www.forbes.com/companies/humana/,Humana,United States of America,Managed Health Care,21.30,41.30
+http://www.forbes.com/companies/fuji-heavy-industries/,Fuji Heavy Industries,Japan,Auto & Truck Manufacturers,17,23.10
+http://www.forbes.com/companies/syngenta/,Syngenta,Switzerland,Specialized Chemicals,20.20,14.70
+http://www.forbes.com/companies/hdfc-bank/,HDFC Bank,India,Regional Banks,75,7.90
+http://www.forbes.com/companies/texas-instruments/,Texas Instruments,United States of America,Semiconductors,18.90,12.20
+http://www.forbes.com/companies/colgate-palmolive/,Colgate-Palmolive,United States of America,Household/Personal Care,13.90,17.40
+http://www.forbes.com/companies/ntpc/,NTPC,India,Electric Utilities,35.50,12.30
+http://www.forbes.com/companies/royal-bank-of-scotland/,Royal Bank of Scotland,United Kingdom of Great Britain and Northern Ireland,Major Banks,"1,702.40",38.30
+http://www.forbes.com/companies/tencent-holdings/,Tencent Holdings,China,Computer Services,17.70,9.80
+http://www.forbes.com/companies/swisscom/,Swisscom,Switzerland,Telecommunications services,23,12.30
+http://www.forbes.com/companies/coal-india/,Coal India,India,Diversified Metals & Mining,18.40,12.60
+http://www.forbes.com/companies/bank-of-beijing/,Bank of Beijing,China,Regional Banks,197.20,9.80
+http://www.forbes.com/companies/ppl/,PPL,United States of America,Electric Utilities,46.30,11.90
+http://www.forbes.com/companies/amp/,AMP,Australia,Investment Services,119.20,19.40
+http://www.forbes.com/companies/macquarie-group/,Macquarie Group,Australia,Investment Services,144.60,
+http://www.forbes.com/companies/prudential-financial/,Prudential Financial,United States,Life & Health Insurance,731.80,48.70
+http://www.forbes.com/companies/heidelbergcement/,HeidelbergCement,Germany,Construction Materials,37,
+http://www.forbes.com/companies/unicredit-group/,UniCredit Group,Serbia,Major Banks,"1,165.50",32.80
+http://www.forbes.com/companies/suzuki-motor/,Suzuki Motor,Japan,Auto & Truck Manufacturers,26.40,
+http://www.forbes.com/companies/praxair/,Praxair,United States of America,Specialized Chemicals,20.30,11.90
+http://www.forbes.com/companies/edison-international/,Edison International,United States,Electric Utilities,46.60,12.60
+http://www.forbes.com/companies/sk-hynix/,SK Hynix,Korea (Republic of),Semiconductors,19.80,12.90
+http://www.forbes.com/companies/ppg-industries/,PPG Industries,United States,Diversified Chemicals,15.90,15.10
+http://www.forbes.com/companies/jfe-holdings/,JFE Holdings,Japan,Iron & Steel,40.10,36.10
+http://www.forbes.com/companies/vale/,Vale,Brazil,Iron & Steel,123.70,47.60
+http://www.forbes.com/companies/tenaga-nasional/,Tenaga Nasional,Malaysia,Electric Utilities,31.30,12
+http://www.forbes.com/companies/resona-holdings/,Resona Holdings,Japan,Regional Banks,420.30,7.90
+http://www.forbes.com/companies/toyota-industries/,Toyota Industries,Japan,Auto & Truck Parts,38.10,
+http://www.forbes.com/companies/daiwa-securities/,Daiwa Securities,Japan,,199.30,6.80
+http://www.forbes.com/companies/fifth-third-bancorp/,Fifth Third Bancorp,United States of America,Regional Banks,131.50,6.20
+http://www.forbes.com/companies/united-continental-holdings/,United Continental Holdings,United States,Airline,36.80,38.30
+http://www.forbes.com/companies/hm/,H&M,Sweden,Apparel/Footwear Retail,10.30,20.30
+http://www.forbes.com/companies/koc-holding/,Koç Holding,Turkey,Conglomerates,27.40,34.70

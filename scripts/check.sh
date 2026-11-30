@@ -30,8 +30,10 @@ Usage: scripts/check.sh [part ...]
            TM_E2E_EXTRA_COMPOSE: more Compose override files, separated by spaces.
            TM_E2E_ONLY: only the Playwright tests that match these words (file names or --grep options).
            TM_E2E_NO_BUILD=1: start the images that are already built.
-           TM_E2E_SYSTEM_ARGS: what pytest runs in the API system tests (default tests/system).
-           TM_JOBS_ENABLED (default true): the app must report that value; with jobs off, the queue and shared-volume checks are skipped.
+           TM_E2E_SYSTEM_ARGS: what pytest runs in the API system tests (default: -m "not jev" tests/system).
+           TM_JOBS_ENABLED (default true): the app must report that value; with jobs off, the queue and shared-volume checks
+           and the job-flow extras are skipped. The extras, which run after the Playwright tests (not when TM_E2E_SYSTEM_ARGS
+           holds -m jev): the 3-chunk job must have left a matching/merge.json, then the restart tests (the app runs two workers).
 EOF
 }
 
@@ -74,6 +76,37 @@ check_worker_image() {
     docker run --rm --memory 10g \
         -v "$ROOT/containers/worker/tests/fixtures":/fixtures:ro -v "$ROOT/data/raw":/data/raw:ro \
         "$image" tm-worker smoke --fixtures /fixtures >&2
+}
+
+# Only a job of several chunks runs matching's merge stage, which writes matching/merge.json; the system tests start
+# exactly one such job (450 rows at TM_CHUNK_ROWS=200). The API container shares /e2e with the workers.
+check_merge_json() {
+    local found
+    found="$(docker compose exec -T api sh -c 'for f in /e2e/jobs/*/matching/merge.json; do [ -s "$f" ] || exit 1; echo "$f"; done' | tr -d '\r')" || {
+        echo "No non-empty /e2e/jobs/*/matching/merge.json: the 3-chunk job did not run the merge stage" >&2
+        return 1
+    }
+    echo "e2e: merge.json found: $found" >&2
+}
+
+# One phase of the restart tests: its own pytest call, so the stack can be restarted between phases (the tests skip
+# without TM_RESTART_PHASE). Phase 1 makes a finished job, 2 checks it after Redis restarted and starts a slow job,
+# 3 checks that the job lost with the workers is failed as worker_lost and that Retry succeeds.
+run_restart_phase() {
+    local phase="$1" project="$2"
+    containers/api/docker-shell.sh bash -c "TM_SYSTEM_API_URL=http://$project-api:9000 TM_RESTART_PHASE=$phase \
+        pytest -q tests/system -k restart_phase$phase --junitxml=system-report-restart$phase.xml" >&2
+}
+
+check_restarts() {
+    local project="$1"
+    run_restart_phase 1 "$project" || return 1
+    echo "e2e: restarting redis" >&2
+    docker compose restart redis >&2 || return 1
+    run_restart_phase 2 "$project" || return 1
+    echo "e2e: restarting the workers while a slow job runs" >&2
+    docker compose restart worker >&2 || return 1
+    run_restart_phase 3 "$project"
 }
 
 # System tests on the real app (API, nginx with the built frontend, queue, worker): the API's pytest system tests call
@@ -139,6 +172,16 @@ check_e2e() {
         done
     fi
     if [ "$status" -eq 0 ] && [ "$jobs_on" = true ]; then
+        # Two workers, so two jobs run at once. Each registers with the queue, which /api/capabilities counts.
+        scripts/app.sh workers 2 >&2 || status=$?
+        local tries=0
+        while [ "$status" -eq 0 ] && ! curl -fsS "http://localhost:$web_port/api/capabilities" 2>/dev/null | grep -q '"workers":2'; do
+            tries=$((tries + 1))
+            if [ "$tries" -ge 30 ]; then echo "/api/capabilities did not report 2 workers within a minute" >&2; status=1; break; fi
+            sleep 2
+        done
+    fi
+    if [ "$status" -eq 0 ] && [ "$jobs_on" = true ]; then
         # The API and the worker share /e2e (both run as the same user): each writes a file the other reads.
         if ! { docker compose exec -T api sh -c 'echo from-api > /e2e/probe-api' &&
             docker compose exec -T worker sh -c 'echo from-worker > /e2e/probe-worker' &&
@@ -148,6 +191,14 @@ check_e2e() {
             status=1
         fi
     fi
+    # TM_E2E_SYSTEM_ARGS is split into words on purpose (test paths or pytest options, and quotes in it are kept).
+    local system_args="${TM_E2E_SYSTEM_ARGS:-}"
+    if [ -z "$system_args" ]; then system_args='-m "not jev" tests/system'; fi
+    # The merge.json check and the restart tests belong to the baseline pass, not to a pass that selects only Jev tests.
+    local job_extras=false
+    if [ "$jobs_on" = true ]; then
+        case " $system_args " in *" -m jev "*) ;; *) job_extras=true ;; esac
+    fi
     if [ "$status" -eq 0 ]; then
         # API system tests first (containers/api/tests/system, the course tutorial's pattern): pytest in the API's dev
         # shell calls the running API over HTTP. The shell is on the dev network, so the API joins it for this.
@@ -156,9 +207,8 @@ check_e2e() {
             docker network connect trustmerge-dev "$project-api" >&2 || status=$?
         fi
         if [ "$status" -eq 0 ]; then
-            # TM_E2E_SYSTEM_ARGS is split into words on purpose: test paths or pytest options.
             containers/api/docker-shell.sh bash -c "TM_SYSTEM_API_URL=http://$project-api:9000 \
-                pytest -q ${TM_E2E_SYSTEM_ARGS:-tests/system} --junitxml=system-report.xml" >&2 || status=$?
+                pytest -q $system_args --junitxml=system-report.xml" >&2 || status=$?
         fi
     fi
     if [ "$status" -eq 0 ]; then
@@ -180,6 +230,8 @@ check_e2e() {
                 cp -r test-results playwright-report /src/ 2>/dev/null || true
                 exit "$rc"' >&2 || status=$?
     fi
+    if [ "$status" -eq 0 ] && [ "$job_extras" = true ]; then check_merge_json || status=$?; fi
+    if [ "$status" -eq 0 ] && [ "$job_extras" = true ]; then check_restarts "$project" || status=$?; fi
     if [ "$status" -ne 0 ]; then docker compose logs api frontend worker redis >&2 || true; fi
     return "$status"
 }

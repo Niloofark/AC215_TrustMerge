@@ -1,6 +1,7 @@
 # Added to docker-compose.yml by `scripts/check.sh e2e` (through COMPOSE_FILE).
 # The API writes reviewer decisions to an empty in-memory folder, so data/reviews is untouched.
 # The API and the worker share the e2e-data volume for jobs; the worker reads the small benchmark copy, with test hooks on.
+# TM_CHUNK_ROWS=200 (the smallest allowed) makes the 450-row upload run as 3 chunks.
 services:
   api:
     environment:
@@ -18,6 +19,7 @@ services:
       TM_MODEL_STORE: /e2e/matching-models
       TM_BASELINE_DATA_DIR: /fixtures/baseline_small/data
       TM_BASELINE_MAPPING: /fixtures/baseline_small/schema_mapping.csv
+      TM_CHUNK_ROWS: "200"
       TM_TEST_HOOKS: "1"
       TM_TEST_SLOW_SOURCE: slow_me
       TM_TEST_DELAY_S: "15"
