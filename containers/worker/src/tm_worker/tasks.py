@@ -405,10 +405,13 @@ def reduce_body(ctx: Ctx, job_id: str, prog: Progress) -> None:
     try:
         publish.rename_into(staged, settings.app_runs_dir, run_id)
     except Exception:
-        abort_publish(ctx, job_id, run_id)
-        raise
-    if not succeed_job(ctx, job_id, run_id):
+        if not publish.already_published(staged, settings.app_runs_dir, run_id, source):
+            abort_publish(ctx, job_id, run_id)
+            raise
+        log.warning("job %s: run %s was already published by another worker; adopting it", job_id, run_id)
+    succeeded = succeed_job(ctx, job_id, run_id)
+    if not succeeded:
         log.warning("job %s failed while its run %s was being published", job_id, run_id)
-    else:
-        publish.clear_marker(job)
     publish.cleanup_job(job, settings.model_store, source)
+    if succeeded:
+        publish.clear_marker(job)  # last, so a crash during cleanup is finished by reconcile

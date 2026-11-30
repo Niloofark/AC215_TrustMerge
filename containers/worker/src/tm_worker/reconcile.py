@@ -33,7 +33,7 @@ def next_steps(ctx: Ctx, job_id: str, record: dict[str, str], now: datetime) -> 
     if record.get("state") == "queued":
         if age_s(record.get("created_at"), now) <= QUEUED_GRACE_S:
             return []
-        return ["submit-local"] if local.has_submission_artifacts(ctx, job_id) else ["prepare"]
+        return ["submit-local"] if local.is_submitting(ctx, job_id) else ["prepare"]
     if record.get("state") != "running":
         return []
     if record.get("stage") == "publishing":

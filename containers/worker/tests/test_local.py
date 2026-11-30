@@ -176,3 +176,17 @@ def test_reconcile_removes_a_partial_submit_only_after_its_uploader_is_dead(worl
         "failed",
         "worker_lost",
     )
+
+
+def test_reconcile_waits_for_a_live_submit_lease_before_the_temp_folder_exists(world):
+    job_id = world.make_job(enqueue=False, age_s=300)  # queued, and no .tmp folder yet
+    world.redis.set(lease_key(job_id, "submit-local"), "live", ex=30)
+    with Ctx(load_settings()) as ctx:
+        reconciler = Reconciler(ctx)
+        assert reconciler.run_pass() == [] and reconciler.run_pass() == []
+        assert world.record(job_id)["state"] == "queued"
+        world.redis.delete(lease_key(job_id, "submit-local"))  # the uploader died
+        assert reconciler.run_pass() == []
+        assert reconciler.run_pass() == [job_id]
+    record = world.record(job_id)
+    assert (record["state"], record["error_code"]) == ("failed", "worker_lost")

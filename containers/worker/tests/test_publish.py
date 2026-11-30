@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from tm_worker import publish, tasks
+from tm_worker import publish, state, tasks
 from tm_worker.reconcile import Reconciler
 from tm_worker.settings import load_settings
 from tm_worker.stages import StepFailed
@@ -28,6 +28,24 @@ def make_run(folder: Path, **meta: object) -> Path:
         (folder / name).write_text("x")
     (folder / "run.json").write_text(json.dumps({"method": "Fusion tuned", "added_source": "acme", **meta}))
     return folder
+
+
+def stage_publish(world, *, chunk_copy: bool = False) -> tuple[str, str]:
+    """A running job at the publish step, its run staged and marker written, as a dead worker leaves it."""
+    job_id = world.make_job(rows=5, enqueue=False)
+    source = world.record(job_id)["source_name"]
+    run_id = run_id_for(world, job_id)
+    world.redis.hset(
+        f"tm:job:{job_id}", mapping={"state": "running", "stage": "publishing", "chunks_total": "1"}
+    )
+    world.redis.sadd(f"tm:job:{job_id}:ok", "0")
+    job = world.jobs / job_id
+    (job / "staging").mkdir()
+    make_run(job / "staging" / run_id, run_id=run_id, added_source=source)
+    publish.write_marker(job, run_id, source)
+    if chunk_copy:
+        (job / "chunks" / "000" / "normalized").mkdir(parents=True)
+    return job_id, run_id
 
 
 class TestChecks:
@@ -239,21 +257,7 @@ class TestRename:
         monkeypatch.setattr(tasks, "succeed_job", real)
 
     def test_two_reconcilers_cannot_abort_the_same_publish_recovery(self, world):
-        job_id = world.make_job(rows=5, enqueue=False)
-        record = world.record(job_id)
-        run_id = run_id_for(world, job_id)
-        world.redis.hset(
-            f"tm:job:{job_id}",
-            mapping={"state": "running", "stage": "publishing", "chunks_total": "1"},
-        )
-        world.redis.sadd(f"tm:job:{job_id}:ok", "0")
-        (world.jobs / job_id / "staging").mkdir()
-        make_run(
-            world.jobs / job_id / "staging" / run_id,
-            run_id=run_id,
-            added_source=record["source_name"],
-        )
-        publish.write_marker(world.jobs / job_id, run_id, record["source_name"])
+        job_id, _run_id = stage_publish(world)
         assert world.redis.exists(publish_key(job_id)) == 0
         reconcilers = []
         contexts = []
@@ -282,7 +286,7 @@ class TestRename:
         assert world.record(job_id)["state"] == "succeeded"
         assert "error_code" not in world.record(job_id)
 
-    def test_reconcile_finishes_cleanup_after_success_was_written(self, world, monkeypatch):
+    def test_reconcile_clears_the_marker_a_crash_left_after_cleanup(self, world, monkeypatch):
         job_id = world.make_job(rows=5)
         real_clear = publish.clear_marker
         monkeypatch.setattr(
@@ -292,12 +296,141 @@ class TestRename:
         job = world.jobs / job_id
         assert world.record(job_id)["state"] == "succeeded"
         assert (job / publish.MARKER).is_file()
-        assert list(job.glob("chunks/*/normalized"))
+        assert not list(job.glob("chunks/*/normalized"))  # cleanup ran first
         monkeypatch.setattr(publish, "clear_marker", real_clear)
         with Ctx(load_settings()) as ctx:
             assert Reconciler(ctx).run_pass() == []
         assert not (job / publish.MARKER).exists()
-        assert not list(job.glob("chunks/*/normalized"))
+
+    @pytest.mark.parametrize("pause", ["before_the_check", "right_before_the_rename"])
+    def test_a_recoverer_whose_lock_expired_changes_nothing_while_another_one_publishes(
+        self, world, monkeypatch, pause
+    ):
+        job_id, run_id = stage_publish(world)
+        lock_key = state.publish_recovery_key(job_id)
+        b_renamed, a_done = threading.Event(), threading.Event()
+        calls, results, paused = [], [], []
+        real_check, real_succeed = publish.check_run, state.succeed_job
+        real_rename = publish.rename_into
+
+        def run_b():
+            with Ctx(load_settings()) as ctx_b:
+                results.append(publish.recover_commit(ctx_b, job_id, world.record(job_id)))
+
+        def spy_rename(*args):
+            calls.append((threading.current_thread().name, "rename_into"))
+            return real_rename(*args)
+
+        def spy_succeed(*args):
+            calls.append((threading.current_thread().name, "succeed_job"))
+            if threading.current_thread().name == "B":
+                b_renamed.set()  # B has renamed the run, and stops just before it writes success
+                a_done.wait(10)
+            return real_succeed(*args)
+
+        def pause_a(*args):
+            if threading.current_thread().name != "MainThread" or paused:
+                return real_check(*args)
+            paused.append(1)
+            if pause == "right_before_the_rename":
+                real_check(*args)
+            world.redis.delete(lock_key)  # A's lock expires while A is paused
+            thread_b.start()
+            assert b_renamed.wait(10)
+            if pause == "before_the_check":
+                real_check(*args)  # the files are gone: this raises, and A turns to abort
+
+        thread_b = threading.Thread(target=run_b, name="B")
+        monkeypatch.setattr(publish, "check_run", pause_a)
+        monkeypatch.setattr(publish, "rename_into", spy_rename)
+        monkeypatch.setattr(state, "succeed_job", spy_succeed)
+        with Ctx(load_settings()) as ctx_a:
+            a_result = publish.recover_commit(ctx_a, job_id, world.record(job_id))
+        a_done.set()
+        thread_b.join(10)
+        assert a_result is False and results == [True]
+        assert [name for who, name in calls if who == "MainThread"] == []  # A never renamed or wrote success
+        record = world.record(job_id)
+        assert (record["state"], record["run_id"]) == ("succeeded", run_id)
+        assert "error_code" not in record
+        assert world.redis.exists(publish_key(job_id)) == 0
+        assert sorted(p.name for p in (world.app_runs / run_id).iterdir()) == sorted(publish.REQUIRED_FILES)
+        assert not (world.jobs / job_id / "staging" / run_id).exists()
+
+    def test_a_rename_loser_that_finds_the_run_published_adopts_it(self, world, monkeypatch):
+        job_id, run_id = stage_publish(world)
+        real_check, moved = publish.check_run, []
+
+        def other_worker_renames_after_the_check(staged, *args):
+            real_check(staged, *args)
+            if staged.parent.name == "staging" and not moved:
+                moved.append(1)
+                world.app_runs.mkdir(exist_ok=True)
+                os.rename(staged, world.app_runs / run_id)  # the live reduce worker got there first
+
+        monkeypatch.setattr(publish, "check_run", other_worker_renames_after_the_check)
+        with Ctx(load_settings()) as ctx:
+            assert publish.recover_commit(ctx, job_id, world.record(job_id)) is True
+        record = world.record(job_id)
+        assert (record["state"], record["run_id"]) == ("succeeded", run_id)
+        assert "error_code" not in record and not (world.jobs / job_id / publish.MARKER).exists()
+        assert (world.app_runs / run_id / "fused.csv").is_file()
+
+    def test_the_reduce_adopts_a_run_another_worker_already_published(self, world, monkeypatch):
+        real = publish.rename_into
+
+        def other_worker_wins(staged, app_runs, run_id):
+            real(staged, app_runs, run_id)  # the recoverer's rename
+            return real(staged, app_runs, run_id)  # ours: the staging folder is gone
+
+        monkeypatch.setattr(publish, "rename_into", other_worker_wins)
+        job_id = world.make_job(rows=5)
+        world.work()
+        record = world.record(job_id)
+        assert (record["state"], record["run_id"]) == ("succeeded", run_id_for(world, job_id))
+        assert "error_code" not in record
+        assert (world.app_runs / run_id_for(world, job_id) / "fused.csv").is_file()
+        assert not (world.jobs / job_id / publish.MARKER).exists()
+
+    def test_the_marker_stays_until_the_live_workers_cleanup_is_done(self, world, monkeypatch):
+        job_id = world.make_job(rows=5)
+        real_cleanup, crashed = publish.cleanup_job, []
+
+        def crash_once(*args):
+            if not crashed:
+                crashed.append(1)
+                raise ConnectionError("worker stopped during cleanup")
+            return real_cleanup(*args)
+
+        monkeypatch.setattr(publish, "cleanup_job", crash_once)
+        world.work()
+        job = world.jobs / job_id
+        assert world.record(job_id)["state"] == "succeeded"
+        assert (job / publish.MARKER).is_file() and list(job.glob("chunks/*/normalized"))
+        with Ctx(load_settings()) as ctx:
+            assert Reconciler(ctx).run_pass() == []
+        assert not (job / publish.MARKER).exists() and not list(job.glob("chunks/*/normalized"))
+
+    def test_the_marker_stays_until_a_recoverers_cleanup_is_done(self, world, monkeypatch):
+        job_id, _run_id = stage_publish(world, chunk_copy=True)
+        job = world.jobs / job_id
+        real_cleanup, crashed = publish.cleanup_job, []
+
+        def crash_once(*args):
+            if not crashed:
+                crashed.append(1)
+                raise ConnectionError("reconciler stopped during cleanup")
+            return real_cleanup(*args)
+
+        monkeypatch.setattr(publish, "cleanup_job", crash_once)
+        with Ctx(load_settings()) as ctx:
+            with pytest.raises(ConnectionError):
+                publish.recover_commit(ctx, job_id, world.record(job_id))
+            assert world.record(job_id)["state"] == "succeeded"
+            assert (job / publish.MARKER).is_file() and (job / "chunks" / "000" / "normalized").is_dir()
+            assert world.redis.exists(state.publish_recovery_key(job_id)) == 0  # the lock was let go
+            assert publish.recover_commit(ctx, job_id, world.record(job_id)) is True
+        assert not (job / publish.MARKER).exists() and not (job / "chunks" / "000" / "normalized").exists()
 
     def test_reconcile_fails_a_reserved_publish_with_no_marker(self, world):
         job_id = world.make_job(rows=5, enqueue=False)
@@ -361,6 +494,18 @@ class TestCleanup:
         (tmp_path / "store").mkdir()
         publish.cleanup_job(job, tmp_path / "store", "acme")
         assert (victim / "keep.txt").exists()
+
+    def test_running_it_twice_is_harmless(self, tmp_path):
+        job = tmp_path / "job"
+        (job / "chunks" / "000" / "normalized").mkdir(parents=True)
+        (job / "chunks" / "000" / "matching").mkdir()
+        (job / "chunks" / "000" / "matching" / "score.json").write_text(
+            json.dumps({"model_store": {"pairs": {"acme__forbes": {"key": "abc0"}}}})
+        )
+        (tmp_path / "store" / "acme__forbes" / "abc0").mkdir(parents=True)
+        for _ in range(2):
+            publish.cleanup_job(job, tmp_path / "store", "acme")
+        assert not list(job.glob("chunks/*/normalized")) and not list((tmp_path / "store").glob("*"))
 
     def test_a_missing_or_broken_score_json_is_skipped(self, tmp_path):
         job = tmp_path / "job"

@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from .settings import Settings
-from .state import JOBS_KEY, Ctx, Lease, fail_job, job_key, utc_now
+from .state import JOBS_KEY, Ctx, Lease, fail_job, job_key, lease_key, utc_now
 from .tasks import enqueue_prepare, rq_id
 
 READY_MARKER = ".submit-local-ready"
@@ -135,3 +135,8 @@ def recover_submission(ctx: Ctx, job_id: str, record: dict[str, str], now: datet
 def has_submission_artifacts(ctx: Ctx, job_id: str) -> bool:
     jobs = ctx.settings.jobs_dir
     return (jobs / f".tmp-{job_id}").exists() or (jobs / job_id / READY_MARKER).is_file()
+
+
+def is_submitting(ctx: Ctx, job_id: str) -> bool:
+    """A local submission is under way: its lease is live, or it left a temp folder or a ready marker."""
+    return bool(ctx.redis.exists(lease_key(job_id, "submit-local"))) or has_submission_artifacts(ctx, job_id)

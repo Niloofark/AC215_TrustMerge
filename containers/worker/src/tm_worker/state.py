@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import secrets
 import socket
 import threading
 from datetime import UTC, datetime
@@ -175,15 +176,28 @@ redis.call('DEL', KEYS[2])
 return 1
 """
 
-# End a reserved publish as a failure. ARGV: run_id, code, stage, message, time.
+# End a reserved publish as a failure. ARGV: run_id, code, stage, message, time, lock token.
+# A token ('' = none) must still own the lock in KEYS[3]: a recoverer that lost it cannot abort.
 ABORT_PUBLISH_LUA = """
 local key = KEYS[1]
+if ARGV[6] ~= '' and redis.call('GET', KEYS[3]) ~= ARGV[6] then return 0 end
 if redis.call('GET', KEYS[2]) ~= ARGV[1] then return 0 end
 if redis.call('HGET', key, 'state') ~= 'running' then return 0 end
 redis.call('HSET', key, 'state', 'failed', 'error_code', ARGV[2], 'stage', ARGV[3],
            'error_message', ARGV[4], 'finished_at', ARGV[5])
 redis.call('DEL', KEYS[2])
 return 1
+"""
+
+
+# Renew or release a lock only while its token is still the one in the key. ARGV: token, new life (s).
+RENEW_LOCK_LUA = """
+if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
+return redis.call('EXPIRE', KEYS[1], ARGV[2])
+"""
+RELEASE_LOCK_LUA = """
+if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
+return redis.call('DEL', KEYS[1])
 """
 
 
@@ -226,9 +240,13 @@ def reserve_publish(ctx: Ctx, job_id: str, run_id: str) -> bool:
     return ctx.redis.eval(RESERVE_PUBLISH_LUA, 2, job_key(job_id), publish_key(job_id), run_id) == 1
 
 
-def abort_publish(ctx: Ctx, job_id: str, run_id: str, code: str = "publish_failed") -> bool:
-    args = (run_id, code, "publishing", ERROR_MESSAGES[code], utc_now())
-    return ctx.redis.eval(ABORT_PUBLISH_LUA, 2, job_key(job_id), publish_key(job_id), *args) == 1
+def abort_publish(
+    ctx: Ctx, job_id: str, run_id: str, code: str = "publish_failed", lock: RecoveryLock | None = None
+) -> bool:
+    """Fail a reserved publish. With a `lock`, only while it still owns the recovery lock."""
+    args = (run_id, code, "publishing", ERROR_MESSAGES[code], utc_now(), lock.token if lock else "")
+    keys = (job_key(job_id), publish_key(job_id), publish_recovery_key(job_id))
+    return ctx.redis.eval(ABORT_PUBLISH_LUA, 3, *keys, *args) == 1
 
 
 # ---- chunk entries ----------------------------------------------------------------------------------------
@@ -285,29 +303,79 @@ class Lease:
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
 
-    def _set(self) -> None:
+    def _take(self) -> bool:
         self.ctx.redis.set(self.key, worker_name(), ex=LEASE_TTL_S)
+        return True
+
+    def _renew_once(self) -> None:
+        self._take()
 
     def _renew(self) -> None:
         while not self._stop.wait(LEASE_RENEW_S):
             try:
-                self._set()
+                self._renew_once()
             except RedisError as exc:  # keep going: Redis may be restarting
                 log.warning("lease %s: could not renew: %s", self.step, type(exc).__name__)
 
-    def __enter__(self) -> Lease:
-        self._set()
+    def _drop(self) -> None:
+        self.ctx.redis.delete(self.key)
+
+    def acquire(self) -> bool:
+        """Take the key and start renewing it. False if it could not be taken."""
+        if not self._take():
+            return False
         self._thread = threading.Thread(target=self._renew, name=f"lease-{self.step}", daemon=True)
         self._thread.start()
+        return True
+
+    def release(self) -> None:
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join(timeout=5)
+        try:
+            self._drop()
+        except RedisError:
+            log.warning("lease %s: could not release it", self.step)
+
+    def __enter__(self) -> Lease:
+        self.acquire()
         return self
 
     def __exit__(
         self, exc_type: type[BaseException] | None, exc: BaseException | None, tb: TracebackType | None
     ) -> None:
-        self._stop.set()
-        if self._thread is not None:
-            self._thread.join(timeout=5)
-        try:
-            self.ctx.redis.delete(self.key)
-        except RedisError:
-            log.warning("lease %s: could not release it", self.step)
+        self.release()
+
+
+class LockBusy(Exception):
+    """Another owner holds the lock."""
+
+
+class RecoveryLock(Lease):
+    """The publish-recovery lock: one owner, renewed while it works; renew and release check the token."""
+
+    def __init__(self, ctx: Ctx, job_id: str):
+        super().__init__(ctx, job_id, "publish-recovery")
+        self.key = publish_recovery_key(job_id)
+        self.token = secrets.token_hex(16)
+        self.lost = False
+
+    def _take(self) -> bool:
+        return bool(self.ctx.redis.set(self.key, self.token, nx=True, ex=LEASE_TTL_S))
+
+    def _renew_once(self) -> None:
+        if self.ctx.redis.eval(RENEW_LOCK_LUA, 1, self.key, self.token, LEASE_TTL_S) != 1:
+            self.lost = True  # it expired and may belong to another owner now
+            self._stop.set()
+
+    def _drop(self) -> None:
+        self.ctx.redis.eval(RELEASE_LOCK_LUA, 1, self.key, self.token)
+
+    def held(self) -> bool:
+        """True while this owner still holds the lock. Check right before a change that cannot be undone."""
+        return not self.lost and self.ctx.redis.get(self.key) == self.token
+
+    def __enter__(self) -> RecoveryLock:
+        if not self.acquire():
+            raise LockBusy(self.key)
+        return self

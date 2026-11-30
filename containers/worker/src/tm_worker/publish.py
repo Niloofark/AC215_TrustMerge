@@ -6,7 +6,6 @@ import json
 import logging
 import os
 import re
-import secrets
 import shutil
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -14,7 +13,7 @@ from typing import TYPE_CHECKING
 from .stages import StepFailed
 
 if TYPE_CHECKING:
-    from .state import Ctx
+    from .state import Ctx, RecoveryLock
 
 log = logging.getLogger("tm_worker.publish")
 
@@ -99,31 +98,42 @@ def has_pending_commit(ctx: Ctx, job_id: str, record: dict[str, str]) -> bool:
     )
 
 
+def already_published(staged: Path, app_runs: Path, run_id: str, source: str) -> bool:
+    """True if the run is already in the app's folder and valid, and its staging copy is gone."""
+    published = app_runs / run_id
+    if staged.exists() or not published.is_dir():
+        return False
+    try:
+        check_run(published, run_id, source)
+    except StepFailed:
+        return False
+    return True
+
+
 def recover_commit(ctx: Ctx, job_id: str, record: dict[str, str]) -> bool:
     """Finish a marked publish after the reduce worker stopped."""
-    from .state import (
-        abort_publish,
-        fail_job,
-        job_key,
-        publish_key,
-        publish_recovery_key,
-        reserve_publish,
-        succeed_job,
-    )
+    from .state import LockBusy, RecoveryLock, publish_key
 
     job = ctx.settings.jobs_dir / job_id
     state = record.get("state")
-    reserved = ctx.redis.get(publish_key(job_id))
     if state not in {"running", "succeeded"}:
         return False
     if state == "succeeded" and not (job / MARKER).is_file():
         return False
-    if state == "running" and not ((job / MARKER).is_file() or reserved):
+    if state == "running" and not ((job / MARKER).is_file() or ctx.redis.get(publish_key(job_id))):
         return False
-    token = secrets.token_hex(16)
-    lock = publish_recovery_key(job_id)
-    if not ctx.redis.set(lock, token, nx=True, ex=300):
+    try:
+        with RecoveryLock(ctx, job_id) as lock:
+            return finish_commit(ctx, job_id, lock)
+    except LockBusy:
         return False
+
+
+def finish_commit(ctx: Ctx, job_id: str, lock: RecoveryLock) -> bool:
+    """The work of `recover_commit`, done while `lock` is held."""
+    from .state import abort_publish, fail_job, job_key, publish_key, reserve_publish, succeed_job
+
+    job = ctx.settings.jobs_dir / job_id
     try:
         record = ctx.redis.hgetall(job_key(job_id))
         run_id, source = read_marker(job)
@@ -132,8 +142,7 @@ def recover_commit(ctx: Ctx, job_id: str, record: dict[str, str]) -> bool:
         if record.get("state") == "succeeded":
             if record.get("run_id") != run_id:
                 return False
-            published = ctx.settings.app_runs_dir / run_id
-            check_run(published, run_id, source)
+            check_run(ctx.settings.app_runs_dir / run_id, run_id, source)
             cleanup_job(job, ctx.settings.model_store, source)
             clear_marker(job)
             return True
@@ -145,30 +154,27 @@ def recover_commit(ctx: Ctx, job_id: str, record: dict[str, str]) -> bool:
         published = ctx.settings.app_runs_dir / run_id
         if staged.is_dir() and not published.exists():
             check_run(staged, run_id, source)
-            rename_into(staged, ctx.settings.app_runs_dir, run_id)
+            if not lock.held():
+                return False  # another recoverer owns the publish now
+            try:
+                rename_into(staged, ctx.settings.app_runs_dir, run_id)
+            except StepFailed:
+                if not already_published(staged, ctx.settings.app_runs_dir, run_id, source):
+                    raise
         elif published.is_dir() and not staged.exists():
             check_run(published, run_id, source)
         else:
             raise StepFailed("publish_failed", PUBLISH_STAGE, "publish folders are missing or ambiguous")
         if not succeed_job(ctx, job_id, run_id):
             return False
-        clear_marker(job)
         cleanup_job(job, ctx.settings.model_store, source)
+        clear_marker(job)
         return True
     except StepFailed:
         reserved = ctx.redis.get(publish_key(job_id))
         if reserved:
-            abort_publish(ctx, job_id, reserved)
-        else:
-            fail_job(ctx, job_id, "publish_failed", PUBLISH_STAGE)
-        return True
-    finally:
-        ctx.redis.eval(
-            "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end return 0",
-            1,
-            lock,
-            token,
-        )
+            return abort_publish(ctx, job_id, reserved, lock=lock)
+        return fail_job(ctx, job_id, "publish_failed", PUBLISH_STAGE)
 
 
 def cleanup_job(job: Path, model_store: Path, source: str) -> None:

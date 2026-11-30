@@ -141,6 +141,21 @@ class TestGuardedWrites:
         assert (record["state"], record["stage"], record["run_id"]) == ("succeeded", "done", "r1")
         assert state.succeed_job(ctx, job_id, "r2") is False
 
+    def test_an_abort_with_a_stale_lock_token_changes_nothing(self, world, ctx):
+        job_id = world.make_job(enqueue=False)
+        mark_running(world, job_id)
+        assert state.reserve_publish(ctx, job_id, "r1")
+        stale, owner = state.RecoveryLock(ctx, job_id), state.RecoveryLock(ctx, job_id)
+        world.redis.set(state.publish_recovery_key(job_id), owner.token, ex=30)  # stale lost it to owner
+        assert state.abort_publish(ctx, job_id, "r1", lock=stale) is False
+        assert world.record(job_id)["state"] == "running"
+        assert world.redis.get(state.publish_key(job_id)) == b"r1"
+        assert state.abort_publish(ctx, job_id, "r1", lock=owner) is True
+        assert (world.record(job_id)["state"], world.record(job_id)["error_code"]) == (
+            "failed",
+            "publish_failed",
+        )
+
     def test_is_running_needs_the_state_and_no_error(self, world, ctx):
         job_id = world.make_job(enqueue=False)
         assert state.is_running(ctx, job_id) is False
@@ -224,6 +239,41 @@ class TestLease:
 
         ctx.redis.delete = dead
         lease.__exit__(None, None, None)
+
+
+class TestRecoveryLock:
+    def test_one_owner_at_a_time_and_only_the_owner_frees_it(self, world, ctx):
+        first, second = state.RecoveryLock(ctx, "j1"), state.RecoveryLock(ctx, "j1")
+        with first:
+            assert first.held()
+            with pytest.raises(state.LockBusy), second:
+                pass
+            assert first.held() and world.redis.get("tm:job:j1:publish-recovery") == first.token.encode()
+        assert world.redis.exists("tm:job:j1:publish-recovery") == 0
+        with second:
+            assert second.held()
+
+    def test_it_is_renewed_while_the_owner_works(self, world, ctx, monkeypatch):
+        monkeypatch.setattr(state, "LEASE_TTL_S", 2)
+        monkeypatch.setattr(state, "LEASE_RENEW_S", 0.2)
+        with state.RecoveryLock(ctx, "j1") as lock:
+            time.sleep(2.6)  # longer than the 2 s life: only renewing keeps it
+            assert lock.held()
+
+    def test_an_owner_whose_lock_expired_cannot_renew_or_free_the_next_owners(self, world, ctx, monkeypatch):
+        monkeypatch.setattr(state, "LEASE_RENEW_S", 0.05)
+        old, new = state.RecoveryLock(ctx, "j1"), state.RecoveryLock(ctx, "j1")
+        old.acquire()
+        world.redis.delete("tm:job:j1:publish-recovery")  # the old owner's life ran out
+        assert not old.held()
+        assert new.acquire()
+        deadline = time.monotonic() + 5
+        while not old.lost and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert old.lost and not old.held()  # its renewing noticed, and stopped
+        old.release()
+        assert new.held() and world.redis.get("tm:job:j1:publish-recovery") == new.token.encode()
+        new.release()
 
 
 def test_threads_asking_for_one_claim_get_it_once(world, ctx):
