@@ -1342,7 +1342,7 @@ class Chunk(NamedTuple):
 
     folder: Path
     score: dict[str, Any]  # score.json
-    upload_ids: list[str]
+    records: pd.DataFrame  # normalized/<added>.csv: the upload records of this chunk
     bench: pd.DataFrame  # pairs.csv rows between benchmark records
     upload: pd.DataFrame  # pairs.csv rows with an upload record
     jev: pd.DataFrame | None  # jev_pairs.csv, if the chunk has one
@@ -1364,6 +1364,17 @@ def name_pairs(pairs: pd.DataFrame, source: pd.Series, allowed: set[str], path: 
             f"{path}: {bad.sum()} pairs have an unknown record or a pair of sources not in {sorted(allowed)}"
         )
     return pairs.assign(pair=names)
+
+
+def check_upload_side(rows: pd.DataFrame, source: pd.Series, added: str, ids: set[str], path: Path) -> None:
+    """Every pair names only upload records of its own chunk."""
+    left = rows["record_id_l"]
+    upload_side = left.where(left.map(source) == added, rows["record_id_r"])
+    foreign = upload_side[~upload_side.isin(ids)]
+    if len(foreign):
+        raise MergeError(
+            f"{path}: {len(foreign)} pairs name {added} records not in this chunk, such as {foreign.iloc[0]}"
+        )
 
 
 def load_chunk(
@@ -1389,28 +1400,32 @@ def load_chunk(
             f"--cutoff {args.cutoff} is below the {score['cutoff']} that {folder} was scored at: "
             f"run `python cli.py all --cutoff {args.cutoff}` on the chunk first"
         )
-    upload = pd.read_csv(
-        chunk_file(folder, f"normalized/{added}.csv"), dtype=str, keep_default_na=False, usecols=["record_id"]
-    )
+    upload_path = chunk_file(folder, f"normalized/{added}.csv")
+    if recorded.get(f"{added}.csv") != sha256(upload_path):
+        raise MergeError(f"{upload_path} is not the {added}.csv that {folder} was matched on")
+    upload = pd.read_csv(upload_path, dtype=str, keep_default_na=False)
+    ids = set(upload["record_id"])
     everything = {f"{a}__{b}" for a, b in source_pairs(raw)}
     with_upload = {f"{a}__{b}" for a, b in source_pairs(raw) if added in (a, b)}
     path = chunk_file(folder, "matching/pairs.csv")
     pairs = name_pairs(read_pairs(path, PAIR_COLUMNS), source, everything, path)
     is_upload = pairs["pair"].isin(with_upload)
+    check_upload_side(pairs[is_upload], source, added, ids, path)
     jev = None
     if (folder / "matching/jev_pairs.csv").is_file():
         path = folder / "matching/jev_pairs.csv"
         jev = name_pairs(read_pairs(path, PAIR_COLUMNS), source, with_upload, path)
-    return Chunk(folder, score, upload["record_id"].tolist(), pairs[~is_upload], pairs[is_upload], jev)
+        check_upload_side(jev, source, added, ids, path)
+    return Chunk(folder, score, upload, pairs[~is_upload], pairs[is_upload], jev)
 
 
 def check_chunks(chunks: list[Chunk], raw: dict[str, pd.DataFrame], added: str) -> int:
     """Check the chunks fit together; returns how many benchmark pairs score differently, beyond the tolerance."""
-    counts = Counter(i for c in chunks for i in c.upload_ids)
+    counts = Counter(i for c in chunks for i in c.records["record_id"])
     overlap = sorted(i for i, n in counts.items() if n > 1)
     if overlap:
         raise MergeError(
-            f"{len(overlap)} {added} record IDs are in more than one chunk, such as {overlap[0]}"
+            f"{len(overlap)} {added} record IDs appear more than once across the chunks, such as {overlap[0]}"
         )
     upload = set(raw[added]["record_id"])
     if set(counts) != upload:
@@ -1418,6 +1433,12 @@ def check_chunks(chunks: list[Chunk], raw: dict[str, pd.DataFrame], added: str) 
             f"the chunks hold {len(set(counts) - upload)} records that are not in {added}.csv and miss "
             f"{len(upload - set(counts))} of its {len(upload)}"
         )
+    # The chunks were matched on the upload as it is now: the same values, not only the same IDs
+    whole = raw[added].sort_values("record_id").reset_index(drop=True)
+    for chunk in chunks:
+        mine = chunk.records.sort_values("record_id").reset_index(drop=True)
+        if not mine.equals(whole[whole["record_id"].isin(mine["record_id"])].reset_index(drop=True)):
+            raise MergeError(f"the {added} records in {chunk.folder} are not those of the whole {added}.csv")
     if len({c.jev is None for c in chunks}) > 1:
         raise MergeError("jev_pairs.csv is in some chunks and not in others")
     # Each chunk scored the benchmark pairs itself: the same pairs, scores may differ in the last digit
@@ -1542,11 +1563,12 @@ def run_merge(
         ", with Jev" if jev_run else "",
     )
 
-    # Step 5: each link keeps its chunk's mode and cutoff. Benchmark pairs come from the first chunk only
+    # Step 5: each link keeps its chunk's mode and cutoff. Benchmark pairs come from the first chunk only.
+    # In a Jev run Jev decides the upload's links: its Splink pairs go to pairs.csv and make none
     parts: dict[str, list[pd.DataFrame]] = {}
     jev_parts: dict[str, list[pd.DataFrame]] = {}
     for i, chunk in enumerate(chunks):
-        scored = [chunk.bench, chunk.upload] if i == 0 else [chunk.upload]
+        scored = ([chunk.bench] if i == 0 else []) + ([] if jev_run else [chunk.upload])
         for name, rows in stack(scored, [*PAIR_COLUMNS, "pair"]).groupby("pair"):
             mode = pair_mode(chunk.score, name)
             if mode != "skipped":
@@ -1594,7 +1616,8 @@ def run_merge(
         name = f"{a}__{b}"
         # A pair with the upload has every chunk's say; a benchmark pair the first chunk's
         m = pair_metrics(args, chunks if added in (a, b) else chunks[:1], name)
-        if m["mode"] != "skipped":
+        # Splink makes no links with the upload in a Jev run: the `jev` block below counts them
+        if m["mode"] != "skipped" and not (jev_run and added in (a, b)):
             m["links_after_one_to_one"] = int((links["pair"] == name).sum())
             key = "borrowed_links_dropped" if m["mode"] == "borrowed" else "links_dropped_same_source"
             m[key] = dropped.get(name, 0)

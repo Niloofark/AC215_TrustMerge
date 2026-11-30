@@ -295,7 +295,11 @@ def test_a_chunk_with_other_benchmark_data_exits_2(
 @pytest.mark.parametrize(
     ("second", "whole", "message"),
     [
-        (["upload:2", "upload:3"], None, "1 upload record IDs are in more than one chunk, such as upload:2"),
+        (
+            ["upload:2", "upload:3"],
+            None,
+            "1 upload record IDs appear more than once across the chunks, such as upload:2",
+        ),
         (["upload:3"], ["upload:1", "upload:2", "upload:3", "upload:4"], "miss 1 of its 4"),
     ],
 )
@@ -316,44 +320,101 @@ def test_upload_records_that_do_not_split_cleanly_exit_2(
     assert_exit_2(job, capsys, message)
 
 
-def test_jev_links_come_after_splink_links_and_pairs_keep_splinks_probabilities(
+def test_an_upload_changed_since_the_chunks_ran_exits_2(
+    tmp_path: Path, schema: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    job = competing_job(tmp_path, schema)
+    whole = job.normalized / "upload.csv"
+    whole.write_text(whole.read_text().replace("Alpha Industries Group", "Alpha Industries Inc"))
+    assert_exit_2(job, capsys, f"the upload records in {job.chunks[0]} are not those of the whole upload.csv")
+
+
+def test_a_chunk_whose_upload_file_is_not_the_one_it_was_matched_on_exits_2(
+    tmp_path: Path, schema: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    job = competing_job(tmp_path, schema)
+    edited = job.chunks[1] / "normalized" / "upload.csv"
+    edited.write_text(edited.read_text().replace("Beta Holdings Group", "Beta Holdings Inc"))
+    assert_exit_2(job, capsys, f"{edited} is not the upload.csv that {job.chunks[1]} was matched on")
+
+
+@pytest.mark.parametrize("file", ["pairs.csv", "jev_pairs.csv"])
+def test_a_pair_that_names_another_chunks_upload_record_exits_2(
+    file: str, tmp_path: Path, schema: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    rows = [("d1", "upload:2", 0.9)]  # upload:2 is chunk 001's
+    first = Spec(ids=["upload:1"], pairs=rows) if file == "pairs.csv" else Spec(ids=["upload:1"], jev=rows)
+    job = make_job(
+        tmp_path,
+        schema,
+        {"000": first, "001": Spec(ids=["upload:2"], jev=[] if file == "jev_pairs.csv" else None)},
+    )
+    assert_exit_2(
+        job,
+        capsys,
+        f"{job.chunks[0] / 'matching' / file}: 1 pairs name upload records not in this chunk, such as upload:2",
+    )
+
+
+def test_in_a_jev_run_jev_decides_the_upload_links_and_pairs_keep_splinks_probabilities(
     tmp_path: Path, schema: Path
 ) -> None:
     job = make_job(
         tmp_path,
         schema,
         {
-            # Splink links upload:1 to d1 at 0.6. This chunk has no Jev pairs (a header-only file)
+            # Splink links upload:1 to d1 at 0.6, but Jev scored that pair at 0.3: under 0.5, so no link
             "000": Spec(
                 ids=["upload:1"],
                 pairs=[("d1", "upload:1", 0.6)],
+                bench=[("d2", "f2", 0.8)],
                 modes={"dbpedia__upload": "borrowed"},
-                jev=[],
+                jev=[("d1", "upload:1", 0.3)],
             ),
-            # Jev likes d1 for upload:2 more (0.95) but Splink's link was there first; f1 is free; x1 is under 0.5
             "001": Spec(
-                ids=["upload:2"],
-                modes={"dbpedia__upload": "borrowed"},
-                jev=[("d1", "upload:2", 0.95), ("f1", "upload:2", 0.7), ("x1", "upload:2", 0.4)],
+                ids=["upload:2", "upload:3"],
+                # Jev has no row for upload:2 and d3, so Splink's 0.9 makes no link
+                pairs=[("d3", "upload:2", 0.9)],
+                bench=[("d2", "f2", 0.8)],
+                jev=[
+                    ("d1", "upload:2", 0.95),
+                    ("x1", "upload:2", 0.7),
+                    ("x2", "upload:2", 0.4),  # under 0.5
+                    ("d4", "upload:3", 0.9),
+                    ("f2", "upload:3", 0.7),  # would put d4 and d2 (linked to f2 by Splink) in one cluster
+                ],
             ),
         },
     )
     out = merge(job)
-    assert frozenset({"d1", "upload:1"}) in clusters(out)
-    assert frozenset({"f1", "upload:2"}) in clusters(out)
-    assert frozenset({"x1"}) in clusters(out)
-    assert (out / "pairs.csv").read_text() == "record_id_l,record_id_r,match_probability\nd1,upload:1,0.6\n"
+    found = clusters(out)
+    assert frozenset({"upload:1"}) in found  # Splink's link, which Jev scored under 0.5, is not in a cluster
+    assert frozenset({"d1", "upload:1"}) not in found
+    assert frozenset({"d1", "upload:2", "x1"}) in found
+    assert frozenset({"d3"}) in found  # Splink's link, which Jev never scored, is not in a cluster
+    assert frozenset({"d2", "f2"}) in found  # the Splink link between benchmark records stays
+    assert frozenset({"d4", "upload:3"}) in found  # Jev's f2 link to upload:3 would join d4 and d2: dropped
+    assert frozenset({"x2"}) in found
+    # pairs.csv keeps every Splink pair, linked or not, with Splink's probability
+    assert (out / "pairs.csv").read_text() == (
+        "record_id_l,record_id_r,match_probability\nd1,upload:1,0.6\nd2,f2,0.8\nd3,upload:2,0.9\n"
+    )
     assert (out / "jev_pairs.csv").read_text() == (
-        "record_id_l,record_id_r,match_probability\nd1,upload:2,0.95\nf1,upload:2,0.7\nx1,upload:2,0.4\n"
+        "record_id_l,record_id_r,match_probability\n"
+        "d1,upload:1,0.3\nd1,upload:2,0.95\nd4,upload:3,0.9\nf2,upload:3,0.7\nx1,upload:2,0.7\nx2,upload:2,0.4\n"
     )
     metrics = read(out, "metrics.json")
+    assert metrics["dbpedia__forbes"]["links_after_one_to_one"] == 1
+    for name in ("dbpedia__upload", "forbes__upload", "fullcontact__upload"):
+        assert "links_after_one_to_one" not in metrics[name]  # Splink makes no links with the upload here
     assert metrics["dbpedia__upload"]["jev"] == {
         "cutoff": 0.5,
-        "links_after_one_to_one": 1,
-        "links_dropped_same_source": 1,
+        "links_after_one_to_one": 2,
+        "links_dropped_same_source": 0,
     }
     assert metrics["forbes__upload"]["jev"]["links_after_one_to_one"] == 1
-    assert metrics["fullcontact__upload"]["jev"]["links_after_one_to_one"] == 0
+    assert metrics["forbes__upload"]["jev"]["links_dropped_same_source"] == 1
+    assert metrics["fullcontact__upload"]["jev"]["links_after_one_to_one"] == 1
 
 
 def test_a_jev_run_that_found_no_pairs_still_writes_jev_pairs_csv(tmp_path: Path, schema: Path) -> None:
@@ -402,7 +463,7 @@ def test_the_mode_is_mixed_when_chunks_score_a_pair_differently(tmp_path: Path, 
     assert [c["chunk"] for c in metrics["dbpedia__forbes"]["chunks"]] == ["000"]
 
 
-def test_each_chunks_cutoff_applies_to_its_own_links(tmp_path: Path, schema: Path) -> None:
+def test_each_chunks_mode_cutoff_applies_to_its_own_links(tmp_path: Path, schema: Path) -> None:
     # 0.2 is above the cutoff of the chunk that trained the pair (0.001) and below the one that borrowed (0.5)
     job = make_job(
         tmp_path,
