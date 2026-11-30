@@ -85,7 +85,7 @@ services:
         condition: service_completed_successfully
         required: false
 
-  # The job queue: job state and the RQ queues. It writes to its own volume and has no host port.
+  # The job queue and job state. Its own volume, no host port.
   redis:
     image: redis:7.4.2-alpine
     command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec", "--save", ""]
@@ -97,10 +97,8 @@ services:
       timeout: 3s
       retries: 10
 
-  # Takes jobs from the queue and runs the ingestion, matching and fusion tools, which are inside its image.
-  # Built from ./containers, not from its own folder, because the image holds the code of those three parts.
-  # A matching run peaks at about 8 GiB, so mem_limit is 10g. Run more than one worker only with 8 GiB each to
-  # spare: `scripts/app.sh workers N`. No container_name, so it can be scaled.
+  # Runs queued jobs with the ingestion, matching and fusion tools in its image (built from ./containers for that).
+  # A matching run peaks at about 8 GiB. No container_name, so `scripts/app.sh workers N` can scale it.
   worker:
     build:
       context: ./containers
@@ -114,7 +112,7 @@ services:
       TM_APP_RUNS_DIR: /data/app_runs
       TM_RUNS_DIR: /data/runs
       TM_MODEL_STORE: /data/matching-models
-      # Empty without a .env file, so a clean clone still starts. Jev is off unless TM_JEV_ENABLED is true.
+      # Empty without a .env file, so a clean clone starts. Jev stays off unless TM_JEV_ENABLED is true.
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       TM_JEV_ENABLED: ${TM_JEV_ENABLED:-false}
     volumes:
@@ -134,8 +132,7 @@ services:
       TM_RUNS_DIR: /data/runs
       TM_REVIEWS_DIR: /data/reviews
       TM_CORS_ORIGINS: http://localhost:3000,http://localhost:5173
-      # Jobs are on only here: the code default is off, so the deployed API keeps them off. The API does not wait
-      # for Redis; with no queue, /api/capabilities says so.
+      # Jobs are on only here (the code default is off). The API does not wait for Redis.
       TM_JOBS_ENABLED: "true"
       TM_REDIS_URL: redis://redis:6379/0
       TM_JOBS_DIR: /data/jobs

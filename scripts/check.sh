@@ -52,9 +52,7 @@ check_nginx_config() {
     return "$status"
 }
 
-# Builds the worker's runtime image (the one Compose runs, so Compose reuses it), checks that each stage tool starts in
-# it, then runs the three stages on the small fixtures with `tm-worker smoke`. The fixtures and the benchmark inputs
-# (data/raw, read-only) are mounted, as in Compose. Nothing here is removed afterwards: the image is Compose's.
+# Builds the worker image Compose runs (and keeps it), checks each stage tool starts in it, then runs `tm-worker smoke`.
 check_worker_image() {
     local image=trustmerge-worker tool
     docker build --target runtime -f containers/worker/Dockerfile -t "$image" containers >&2
@@ -73,17 +71,10 @@ check_worker_image() {
         "$image" tm-worker smoke --fixtures /fixtures >&2
 }
 
-# System tests: the real app (the API and nginx serving the built frontend, a queue and a worker), first called over
-# HTTP by the API's system tests (pytest), then driven by a browser (Playwright).
-# The app is a Compose project of its own (<COMPOSE_PROJECT_NAME or trustmerge>-e2e) on free host ports, so it can run
-# while another copy of the app does. Only one e2e run starts at a time on a machine (a lock file), because each one
-# starts a whole stack. The API writes decisions to an empty in-memory folder (containers/frontend/e2e/compose.e2e.yml):
-# an empty review log at app start (the API system tests then add one decision before Playwright runs), and
-# data/reviews is left untouched. The API and the worker share a volume for jobs there. Playwright runs in its own image,
-# the version package.json pins, on the project's network. The project and its volumes are removed whether or not the
-# tests pass. Reports go to containers/api/system-report.xml and containers/frontend/test-results/ (JUnit), and
-# containers/frontend/playwright-report/ (HTML, with traces on failure). Another copy of the app, started with
-# scripts/app.sh up, is left running.
+# System tests on the real app (API, nginx with the built frontend, queue, worker): the API's pytest system tests call
+# it over HTTP, then Playwright drives it in a browser. It is a Compose project of its own, <project>-e2e, on free host
+# ports, and only one e2e run starts at a time on a machine. The API writes decisions to an empty in-memory folder
+# (compose.e2e.yml), so data/reviews is untouched. Reports: containers/api/system-report.xml, containers/frontend/test-results/.
 check_e2e() {
     local status=0 version user_args=() project web_port extra
     version="$(sed -nE 's/.*"@playwright\/test": "([0-9.]+)".*/\1/p' containers/frontend/package.json)"

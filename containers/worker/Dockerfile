@@ -1,6 +1,5 @@
-# TrustMerge worker: takes queued jobs from Redis and runs the ingestion, matching and fusion command-line tools.
-# The build context is ./containers (Compose: dockerfile worker/Dockerfile), because the image holds the code of
-# all three tools. The worker never imports their code; it runs their command-line tools, each in its own venv.
+# TrustMerge worker: takes queued jobs from Redis and runs the ingestion, matching and fusion tools, each in its own venv.
+# The build context is ./containers (Compose: dockerfile worker/Dockerfile), because the image holds all three tools.
 FROM python:3.12-slim-bookworm AS base
 
 ENV DEBIAN_FRONTEND=noninteractive \

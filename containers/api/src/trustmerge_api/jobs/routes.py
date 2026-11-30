@@ -1,8 +1,6 @@
-"""The job routes. Stubs for now: 503 `jobs_disabled` when jobs are off, else 501 `not_implemented`.
+"""The job routes: stubs (503 `jobs_disabled` when off, else 501), and a real GET /api/capabilities.
 
-`GET /api/capabilities` is real. The routes are always registered, so the OpenAPI document never depends on
-the settings. A request of the wrong shape is a 422 from FastAPI before a route runs, so the stubs check the
-settings and the Idempotency-Key header inside the route.
+The routes are always registered, so OpenAPI never depends on the settings. A wrong shape is a 422 first.
 """
 
 from __future__ import annotations

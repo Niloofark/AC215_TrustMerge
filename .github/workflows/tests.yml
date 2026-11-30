@@ -92,9 +92,8 @@ jobs:
         with:
           persist-credentials: false
 
-      # The app runs a queue and a worker, whose image holds three Python environments, so this job builds more than a
-      # hosted runner's 14 GB of free disk can hold at once. Free disk space first, then build one image at a time and
-      # drop the build cache in between (as the Compose images job in dev-shells.yml does); the images are kept.
+      # The worker image holds three Python environments, more than 14 GB of free runner disk can build at once.
+      # So free disk space, then build one image at a time and drop the cache in between, as dev-shells.yml does.
       - name: Free disk space
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL

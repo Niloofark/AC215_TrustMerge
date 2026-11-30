@@ -23,7 +23,7 @@ log = logging.getLogger("tm_worker")
 
 QUEUES = ("tm-high", "tm-default")  # prepare and reduce first, so a finished job's reduce skips the chunks
 CAPABILITIES_KEY = "tm:capabilities"
-WORKER_TTL_S = 60  # a dead worker drops out of /api/capabilities within a minute
+WORKER_TTL_S = 60  # RQ keeps a worker's key 60 s longer, so a dead worker shows for 2 minutes at most
 
 
 def capabilities(settings: Settings, env: Mapping[str, str]) -> dict:

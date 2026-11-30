@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import textwrap
+import zlib
 from pathlib import Path
 
 import jsonschema
@@ -143,7 +144,10 @@ class TestWorker:
         queue = Queue("tm-high", connection=redis, serializer=JSONSerializer)
         queue.enqueue("tm_worker.tasks.prepare", JOB_ID, job_id=f"{JOB_ID}-prepare")
         raw = redis.hget(f"rq:job:{JOB_ID}-prepare", "data")
-        assert json.loads(raw)  # Redis holds JSON, never a pickle
+        func, _, args, _ = json.loads(
+            zlib.decompress(raw)
+        )  # RQ compresses the job; inside is JSON, not a pickle
+        assert (func, args) == ("tm_worker.tasks.prepare", [JOB_ID])
         worker = worker_main.build_worker(redis)
         assert [q.name for q in worker.queues] == ["tm-high", "tm-default"]
         worker.work(burst=True)
@@ -155,7 +159,7 @@ class TestWorker:
         worker.register_birth()
         try:
             assert [w.name for w in Worker.all(connection=redis)] == [worker.name]
-            assert 0 < redis.ttl(worker.key) <= worker_main.WORKER_TTL_S
+            assert 0 < redis.ttl(worker.key) <= worker_main.WORKER_TTL_S + 60  # RQ adds 60 s
         finally:
             worker.register_death()
 
