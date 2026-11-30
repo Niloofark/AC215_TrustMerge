@@ -376,6 +376,54 @@ class TestRename:
         assert "error_code" not in record and not (world.jobs / job_id / publish.MARKER).exists()
         assert (world.app_runs / run_id / "fused.csv").is_file()
 
+    def test_a_run_published_by_a_stale_holder_during_the_check_is_adopted_not_aborted(
+        self, world, monkeypatch
+    ):
+        job_id, run_id = stage_publish(world)
+        real_check, aborts, moved = publish.check_run, [], []
+        real_abort = state.abort_publish
+
+        def stale_holder_renames_first(staged, *args):
+            if staged.parent.name == "staging" and not moved:
+                moved.append(1)
+                world.app_runs.mkdir(exist_ok=True)
+                os.rename(staged, world.app_runs / run_id)  # published while we were about to check it
+            return real_check(staged, *args)
+
+        def spy_abort(*args, **kwargs):
+            aborts.append(args)
+            return real_abort(*args, **kwargs)
+
+        monkeypatch.setattr(publish, "check_run", stale_holder_renames_first)
+        monkeypatch.setattr(state, "abort_publish", spy_abort)
+        with Ctx(load_settings()) as ctx:
+            assert publish.recover_commit(ctx, job_id, world.record(job_id)) is True
+        record = world.record(job_id)
+        assert (record["state"], record["run_id"]) == ("succeeded", run_id)
+        assert "error_code" not in record and aborts == []
+        assert (world.app_runs / run_id / "fused.csv").is_file()
+        assert not (world.jobs / job_id / publish.MARKER).exists()
+
+    def test_a_recoverer_that_lost_its_lock_cannot_abort_a_publish_whose_check_failed(
+        self, world, monkeypatch
+    ):
+        job_id, run_id = stage_publish(world)
+        real_check, other_owner = publish.check_run, "someone-else"
+
+        def lose_the_lock_and_break_the_run(staged, *args):
+            if staged.parent.name == "staging":
+                world.redis.set(state.publish_recovery_key(job_id), other_owner, ex=30)
+                (staged / "fused.csv").unlink()  # a real failure, not a lost race
+            return real_check(staged, *args)
+
+        monkeypatch.setattr(publish, "check_run", lose_the_lock_and_break_the_run)
+        with Ctx(load_settings()) as ctx:
+            assert publish.recover_commit(ctx, job_id, world.record(job_id)) is False
+        record = world.record(job_id)
+        assert record["state"] == "running" and "error_code" not in record
+        assert world.redis.get(publish_key(job_id)).decode() == run_id  # the owner's to settle
+        assert world.redis.get(state.publish_recovery_key(job_id)).decode() == other_owner
+
     def test_the_reduce_adopts_a_run_another_worker_already_published(self, world, monkeypatch):
         real = publish.rename_into
 

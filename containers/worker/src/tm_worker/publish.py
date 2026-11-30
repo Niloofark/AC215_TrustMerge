@@ -153,14 +153,16 @@ def finish_commit(ctx: Ctx, job_id: str, lock: RecoveryLock) -> bool:
         staged = job / "staging" / run_id
         published = ctx.settings.app_runs_dir / run_id
         if staged.is_dir() and not published.exists():
-            check_run(staged, run_id, source)
-            if not lock.held():
-                return False  # another recoverer owns the publish now
             try:
+                check_run(staged, run_id, source)
+                if not lock.held():
+                    return False  # another recoverer owns the publish now
                 rename_into(staged, ctx.settings.app_runs_dir, run_id)
             except StepFailed:
                 if not already_published(staged, ctx.settings.app_runs_dir, run_id, source):
                     raise
+                if not lock.held():
+                    return False  # it published the run, and the job is its to finish
         elif published.is_dir() and not staged.exists():
             check_run(published, run_id, source)
         else:
