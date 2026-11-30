@@ -54,6 +54,28 @@ excluded).
 Fusion and evaluation coverage includes the vendored MaDI-Bench scorer (`_madi/`), which is only partly exercised
 here. The vendored files are excluded from Ruff, because they must stay byte-identical to the pinned clone.
 
+## Checks for the job worker (in progress)
+
+MS4 part F adds a worker (the process that runs a queued job) and two checks for it. They are not in the repository yet.
+This section says what they will do. If a part does not land, the README names it as cut.
+
+| Check | What it will do |
+|---|---|
+| `scripts/check.sh worker` | The worker's `uv.lock` check, Ruff, and pytest with line coverage that fails under 50% (`--cov=tm_worker`). Its tests start their own `redis-server` on a free port in a temporary folder, and replace the ingestion, matching and fusion commands with small fake scripts. They need no network and no other stack's Redis |
+| `scripts/check.sh worker-image` | Builds the worker's runtime image, runs each stage command with `--help`, then runs `tm-worker smoke`: ingestion, matching and fusion on a small committed fixture plus a 30-row upload, and checks that `fused.csv` exists. It proves that the three stages run in one image |
+
+```bash
+scripts/check.sh worker           # in progress (part F)
+scripts/check.sh worker-image     # in progress (part F)
+```
+
+The worker's tests will cover: the settings and their limits, the job and chunk formats against their JSON Schemas,
+building the mapping with no Gemini call, splitting an upload into chunks, a job's stages in order, two chunks
+finishing together queueing the merge step once, a failed chunk failing the job, a stage that outlives its timeout
+being killed, a half-written run refusing to publish, a lost worker being marked failed, and the job records
+surviving a Redis restart. System tests of the whole job flow in Compose (part J) and a Jev pass against a fake
+service (part JJ) are also in progress. Neither is described further here until it merges.
+
 ## How CI reports results
 
 The [Tests workflow](../.github/workflows/tests.yml) runs on every pull request and on every push to `main`. It has one
@@ -126,9 +148,11 @@ time). It uses the same containers as `scripts/app.sh up`, so it stops an app yo
 The API's system tests also run against an API you started yourself, e.g.
 `containers/api/docker-shell.sh bash -c "TM_SYSTEM_API_URL=http://trustmerge-api:9000 pytest tests/system"` after
 `docker network connect trustmerge-dev trustmerge-api`. Against your own app this appends a real decision: an
-`edit` to `System Test Co` by reviewer `system-test` in `data/reviews/p1_sample.jsonl`. The log is append-only, so to
-undo it either record a later decision for that cell in the review app (accept or mark unresolved; the latest one
-counts) or stop the app and delete the lines with `"reviewer": "system-test"` from that file.
+`edit` to `System Test Co` by reviewer `system-test` in `data/reviews/p1_sample.jsonl`. It edits the first cell in
+the review queue that nobody has reviewed yet (the least confident one). The log is append-only, so to override the
+value, record a later decision for that cell in the review app (accept or mark unresolved; the latest one counts).
+The cell then still counts as reviewed. To remove the decision completely, stop the app and delete the lines with
+`"reviewer": "system-test"` from that file.
 
 To run the Playwright tests against an app you started yourself, e.g. while writing a test, from
 `containers/frontend` on a computer with Node 22 (the review decisions then go to `data/reviews`):

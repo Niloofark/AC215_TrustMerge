@@ -27,6 +27,103 @@ The first call can take 10 to 15 s while Cloud Run starts instances (both servic
 
 ## Milestone 4 deliverables
 
+The [Milestone 4 page](https://harvard-iacs.github.io/2026-AC215/milestone4/) asks for the application (frontend and API) in containers, a design document, CI, tests with a coverage report, test documentation, and a team presentation. It is due on 1 December at 22:00 ET: the `milestone4` branch, and its full commit hash on Canvas. Each requirement, its status, and where to find it.
+
+**In progress** means another MS4 part is building it now (phase B: the job queue and worker; phase C: Jev). Those pieces are described as planned. The release step updates this table before we submit, and anything that did not land is named as cut under [Limitations](#limitations-of-milestone-4).
+
+| Requirement | Status | Where |
+|---|---|---|
+| Design document: UI mockups and user flows, solution architecture, technical architecture, data flow diagram, sequence diagram, API contract summary, code organization | Done. The job queue parts of it are marked in progress | [docs/design.md](docs/design.md) |
+| Frontend and API containerized with the MS2 and MS3 services, started with one command, no manual setup | Done: `scripts/app.sh up` builds and starts the API and the review app. The job queue (Redis and a worker) joins the same command when it lands (in progress) | [Run the app](#run-the-app), [Run the application](#run-the-application) |
+| Documented local URLs | Done: the app at <http://localhost:3000>, the API's docs at <http://localhost:9000/docs> | [Run the app](#run-the-app) |
+| A screenshot or demo of the frontend calling the API | Done for the review flow: the Sources, Review and Export screens with a real API. Screenshots of the new job screens are added by part J | [Screenshots](#ms4-screenshots), [Application screenshots](#application-screenshots) |
+| Loading, error and empty states in the frontend | Done on the existing pages: "Loading the review queue…", "Could not load … Check that the API is running", "Nothing is waiting for review", "No values match these filters", "No runs available". The job pages get the same three states (in progress) | `containers/frontend/src/pages/`, `containers/frontend/src/components/LoadError.tsx` |
+| CI that builds, lints and tests on every push and pull request | Done: PR #44 is merged (`9e76444`). Every pull request and every push to `main` is linted, built and tested. A `milestone4` push trigger and a manual trigger are planned | [CI](#ci), [`tests.yml`](.github/workflows/tests.yml) |
+| Unit, integration and system tests, with their results reported | Done in PR #44 (5 API system tests over HTTP and 3 Playwright tests, on top of the MS3 unit and integration tests). Job tests are in progress | [Tests](#tests), [docs/testing.md](docs/testing.md) |
+| Coverage of at least 50% for the API and backend code, in CI | Done in PR #44: every Python part fails below 50% (measured 62% to 99%). The worker is added when it lands (in progress) | [docs/testing.md](docs/testing.md#what-each-parts-tests-cover) |
+| Test documentation: the tools, and how to run the tests by hand | Done | [docs/testing.md](docs/testing.md) |
+| README with the components, setup and usage | This section and the sections below it | |
+| Presentation, with every member able to explain every part | Outline written: seven slides, a presenter for each, and a table of likely questions | [docs/ms4-presentation.md](docs/ms4-presentation.md) |
+| The `milestone4` branch and its full commit hash on Canvas | At the release step, 1 December before 22:00 ET | |
+
+### Run the app
+
+You need Docker with Compose 2.20.0 or newer, and Bash. Nothing else is installed on your computer, and no data has to be downloaded: the benchmark inputs and a 39-company sample run are in the repository. From the repository root:
+
+```bash
+scripts/app.sh up      # build and start the API and the review app
+scripts/app.sh logs    # follow the logs
+scripts/app.sh down    # stop
+```
+
+| What | Address |
+|---|---|
+| Review app | <http://localhost:3000> |
+| API documentation (Swagger) | <http://localhost:9000/docs> |
+| API health check | <http://localhost:9000/api/health> |
+| The public MS3 deployment of the same app | <https://trustmerge-app-587577989771.us-central1.run.app> ([Try it](#try-it)) |
+
+- **First build.** The first `scripts/app.sh up` builds two images (the API and the review app), which [docs/testing.md](docs/testing.md#the-system-test) puts at a few minutes. The time measured on the final `main` is recorded by the clean-clone test in the release step. The worker image (in progress) is larger and will make the first build longer.
+- **Docker memory.** Reviewing and exporting need little. Matching peaks at about 8 GiB of memory, so give Docker Desktop **12 GB or more** to run the pipeline (`scripts/pipeline.sh run`) or, when it lands, jobs started from the app. Without enough memory, matching is killed and the job fails; review and export still work.
+- **Ports.** The app listens on 127.0.0.1 only, on the fixed ports 3000 and 9000, so only one copy runs at a time. The job queue part adds `TM_API_PORT` and `TM_WEB_PORT` so copies can run side by side (in progress).
+
+### Start a run from the app (in progress)
+
+MS4 phase B. Today the Sources page previews an uploaded CSV and suggests its column mapping, but starts nothing. The job flow adds a queue so the app can run ingestion, matching and fusion on an upload, or on one typed-in company, and open the new run for review. Its design is in [docs/design.md](docs/design.md) (the [job queue](docs/design.md#what-the-job-queue-adds), the [job sequence](docs/design.md#upload-a-csv-follow-the-job-review-the-run-in-progress) and the [job endpoints](docs/design.md#job-endpoints-in-progress)). In short:
+
+- A **Redis** container keeps the job records and the queues. A **worker** container takes jobs from it with RQ (Redis Queue) and runs the three stages as separate commands.
+- An upload of up to 25 MB, 20,000 rows and 50 columns is split into chunks of 2,000 rows. Each chunk is matched as its own job. A final step merges the matches and runs fusion once. The finished run lands in `data/app_runs/`, which the API reads next to `data/runs/`.
+- The API setting `TM_JOBS_ENABLED` is off by default. Only the local Compose app turns it on, so the deployed Cloud Run API keeps jobs off.
+- A new run is named `upload-<date>-<time>-<first 8 characters of the job ID>`, so the app labels it like the runs from the Vertex AI upload pipeline.
+
+**Scale the workers** (in progress; the commands arrive with the worker, and `scripts/app.sh up` starts one worker by default):
+
+```bash
+scripts/app.sh workers 2                                       # two workers
+docker compose up -d --no-deps --scale worker=2 worker         # the same, without the script
+```
+
+Each worker's matching peaks at about 8 GiB, so run N workers only when Docker has at least N × 8 GiB + 2 GiB. On a 16 GB laptop that is one worker. Matching also uses every CPU for part of its work, so N workers are less than N times faster. The measured speed-up goes in `docs/evidence/ms4-throughput/` when the throughput demo has run.
+
+### Tests
+
+```bash
+scripts/check.sh                 # every part except e2e: lint, tests, coverage floor
+scripts/check.sh api frontend    # only these parts
+scripts/check.sh e2e             # system tests: start the app, call the API over HTTP, drive it in Chromium
+```
+
+There are 601 pytest tests and 165 Vitest tests from MS3 and earlier, plus 5 API system tests (pytest over HTTP, the course tutorial's pattern) and 3 browser tests (Playwright). Every Python part fails under 50% line coverage. The tools, what each part's tests cover, the coverage per part and a manual click-through script are in [docs/testing.md](docs/testing.md). Two more checks, `worker` and `worker-image`, arrive with the worker (in progress). Details of what MS4 adds: [Test suite: MS3 and MS4](#test-suite-ms3-and-ms4).
+
+### CI
+
+The [Tests workflow](.github/workflows/tests.yml) runs `scripts/check.sh` for each part and the system test on every pull request and on every push to `main`. The repository is private, so its runs are at <https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/tests.yml> for team members. Each run's summary page shows the tests passed, failed and skipped, and the line coverage. The JUnit and coverage reports are uploaded as artifacts. A `milestone4` push trigger and a manual trigger are planned, so the submitted commit has a run of its own. [docs/testing.md](docs/testing.md#how-ci-reports-results) explains how to read the results.
+
+### MS4 screenshots
+
+The existing screenshots of the review flow are still accurate: the UI changed by two lint fixes only (PR #44). They are in [Application screenshots](#application-screenshots).
+
+The screenshots of the new job screens need a running job flow, so part J adds them after the job flow merges. They are **pending** here, and they will go in `docs/screenshots/` with an `ms4-` prefix:
+
+| Screenshot | Shows | Added by |
+|---|---|---|
+| `ms4-new-job.png` | The New job page, with the mapping filled in from a CSV preview | Part J (the job screens are in progress) |
+| `ms4-job-running.png` | The job page mid-run: "k of N chunks matched" | Part J |
+| `ms4-job-failed.png` | A failed job with a plain message and Retry | Part J |
+| `ms4-job-run-review.png` | The Review screen on a run made from an upload | Part J |
+
+### Limitations of Milestone 4
+
+- **The job queue, the worker, chunked uploads and Jev are in progress.** Today the app reviews and exports runs that the pipeline already wrote, and previews a CSV without running it. The final README names any piece that did not land.
+- **Upload limits (planned).** 25 MB, 20,000 rows and 50 columns per upload. Each chunk trains its own Splink model for its upload pairs, so scores from different chunks come from different models. The throughput demo will count how many links differ between a one-chunk and a six-chunk run of the same file.
+- **Memory.** Matching peaks at about 8 GiB per process, so a laptop runs one worker.
+- **No link corrections.** A reviewer can accept, edit or mark a value unresolved. Splitting or moving matched records is not part of MS4.
+- **The 5% promise is not met on the current clusters** (see [The 5% promise](#the-5-promise)): runs made with the current model send every value to review.
+- **Jev is off until it is approved.** Live calls need an approved key, data rule and budget, and the endpoint is an alpha service. Until then Jev is tested only against a fake service.
+- **Jobs stay off in the cloud.** The deployed Cloud Run API keeps `TM_JOBS_ENABLED` off, so uploads from the public app are not run there. Upload runs on Vertex AI still start from the terminal ([The upload pipeline](#the-upload-pipeline)).
+- **Test-set results are proposed for MS5.** The team guide lists the first test-set accuracy-coverage results under MS4. We propose to move them to MS5, because the test set runs once, at the end ([decision 29](docs/decisions.md)). Niloofar decides.
+- **If the `milestone4` CI trigger does not land in time,** `milestone4` is cut from a commit whose `main` CI run is green, and that run is the CI evidence.
+
 ### Changes since Milestone 3
 
 - Matching saves each pair's trained Splink model (locally in `data/matching-models`, on Vertex AI in
@@ -38,6 +135,14 @@ The first call can take 10 to 15 s while Cloud Run starts instances (both servic
   (pytest over HTTP to the API, as in the course's CI tutorial, and Playwright in the browser), and the test counts and coverage on each run's summary page. Testing strategy, coverage per part and how to
   run the tests: [docs/testing.md](docs/testing.md); what MS4 adds to the MS3 tests:
   [Test suite: MS3 and MS4](#test-suite-ms3-and-ms4).
+- Documents: the application [design document](docs/design.md) with the course's seven parts (mockups and user flows,
+  solution and technical architecture, data flow, sequence diagrams, API contract, code organization), the decisions
+  22 to 30 in the [decision log](docs/decisions.md), and the [presentation outline](docs/ms4-presentation.md).
+- In progress, MS4 phase B: a job queue (Redis and RQ) with a worker, so the app can run the pipeline on an uploaded CSV
+  or one typed-in company, in chunks that several workers can share ([Start a run from the app](#start-a-run-from-the-app-in-progress)).
+  A new `merge` step in matching combines the chunks' matches.
+- In progress, MS4 phase C: Jev as a matching method and a fusion method, run only in the worker. Live calls stay off
+  until the team approves the key, the data and the budget.
 
 ## Milestone 3 deliverables
 
@@ -110,14 +215,14 @@ TrustMerge works on tables, not text or images, so the course's track for vision
 | `data/runs/<run_id>/` | Runs read by the API: fusion runs from `scripts/pipeline.sh run` and imported runs such as `p1_stored`; versioned with DVC through `data/runs.dvc` ([Data versioning](#data-versioning)) |
 | `data/reviews/<run_id>.jsonl` | Append-only reviewer decision logs, in the team's review format; ignored by Git |
 | `data/logs/<run_id>/` | Historical stage logs and timings from the earlier launcher; ignored by Git. Current `scripts/pipeline.sh run` streams stage logs to the terminal |
-| `docs/` | [Project plan](docs/plan.md), [decision log](docs/decisions.md), [team guide](docs/team_guide.md) ([PDF](docs/TrustMerge_Team_Guide.pdf)), [shared file formats](docs/shared_formats/), [evidence of the MS2 pipeline run](docs/evidence/ms2-run/README.md), the MS3 evidence ([W&B](docs/evidence/ms3-wandb), [Cloud Run](docs/evidence/ms3-cloud-run), [pipelines](docs/evidence/ms3-pipelines/README.md), [matching fallback](docs/evidence/ms3-matching-fallback/README.md)), and [Claude PR reviewer](docs/pr-reviewer.md) |
+| `docs/` | [Design document](docs/design.md), [testing](docs/testing.md), [MS4 presentation outline](docs/ms4-presentation.md), [Project plan](docs/plan.md), [decision log](docs/decisions.md), [team guide](docs/team_guide.md) ([PDF](docs/TrustMerge_Team_Guide.pdf)), [shared file formats](docs/shared_formats/), [evidence of the MS2 pipeline run](docs/evidence/ms2-run/README.md), the MS3 evidence ([W&B](docs/evidence/ms3-wandb), [Cloud Run](docs/evidence/ms3-cloud-run), [pipelines](docs/evidence/ms3-pipelines/README.md), [matching fallback](docs/evidence/ms3-matching-fallback/README.md)), and [Claude PR reviewer](docs/pr-reviewer.md) |
 | `notebooks/` | [Fusion error analysis](notebooks/fusion_error_analysis.ipynb) |
 | `AGENTS.md` | Repository instructions for coding agents, including the required PR review loop |
 | `CLAUDE.md`, `GEMINI.md` | Import the shared instructions from `AGENTS.md` for Claude Code and Gemini CLI |
 
 ## Architecture and data flow
 
-TrustMerge has two halves that share the `data/` folder: a batch pipeline that a team member runs by hand, and the review app. In both diagrams, boxes are Docker containers, cylinders are folders, the rounded box is Google's Gemini service, and the circle is the reviewer. Arrows point the way data moves; the dotted arrow is a one-time call.
+TrustMerge has two halves that share the `data/` folder: a batch pipeline that a team member runs by hand, and the review app. The [design document](docs/design.md) adds the data-flow and sequence diagrams and the planned job queue. In both diagrams, boxes are Docker containers, cylinders are folders, the rounded box is Google's Gemini service, and the circle is the reviewer. Arrows point the way data moves; the dotted arrow is a one-time call.
 
 ### Pipeline
 
@@ -230,7 +335,7 @@ scripts/app.sh logs    # follow logs
 scripts/app.sh down    # stop
 ```
 
-Open http://localhost:3000 for the app and http://localhost:9000/docs for the API. A 39-entity sample of the MaDI-Bench P1 output ships with the API, so the app works from a clean clone. `scripts/app.sh up` starts only the API and frontend; `scripts/pipeline.sh run` runs the pipeline first ([Run the whole pipeline](#run-the-whole-pipeline)).
+Open http://localhost:3000 for the app and http://localhost:9000/docs for the API. A 39-entity sample of the MaDI-Bench P1 output ships with the API, so the app works from a clean clone. `scripts/app.sh up` starts only the API and frontend; `scripts/pipeline.sh run` runs the pipeline first ([Run the whole pipeline](#run-the-whole-pipeline)). The MS4 summary of how to run, scale and test the app is in [Milestone 4 deliverables](#run-the-app).
 
 ## Call the API
 
@@ -936,6 +1041,8 @@ Every Python part runs `uv lock --check`, Ruff lint and format checks, and pytes
 | `frontend` | ESLint; unit tests; type check and production build; generated API types match `openapi.json`; `nginx -t` passes on the configuration the runtime image renders (the script builds that image under its own tag and removes it again) |
 | `compose` | `docker-compose.yml` parses with and without the batch profiles |
 | `e2e` | Not run by default. `scripts/app.sh up` with an empty review log, then the API's system tests over HTTP (`containers/api/tests/system`), then Playwright in Chromium: `/api/health` through the app, accepting a value on the `p1_sample` run, downloading the CSV with provenance; then `scripts/app.sh down` |
+
+Two more checks, `worker` and `worker-image`, arrive with the job worker (in progress, MS4 part F). [docs/testing.md](docs/testing.md#checks-for-the-job-worker-in-progress) says what they will do.
 
 CI ([Tests workflow](.github/workflows/tests.yml)) runs every part, `e2e` included, on each pull request and push to
 `main`, adds the test counts and coverage to each run's summary page, and uploads the JUnit and coverage reports.
