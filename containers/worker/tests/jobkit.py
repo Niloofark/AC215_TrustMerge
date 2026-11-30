@@ -120,7 +120,7 @@ class World:
         job = self.jobs / job_id
         write_rows(
             job / "input" / "upload.csv",
-            UPLOAD_COLUMNS + ["Extra"],
+            [*UPLOAD_COLUMNS, "Extra"],
             [[f"R{i:05d}", f"Company {i}", "Canada", "dropped"] for i in range(rows)],
         )
         spec = {

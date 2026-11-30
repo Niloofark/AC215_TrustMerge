@@ -84,14 +84,14 @@ class TestSplit:
         )
         inputs.split_chunks(norm, "acme_list", tmp_path / "job", 200)
         with (tmp_path / "job" / "chunks" / "000" / "normalized" / "acme_list.csv").open(newline="") as f:
-            assert list(csv.DictReader(f))[0]["name"] == 'A, "B"\nC'
+            assert next(iter(csv.DictReader(f)))["name"] == 'A, "B"\nC'
 
 
 class TestWriteUpload:
-    MAPPINGS = [
+    MAPPINGS = (
         {"source_column": "Company ID", "target_column": "id"},
         {"source_column": "Company Name", "target_column": "name"},
-    ]
+    )
 
     def test_ids_get_the_source_prefix_unless_they_have_it(self, tmp_path):
         up = tmp_path / "up.csv"

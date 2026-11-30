@@ -17,7 +17,8 @@ import time
 from pathlib import Path
 
 # CONTROL: {"exit": {key: code}, "sleep": {key: seconds}, "child": [key], "ignore_term": [key],
-#           "flood": {key: lines}, "skip": [key], "run_id": "wrong-id"}. A key is the tool ("ingestion", "match",
+#           "flood": {key: lines}, "skip": [key], "run_id": "wrong-id"}. A key is the tool ("ingestion",
+#           "match",
 #           "merge", "jev-match", "fusion") or "tool:kkk" for one chunk.
 BENCH = {"forbes", "dbpedia", "fullcontact"}
 

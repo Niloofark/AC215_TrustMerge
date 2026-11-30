@@ -20,7 +20,7 @@ def free_port() -> int:
 
 
 class RedisServer:
-    """A redis-server on a free port, in its own folder. It can be killed and started again on the same files."""
+    """A redis-server on a free port, in its own folder. It can be killed and restarted on the same files."""
 
     def __init__(self, folder, *, appendonly: bool):
         self.folder, self.appendonly, self.port = folder, appendonly, free_port()
@@ -113,3 +113,12 @@ def world(tmp_path, redis_url, redis, monkeypatch):
     monkeypatch.setattr(stages, "TIMEOUT_MARGIN_S", 0)
     monkeypatch.setattr(stages, "KILL_GRACE_S", 1)
     return w
+
+
+@pytest.fixture(autouse=True)
+def no_rq_pubsub(monkeypatch):
+    """RQ's pub/sub thread can stall a burst worker's teardown for 60 s; the tests never send it commands."""
+    from rq.worker.base import BaseWorker
+
+    monkeypatch.setattr(BaseWorker, "subscribe", lambda self: None)
+    monkeypatch.setattr(BaseWorker, "unsubscribe", lambda self: None)
