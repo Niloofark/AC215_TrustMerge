@@ -137,7 +137,7 @@ export function JobsTable({
                   <th scope="col">Source</th>
                   <th scope="col" className="num">Rows</th>
                   <th scope="col">State</th>
-                  <th scope="col">Started</th>
+                  <th scope="col">Created</th>
                   <th scope="col"><span className="visually-hidden">Open</span></th>
                 </tr>
               </thead>
