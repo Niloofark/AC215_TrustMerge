@@ -5,6 +5,7 @@ Reviewer decisions are stored in the team's review format (see reviews.py).
 
 from __future__ import annotations
 
+import csv
 import io
 import logging
 from collections import Counter
@@ -16,12 +17,13 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse, Response
 from pydantic import ValidationError
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import __version__
 from .agreement import backing, values_agree
 from .auth import ApiKeyMiddleware, api_key_scheme
 from .config import MAX_UPLOAD_BYTES, Settings, load_settings
-from .jobs.routes import build_jobs_router, request_invalid_handler
+from .jobs.routes import build_jobs_router, job_http_exception_handler, request_invalid_handler
 from .models import (
     AttributeCounts,
     CandidateOut,
@@ -72,7 +74,9 @@ class Services:
     def __init__(self, settings: Settings):
         self.settings = settings
         self.attributes = load_target_schema(settings.schema_path)
-        self.runs = RunRepository(settings.runs_dir, settings.sample_runs_dir, self.attributes)
+        self.runs = RunRepository(
+            settings.runs_dir, settings.sample_runs_dir, self.attributes, settings.app_runs_dir
+        )
         self.reviews = ReviewLog(settings.reviews_dir, settings.review_log_max_bytes)
         self.metrics = RequestMetrics()
 
@@ -236,11 +240,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if len(raw) > MAX_UPLOAD_BYTES:
             raise HTTPException(status_code=413, detail="file larger than 25 MB")
         try:
+            header = next(csv.reader(io.StringIO(raw.decode("utf-8", errors="replace")), strict=True))
+        except (StopIteration, csv.Error):
+            header = []
+        if len(header) > svc.settings.max_columns:
+            raise HTTPException(
+                status_code=413,
+                detail=f"file has more than {svc.settings.max_columns} columns",
+            )
+        try:
             df = pd.read_csv(
-                io.BytesIO(raw), dtype=str, keep_default_na=False, encoding_errors="replace", index_col=False
+                io.BytesIO(raw),
+                dtype=str,
+                keep_default_na=False,
+                encoding_errors="replace",
+                index_col=False,
+                nrows=svc.settings.max_rows + 1,
             )
         except (pd.errors.ParserError, pd.errors.EmptyDataError, UnicodeDecodeError) as exc:
             raise HTTPException(status_code=422, detail=f"could not parse CSV: {exc}") from None
+        if len(df) > svc.settings.max_rows:
+            raise HTTPException(status_code=413, detail=f"file has more than {svc.settings.max_rows:,} rows")
         mapping = suggest_mapping(list(df.columns), svc.attributes)
         columns = []
         for col in df.columns:
@@ -496,6 +516,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(api)
     app.include_router(build_jobs_router(services.settings))
     app.add_exception_handler(RequestValidationError, request_invalid_handler)
+    app.add_exception_handler(StarletteHTTPException, job_http_exception_handler)
     return app
 
 

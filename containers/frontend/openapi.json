@@ -1550,6 +1550,10 @@
                         ],
                         "title": "Chunk Rows"
                     },
+                    "jev_max_rows": {
+                        "type": "integer",
+                        "title": "Jev Max Rows"
+                    },
                     "matching": {
                         "$ref": "#/components/schemas/MatchingMethods"
                     },
@@ -1567,6 +1571,7 @@
                     "max_rows",
                     "max_columns",
                     "chunk_rows",
+                    "jev_max_rows",
                     "matching",
                     "fusion"
                 ],

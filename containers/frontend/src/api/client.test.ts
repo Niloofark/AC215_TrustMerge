@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, api, buildQuery, decisionLogUrl, errorMessage, exportCsvUrl, readScores } from "./client";
+import { ApiError, api, buildQuery, decisionLogUrl, errorCode, errorMessage, exportCsvUrl, readScores } from "./client";
 
 function mockFetch(status: number, body: unknown) {
   const fetchMock = vi.fn(async () => new Response(JSON.stringify(body), { status }));
@@ -30,12 +30,56 @@ describe("errorMessage", () => {
     expect(errorMessage(502, null)).toBe("Request failed with status 502");
   });
 
+  it("reads a job route's detail object: its message, and the failing fields of a request that is not valid", () => {
+    expect(errorMessage(503, { detail: { code: "jobs_disabled", message: "Background jobs are turned off on this server." } })).toBe(
+      "Background jobs are turned off on this server.",
+    );
+    expect(
+      errorMessage(422, {
+        detail: {
+          code: "request_invalid",
+          message: "The request is not valid.",
+          errors: [{ loc: ["body", "entry", "name"], msg: "Field required", type: "missing" }, { loc: ["query", "limit"], msg: "bad", type: "x" }],
+        },
+      }),
+    ).toBe("The request is not valid. name: Field required; limit: bad");
+  });
+
+  it("falls back to the status when the detail object has no message", () => {
+    expect(errorMessage(500, { detail: { code: "x" } })).toBe("Request failed with status 500");
+    expect(errorMessage(500, { detail: { message: "" } })).toBe("Request failed with status 500");
+    expect(errorMessage(500, { detail: null })).toBe("Request failed with status 500");
+  });
+
+  it("reads the error code only from a detail object", () => {
+    expect(errorCode({ detail: { code: "job_not_found", message: "x" } })).toBe("job_not_found");
+    expect(errorCode({ detail: "run not found" })).toBeUndefined();
+    expect(errorCode({ detail: [{ msg: "x" }] })).toBeUndefined();
+    expect(errorCode(null)).toBeUndefined();
+  });
+
   it("shows the message of the review app's own 429, which nginx answers when a caller sends too many requests", () => {
     expect(errorMessage(429, { detail: "Too many requests; try again in a moment." })).toBe(
       "Too many requests; try again in a moment.",
     );
     // An answer with no JSON body (an older deployment's HTML page) falls back to the status.
     expect(errorMessage(429, null)).toBe("Request failed with status 429");
+  });
+});
+
+describe("request errors", () => {
+  it("carry the code of a job route's error on the ApiError", async () => {
+    mockFetch(404, { detail: { code: "job_not_found", message: "No job has this id." } });
+    const error = await api.runs().catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ status: 404, code: "job_not_found", message: "No job has this id." });
+  });
+
+  it("have no code for a plain FastAPI error", async () => {
+    mockFetch(404, { detail: "run 'nope' not found" });
+    const error = await api.runs().catch((caught: unknown) => caught);
+    expect(error).toMatchObject({ status: 404, message: "run 'nope' not found" });
+    expect((error as ApiError).code).toBeUndefined();
   });
 });
 
