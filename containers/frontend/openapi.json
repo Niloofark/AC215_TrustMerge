@@ -1137,8 +1137,11 @@
                         "required": true,
                         "schema": {
                             "type": "string",
+                            "pattern": "^[0-9a-f]{16}$",
+                            "description": "A job's id: 16 lowercase hex digits.",
                             "title": "Job Id"
-                        }
+                        },
+                        "description": "A job's id: 16 lowercase hex digits."
                     }
                 ],
                 "responses": {
@@ -1205,8 +1208,11 @@
                         "required": true,
                         "schema": {
                             "type": "string",
+                            "pattern": "^[0-9a-f]{16}$",
+                            "description": "A job's id: 16 lowercase hex digits.",
                             "title": "Job Id"
-                        }
+                        },
+                        "description": "A job's id: 16 lowercase hex digits."
                     },
                     {
                         "name": "Idempotency-Key",

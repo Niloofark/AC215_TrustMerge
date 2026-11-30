@@ -49,20 +49,58 @@ def worker_env(redis_url, monkeypatch):
 
 
 class TestCapabilities:
-    def test_jev_needs_both_the_flag_and_a_key(self):
+    def test_jev_needs_the_flag_a_key_and_a_command_that_answers(self):
         on = load_settings({"TM_JEV_ENABLED": "true"})
-        assert worker_main.capabilities(on, {"OPENROUTER_API_KEY": "fake-key"})["jev"] == {
+        key = {"OPENROUTER_API_KEY": "fake-key"}
+        assert worker_main.capabilities(on, key, jev_probe=lambda cmd: True)["jev"] == {
             "available": True,
             "reason": None,
         }
-        no_key = worker_main.capabilities(on, {"OPENROUTER_API_KEY": "  "})["jev"]
+        no_key = worker_main.capabilities(on, {"OPENROUTER_API_KEY": "  "}, jev_probe=lambda cmd: True)["jev"]
         assert no_key == {"available": False, "reason": "No Jev key is set on the worker."}
-        off = worker_main.capabilities(load_settings({}), {"OPENROUTER_API_KEY": "fake-key"})["jev"]
+        off = worker_main.capabilities(load_settings({}), key, jev_probe=lambda cmd: True)["jev"]
         assert off == {"available": False, "reason": "Jev is turned off on the worker."}
+        no_command = worker_main.capabilities(on, key, jev_probe=lambda cmd: False)["jev"]
+        assert no_command == {"available": False, "reason": "The Jev matcher is not installed on the worker."}
+
+    def test_the_jev_command_is_not_tried_while_jev_is_off_or_has_no_key(self):
+        def probe(cmd):
+            raise AssertionError("the command must not run")
+
+        worker_main.capabilities(load_settings({}), {"OPENROUTER_API_KEY": "fake-key"}, jev_probe=probe)
+        worker_main.capabilities(load_settings({"TM_JEV_ENABLED": "true"}), {}, jev_probe=probe)
+
+    def test_the_probe_asks_the_command_for_help_with_no_credentials(self, tmp_path, monkeypatch):
+        seen = tmp_path / "seen.json"
+        script = tmp_path / "jev.py"
+        script.write_text(
+            "import json, os, sys\n"
+            "seen = {'argv': sys.argv[1:], 'env': sorted(os.environ)}\n"
+            f"open({str(seen)!r}, 'w').write(json.dumps(seen))\n"
+        )
+        monkeypatch.setenv("OPENROUTER_API_KEY", "fake-key-123")
+        assert worker_main.command_answers_help([sys.executable, str(script)]) is True
+        called = json.loads(seen.read_text())
+        assert called["argv"] == ["--help"]
+        assert "OPENROUTER_API_KEY" not in called["env"]
+
+    @pytest.mark.parametrize(
+        "cmd",
+        [
+            [sys.executable, "-c", "import sys; sys.exit(2)"],
+            ["/no/such/jev"],
+            [sys.executable, "-c", "import time; time.sleep(30)"],
+        ],
+        ids=["exits-nonzero", "missing", "hangs"],
+    )
+    def test_the_probe_is_false_when_the_command_fails_is_missing_or_hangs(self, cmd):
+        assert worker_main.command_answers_help(cmd, timeout_s=1) is False
 
     def test_the_key_itself_is_never_in_the_report(self):
         report = worker_main.capabilities(
-            load_settings({"TM_JEV_ENABLED": "true"}), {"OPENROUTER_API_KEY": "fake-key-123"}
+            load_settings({"TM_JEV_ENABLED": "true"}),
+            {"OPENROUTER_API_KEY": "fake-key-123"},
+            jev_probe=lambda cmd: True,
         )
         assert "fake-key-123" not in json.dumps(report)
 
@@ -112,6 +150,18 @@ class TestStubJobs:
         )
         assert record["error_message"] == tasks.NOT_IMPLEMENTED_MESSAGE
         assert record["finished_at"].endswith("Z")
+
+    def test_the_failure_is_written_in_one_redis_call(self, redis, worker_env):
+        class OnlyEval:
+            """Any other command, such as HSETNX then HSET, raises: a reader could see half a failure."""
+
+            def eval(self, *args):
+                return redis.eval(*args)
+
+        create_job(redis)
+        assert tasks.fail_not_implemented(JOB_ID, "prepare", OnlyEval()) is True
+        assert job_hash(redis)["state"] == "failed"
+        assert tasks.fail_not_implemented(JOB_ID, "prepare", OnlyEval()) is False
 
     def test_what_it_writes_matches_the_job_record_schema(self, redis, worker_env):
         create_job(redis)
@@ -211,7 +261,8 @@ FAKE_STAGE = textwrap.dedent(
             (out / name).write_text("x")
     elif kind == "fusion" and mode != "no-output":
         out = Path(opts["--out-root"]) / opts["--run-id"]; out.mkdir(parents=True)
-        (out / "fused.csv").write_text("_id,name\\nc1,Acme\\n" if mode != "empty" else "_id,name\\n")
+        csv_text = {"empty": "_id,name\\n", "multiline": '_id,name\\nc1,"Acme\\nHoldings"\\n'}
+        (out / "fused.csv").write_text(csv_text.get(mode, "_id,name\\nc1,Acme\\n"))
         (out / "candidates.csv").write_text("x")
         (out / "run.json").write_text("{}")
     '''
@@ -344,6 +395,25 @@ class TestSmoke:
         mode("empty")
         assert smoke.run_smoke(settings_for(), fixtures, None) == 1
         assert "no rows" in capsys.readouterr().out
+
+    def test_a_value_spanning_lines_counts_as_one_row(self, stages, fixtures, capsys):
+        settings_for, _, mode = stages
+        mode("multiline")
+        assert smoke.run_smoke(settings_for(), fixtures, None) == 0
+        assert "fused.csv has 1 rows" in capsys.readouterr().out
+
+    def test_an_earlier_run_in_the_work_folder_asks_for_an_empty_one(
+        self, stages, fixtures, tmp_path, capsys
+    ):
+        settings_for, calls, _ = stages
+        kept = tmp_path / "kept"
+        assert smoke.run_smoke(settings_for(), fixtures, kept) == 0
+        capsys.readouterr()
+        before = len(calls())
+        assert smoke.run_smoke(settings_for(), fixtures, kept) == 1
+        assert "use an empty --work-dir" in capsys.readouterr().out
+        assert len(calls()) == before
+        assert (kept / "job" / "staging").is_dir()
 
     def test_a_stage_past_its_timeout_fails_the_smoke(self, stages, fixtures, capsys):
         settings_for, _, mode = stages

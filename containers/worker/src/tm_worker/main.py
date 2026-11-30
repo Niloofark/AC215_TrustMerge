@@ -6,8 +6,9 @@ import argparse
 import json
 import logging
 import os
+import subprocess
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
 from redis import Redis
@@ -17,6 +18,7 @@ from rq.serializers import JSONSerializer
 
 from . import __version__
 from .settings import Settings, load_settings
+from .smoke import STAGE_ENV_KEYS
 from .tasks import utc_now
 
 log = logging.getLogger("tm_worker")
@@ -24,17 +26,35 @@ log = logging.getLogger("tm_worker")
 QUEUES = ("tm-high", "tm-default")  # prepare and reduce first, so a finished job's reduce skips the chunks
 CAPABILITIES_KEY = "tm:capabilities"
 WORKER_TTL_S = 60  # RQ keeps a worker's key 60 s longer, so a dead worker shows for 2 minutes at most
+JEV_PROBE_TIMEOUT_S = 10
 
 
-def capabilities(settings: Settings, env: Mapping[str, str]) -> dict:
+def command_answers_help(cmd: Sequence[str], timeout_s: float = JEV_PROBE_TIMEOUT_S) -> bool:
+    """True if `<cmd> --help` runs and exits 0."""
+    stage_env = {k: os.environ[k] for k in STAGE_ENV_KEYS if k in os.environ}
+    try:
+        args = [*cmd, "--help"]
+        done = subprocess.run(args, env=stage_env, capture_output=True, timeout=timeout_s, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return done.returncode == 0
+
+
+def capabilities(
+    settings: Settings,
+    env: Mapping[str, str],
+    jev_probe: Callable[[Sequence[str]], bool] = command_answers_help,
+) -> dict[str, object]:
     """What this worker can do, for the API's /api/capabilities."""
     has_key = bool(env.get("OPENROUTER_API_KEY", "").strip())
-    if settings.jev_enabled and has_key:
-        jev = {"available": True, "reason": None}
-    elif settings.jev_enabled:
-        jev = {"available": False, "reason": "No Jev key is set on the worker."}
-    else:
+    if not settings.jev_enabled:
         jev = {"available": False, "reason": "Jev is turned off on the worker."}
+    elif not has_key:
+        jev = {"available": False, "reason": "No Jev key is set on the worker."}
+    elif not jev_probe(settings.jev_match_cmd):
+        jev = {"available": False, "reason": "The Jev matcher is not installed on the worker."}
+    else:
+        jev = {"available": True, "reason": None}
     if settings.calibrated_model_dir.is_dir():
         calibrated = {"available": True, "reason": None}
     else:

@@ -1730,6 +1730,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /** @description A job's id: 16 lowercase hex digits. */
                 job_id: string;
             };
             cookie?: never;
@@ -1782,6 +1783,7 @@ export interface operations {
                 "Idempotency-Key"?: string | null;
             };
             path: {
+                /** @description A job's id: 16 lowercase hex digits. */
                 job_id: string;
             };
             cookie?: never;

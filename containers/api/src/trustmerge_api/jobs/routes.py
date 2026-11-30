@@ -7,9 +7,10 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, File, Form, Header, Query, Request, Security, UploadFile
+from fastapi import Path as PathParam
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
@@ -21,6 +22,7 @@ from ..auth import api_key_scheme
 from ..config import MAX_UPLOAD_BYTES, Settings
 from .models import (
     IDEMPOTENCY_KEY,
+    JOB_ID,
     ApiError,
     ApiErrorCode,
     Capabilities,
@@ -37,6 +39,7 @@ from .models import (
 
 CAPABILITIES_KEY = "tm:capabilities"  # written by each worker at start
 REDIS_TIMEOUT_S = 1
+JobIdPath = Annotated[str, PathParam(pattern=JOB_ID, description="A job's id: 16 lowercase hex digits.")]
 JOB_PATHS = ("/api/jobs", "/api/capabilities")
 STUB_MESSAGE = "Job routes are being built (MS4 phase B)."
 IdempotencyKeyHeader = Header(
@@ -101,7 +104,7 @@ def _read_queue(settings: Settings) -> tuple[bool, int, dict[str, Any]]:
     )
     try:
         redis.ping()
-        workers = len(Worker.all(connection=redis))
+        workers = len(Worker.all(connection=redis))  # every RQ worker in this Redis DB, not only ours
         raw = redis.get(CAPABILITIES_KEY)
     except (RedisError, OSError):
         return False, 0, {}
@@ -197,7 +200,7 @@ def build_jobs_router(settings: Settings) -> APIRouter:
         return _stub(settings)
 
     @router.get("/api/jobs/{job_id}", response_model=JobStatus, responses=_errors(404, 422, 503))
-    def get_job(job_id: str) -> Response:
+    def get_job(job_id: JobIdPath) -> Response:
         """One job's state, stage and chunk progress."""
         return _stub(settings)
 
@@ -208,7 +211,7 @@ def build_jobs_router(settings: Settings) -> APIRouter:
         responses={200: {"model": JobStatus, "description": "The same request again: the first retry."}}
         | _errors(400, 404, 409, 422, 503),
     )
-    def retry_job(job_id: str, idempotency_key: str | None = IdempotencyKeyHeader) -> Response:
+    def retry_job(job_id: JobIdPath, idempotency_key: str | None = IdempotencyKeyHeader) -> Response:
         """Queue a new job from a failed one. The new job has `retry_of` set."""
         return _stub(settings, idempotency_key, needs_key=True)
 

@@ -187,6 +187,11 @@ class TestOpenApi:
         body = spec["paths"]["/api/jobs/single"]["post"]["requestBody"]["content"]["application/json"]
         assert ref(body["schema"]) == "SingleJobRequest"
 
+    def test_the_job_id_path_parameter_has_the_job_id_pattern(self, spec):
+        for method, path in (("get", "/api/jobs/{job_id}"), ("post", "/api/jobs/{job_id}/retry")):
+            params = {p["name"]: p for p in spec["paths"][path][method]["parameters"]}
+            assert params["job_id"]["schema"]["pattern"] == models.JOB_ID
+
     def test_the_list_route_has_the_paging_and_state_query(self, spec):
         params = {p["name"]: p for p in spec["paths"]["/api/jobs"]["get"]["parameters"]}
         assert set(params) == {"limit", "offset", "state"}
@@ -375,6 +380,21 @@ class TestRequestInvalid:
         assert field in [e["loc"] for e in detail["errors"]], name
         assert all(set(e) == {"loc", "msg", "type"} for e in detail["errors"])
         assert ErrorResponse.model_validate(reply.json())
+
+    @pytest.mark.parametrize(
+        "job_id",
+        ["nope", "0123456789ABCDEF", "0123456789abcde", "0123456789abcdef0", "0123456789abcdeg"],
+    )
+    def test_a_job_id_that_is_not_16_lowercase_hex_digits_is_422(self, client_either, job_id):
+        replies = [
+            client_either.get(f"/api/jobs/{job_id}"),
+            client_either.post(f"/api/jobs/{job_id}/retry", headers=HEADERS),
+        ]
+        for reply in replies:
+            assert reply.status_code == 422
+            detail = reply.json()["detail"]
+            assert detail["code"] == "request_invalid"
+            assert ["path", "job_id"] in [e["loc"] for e in detail["errors"]]
 
     def test_the_answer_does_not_repeat_what_was_sent(self, jobs_off):
         secret = "do-not-echo-this-value"

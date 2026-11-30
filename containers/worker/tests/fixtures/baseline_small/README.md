@@ -14,6 +14,9 @@ library only, seed 20261130):
 
 The gold files only chose which rows to copy. They are not copied and never go into a job.
 
+**Never use this fixture to report accuracy.** Its rows were picked with the gold files, so far more of them have a
+match than in the real data, and a score from them says nothing about the benchmark. It only checks that the pipeline runs.
+
 `data/` holds the CSVs and their `*_metadata.json`. `schema_mapping.csv` is the benchmark's saved mapping, so
 ingestion never calls Gemini. `../upload_small.csv` (30 Forbes rows with renamed columns) and
 `../upload_small_spec.json` (its `JobSpec`) are the sample upload.

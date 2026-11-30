@@ -22,6 +22,7 @@ Usage: scripts/check.sh [part ...]
   worker-image: not run by default (it builds the image with all three stage tools): builds the worker's runtime image,
            runs each stage tool with --help, then `tm-worker smoke` (ingestion, matching and fusion on the small fixtures
            in containers/worker/tests/fixtures). Keeps the image, which Compose reuses.
+           TM_WORKER_IMAGE_NO_BUILD=1: use the trustmerge-worker image that is already built.
   e2e:     system tests, not run by default (a few minutes): starts a copy of the app (Compose project
            ${COMPOSE_PROJECT_NAME:-trustmerge}-e2e, free host ports, its own volumes) with an empty review log,
            runs the API's system tests (containers/api/tests/system) and the Playwright tests (containers/frontend/e2e)
@@ -29,6 +30,8 @@ Usage: scripts/check.sh [part ...]
            TM_E2E_EXTRA_COMPOSE: more Compose override files, separated by spaces.
            TM_E2E_ONLY: only the Playwright tests that match these words (file names or --grep options).
            TM_E2E_NO_BUILD=1: start the images that are already built.
+           TM_E2E_SYSTEM_ARGS: what pytest runs in the API system tests (default tests/system).
+           With jobs off (TM_JOBS_ENABLED=false) the queue and shared-volume checks are skipped.
 EOF
 }
 
@@ -55,7 +58,9 @@ check_nginx_config() {
 # Builds the worker image Compose runs (and keeps it), checks each stage tool starts in it, then runs `tm-worker smoke`.
 check_worker_image() {
     local image=trustmerge-worker tool
-    docker build --target runtime -f containers/worker/Dockerfile -t "$image" containers >&2
+    if [ "${TM_WORKER_IMAGE_NO_BUILD:-}" != 1 ]; then
+        docker build --target runtime -f containers/worker/Dockerfile -t "$image" containers >&2
+    fi
     for tool in "/opt/venvs/ingestion/bin/python /opt/ingestion/cli.py" \
         "/opt/venvs/matching/bin/python /opt/matching/cli.py" "/opt/venvs/fusion/bin/fusion-run"; do
         # Word splitting is intended: each tool is a command and its script.
@@ -111,7 +116,11 @@ check_e2e() {
             sleep 2
         done
     fi
-    if [ "$status" -eq 0 ]; then
+    local jobs_on=false
+    if [ "$status" -eq 0 ] && curl -fsS "http://localhost:$web_port/api/capabilities" 2>/dev/null | grep -q '"jobs_enabled":true'; then
+        jobs_on=true
+    fi
+    if [ "$status" -eq 0 ] && [ "$jobs_on" = true ]; then
         # The worker registered with the queue, so the API sees jobs as available.
         local tries=0
         until curl -fsS "http://localhost:$web_port/api/capabilities" 2>/dev/null | grep -q '"jobs_available":true'; do
@@ -120,7 +129,7 @@ check_e2e() {
             sleep 2
         done
     fi
-    if [ "$status" -eq 0 ]; then
+    if [ "$status" -eq 0 ] && [ "$jobs_on" = true ]; then
         # The API and the worker share /e2e (both run as the same user): each writes a file the other reads.
         if ! { docker compose exec -T api sh -c 'echo from-api > /e2e/probe-api' &&
             docker compose exec -T worker sh -c 'echo from-worker > /e2e/probe-worker' &&
@@ -138,8 +147,9 @@ check_e2e() {
             docker network connect trustmerge-dev "$project-api" >&2 || status=$?
         fi
         if [ "$status" -eq 0 ]; then
+            # TM_E2E_SYSTEM_ARGS is split into words on purpose: test paths or pytest options.
             containers/api/docker-shell.sh bash -c "TM_SYSTEM_API_URL=http://$project-api:9000 \
-                pytest -q tests/system --junitxml=system-report.xml" >&2 || status=$?
+                pytest -q ${TM_E2E_SYSTEM_ARGS:-tests/system} --junitxml=system-report.xml" >&2 || status=$?
         fi
     fi
     if [ "$status" -eq 0 ]; then

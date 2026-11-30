@@ -60,7 +60,7 @@ def prefix_ids(upload: Path, id_column: str, source: str, out: Path) -> int:
     return len(rows)
 
 
-def write_mapping(baseline: Path, source: str, mappings: list[dict], out: Path) -> None:
+def write_mapping(baseline: Path, source: str, mappings: list[dict[str, str]], out: Path) -> None:
     """The benchmark sources' mapping plus the confirmed mapping of the upload."""
     with baseline.open(newline="", encoding="utf-8") as f:
         rows = [r for r in csv.DictReader(f) if r["source_dataset"] != source]
@@ -101,6 +101,8 @@ def write_inputs(fixtures: Path, job: Path) -> tuple[str, int]:
 def smoke(settings: Settings, fixtures: Path, work: Path) -> Path:
     """Ingestion, then matching on one chunk, then fusion. Returns the fused run folder."""
     job = work / "job"
+    if job.exists():
+        raise SmokeError(f"{job} already exists: use an empty --work-dir")
     source, rows = write_inputs(fixtures, job)
     log.info("upload source %s: %d rows", source, rows)
     timeout = settings.timeout_chunk_s
@@ -177,8 +179,8 @@ def run_smoke(settings: Settings, fixtures: Path, work_dir: Path | None) -> int:
     work.mkdir(parents=True, exist_ok=True)
     try:
         run = smoke(settings, fixtures, work)
-        with (run / "fused.csv").open(encoding="utf-8") as f:
-            fused_rows = sum(1 for _ in f) - 1
+        with (run / "fused.csv").open(newline="", encoding="utf-8") as f:
+            fused_rows = sum(1 for _ in csv.reader(f)) - 1  # a quoted value can span lines
         if fused_rows < 1:
             raise SmokeError("fused.csv has no rows")
     except (SmokeError, OSError, KeyError, StopIteration) as exc:

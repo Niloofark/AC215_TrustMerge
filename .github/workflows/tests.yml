@@ -110,6 +110,12 @@ jobs:
           done
           df -h
 
+      # The three stage tools in the worker image just built, then a smoke run on the small fixtures.
+      - name: Worker image (stage tools and smoke run)
+        env:
+          TM_WORKER_IMAGE_NO_BUILD: '1'
+        run: scripts/check.sh worker-image
+
       - name: Check
         env:
           TM_E2E_NO_BUILD: '1'
