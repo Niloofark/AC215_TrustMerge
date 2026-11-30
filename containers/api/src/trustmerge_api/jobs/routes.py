@@ -10,6 +10,7 @@ import json
 import logging
 import re
 import secrets
+import time
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import PurePosixPath
@@ -77,6 +78,8 @@ STATUS_TEXT = {
     422: "The request, the CSV or the column mapping is not valid.",
     503: "Jobs are off, the queue is down, or the chosen method is unavailable.",
 }
+FILES_READY_WAIT_S = 5.0
+FILES_READY_RECOVERY_S = 0.1
 
 
 def _errors(*statuses: int) -> dict[int | str, dict[str, Any]]:
@@ -206,26 +209,50 @@ class JobService:
 
     def existing(self, store: JobStore, key: str, request_hash: str) -> JSONResponse | None:
         """A request that repeats an earlier one: that job (200), or 409 when the body differs."""
-        entry = store.lookup_idempotency(key)
-        if entry is None:
-            return None
-        if entry.request_hash != request_hash:
-            raise JobRefusal(
-                409, "idempotency_conflict", "This Idempotency-Key was already used for a different request."
-            )
-        record = store.record(entry.job_id)
-        if record is None:
-            raise JobRefusal(
-                409, "idempotency_conflict", "The job for this key no longer exists. Use a new key."
-            )
-        # Only a job still queued, whose first request enqueued nothing, gets its `prepare` queued now.
-        pending = "enqueued_at" not in record and record.get("state") == "queued"
-        if pending and job_folder(self.settings.jobs_dir, entry.job_id).is_dir():
-            if prepare_in_rq(store.redis, entry.job_id):
-                store.mark_enqueued(entry.job_id, _utc(datetime.now(UTC)))
-            else:
-                self.enqueue(store, entry.job_id)
-        return _status_response(store.status(entry.job_id), 200)
+        started = time.monotonic()
+        while True:
+            entry = store.lookup_idempotency(key)
+            if entry is None:
+                return None
+            if entry.request_hash != request_hash:
+                raise JobRefusal(
+                    409,
+                    "idempotency_conflict",
+                    "This Idempotency-Key was already used for a different request.",
+                )
+            record = store.record(entry.job_id)
+            if record is None:
+                if store.lookup_idempotency(key) is None:
+                    return None
+                raise JobRefusal(
+                    409, "idempotency_conflict", "The job for this key no longer exists. Use a new key."
+                )
+            folder_ready = job_folder(self.settings.jobs_dir, entry.job_id).is_dir()
+            if store.files_ready(entry.job_id):
+                pending = "enqueued_at" not in record and record.get("state") == "queued"
+                if pending:
+                    if prepare_in_rq(store.redis, entry.job_id):
+                        store.mark_enqueued(entry.job_id, _utc(datetime.now(UTC)))
+                    else:
+                        self.enqueue(store, entry.job_id)
+                return _status_response(store.status(entry.job_id), 200)
+            elapsed = time.monotonic() - started
+            if folder_ready and elapsed >= FILES_READY_RECOVERY_S:
+                pending = "enqueued_at" not in record and record.get("state") == "queued"
+                if pending:
+                    if prepare_in_rq(store.redis, entry.job_id):
+                        store.mark_enqueued(entry.job_id, _utc(datetime.now(UTC)))
+                    else:
+                        self.enqueue(store, entry.job_id)
+                store.mark_files_ready(entry.job_id)
+                return _status_response(store.status(entry.job_id), 200)
+            if elapsed >= FILES_READY_WAIT_S:
+                raise JobRefusal(
+                    503,
+                    "queue_unavailable",
+                    "The job files are still being created. Send the same request again.",
+                )
+            time.sleep(0.01)
 
     def enqueue(self, store: JobStore, job_id: str) -> None:
         try:
@@ -266,33 +293,33 @@ class JobService:
             if spec[field]:
                 record[field] = spec[field]
         retry_of = spec.get("retry_of")
-        winner = (
-            store.create_retry(key, request_hash, retry_of, record, now.timestamp())
-            if retry_of
-            else job_id
-            if store.create(key, request_hash, record, now.timestamp())
-            else None
-        )
-        if winner != job_id:
-            if winner is not None:
-                return _status_response(store.status(winner), 200)
-            # Another request with this idempotency key won the race: answer it as a repeat.
-            repeat = self.existing(store, key, request_hash)
-            if repeat is None:
-                raise JobRefusal(
-                    503, "queue_unavailable", "The job could not be queued. Send the same request again."
-                )
-            return repeat
-        try:
-            write_job_folder(self.settings.jobs_dir, job_id, spec, csv_bytes)
-        except BaseException:
+        for _ in range(2):
+            winner = (
+                store.create_retry(key, request_hash, retry_of, record, now.timestamp())
+                if retry_of
+                else job_id
+                if store.create(key, request_hash, record, now.timestamp())
+                else None
+            )
+            if winner != job_id:
+                repeat = self.existing(store, key, request_hash)
+                if repeat is not None:
+                    return repeat
+                continue
             try:
-                store.discard(key, job_id, retry_of)
-            except RedisError:
-                logger.exception("could not remove job %s after its folder failed", job_id)
-            raise
-        self.enqueue(store, job_id)
-        return _status_response(store.status(job_id), 201)
+                write_job_folder(self.settings.jobs_dir, job_id, spec, csv_bytes)
+            except BaseException:
+                try:
+                    store.discard(key, job_id, retry_of)
+                except RedisError:
+                    logger.exception("could not remove job %s after its folder failed", job_id)
+                raise
+            self.enqueue(store, job_id)
+            store.mark_files_ready(job_id)
+            return _status_response(store.status(job_id), 201)
+        raise JobRefusal(
+            503, "queue_unavailable", "The job could not be created. Send the same request again."
+        )
 
 
 def _answer(work: Callable[[], Response]) -> Response:

@@ -8,6 +8,7 @@ from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
+import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
@@ -759,6 +760,26 @@ class TestSourcePreview:
     def test_rejects_unparseable_file(self, client):
         resp = client.post("/api/sources/preview", files={"file": ("x.csv", b"", "text/csv")})
         assert resp.status_code == 422
+
+    def test_bounds_columns_before_pandas_and_reads_one_row_past_the_limit(
+        self, client, settings, monkeypatch
+    ):
+        calls: list[int] = []
+        real = pd.read_csv
+
+        def tracked(*args, **kwargs):
+            calls.append(kwargs["nrows"])
+            return real(*args, **kwargs)
+
+        monkeypatch.setattr("trustmerge_api.main.pd.read_csv", tracked)
+        wide = ",".join(f"c{i}" for i in range(settings.max_columns + 1)) + "\n"
+        too_wide = client.post("/api/sources/preview", files={"file": ("wide.csv", wide, "text/csv")})
+        assert too_wide.status_code == 413 and calls == []
+
+        data = "name\n" + "\n".join(f"Company {i}" for i in range(settings.max_rows + 1)) + "\n"
+        too_tall = client.post("/api/sources/preview", files={"file": ("tall.csv", data, "text/csv")})
+        assert too_tall.status_code == 413
+        assert calls == [settings.max_rows + 1]
 
 
 def test_openapi_file_matches_the_api(client):

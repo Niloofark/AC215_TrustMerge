@@ -5,6 +5,7 @@ Reviewer decisions are stored in the team's review format (see reviews.py).
 
 from __future__ import annotations
 
+import csv
 import io
 import logging
 from collections import Counter
@@ -239,11 +240,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if len(raw) > MAX_UPLOAD_BYTES:
             raise HTTPException(status_code=413, detail="file larger than 25 MB")
         try:
+            header = next(csv.reader(io.StringIO(raw.decode("utf-8", errors="replace")), strict=True))
+        except (StopIteration, csv.Error):
+            header = []
+        if len(header) > svc.settings.max_columns:
+            raise HTTPException(
+                status_code=413,
+                detail=f"file has more than {svc.settings.max_columns} columns",
+            )
+        try:
             df = pd.read_csv(
-                io.BytesIO(raw), dtype=str, keep_default_na=False, encoding_errors="replace", index_col=False
+                io.BytesIO(raw),
+                dtype=str,
+                keep_default_na=False,
+                encoding_errors="replace",
+                index_col=False,
+                nrows=svc.settings.max_rows + 1,
             )
         except (pd.errors.ParserError, pd.errors.EmptyDataError, UnicodeDecodeError) as exc:
             raise HTTPException(status_code=422, detail=f"could not parse CSV: {exc}") from None
+        if len(df) > svc.settings.max_rows:
+            raise HTTPException(status_code=413, detail=f"file has more than {svc.settings.max_rows:,} rows")
         mapping = suggest_mapping(list(df.columns), svc.attributes)
         columns = []
         for col in df.columns:

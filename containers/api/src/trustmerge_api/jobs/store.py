@@ -24,11 +24,12 @@ CHUNK_STATES = ("queued", "running", "succeeded", "failed", "skipped")
 STATE_BATCH = 500
 
 # Creates the key and the job together or not at all: the key is set only if nobody has it.
-# KEYS: idempotency key, job hash, jobs index. ARGV: key value, ttl, score, job id, then field/value pairs.
+# KEYS: idempotency key, job hash, jobs index, pending keys. ARGV: key value, ttl, score, job id, fields.
 CREATE_LUA = """
 if redis.call('SET', KEYS[1], ARGV[1], 'NX', 'EX', ARGV[2]) then
     redis.call('HSET', KEYS[2], unpack(ARGV, 5))
     redis.call('ZADD', KEYS[3], ARGV[3], ARGV[4])
+    redis.call('SADD', KEYS[4], KEYS[1])
     return 1
 end
 return 0
@@ -41,17 +42,32 @@ if redis.call('EXISTS', KEYS[1]) == 1 then
 end
 local winner = redis.call('GET', KEYS[4])
 if winner then
+    redis.call('SET', KEYS[1], cjson.encode({hash=ARGV[1], job_id=winner}), 'EX', ARGV[2])
+    local ready = 'tm:job:' .. winner .. ':files_ready'
+    if redis.call('EXISTS', ready) == 0 then
+        redis.call('SADD', 'tm:job:' .. winner .. ':pending_idempotency', KEYS[1])
+    end
     return winner
 end
 redis.call('SET', KEYS[4], ARGV[4])
 redis.call('SET', KEYS[1], cjson.encode({hash=ARGV[1], job_id=ARGV[4]}), 'EX', ARGV[2])
 redis.call('HSET', KEYS[2], unpack(ARGV, 5))
 redis.call('ZADD', KEYS[3], ARGV[3], ARGV[4])
+redis.call('SADD', KEYS[5], KEYS[1])
 return ARGV[4]
 """
 
+MARK_FILES_READY_LUA = """
+redis.call('SET', KEYS[1], '1')
+redis.call('DEL', KEYS[2])
+"""
+
 DISCARD_RETRY_LUA = """
-redis.call('DEL', KEYS[1], KEYS[2], KEYS[3])
+local idempotency_keys = redis.call('SMEMBERS', KEYS[6])
+for _, key in ipairs(idempotency_keys) do
+    redis.call('DEL', key)
+end
+redis.call('DEL', KEYS[1], KEYS[2], KEYS[3], KEYS[6], KEYS[7])
 redis.call('ZREM', KEYS[4], ARGV[1])
 if redis.call('GET', KEYS[5]) == ARGV[1] then
     redis.call('DEL', KEYS[5])
@@ -73,6 +89,14 @@ def idem_key(key: str) -> str:
 
 def retry_key(job_id: str) -> str:
     return f"tm:job:{job_id}:retry"
+
+
+def pending_idempotency_key(job_id: str) -> str:
+    return f"tm:job:{job_id}:pending_idempotency"
+
+
+def files_ready_key(job_id: str) -> str:
+    return f"tm:job:{job_id}:files_ready"
 
 
 def _text(value: bytes | str) -> str:
@@ -131,6 +155,7 @@ class JobStore:
         self.redis = redis
         self._create = redis.register_script(CREATE_LUA)
         self._create_retry = redis.register_script(CREATE_RETRY_LUA)
+        self._mark_files_ready = redis.register_script(MARK_FILES_READY_LUA)
         self._discard_retry = redis.register_script(DISCARD_RETRY_LUA)
 
     def lookup_idempotency(self, key: str) -> IdempotencyEntry | None:
@@ -150,7 +175,7 @@ class JobStore:
         fields = [item for pair in record.items() for item in pair]
         value = json.dumps({"hash": request_hash, "job_id": job_id})
         created = self._create(
-            keys=[idem_key(key), job_key(job_id), JOBS_KEY],
+            keys=[idem_key(key), job_key(job_id), JOBS_KEY, pending_idempotency_key(job_id)],
             args=[value, IDEMPOTENCY_TTL_S, score, job_id, *fields],
         )
         return created == 1
@@ -162,21 +187,50 @@ class JobStore:
         job_id = record["job_id"]
         fields = [item for pair in record.items() for item in pair]
         winner = self._create_retry(
-            keys=[idem_key(key), job_key(job_id), JOBS_KEY, retry_key(parent_id)],
+            keys=[
+                idem_key(key),
+                job_key(job_id),
+                JOBS_KEY,
+                retry_key(parent_id),
+                pending_idempotency_key(job_id),
+            ],
             args=[request_hash, IDEMPOTENCY_TTL_S, score, job_id, *fields],
         )
         return _text(winner) if winner else None
+
+    def files_ready(self, job_id: str) -> bool:
+        return bool(self.redis.exists(files_ready_key(job_id)))
+
+    def mark_files_ready(self, job_id: str) -> None:
+        self._mark_files_ready(
+            keys=[files_ready_key(job_id), pending_idempotency_key(job_id)],
+            args=[],
+        )
 
     def discard(self, key: str, job_id: str, retry_of: str | None = None) -> None:
         """Remove what `create` made, in one step so a replay never sees a key without its job."""
         if retry_of:
             self._discard_retry(
-                keys=[idem_key(key), job_key(job_id), chunks_key(job_id), JOBS_KEY, retry_key(retry_of)],
+                keys=[
+                    idem_key(key),
+                    job_key(job_id),
+                    chunks_key(job_id),
+                    JOBS_KEY,
+                    retry_key(retry_of),
+                    pending_idempotency_key(job_id),
+                    files_ready_key(job_id),
+                ],
                 args=[job_id],
             )
             return
         pipe = self.redis.pipeline(transaction=True)
-        pipe.delete(idem_key(key), job_key(job_id), chunks_key(job_id))
+        pipe.delete(
+            idem_key(key),
+            job_key(job_id),
+            chunks_key(job_id),
+            pending_idempotency_key(job_id),
+            files_ready_key(job_id),
+        )
         pipe.zrem(JOBS_KEY, job_id)
         pipe.execute()
 

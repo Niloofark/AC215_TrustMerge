@@ -3,6 +3,7 @@
 import contextlib
 import json
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 
@@ -155,14 +156,59 @@ class TestEnqueueFailureAndReplay:
             return real(*args, **kwargs)
 
         monkeypatch.setattr(routes, "write_job_folder", slow)
-        with ThreadPoolExecutor(1) as pool:
+        with ThreadPoolExecutor(2) as pool:
             first = pool.submit(post_batch, jobs_client)
             assert entered.wait(10)
-            replay = post_batch(jobs_client)  # the record exists, its folder does not
-            assert replay.status_code == 200 and queued(redis) == []
+            replay = pool.submit(post_batch, jobs_client)
+            time.sleep(0.05)
+            assert not replay.done() and queued(redis) == []
             release.set()
             assert first.result(10).status_code == 201
-        assert queued(redis) == [f"{replay.json()['job_id']}-prepare"]
+            repeated = replay.result(10)
+        assert repeated.status_code == 200
+        assert queued(redis) == [f"{repeated.json()['job_id']}-prepare"]
+
+    def test_a_retry_waiter_replaces_a_child_whose_folder_write_fails(
+        self, jobs_client, jobs_settings, redis, monkeypatch
+    ):
+        parent = post_batch(jobs_client).json()["job_id"]
+        redis.hset(
+            f"tm:job:{parent}",
+            mapping={"state": "failed", "stage": "matching", "error_code": "matching_failed"},
+        )
+        entered, release = threading.Event(), threading.Event()
+        real = routes.write_job_folder
+
+        def fail_first_retry(*args, **kwargs):
+            if kwargs.get("spec", args[2] if len(args) > 2 else {}).get("retry_of") and not entered.is_set():
+                entered.set()
+                release.wait(10)
+                raise OSError("disk full")
+            return real(*args, **kwargs)
+
+        monkeypatch.setattr(routes, "write_job_folder", fail_first_retry)
+        retry_url = f"/api/jobs/{parent}/retry"
+        with ThreadPoolExecutor(2) as pool:
+            first = pool.submit(jobs_client.post, retry_url, headers={"Idempotency-Key": "key-retry-first1"})
+            assert entered.wait(10)
+            failed_child = redis.get(f"tm:job:{parent}:retry").decode()
+            second = pool.submit(jobs_client.post, retry_url, headers={"Idempotency-Key": "key-retry-second"})
+            for _ in range(100):
+                if redis.exists("tm:idem:key-retry-second"):
+                    break
+                time.sleep(0.01)
+            assert redis.exists("tm:idem:key-retry-second") and not second.done()
+            release.set()
+            assert first.result(10).status_code == 500
+            recovered = second.result(10)
+
+        assert recovered.status_code == 201
+        recovered_id = recovered.json()["job_id"]
+        assert recovered_id != failed_child
+        assert not redis.exists(f"tm:job:{failed_child}")
+        assert not (jobs_settings.jobs_dir / failed_child).exists()
+        assert (jobs_settings.jobs_dir / recovered_id / "spec.json").is_file()
+        assert queued(redis).count(f"{recovered_id}-prepare") == 1
 
     def test_a_replay_after_the_job_was_enqueued_enqueues_nothing(self, jobs_client, redis):
         post_batch(jobs_client)

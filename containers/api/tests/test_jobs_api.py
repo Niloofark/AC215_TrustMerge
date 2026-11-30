@@ -703,17 +703,24 @@ class TestRetry:
     def test_concurrent_retry_keys_make_one_child_for_the_failed_parent(self, jobs_client, redis):
         old = post_batch(jobs_client).json()["job_id"]
         self.fail(redis, old)
+        keys = [f"key-retry-{n:08d}" for n in range(16)]
 
         with ThreadPoolExecutor(16) as pool:
-            replies = list(
-                pool.map(lambda n: self.retry(jobs_client, old, key=f"key-retry-{n:08d}"), range(16))
-            )
+            replies = list(pool.map(lambda key: self.retry(jobs_client, old, key=key), keys))
 
         assert sorted(reply.status_code for reply in replies) == [200] * 15 + [201]
         child_ids = {reply.json()["job_id"] for reply in replies}
         assert len(child_ids) == 1 and redis.zcard("tm:jobs") == 2
         child_id = child_ids.pop()
         assert queued(redis).count(f"{child_id}-prepare") == 1
+        entries = [json.loads(redis.get(f"tm:idem:{key}")) for key in keys]
+        assert {(entry["hash"], entry["job_id"]) for entry in entries} == {(entries[0]["hash"], child_id)}
+
+        other = post_batch(jobs_client, key="key-other-parent1").json()["job_id"]
+        self.fail(redis, other)
+        assert all(
+            code_of(self.retry(jobs_client, other, key=key)) == (409, "idempotency_conflict") for key in keys
+        )
 
     def test_a_retry_of_a_retry_works(self, jobs_client, redis):
         first = post_batch(jobs_client).json()["job_id"]

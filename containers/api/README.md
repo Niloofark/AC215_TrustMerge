@@ -109,8 +109,11 @@ this order, so a request with two faults gets the first one:
 hash return the first job (200); the same key with another hash is 409. A new job is made in one Redis script that sets
 the key only if nobody has it, and creates the job record in the same step, so 16 simultaneous requests make one job.
 The files are written to `data/jobs/.tmp-<job_id>/` and renamed to `data/jobs/<job_id>/`; if the write fails, the key
-and the record are removed. A repeat that finds a `queued` job that was never put on the queue (the first request
-died after writing it) queues its `prepare` once. A repeat of a job that has started only returns it.
+and the record are removed. A repeat waits for that rename before it returns the job. If the first writer fails, a
+waiting request can make a clean replacement instead of returning a job that is about to disappear. Concurrent retries
+with different keys all bind their key and request hash to the one retry child, so reusing any of those keys for another
+parent is 409. A repeat that finds a `queued` job that was never put on the queue (the first request died after writing
+it) queues its `prepare` once. A repeat of a job that has started only returns it.
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -226,7 +229,7 @@ Full schema at `/docs` (Swagger) and `/openapi.json`. The frontend builds its ty
 | GET | `/api/health` | Liveness and number of runs |
 | GET | `/api/metrics` | Requests since the process started: count, server errors, and p50/p95/max latency per method and route (methods other than GET, HEAD, POST, PUT, PATCH, DELETE, and OPTIONS count as `OTHER`); responses per status; reviewer decisions per action |
 | GET | `/api/schema` | Target attributes |
-| POST | `/api/sources/preview` | Upload a CSV, get column profile and suggested mapping to the target schema |
+| POST | `/api/sources/preview` | Upload a CSV, get column profile and suggested mapping to the target schema (same 25 MB, row and column limits as a batch job) |
 | GET | `/api/runs` | Runs found on disk, each with `added_source` and `started_from` when the upload pipeline made it |
 | GET | `/api/runs/{run_id}` | Counts per status and attribute, sources (the source an upload run added with its `columns`), benchmark scores |
 | GET | `/api/runs/{run_id}/cells` | Review queue. Filters: `status`, `reviewed`, `attribute`, `q`; `sort`, `offset`, `limit` |
