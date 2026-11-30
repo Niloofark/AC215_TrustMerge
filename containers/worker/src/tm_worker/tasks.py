@@ -153,6 +153,11 @@ def run_guarded(
         raise
 
 
+def hook_delay(seconds: float) -> None:
+    """The slow-source test hook."""
+    time.sleep(seconds)
+
+
 def load_spec(job: Path) -> dict[str, Any]:
     try:
         spec = json.loads((job / "spec.json").read_text(encoding="utf-8"))
@@ -276,7 +281,7 @@ def match_body(ctx: Ctx, job_id: str, k: int, prog: Progress) -> None:
     spec = load_spec(job)
     total = int(ctx.redis.hget(job_key(job_id), "chunks_total") or 1)
     if settings.test_hooks and settings.test_slow_source == spec["source_name"] and settings.test_delay_s:
-        time.sleep(settings.test_delay_s)
+        hook_delay(settings.test_delay_s)
     logfile = job_log_path(settings, job_id, chunk_step(k))
     stages.run_stage(
         stages.MATCH,

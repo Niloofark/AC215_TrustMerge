@@ -90,6 +90,10 @@ class World:
     def queue(self, name: str) -> Queue:
         return Queue(name, connection=self.redis, serializer=JSONSerializer)
 
+    def reduces(self, job_id: str) -> list[str]:
+        """The reduce jobs waiting in the high queue."""
+        return [i for i in self.queue("tm-high").job_ids if i == f"{job_id}-reduce"]
+
     def rq_job(self, rq_id: str) -> Job:
         return Job.fetch(rq_id, connection=self.redis, serializer=JSONSerializer)
 
