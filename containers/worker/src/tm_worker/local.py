@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from .settings import Settings
-from .state import JOBS_KEY, Ctx, job_key, utc_now
+from .state import JOBS_KEY, Ctx, Lease, fail_job, job_key, utc_now
 from .tasks import enqueue_prepare, rq_id
 
 READY_MARKER = ".submit-local-ready"
@@ -84,15 +84,16 @@ def submit_local(
     pipe.execute()
     ready = False
     try:
-        (tmp / "input").mkdir(parents=True)
-        shutil.copyfile(upload, tmp / "input" / "upload.csv")
-        (tmp / "spec.json").write_text(json.dumps(spec, indent=2), encoding="utf-8")
-        (tmp / READY_MARKER).write_text(job_id, encoding="utf-8")
-        ready = True
-        tmp.rename(final)
-        enqueue_prepare(ctx, job_id)
-        ctx.redis.hset(job_key(job_id), "enqueued_at", utc_now())
-        (final / READY_MARKER).unlink()
+        with Lease(ctx, job_id, "submit-local"):
+            (tmp / "input").mkdir(parents=True)
+            shutil.copyfile(upload, tmp / "input" / "upload.csv")
+            (tmp / "spec.json").write_text(json.dumps(spec, indent=2), encoding="utf-8")
+            (tmp / READY_MARKER).write_text(job_id, encoding="utf-8")
+            ready = True
+            tmp.rename(final)
+            enqueue_prepare(ctx, job_id)
+            ctx.redis.hset(job_key(job_id), "enqueued_at", utc_now())
+            (final / READY_MARKER).unlink()
     except Exception:
         if not ready:
             shutil.rmtree(tmp, ignore_errors=True)
@@ -104,25 +105,33 @@ def submit_local(
     return job_id
 
 
-def recover_submission(ctx: Ctx, job_id: str, record: dict[str, str], now: datetime) -> bool:
-    """Finish a local submission interrupted after its folder became ready."""
+def recover_submission(ctx: Ctx, job_id: str, record: dict[str, str], now: datetime) -> str | None:
+    """Finish or remove a local submission after its uploader is proven dead."""
     if record.get("state") != "queued":
-        return False
+        return None
     try:
         created = datetime.fromisoformat(record["created_at"].replace("Z", "+00:00"))
     except (KeyError, ValueError):
-        return False
+        return None
     if (now - created).total_seconds() <= RECOVERY_GRACE_S:
-        return False
+        return None
     tmp = ctx.settings.jobs_dir / f".tmp-{job_id}"
     final = ctx.settings.jobs_dir / job_id
     marker = next((path for path in (final / READY_MARKER, tmp / READY_MARKER) if path.is_file()), None)
     if marker is None:
-        return False
+        if tmp.exists() and fail_job(ctx, job_id, "worker_lost"):
+            shutil.rmtree(tmp, ignore_errors=True)
+            return "failed"
+        return None
     if not final.exists():
         tmp.rename(final)
     if not ctx.rq.exists(f"rq:job:{rq_id(job_id, 'prepare')}"):
         enqueue_prepare(ctx, job_id)
     ctx.redis.hset(job_key(job_id), "enqueued_at", utc_now())
     (final / READY_MARKER).unlink(missing_ok=True)
-    return True
+    return "recovered"
+
+
+def has_submission_artifacts(ctx: Ctx, job_id: str) -> bool:
+    jobs = ctx.settings.jobs_dir
+    return (jobs / f".tmp-{job_id}").exists() or (jobs / job_id / READY_MARKER).is_file()

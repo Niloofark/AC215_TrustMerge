@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import re
+import secrets
 import shutil
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -89,18 +90,55 @@ def clear_marker(job: Path) -> None:
     (job / MARKER).unlink(missing_ok=True)
 
 
-def recover_commit(ctx: Ctx, job_id: str, record: dict[str, str]) -> bool:
-    """Finish a marked publish after the reduce worker stopped."""
-    from .state import abort_publish, fail_job, publish_key, reserve_publish, succeed_job
+def has_pending_commit(ctx: Ctx, job_id: str, record: dict[str, str]) -> bool:
+    from .state import publish_key
 
     job = ctx.settings.jobs_dir / job_id
+    return record.get("state") == "running" and (
+        (job / MARKER).is_file() or bool(ctx.redis.get(publish_key(job_id)))
+    )
+
+
+def recover_commit(ctx: Ctx, job_id: str, record: dict[str, str]) -> bool:
+    """Finish a marked publish after the reduce worker stopped."""
+    from .state import (
+        abort_publish,
+        fail_job,
+        job_key,
+        publish_key,
+        publish_recovery_key,
+        reserve_publish,
+        succeed_job,
+    )
+
+    job = ctx.settings.jobs_dir / job_id
+    state = record.get("state")
     reserved = ctx.redis.get(publish_key(job_id))
-    if record.get("state") != "running" or not ((job / MARKER).is_file() or reserved):
+    if state not in {"running", "succeeded"}:
+        return False
+    if state == "succeeded" and not (job / MARKER).is_file():
+        return False
+    if state == "running" and not ((job / MARKER).is_file() or reserved):
+        return False
+    token = secrets.token_hex(16)
+    lock = publish_recovery_key(job_id)
+    if not ctx.redis.set(lock, token, nx=True, ex=300):
         return False
     try:
+        record = ctx.redis.hgetall(job_key(job_id))
         run_id, source = read_marker(job)
         if source != record.get("source_name"):
             raise StepFailed("publish_failed", PUBLISH_STAGE, "publish marker names another source")
+        if record.get("state") == "succeeded":
+            if record.get("run_id") != run_id:
+                return False
+            published = ctx.settings.app_runs_dir / run_id
+            check_run(published, run_id, source)
+            cleanup_job(job, ctx.settings.model_store, source)
+            clear_marker(job)
+            return True
+        if record.get("state") != "running":
+            return False
         if not reserve_publish(ctx, job_id, run_id):
             return False
         staged = job / "staging" / run_id
@@ -118,11 +156,19 @@ def recover_commit(ctx: Ctx, job_id: str, record: dict[str, str]) -> bool:
         cleanup_job(job, ctx.settings.model_store, source)
         return True
     except StepFailed:
+        reserved = ctx.redis.get(publish_key(job_id))
         if reserved:
             abort_publish(ctx, job_id, reserved)
         else:
             fail_job(ctx, job_id, "publish_failed", PUBLISH_STAGE)
         return True
+    finally:
+        ctx.redis.eval(
+            "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end return 0",
+            1,
+            lock,
+            token,
+        )
 
 
 def cleanup_job(job: Path, model_store: Path, source: str) -> None:

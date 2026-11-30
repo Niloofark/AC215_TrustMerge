@@ -5,6 +5,7 @@ from __future__ import annotations
 import errno
 import json
 import os
+import threading
 from pathlib import Path
 
 import pytest
@@ -209,9 +210,94 @@ class TestRename:
 
         monkeypatch.setattr(tasks, "succeed_job", real)
         with Ctx(load_settings()) as ctx:
-            assert Reconciler(ctx).run_pass() == []
+            reconciler = Reconciler(ctx)
+            assert reconciler.run_pass() == []
+            assert reconciler.run_pass() == []
         assert world.record(job_id)["state"] == "succeeded"
         assert world.redis.exists(publish_key(job_id)) == 0
+
+    def test_reconcile_does_not_touch_a_publish_with_a_live_reduce_lease(self, world, monkeypatch):
+        job_id = world.make_job(rows=5)
+        real = tasks.succeed_job
+
+        def pause_after_rename(*args):
+            raise ConnectionError("publisher paused")
+
+        monkeypatch.setattr(tasks, "succeed_job", pause_after_rename)
+        world.work()
+        run_id = run_id_for(world, job_id)
+        world.redis.set(f"tm:job:{job_id}:lease:reduce", "live", ex=30)
+        marker = (world.jobs / job_id / publish.MARKER).read_bytes()
+        reservation = world.redis.get(publish_key(job_id))
+        with Ctx(load_settings()) as ctx:
+            reconciler = Reconciler(ctx)
+            assert reconciler.run_pass() == [] and reconciler.run_pass() == []
+        assert (world.jobs / job_id / publish.MARKER).read_bytes() == marker
+        assert world.redis.get(publish_key(job_id)) == reservation
+        assert (world.app_runs / run_id).is_dir()
+        assert world.record(job_id)["state"] == "running"
+        monkeypatch.setattr(tasks, "succeed_job", real)
+
+    def test_two_reconcilers_cannot_abort_the_same_publish_recovery(self, world):
+        job_id = world.make_job(rows=5, enqueue=False)
+        record = world.record(job_id)
+        run_id = run_id_for(world, job_id)
+        world.redis.hset(
+            f"tm:job:{job_id}",
+            mapping={"state": "running", "stage": "publishing", "chunks_total": "1"},
+        )
+        world.redis.sadd(f"tm:job:{job_id}:ok", "0")
+        (world.jobs / job_id / "staging").mkdir()
+        make_run(
+            world.jobs / job_id / "staging" / run_id,
+            run_id=run_id,
+            added_source=record["source_name"],
+        )
+        publish.write_marker(world.jobs / job_id, run_id, record["source_name"])
+        assert world.redis.exists(publish_key(job_id)) == 0
+        reconcilers = []
+        contexts = []
+        for _ in range(2):
+            ctx = Ctx(load_settings())
+            contexts.append(ctx)
+            reconciler = Reconciler(ctx)
+            assert reconciler.run_pass() == []
+            reconcilers.append(reconciler)
+        barrier = threading.Barrier(2)
+        results = []
+
+        def recover(reconciler):
+            barrier.wait()
+            results.append(reconciler.run_pass())
+
+        threads = [threading.Thread(target=recover, args=(reconciler,)) for reconciler in reconcilers]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=10)
+        for ctx in contexts:
+            ctx.close()
+        assert all(not thread.is_alive() for thread in threads)
+        assert results == [[], []]
+        assert world.record(job_id)["state"] == "succeeded"
+        assert "error_code" not in world.record(job_id)
+
+    def test_reconcile_finishes_cleanup_after_success_was_written(self, world, monkeypatch):
+        job_id = world.make_job(rows=5)
+        real_clear = publish.clear_marker
+        monkeypatch.setattr(
+            publish, "clear_marker", lambda job: (_ for _ in ()).throw(ConnectionError("dead"))
+        )
+        world.work()
+        job = world.jobs / job_id
+        assert world.record(job_id)["state"] == "succeeded"
+        assert (job / publish.MARKER).is_file()
+        assert list(job.glob("chunks/*/normalized"))
+        monkeypatch.setattr(publish, "clear_marker", real_clear)
+        with Ctx(load_settings()) as ctx:
+            assert Reconciler(ctx).run_pass() == []
+        assert not (job / publish.MARKER).exists()
+        assert not list(job.glob("chunks/*/normalized"))
 
     def test_reconcile_fails_a_reserved_publish_with_no_marker(self, world):
         job_id = world.make_job(rows=5, enqueue=False)
@@ -219,7 +305,10 @@ class TestRename:
         run_id = run_id_for(world, job_id)
         world.redis.set(publish_key(job_id), run_id)
         with Ctx(load_settings()) as ctx:
-            assert Reconciler(ctx).run_pass() == []
+            reconciler = Reconciler(ctx)
+            assert reconciler.run_pass() == []
+            assert world.record(job_id)["state"] == "running"
+            assert reconciler.run_pass() == []
         record = world.record(job_id)
         assert (record["state"], record["error_code"], record["stage"]) == (
             "failed",

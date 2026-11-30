@@ -14,7 +14,7 @@ from tm_worker import local
 from tm_worker import main as worker_main
 from tm_worker.reconcile import Reconciler
 from tm_worker.settings import load_settings
-from tm_worker.state import Ctx
+from tm_worker.state import Ctx, lease_key
 
 REPO = Path(__file__).resolve().parents[3]
 SHARED = REPO / "docs" / "shared_formats"
@@ -151,6 +151,28 @@ def test_reconcile_finishes_a_submission_interrupted_after_rename(world, monkeyp
     monkeypatch.setattr(local, "enqueue_prepare", real_enqueue)
     world.redis.hset(f"tm:job:{job_id}", "created_at", "2026-11-30T00:00:00Z")
     with Ctx(load_settings()) as ctx:
-        assert Reconciler(ctx).run_pass() == []
+        reconciler = Reconciler(ctx)
+        assert reconciler.run_pass() == []
+        assert reconciler.run_pass() == []
     assert world.rq_job(f"{job_id}-prepare").func_name == "tm_worker.tasks.prepare"
     assert not (world.jobs / job_id / local.READY_MARKER).exists()
+
+
+def test_reconcile_removes_a_partial_submit_only_after_its_uploader_is_dead(world):
+    job_id = world.make_job(enqueue=False, age_s=300)
+    tmp = world.jobs / f".tmp-{job_id}"
+    (tmp / "input").mkdir(parents=True)
+    (tmp / "input" / "upload.csv").write_text("partial")
+    world.redis.set(lease_key(job_id, "submit-local"), "live", ex=30)
+    with Ctx(load_settings()) as ctx:
+        reconciler = Reconciler(ctx)
+        assert reconciler.run_pass() == [] and reconciler.run_pass() == []
+        assert tmp.is_dir() and world.record(job_id)["state"] == "queued"
+        world.redis.delete(lease_key(job_id, "submit-local"))
+        assert reconciler.run_pass() == []
+        assert reconciler.run_pass() == [job_id]
+    assert not tmp.exists()
+    assert (world.record(job_id)["state"], world.record(job_id)["error_code"]) == (
+        "failed",
+        "worker_lost",
+    )

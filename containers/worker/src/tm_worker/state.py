@@ -69,6 +69,10 @@ def publish_key(job_id: str) -> str:
     return f"tm:job:{job_id}:publish"
 
 
+def publish_recovery_key(job_id: str) -> str:
+    return f"tm:job:{job_id}:publish-recovery"
+
+
 def chunk_step(k: int) -> str:
     return f"chunk-{k:03d}"
 

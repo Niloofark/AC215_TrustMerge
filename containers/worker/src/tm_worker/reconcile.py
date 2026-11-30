@@ -31,9 +31,13 @@ def age_s(created_at: str | None, now: datetime) -> float:
 def next_steps(ctx: Ctx, job_id: str, record: dict[str, str], now: datetime) -> list[str]:
     """The steps a job is waiting on: prepare, the chunks not yet succeeded, or reduce."""
     if record.get("state") == "queued":
-        return ["prepare"] if age_s(record.get("created_at"), now) > QUEUED_GRACE_S else []
+        if age_s(record.get("created_at"), now) <= QUEUED_GRACE_S:
+            return []
+        return ["submit-local"] if local.has_submission_artifacts(ctx, job_id) else ["prepare"]
     if record.get("state") != "running":
         return []
+    if record.get("stage") == "publishing":
+        return ["reduce"]
     if "chunks_total" not in record:
         return ["prepare"]
     total = int(record["chunks_total"])
@@ -71,14 +75,21 @@ class Reconciler:
                 pipe.hgetall(job_key(job_id))
             records = pipe.execute()
             for job_id, record in zip(job_ids, records, strict=True):
-                if local.recover_submission(ctx, job_id, record, now):
-                    continue
-                if publish.recover_commit(ctx, job_id, record):
+                if record.get("state") == "succeeded" and publish.recover_commit(ctx, job_id, record):
                     continue
                 for step in next_steps(ctx, job_id, record, now):
                     if step_alive(ctx, job_id, step):
                         continue
                     if (job_id, step) in self.dead:
+                        if step == "reduce" and publish.has_pending_commit(ctx, job_id, record):
+                            publish.recover_commit(ctx, job_id, record)
+                            break
+                        if step == "submit-local":
+                            outcome = local.recover_submission(ctx, job_id, record, now)
+                            if outcome == "failed":
+                                failed.append(job_id)
+                            if outcome is not None:
+                                break
                         if fail_job(ctx, job_id, "worker_lost"):
                             log.warning("job %s: %s has no lease and no queued job; it is lost", job_id, step)
                             failed.append(job_id)
