@@ -79,6 +79,16 @@ class TestPrepareRefusesBeforeIngestion:
         assert (record["state"], record["error_code"]) == ("failed", "mapping_incomplete")
         assert world.calls() == []  # ingestion, which would ask Gemini, never started
 
+    def test_a_benchmark_source_with_no_saved_mapping_fails_before_ingestion(self, world):
+        mapping = world.root / "bench-mapping.csv"
+        kept = [line for line in mapping.read_text().splitlines() if not line.startswith("fullcontact")]
+        mapping.write_text("\n".join(kept) + "\n")
+        job_id = world.make_job()
+        with pytest.raises(inputs.InputError, match="fullcontact"):
+            tasks.prepare(job_id)
+        assert world.record(job_id)["error_code"] == "mapping_incomplete"
+        assert world.calls() == []  # ingestion would have called Gemini for fullcontact
+
     def test_a_mapped_column_missing_from_the_upload_fails_the_job(self, world):
         job_id = world.make_job()
         upload = world.jobs / job_id / "input" / "upload.csv"

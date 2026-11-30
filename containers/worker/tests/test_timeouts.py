@@ -56,7 +56,8 @@ class TestStageTimeout:
         started = time.monotonic()
         with pytest.raises(StepFailed):
             tasks.match_chunk(job_id, 0)
-        assert time.monotonic() - started >= 1 + stages.KILL_GRACE_S - 0.1  # it waited the grace time
+        took = time.monotonic() - started
+        assert 1 + stages.KILL_GRACE_S - 0.1 <= took < 10  # it waited the grace time, then killed it
         assert gone_within(pids_of(world), 3)
         assert world.record(job_id)["error_code"] == "stage_timeout"
 
