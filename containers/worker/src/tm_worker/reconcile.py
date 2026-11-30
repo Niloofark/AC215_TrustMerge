@@ -8,13 +8,14 @@ from datetime import UTC, datetime
 
 from redis.exceptions import RedisError
 
-from .state import Ctx, chunk_step, fail_job, job_key, lease_key, ok_key, rq_id
+from . import local, publish
+from .state import JOBS_KEY, Ctx, chunk_step, fail_job, job_key, lease_key, ok_key, rq_id
 
 log = logging.getLogger("tm_worker.reconcile")
 
 INTERVAL_S = 30
 QUEUED_GRACE_S = 60  # a queued job younger than this may not have been enqueued yet
-MAX_JOBS = 1000  # the newest jobs only
+BATCH_SIZE = 1000
 # A step is alive if it holds a lease, or its RQ job waits in a queue. RQ's `started` is not enough: it stays
 # set for about ten minutes after a worker is killed, and every step takes its lease first.
 RQ_WAITING = {"queued", "deferred", "scheduled"}
@@ -59,23 +60,32 @@ class Reconciler:
         """One pass. Returns the jobs it failed."""
         now = now or datetime.now(UTC)
         ctx = self.ctx
-        job_ids = ctx.redis.zrevrange("tm:jobs", 0, MAX_JOBS - 1)
-        pipe = ctx.redis.pipeline(transaction=False)
-        for job_id in job_ids:
-            pipe.hgetall(job_key(job_id))
-        records = pipe.execute()
         dead_now: set[tuple[str, str]] = set()
         failed: list[str] = []
-        for job_id, record in zip(job_ids, records, strict=True):
-            for step in next_steps(ctx, job_id, record, now):
-                if step_alive(ctx, job_id, step):
+        cursor = 0
+        while True:
+            cursor, entries = ctx.redis.zscan(JOBS_KEY, cursor=cursor, count=BATCH_SIZE)
+            job_ids = [job_id for job_id, _score in entries]
+            pipe = ctx.redis.pipeline(transaction=False)
+            for job_id in job_ids:
+                pipe.hgetall(job_key(job_id))
+            records = pipe.execute()
+            for job_id, record in zip(job_ids, records, strict=True):
+                if local.recover_submission(ctx, job_id, record, now):
                     continue
-                if (job_id, step) in self.dead:
-                    if fail_job(ctx, job_id, "worker_lost"):
-                        log.warning("job %s: %s has no lease and no queued job; it is lost", job_id, step)
-                        failed.append(job_id)
-                    break
-                dead_now.add((job_id, step))
+                if publish.recover_commit(ctx, job_id, record):
+                    continue
+                for step in next_steps(ctx, job_id, record, now):
+                    if step_alive(ctx, job_id, step):
+                        continue
+                    if (job_id, step) in self.dead:
+                        if fail_job(ctx, job_id, "worker_lost"):
+                            log.warning("job %s: %s has no lease and no queued job; it is lost", job_id, step)
+                            failed.append(job_id)
+                        break
+                    dead_now.add((job_id, step))
+            if cursor == 0:
+                break
         self.dead = dead_now
         return failed
 

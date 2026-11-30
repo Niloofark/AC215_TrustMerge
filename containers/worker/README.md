@@ -23,7 +23,8 @@ creates both and queues `prepare`. Then:
    worker queues `reduce`.
 3. **`reduce`** runs matching's `merge` stage (more than one chunk, or Jev matching), or copies chunk 000's outputs
    (one chunk, Splink). Then it runs fusion once (`--split none`, rules from `frozen/tuned_validation/`), checks the run,
-   and moves it into `TM_APP_RUNS_DIR` with one rename. The job is `succeeded` only after the rename. Afterwards it
+   writes a durable publish marker, reserves the commit in Redis, and moves it into `TM_APP_RUNS_DIR` with one rename.
+   The job is `succeeded` only after the rename. Afterwards it
    deletes `chunks/*/normalized/` and the upload pairs' saved Splink models (a failed job keeps both, so Retry can reuse
    them).
 
@@ -42,8 +43,8 @@ code, never stderr, paths or secrets.
 | A step fails | The first failure wins: `error_code`, the stage, a fixed message and `finished_at` are written in one Lua call. The step then re-raises, so RQ's failed registry shows it too. Chunks that start later mark themselves `skipped`. |
 | An unexpected Python error | The job fails with the failure code of the stage it was in (`ingestion_failed`, `matching_failed`, `merge_failed`, `fusion_failed` or `publish_failed`). The traceback goes to the job's log, not to Redis. |
 | A stage hangs | A stage gets the RQ timeout minus 60 s (all of a step's stages share it). The whole process group gets SIGTERM, then SIGKILL after 10 s. The job fails with `stage_timeout`. RQ's own timeout and a stop request kill the group too. |
-| The job failed while a step still ran (for example `worker_lost` after a laptop slept) | The chunks finish, but nobody queues `reduce`. A `reduce` already running checks `state == running` and no `error_code` when it starts and again right before the rename. Past that, it publishes nothing. |
-| A worker dies | Every step holds a lease (`tm:job:<id>:lease:<step>`, 30 s, renewed every 10 s). Reconcile (at start, then every 30 s, in every worker) looks at each unfinished job. A step is alive if it holds a lease or its fixed-ID RQ job is queued, deferred or scheduled. RQ's `started` does not count: it stays set for about ten minutes after a kill. A job with any dead step on two passes in a row becomes `failed` with `worker_lost`, and the user can press Retry. |
+| The job failed while a step still ran (for example `worker_lost` after a laptop slept) | The chunks finish, but nobody queues `reduce`. Before publish is reserved, the first terminal result wins. After reservation, ordinary failure is blocked until publish commits or aborts. |
+| A worker dies | Every step holds a lease (`tm:job:<id>:lease:<step>`, 30 s, renewed every 10 s). Reconcile (at start, then every 30 s, in every worker) scans all jobs in batches. A step is alive if it holds a lease or its fixed-ID RQ job is queued, deferred or scheduled. RQ's `started` does not count: it stays set for about ten minutes after a kill. Reconcile finishes marked local submissions and publishes from either staging or the final run folder. Otherwise, a job with any dead step on two passes becomes `failed` with `worker_lost`, and the user can press Retry. |
 | Redis restarts | The leases, reconcile and the fan-in catch Redis errors, log them and carry on. Redis runs with an append-only file (`appendfsync everysec`), so queued jobs and job records survive a kill and a restart. |
 | A publish would overwrite a run | The job fails with `publish_conflict`. A published run is never overwritten. |
 

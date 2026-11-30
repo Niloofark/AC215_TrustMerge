@@ -24,6 +24,7 @@ from .stages import StepFailed
 from .state import (
     Ctx,
     Lease,
+    abort_publish,
     begin_job,
     chunk_step,
     claim_key,
@@ -32,6 +33,7 @@ from .state import (
     job_key,
     ok_key,
     record_split,
+    reserve_publish,
     rq_id,
     set_stage,
     succeed_job,
@@ -396,10 +398,17 @@ def reduce_body(ctx: Ctx, job_id: str, prog: Progress) -> None:
     staged = job / "staging" / run_id
     publish.check_run(staged, run_id, source)
     publish.check_free(run_id, settings.runs_dir, settings.app_runs_dir)
-    if not is_running(ctx, job_id):  # right before the rename: a failed job publishes nothing
+    publish.write_marker(job, run_id, source)
+    if not reserve_publish(ctx, job_id, run_id):
         log.warning("job %s is no longer running; nothing is published", job_id)
         return
-    publish.rename_into(staged, settings.app_runs_dir, run_id)
+    try:
+        publish.rename_into(staged, settings.app_runs_dir, run_id)
+    except Exception:
+        abort_publish(ctx, job_id, run_id)
+        raise
     if not succeed_job(ctx, job_id, run_id):
         log.warning("job %s failed while its run %s was being published", job_id, run_id)
+    else:
+        publish.clear_marker(job)
     publish.cleanup_job(job, settings.model_store, source)

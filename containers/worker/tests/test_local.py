@@ -12,6 +12,7 @@ from jobkit import write_rows
 
 from tm_worker import local
 from tm_worker import main as worker_main
+from tm_worker.reconcile import Reconciler
 from tm_worker.settings import load_settings
 from tm_worker.state import Ctx
 
@@ -119,3 +120,37 @@ def test_an_empty_file_is_refused(world):
     upload.write_text("")
     with Ctx(load_settings()) as ctx, pytest.raises(local.SubmitError, match="empty"):
         local.submit_local(ctx, upload, SAMPLE / "sample_upload_mapping.csv")
+
+
+def test_a_copy_failure_cleans_the_temp_folder_and_redis_record(world, monkeypatch):
+    def fail_copy(*args):
+        raise OSError("copy failed")
+
+    monkeypatch.setattr(local.shutil, "copyfile", fail_copy)
+    with Ctx(load_settings()) as ctx, pytest.raises(OSError, match="copy failed"):
+        local.submit_local(ctx, SAMPLE / "sample_upload.csv", SAMPLE / "sample_upload_mapping.csv")
+    assert not list(world.jobs.glob("*"))
+    assert not list(world.jobs.glob(".tmp-*"))
+    assert world.redis.zcard("tm:jobs") == 0
+    assert not world.redis.keys("tm:job:*")
+
+
+def test_reconcile_finishes_a_submission_interrupted_after_rename(world, monkeypatch):
+    real_enqueue = local.enqueue_prepare
+
+    def fail_enqueue(*args):
+        raise OSError("queue unavailable")
+
+    monkeypatch.setattr(local, "enqueue_prepare", fail_enqueue)
+    with Ctx(load_settings()) as ctx, pytest.raises(OSError, match="queue unavailable"):
+        local.submit_local(ctx, SAMPLE / "sample_upload.csv", SAMPLE / "sample_upload_mapping.csv")
+    job_id = world.redis.zrange("tm:jobs", 0, -1)[0].decode()
+    assert (world.jobs / job_id / local.READY_MARKER).is_file()
+    assert world.record(job_id)["state"] == "queued"
+
+    monkeypatch.setattr(local, "enqueue_prepare", real_enqueue)
+    world.redis.hset(f"tm:job:{job_id}", "created_at", "2026-11-30T00:00:00Z")
+    with Ctx(load_settings()) as ctx:
+        assert Reconciler(ctx).run_pass() == []
+    assert world.rq_job(f"{job_id}-prepare").func_name == "tm_worker.tasks.prepare"
+    assert not (world.jobs / job_id / local.READY_MARKER).exists()

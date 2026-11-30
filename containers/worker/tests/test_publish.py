@@ -10,9 +10,10 @@ from pathlib import Path
 import pytest
 
 from tm_worker import publish, tasks
+from tm_worker.reconcile import Reconciler
 from tm_worker.settings import load_settings
 from tm_worker.stages import StepFailed
-from tm_worker.state import Ctx, fail_job
+from tm_worker.state import Ctx, fail_job, publish_key
 
 
 def run_id_for(world, job_id: str) -> str:
@@ -79,8 +80,11 @@ class TestChecks:
         with pytest.raises(StepFailed, match="cannot be read"):
             publish.check_run(run, "r1", "acme")
 
-    def test_a_good_run_passes_with_or_without_a_run_id_in_run_json(self, tmp_path):
-        publish.check_run(make_run(tmp_path / "r1"), "r1", "acme")
+    def test_a_run_json_without_a_run_id_fails(self, tmp_path):
+        with pytest.raises(StepFailed, match="says None"):
+            publish.check_run(make_run(tmp_path / "r1"), "r1", "acme")
+
+    def test_a_good_run_names_its_run_id(self, tmp_path):
         publish.check_run(make_run(tmp_path / "r2", run_id="r2"), "r2", "acme")
 
 
@@ -172,6 +176,57 @@ class TestRename:
         monkeypatch.setattr(publish, "rename_into", spy)
         world.work()
         assert seen == ["running"] and world.record(job_id)["state"] == "succeeded"
+
+    def test_failure_cannot_win_after_publish_is_reserved(self, world, monkeypatch):
+        job_id = world.make_job(rows=5)
+        real = publish.rename_into
+        failures = []
+
+        def fail_between_reservation_and_rename(*args):
+            with Ctx(load_settings()) as ctx:
+                failures.append(fail_job(ctx, job_id, "worker_lost"))
+            return real(*args)
+
+        monkeypatch.setattr(publish, "rename_into", fail_between_reservation_and_rename)
+        world.work()
+        assert failures == [False]
+        assert world.record(job_id)["state"] == "succeeded"
+        assert world.redis.exists(publish_key(job_id)) == 0
+
+    def test_reconcile_finishes_a_crash_after_rename(self, world, monkeypatch):
+        job_id = world.make_job(rows=5)
+        real = tasks.succeed_job
+
+        def crash_before_success(*args):
+            raise ConnectionError("worker stopped after rename")
+
+        monkeypatch.setattr(tasks, "succeed_job", crash_before_success)
+        world.work()
+        run_id = run_id_for(world, job_id)
+        assert world.record(job_id)["state"] == "running"
+        assert (world.app_runs / run_id).is_dir()
+        assert world.redis.get(publish_key(job_id)).decode() == run_id
+
+        monkeypatch.setattr(tasks, "succeed_job", real)
+        with Ctx(load_settings()) as ctx:
+            assert Reconciler(ctx).run_pass() == []
+        assert world.record(job_id)["state"] == "succeeded"
+        assert world.redis.exists(publish_key(job_id)) == 0
+
+    def test_reconcile_fails_a_reserved_publish_with_no_marker(self, world):
+        job_id = world.make_job(rows=5, enqueue=False)
+        world.redis.hset(f"tm:job:{job_id}", mapping={"state": "running", "stage": "publishing"})
+        run_id = run_id_for(world, job_id)
+        world.redis.set(publish_key(job_id), run_id)
+        with Ctx(load_settings()) as ctx:
+            assert Reconciler(ctx).run_pass() == []
+        record = world.record(job_id)
+        assert (record["state"], record["error_code"], record["stage"]) == (
+            "failed",
+            "publish_failed",
+            "publishing",
+        )
+        assert world.redis.exists(publish_key(job_id)) == 0
 
 
 class TestCleanup:

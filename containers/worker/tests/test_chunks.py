@@ -112,6 +112,84 @@ class TestWriteUpload:
         up.write_bytes(b"\xef\xbb\xbfCompany ID,Company Name\n1,A\n")
         assert inputs.write_upload(up, self.MAPPINGS, "s", tmp_path / "out.csv") == 1
 
+    def test_duplicate_headers_keep_the_api_mangled_column_values(self, tmp_path):
+        up = tmp_path / "up.csv"
+        up.write_text("Company ID,Company Name,Company Name\n001,API_VALUE,WORKER_VALUE\n")
+        mappings = (
+            self.MAPPINGS[0],
+            {"source_column": "Company Name.1", "target_column": "name"},
+        )
+        out = tmp_path / "out.csv"
+        assert inputs.write_upload(up, mappings, "s", out) == 1
+        with out.open(newline="") as handle:
+            assert next(csv.DictReader(handle)) == {
+                "Company ID": "s:001",
+                "Company Name.1": "WORKER_VALUE",
+            }
+
+    def test_invalid_utf8_is_replaced_like_the_api(self, tmp_path):
+        up = tmp_path / "up.csv"
+        up.write_bytes(b"Company ID,Company Name\n001,bad-\xff-name\n")
+        out = tmp_path / "out.csv"
+        assert inputs.write_upload(up, self.MAPPINGS, "s", out) == 1
+        with out.open(newline="", encoding="utf-8") as handle:
+            assert next(csv.DictReader(handle))["Company Name"] == "bad-\ufffd-name"
+
+    def test_duplicate_header_suffixes_do_not_take_a_later_real_header(self, tmp_path):
+        up = tmp_path / "up.csv"
+        up.write_text("Company ID,Company Name,Company Name,Company Name.1\n001,A,B,C\n")
+        mappings = (
+            self.MAPPINGS[0],
+            {"source_column": "Company Name.2", "target_column": "name"},
+            {"source_column": "Company Name.1", "target_column": "city"},
+        )
+        out = tmp_path / "out.csv"
+        inputs.write_upload(up, mappings, "s", out)
+        with out.open(newline="") as handle:
+            assert next(csv.DictReader(handle)) == {
+                "Company ID": "s:001",
+                "Company Name.2": "B",
+                "Company Name.1": "C",
+            }
+
+    def test_bom_and_blank_lines_are_skipped_like_the_api(self, tmp_path):
+        up = tmp_path / "up.csv"
+        up.write_bytes(b"\xef\xbb\xbfCompany ID,Company Name\n\n001,A\n   \n002,B\n")
+        out = tmp_path / "out.csv"
+        assert inputs.write_upload(up, self.MAPPINGS, "s", out) == 2
+        with out.open(newline="") as handle:
+            assert list(csv.DictReader(handle)) == [
+                {"Company ID": "s:001", "Company Name": "A"},
+                {"Company ID": "s:002", "Company Name": "B"},
+            ]
+
+    def test_extra_values_are_dropped_and_short_rows_are_padded(self, tmp_path):
+        up = tmp_path / "up.csv"
+        up.write_text("Company ID,Company Name,City\n001,A,Canada,EXTRA\n002,B\n")
+        mappings = (*self.MAPPINGS, {"source_column": "City", "target_column": "city"})
+        out = tmp_path / "out.csv"
+        inputs.write_upload(up, mappings, "s", out)
+        with out.open(newline="") as handle:
+            assert list(csv.DictReader(handle)) == [
+                {"Company ID": "s:001", "Company Name": "A", "City": "Canada"},
+                {"Company ID": "s:002", "Company Name": "B", "City": ""},
+            ]
+
+    def test_malformed_quoting_is_an_ingestion_failure(self, tmp_path):
+        up = tmp_path / "up.csv"
+        up.write_text('Company ID,Company Name\n001,"unfinished\n')
+        with pytest.raises(inputs.InputError, match="malformed") as caught:
+            inputs.write_upload(up, self.MAPPINGS, "s", tmp_path / "out.csv")
+        assert caught.value.code == "ingestion_failed"
+
+    def test_a_field_above_the_standard_library_default_limit_is_accepted(self, tmp_path):
+        up = tmp_path / "up.csv"
+        value = "x" * 140_000
+        up.write_text(f"Company ID,Company Name\n001,{value}\n")
+        out = tmp_path / "out.csv"
+        assert inputs.write_upload(up, self.MAPPINGS, "s", out) == 1
+        assert out.read_text().splitlines() == ["Company ID,Company Name", f"s:001,{value}"]
+
     def test_an_empty_id_is_refused(self, tmp_path):
         up = tmp_path / "up.csv"
         write_rows(up, ["Company ID", "Company Name"], [["", "A"]])

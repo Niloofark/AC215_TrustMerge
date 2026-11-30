@@ -66,7 +66,9 @@ class TestFailJob:
     def test_a_succeeded_job_is_never_failed(self, world, ctx):
         job_id = world.make_job(enqueue=False)
         mark_running(world, job_id)
-        assert state.succeed_job(ctx, job_id, "upload-20261130-140509-3f9a1c7e")
+        run_id = "upload-20261130-140509-3f9a1c7e"
+        assert state.reserve_publish(ctx, job_id, run_id)
+        assert state.succeed_job(ctx, job_id, run_id)
         assert state.fail_job(ctx, job_id, "worker_lost") is False
         assert world.record(job_id)["state"] == "succeeded"
 
@@ -132,6 +134,8 @@ class TestGuardedWrites:
         job_id = world.make_job(enqueue=False)
         assert state.succeed_job(ctx, job_id, "r1") is False  # queued
         mark_running(world, job_id)
+        assert state.succeed_job(ctx, job_id, "r1") is False  # not reserved
+        assert state.reserve_publish(ctx, job_id, "r1") is True
         assert state.succeed_job(ctx, job_id, "r1") is True
         record = world.record(job_id)
         assert (record["state"], record["stage"], record["run_id"]) == ("succeeded", "done", "r1")

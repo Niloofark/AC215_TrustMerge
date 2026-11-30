@@ -126,8 +126,7 @@ def fusion(opts: dict[str, list[str]], control: dict) -> None:
     write_csv(run / "fused.csv", ["_id", "name"], [["c1", "Acme"]])
     write_csv(run / "candidates.csv", ["_id", "score"], [["c1", "0.9"]])
     meta = {"method": "Fusion tuned", "added_source": opts["--added-source"][0], "started_from": "app"}
-    if "run_id" in control:  # real run.json has no run_id; this lets a test plant a wrong one
-        meta["run_id"] = control["run_id"]
+    meta["run_id"] = control.get("run_id", run_id)
     (run / "run.json").write_text(json.dumps(meta))
 
 

@@ -11,7 +11,10 @@ from pathlib import Path
 
 from .settings import Settings
 from .state import JOBS_KEY, Ctx, job_key, utc_now
-from .tasks import enqueue_prepare
+from .tasks import enqueue_prepare, rq_id
+
+READY_MARKER = ".submit-local-ready"
+RECOVERY_GRACE_S = 60
 
 
 class SubmitError(Exception):
@@ -59,12 +62,6 @@ def submit_local(
         "created_at": created,
         "retry_of": None,
     }
-    tmp = settings.jobs_dir / f".tmp-{job_id}"
-    (tmp / "input").mkdir(parents=True)
-    shutil.copyfile(upload, tmp / "input" / "upload.csv")
-    (tmp / "spec.json").write_text(json.dumps(spec, indent=2), encoding="utf-8")
-    tmp.rename(settings.jobs_dir / job_id)
-
     record = {
         "job_id": job_id,
         "schema_version": "1",
@@ -79,8 +76,53 @@ def submit_local(
         "created_at": created,
     }
     stamp = datetime.fromisoformat(created.replace("Z", "+00:00")).replace(tzinfo=UTC).timestamp()
-    ctx.redis.hset(job_key(job_id), mapping=record)
-    ctx.redis.zadd(JOBS_KEY, {job_id: stamp})
-    enqueue_prepare(ctx, job_id)
-    ctx.redis.hset(job_key(job_id), "enqueued_at", utc_now())
+    tmp = settings.jobs_dir / f".tmp-{job_id}"
+    final = settings.jobs_dir / job_id
+    pipe = ctx.redis.pipeline(transaction=True)
+    pipe.hset(job_key(job_id), mapping=record)
+    pipe.zadd(JOBS_KEY, {job_id: stamp})
+    pipe.execute()
+    ready = False
+    try:
+        (tmp / "input").mkdir(parents=True)
+        shutil.copyfile(upload, tmp / "input" / "upload.csv")
+        (tmp / "spec.json").write_text(json.dumps(spec, indent=2), encoding="utf-8")
+        (tmp / READY_MARKER).write_text(job_id, encoding="utf-8")
+        ready = True
+        tmp.rename(final)
+        enqueue_prepare(ctx, job_id)
+        ctx.redis.hset(job_key(job_id), "enqueued_at", utc_now())
+        (final / READY_MARKER).unlink()
+    except Exception:
+        if not ready:
+            shutil.rmtree(tmp, ignore_errors=True)
+            pipe = ctx.redis.pipeline(transaction=True)
+            pipe.delete(job_key(job_id))
+            pipe.zrem(JOBS_KEY, job_id)
+            pipe.execute()
+        raise
     return job_id
+
+
+def recover_submission(ctx: Ctx, job_id: str, record: dict[str, str], now: datetime) -> bool:
+    """Finish a local submission interrupted after its folder became ready."""
+    if record.get("state") != "queued":
+        return False
+    try:
+        created = datetime.fromisoformat(record["created_at"].replace("Z", "+00:00"))
+    except (KeyError, ValueError):
+        return False
+    if (now - created).total_seconds() <= RECOVERY_GRACE_S:
+        return False
+    tmp = ctx.settings.jobs_dir / f".tmp-{job_id}"
+    final = ctx.settings.jobs_dir / job_id
+    marker = next((path for path in (final / READY_MARKER, tmp / READY_MARKER) if path.is_file()), None)
+    if marker is None:
+        return False
+    if not final.exists():
+        tmp.rename(final)
+    if not ctx.rq.exists(f"rq:job:{rq_id(job_id, 'prepare')}"):
+        enqueue_prepare(ctx, job_id)
+    ctx.redis.hset(job_key(job_id), "enqueued_at", utc_now())
+    (final / READY_MARKER).unlink(missing_ok=True)
+    return True

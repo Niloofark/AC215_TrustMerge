@@ -65,6 +65,10 @@ def lease_key(job_id: str, step: str) -> str:
     return f"tm:job:{job_id}:lease:{step}"
 
 
+def publish_key(job_id: str) -> str:
+    return f"tm:job:{job_id}:publish"
+
+
 def chunk_step(k: int) -> str:
     return f"chunk-{k:03d}"
 
@@ -106,10 +110,23 @@ FAIL_LUA = """
 local key = KEYS[1]
 if redis.call('EXISTS', key) == 0 then return -1 end
 if redis.call('HGET', key, 'state') == 'succeeded' then return 0 end
+if redis.call('EXISTS', KEYS[2]) == 1 then return 0 end
 if redis.call('HSETNX', key, 'error_code', ARGV[1]) == 0 then return 0 end
 local stage = ARGV[2]
 if stage == '' then stage = redis.call('HGET', key, 'stage') or 'queued' end
 redis.call('HSET', key, 'state', 'failed', 'stage', stage, 'error_message', ARGV[3], 'finished_at', ARGV[4])
+return 1
+"""
+
+# Reserve the publish commit. A failure cannot become terminal until this key is removed.
+# ARGV: run_id.
+RESERVE_PUBLISH_LUA = """
+local key = KEYS[1]
+local state, errored = redis.call('HGET', key, 'state'), redis.call('HEXISTS', key, 'error_code')
+if state ~= 'running' or errored == 1 then return 0 end
+local current = redis.call('GET', KEYS[2])
+if current and current ~= ARGV[1] then return 0 end
+redis.call('SET', KEYS[2], ARGV[1])
 return 1
 """
 
@@ -148,7 +165,20 @@ SUCCEED_LUA = """
 local key = KEYS[1]
 local state, errored = redis.call('HGET', key, 'state'), redis.call('HEXISTS', key, 'error_code')
 if state ~= 'running' or errored == 1 then return 0 end
+if redis.call('GET', KEYS[2]) ~= ARGV[1] then return 0 end
 redis.call('HSET', key, 'state', 'succeeded', 'stage', 'done', 'run_id', ARGV[1], 'finished_at', ARGV[2])
+redis.call('DEL', KEYS[2])
+return 1
+"""
+
+# End a reserved publish as a failure. ARGV: run_id, code, stage, message, time.
+ABORT_PUBLISH_LUA = """
+local key = KEYS[1]
+if redis.call('GET', KEYS[2]) ~= ARGV[1] then return 0 end
+if redis.call('HGET', key, 'state') ~= 'running' then return 0 end
+redis.call('HSET', key, 'state', 'failed', 'error_code', ARGV[2], 'stage', ARGV[3],
+           'error_message', ARGV[4], 'finished_at', ARGV[5])
+redis.call('DEL', KEYS[2])
 return 1
 """
 
@@ -156,7 +186,7 @@ return 1
 def fail_job(ctx: Ctx, job_id: str, code: str, stage: str | None = None) -> bool:
     """First failure wins. True if this call failed the job."""
     args = (code, stage or "", ERROR_MESSAGES[code], utc_now())
-    outcome = ctx.redis.eval(FAIL_LUA, 1, job_key(job_id), *args)
+    outcome = ctx.redis.eval(FAIL_LUA, 2, job_key(job_id), publish_key(job_id), *args)
     if outcome == -1:
         log.warning("job %s has no record; nothing to fail with %s", job_id, code)
     return outcome == 1
@@ -185,7 +215,16 @@ def record_split(ctx: Ctx, job_id: str, rows: list[int]) -> bool:
 
 
 def succeed_job(ctx: Ctx, job_id: str, run_id: str) -> bool:
-    return ctx.redis.eval(SUCCEED_LUA, 1, job_key(job_id), run_id, utc_now()) == 1
+    return ctx.redis.eval(SUCCEED_LUA, 2, job_key(job_id), publish_key(job_id), run_id, utc_now()) == 1
+
+
+def reserve_publish(ctx: Ctx, job_id: str, run_id: str) -> bool:
+    return ctx.redis.eval(RESERVE_PUBLISH_LUA, 2, job_key(job_id), publish_key(job_id), run_id) == 1
+
+
+def abort_publish(ctx: Ctx, job_id: str, run_id: str, code: str = "publish_failed") -> bool:
+    args = (run_id, code, "publishing", ERROR_MESSAGES[code], utc_now())
+    return ctx.redis.eval(ABORT_PUBLISH_LUA, 2, job_key(job_id), publish_key(job_id), *args) == 1
 
 
 # ---- chunk entries ----------------------------------------------------------------------------------------

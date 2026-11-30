@@ -190,6 +190,19 @@ def test_the_newest_jobs_are_looked_at_and_a_record_that_is_gone_is_skipped(worl
     assert two_passes(rec) == []
 
 
+def test_an_old_lost_job_is_checked_behind_one_thousand_newer_terminal_jobs(world, rec):
+    lost = running(world, age_s=7200)
+    pipe = world.redis.pipeline(transaction=False)
+    now = time.time()
+    for index in range(1000):
+        job_id = f"{index:016x}"
+        pipe.hset(f"tm:job:{job_id}", mapping={"state": "succeeded", "stage": "done"})
+        pipe.zadd("tm:jobs", {job_id: now + index})
+    pipe.execute()
+    assert two_passes(rec) == [lost]
+    assert world.record(lost)["error_code"] == "worker_lost"
+
+
 class TestLoop:
     def test_a_redis_error_is_logged_and_the_loop_goes_on(self, world, monkeypatch, caplog):
         calls = []
