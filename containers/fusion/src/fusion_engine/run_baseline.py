@@ -631,6 +631,7 @@ def main(argv: list[str] | None = None, *, jev_transport: Transport | None = Non
         )
     created = datetime.now(UTC)
     run_info = {
+        "run_id": run_id,
         "method": run_label(args.method, args.clusters, args.membership, created),
         "description": f"{_METHOD_TEXT[args.method]} on {args.clusters} clusters, {args.split} split.",
         "created_at": created.isoformat(timespec="seconds"),
