@@ -84,7 +84,7 @@ jobs:
       - name: Compose images have no development tools
         run: |
           # Exit 1 means neither was found. Any other failure, such as a missing image, fails the step instead of passing.
-          for image in api frontend worker ingestion matching fusion evaluation; do
+          for image in api frontend ingestion matching fusion evaluation; do
             rc=0
             docker run --rm --entrypoint sh "trustmerge-$image" -c 'command -v gh || test -e /devhome' || rc=$?
             if [ "$rc" -eq 0 ]; then

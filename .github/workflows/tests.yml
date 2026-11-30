@@ -92,8 +92,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # The worker image holds three Python environments, more than 14 GB of free runner disk can build at once.
-      # So free disk space, then build one image at a time and drop the cache in between, as dev-shells.yml does.
+      # Free disk space, then build one image at a time and drop the cache in between, as dev-shells.yml does.
       - name: Free disk space
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
@@ -102,19 +101,13 @@ jobs:
 
       - name: Build the images the app runs
         run: |
-          for service in api frontend worker; do
+          for service in api frontend; do
             echo "::group::$service"
             docker compose build "$service"
             docker builder prune -af >/dev/null
             echo "::endgroup::"
           done
           df -h
-
-      # The three stage tools in the worker image just built, then a smoke run on the small fixtures.
-      - name: Worker image (stage tools and smoke run)
-        env:
-          TM_WORKER_IMAGE_NO_BUILD: '1'
-        run: scripts/check.sh worker-image
 
       - name: Check
         env:

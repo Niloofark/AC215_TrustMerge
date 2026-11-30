@@ -2,7 +2,8 @@
 # ingestion, matching, and fusion sequentially as one-off jobs, then starts the app and
 # waits for the API to be healthy. The profiles also allow running batch services with Compose up.
 # Ports are bound to localhost: the API has no authentication yet.
-# `scripts/app.sh up` also starts redis (the job queue) and one worker. Several copies of the app can run side by side:
+# Jobs are off in this release: the API is fixed to TM_JOBS_ENABLED=false, and redis and worker are in the `jobs` profile,
+# so a plain build or up never builds or starts them. Several copies of the app can run side by side:
 # set COMPOSE_PROJECT_NAME, TM_API_PORT and TM_WEB_PORT (defaults trustmerge, 9000 and 3000).
 # Fusion and the P1 importer write runs to ./data/runs, which the API reads; the API appends
 # reviewer actions to ./data/reviews. Evaluation grades on demand (`scripts/pipeline.sh eval`).
@@ -85,9 +86,10 @@ services:
         condition: service_completed_successfully
         required: false
 
-  # The job queue and job state. Its own volume, no host port.
+  # The job queue and job state. Its own volume, no host port. Off in this release (`jobs` profile).
   redis:
     image: redis:7.4.2-alpine
+    profiles: ["jobs"]
     command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec", "--save", ""]
     volumes:
       - redis-data:/data
@@ -98,12 +100,13 @@ services:
       retries: 10
 
   # Runs queued jobs with the ingestion, matching and fusion tools in its image (built from ./containers for that).
-  # A matching run peaks at about 8 GiB. No container_name, so `scripts/app.sh workers N` can scale it.
+  # A matching run peaks at about 8 GiB. No container_name. Off in this release (`jobs` profile), so it is never built.
   worker:
     build:
       context: ./containers
       dockerfile: worker/Dockerfile
     image: trustmerge-worker
+    profiles: ["jobs"]
     command: ["tm-worker"]
     mem_limit: ${TM_WORKER_MEM_LIMIT:-10g}
     environment:
@@ -132,8 +135,8 @@ services:
       TM_RUNS_DIR: /data/runs
       TM_REVIEWS_DIR: /data/reviews
       TM_CORS_ORIGINS: http://localhost:3000,http://localhost:5173
-      # Jobs are on only here (the code default is off); TM_JOBS_ENABLED=false turns them off. The API does not wait for Redis.
-      TM_JOBS_ENABLED: ${TM_JOBS_ENABLED:-true}
+      # Jobs are off in this release, whatever the environment says.
+      TM_JOBS_ENABLED: "false"
       TM_REDIS_URL: redis://redis:6379/0
       TM_JOBS_DIR: /data/jobs
       TM_APP_RUNS_DIR: /data/app_runs
