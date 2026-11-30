@@ -264,6 +264,26 @@ class TestFanIn:
         assert len(world.calls("match")) == 3
         assert world.reduces(job_id) == [f"{job_id}-reduce"]
 
+    def test_a_redis_error_while_queueing_reduce_is_logged_and_reconcile_finds_the_job(self, world, monkeypatch):
+        from redis.exceptions import RedisError
+
+        from tm_worker.reconcile import Reconciler
+
+        job_id = world.make_job(rows=5)
+        tasks.prepare(job_id)
+
+        def refuse(ctx, job):
+            raise RedisError("gone")
+
+        monkeypatch.setattr(tasks, "enqueue_reduce", refuse)
+        tasks.match_chunk(job_id, 0)  # the chunk succeeded; only the enqueue failed
+        assert world.chunks(job_id)[0]["state"] == "succeeded"
+        assert world.redis.get(f"tm:job:{job_id}:claim:reduce-enqueue") == b"1" and world.reduces(job_id) == []
+        with Ctx(load_settings()) as ctx:
+            rec = Reconciler(ctx)
+            assert rec.run_pass() == [] and rec.run_pass() == [job_id]
+        assert world.record(job_id)["error_code"] == "worker_lost"
+
     def test_a_chunk_that_is_not_the_last_does_not_enqueue_reduce(self, world):
         job_id = world.make_job(rows=450)
         tasks.prepare(job_id)

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import re
+import threading
 import time
 from pathlib import Path
 
@@ -85,3 +86,16 @@ def test_a_job_in_flight_keeps_its_progress_through_a_restart(stack):
     assert sorted(world.queue("tm-default").job_ids) == [f"{job_id}-chunk-00{k}" for k in range(3)]
     world.work()
     assert world.record(job_id)["state"] == "succeeded"
+
+
+def test_the_workers_redis_client_waits_out_a_restart(stack):
+    from tm_worker.settings import load_settings
+    from tm_worker.state import Ctx
+
+    _, server = stack
+    with Ctx(load_settings({"TM_REDIS_URL": server.url})) as ctx:
+        ctx.redis.set("a", "1")
+        time.sleep(1.2)  # one fsync interval
+        server.kill()
+        threading.Timer(1.0, server.start).start()  # Redis is down for a second or so
+        assert ctx.redis.get("a") == "1"  # the client retried until it was back
