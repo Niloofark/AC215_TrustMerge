@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
+from test_run import _match, normalized, restore_logging, run  # noqa: F401 (the fixtures)
 
 import cli
-from test_run import _match, normalized, restore_logging, run  # noqa: F401 (the fixtures)
 
 PAIRS = ("dbpedia__forbes", "dbpedia__fullcontact", "forbes__fullcontact")
 SAME = ("candidates.csv", "pairs.csv", "membership.csv", "metrics.json")
@@ -60,16 +60,18 @@ def test_the_first_run_saves_every_pair_and_the_second_loads_them(stored) -> Non
         assert (folder / "model.json").read_bytes() == (first / "models" / f"{pair}.json").read_bytes()
 
 
-def test_a_loaded_model_is_not_trained_again(stored, normalized: Path, schema: Path, tmp_path: Path,
-                                             monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_loaded_model_is_not_trained_again(
+    stored, normalized: Path, schema: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     store, _, _ = stored
     trained = _count_training(monkeypatch)
     _match(normalized, schema, tmp_path / "out", "--model-store", str(store))
     assert trained == []
 
 
-def test_retrain_trains_every_pair_and_overwrites(stored, normalized: Path, schema: Path, tmp_path: Path,
-                                                  monkeypatch: pytest.MonkeyPatch) -> None:
+def test_retrain_trains_every_pair_and_overwrites(
+    stored, normalized: Path, schema: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     store = tmp_path / "store"
     shutil.copytree(stored[0], store)
     trained = _count_training(monkeypatch)
@@ -78,8 +80,9 @@ def test_retrain_trains_every_pair_and_overwrites(stored, normalized: Path, sche
     assert not any(r["loaded"] for r in _store_report(out).values())
 
 
-def test_a_changed_source_retrains_only_its_pairs(stored, normalized: Path, schema: Path, tmp_path: Path,
-                                                  monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_changed_source_retrains_only_its_pairs(
+    stored, normalized: Path, schema: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     store = tmp_path / "store"
     shutil.copytree(stored[0], store)
     folder = tmp_path / "normalized"
@@ -94,24 +97,26 @@ def test_a_changed_source_retrains_only_its_pairs(stored, normalized: Path, sche
     assert len(list((store / "dbpedia__forbes").iterdir())) == 2
 
 
-def test_a_new_source_trains_only_its_own_pairs(stored, normalized: Path, schema: Path, tmp_path: Path,
-                                                monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_new_source_trains_only_its_own_pairs(
+    stored, normalized: Path, schema: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     store = tmp_path / "store"
     shutil.copytree(stored[0], store)
     folder = tmp_path / "normalized"
     shutil.copytree(normalized, folder)
     # A copy of FullContact under another name: big enough to train, unlike test_borrowed's upload
     pd.read_csv(normalized / "fullcontact.csv", dtype=str).assign(
-        record_id=lambda d: d["record_id"].str.replace("fullcontact", "crm"), source="crm").to_csv(
-        folder / "crm.csv", index=False)
+        record_id=lambda d: d["record_id"].str.replace("fullcontact", "crm"), source="crm"
+    ).to_csv(folder / "crm.csv", index=False)
     trained = _count_training(monkeypatch)
     out = _match(folder, schema, tmp_path / "out", "--model-store", str(store))
     assert sorted(trained) == ["crm__dbpedia", "crm__forbes", "crm__fullcontact"]
     assert all(_store_report(out)[p]["loaded"] for p in PAIRS)
 
 
-def test_a_half_written_model_is_trained_again(stored, normalized: Path, schema: Path, tmp_path: Path,
-                                               monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_half_written_model_is_trained_again(
+    stored, normalized: Path, schema: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     store = tmp_path / "store"
     shutil.copytree(stored[0], store)
     key = _store_report(stored[1])["forbes__fullcontact"]["key"]
@@ -124,8 +129,9 @@ def test_a_half_written_model_is_trained_again(stored, normalized: Path, schema:
 
 
 @pytest.mark.parametrize("meta", ["{", "[]", "{}", '{"info": null}', '{"info": {}}', b"\xff\xfe"])
-def test_a_damaged_meta_json_is_trained_again(stored, normalized: Path, schema: Path, tmp_path: Path,
-                                              monkeypatch: pytest.MonkeyPatch, meta: str | bytes) -> None:
+def test_a_damaged_meta_json_is_trained_again(
+    stored, normalized: Path, schema: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, meta: str | bytes
+) -> None:
     store = tmp_path / "store"
     shutil.copytree(stored[0], store)
     key = _store_report(stored[1])["dbpedia__fullcontact"]["key"]
@@ -162,13 +168,15 @@ def test_retrain_needs_a_store(normalized: Path, schema: Path, tmp_path: Path) -
         _match(normalized, schema, tmp_path / "out", "--retrain")
 
 
-def test_wandb_logs_only_the_models_trained_in_the_run(normalized: Path, schema: Path, tmp_path: Path,
-                                                       monkeypatch: pytest.MonkeyPatch) -> None:
+def test_wandb_logs_only_the_models_trained_in_the_run(
+    normalized: Path, schema: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     import tracking
 
     logged = []
-    monkeypatch.setattr(tracking, "log_trained_models", lambda entries, config: logged.append(
-        [e["pair"] for e in entries]))
+    monkeypatch.setattr(
+        tracking, "log_trained_models", lambda entries, config: logged.append([e["pair"] for e in entries])
+    )
     store = tmp_path / "store"
     _match(normalized, schema, tmp_path / "a", "--model-store", str(store), "--wandb")
     _match(normalized, schema, tmp_path / "b", "--model-store", str(store), "--wandb")
@@ -190,8 +198,9 @@ def test_a_wandb_failure_does_not_stop_matching(tmp_path: Path, monkeypatch: pyt
     assert tracking.log_trained_models([entry], {}) is None
 
 
-def test_a_store_it_cannot_write_to_does_not_stop_matching(run: Path, normalized: Path, schema: Path,
-                                                           tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_store_it_cannot_write_to_does_not_stop_matching(
+    run: Path, normalized: Path, schema: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     # A local rerun of a cloud pipeline mounts the models bucket read-only
     def read_only(*args, **kwargs):
         raise PermissionError("read-only file system")
@@ -202,7 +211,8 @@ def test_a_store_it_cannot_write_to_does_not_stop_matching(run: Path, normalized
         assert (out / name).read_bytes() == (run / name).read_bytes(), name
     # Not silent: score.json and run.log both say which pairs were not saved
     assert {p: r.get("save_error") for p, r in _store_report(out).items()} == dict.fromkeys(
-        PAIRS, "PermissionError: read-only file system")
+        PAIRS, "PermissionError: read-only file system"
+    )
     assert (out / "run.log").read_text().count("NOT SAVED") == len(PAIRS)
 
 
@@ -211,4 +221,5 @@ def test_the_code_saved_models_depend_on_is_pinned() -> None:
     # different, raise MODEL_FORMAT (which retires them); either way, set TRAINING_CODE_SHA256 to the new value
     assert cli.training_code_sha256() == cli.TRAINING_CODE_SHA256, (
         f"the code saved models depend on changed: raise cli.MODEL_FORMAT (now {cli.MODEL_FORMAT}) if old models "
-        f"no longer fit, then set cli.TRAINING_CODE_SHA256 = \"{cli.training_code_sha256()}\"")
+        f'no longer fit, then set cli.TRAINING_CODE_SHA256 = "{cli.training_code_sha256()}"'
+    )

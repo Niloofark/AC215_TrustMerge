@@ -124,7 +124,7 @@ MODEL_FORMAT = 1
 # The sha256 of the code a saved model depends on (training_code_sha256). tests/test_model_store.py fails when that
 # code changes, so whoever changes it decides: raise MODEL_FORMAT if saved models no longer fit, then update this
 # (a comment or a rename only needs this updated). Not part of the key, so such edits don't retrain every pair
-TRAINING_CODE_SHA256 = "64fa6ddd4af3a588c607d2cdb4d8caf3a3d37fb43435c5302797f81afa074e82"
+TRAINING_CODE_SHA256 = "8d6cf4fef2f1ef46a8368e784444d3591990d5c2233102584b8511831ba82de6"
 
 STAGES = ("block", "score", "cluster")
 
@@ -221,8 +221,7 @@ def load_sources(normalized_dir, kinds):
         raw[path.stem] = df
         # The file name is the source name everywhere below
         prepared[path.stem] = prepare(df, kinds).assign(source=path.stem)
-        log.info("  %s: %d records, attributes %s", path.stem, len(df),
-                 [c for c in df.columns if c in kinds])
+        log.info("  %s: %d records, attributes %s", path.stem, len(df), [c for c in df.columns if c in kinds])
     if len(raw) < 2:
         raise ValueError(f"need at least two sources in {normalized_dir}, found {sorted(raw)}")
     return raw, prepared
@@ -256,16 +255,20 @@ def comparison(col, kind, mismatch_rate=None):
     # [from MaDI P1] names compared by word overlap and spelling similarity; P1 summed them with fixed
     # weights, Splink learns them. The thresholds (0.6, 0.88, 1/5/10%, 2 years) are ours
     # Shared words / all distinct words
-    word_jaccard = (f'len(list_intersect("{col}_words_l", "{col}_words_r")) / '
-                    f'len(list_distinct(list_concat("{col}_words_l", "{col}_words_r")))')
+    word_jaccard = (
+        f'len(list_intersect("{col}_words_l", "{col}_words_r")) / '
+        f'len(list_distinct(list_concat("{col}_words_l", "{col}_words_r")))'
+    )
     other = cll.ElseLevel()
     # Splink uses the first level that's true for a pair and learns a weight for each
     levels = {
         # exact, most words shared, close spelling, any shared word
-        "text": [cll.ExactMatchLevel(col),
-                 cll.CustomLevel(f"{word_jaccard} >= 0.6", label_for_charts="word Jaccard >= 0.6"),
-                 cll.JaroWinklerLevel(col, 0.88),
-                 cll.CustomLevel(f"{word_jaccard} > 0", label_for_charts="any shared word")],
+        "text": [
+            cll.ExactMatchLevel(col),
+            cll.CustomLevel(f"{word_jaccard} >= 0.6", label_for_charts="word Jaccard >= 0.6"),
+            cll.JaroWinklerLevel(col, 0.88),
+            cll.CustomLevel(f"{word_jaccard} > 0", label_for_charts="any shared word"),
+        ],
         # same value
         "category": [cll.ExactMatchLevel(col)],
         # same year; within 2 years
@@ -305,8 +308,11 @@ def same_name_mismatch_rate(left, right, col, block=BLOCK_COL):
 
 def shared_columns(left, right, kinds):
     """Columns both sources have and fill in, in schema order."""
-    return [c for c in kinds if c in left.columns and c in right.columns
-            and coverage(left, c) > 0 and coverage(right, c) > 0]
+    return [
+        c
+        for c in kinds
+        if c in left.columns and c in right.columns and coverage(left, c) > 0 and coverage(right, c) > 0
+    ]
 
 
 def build_pair_settings(left, right, kinds):
@@ -321,9 +327,16 @@ def build_pair_settings(left, right, kinds):
     comparisons = [comparison(c, kinds[c], rates.get(c)) for c in shared]
     # A second column to block on during training, so EM can also learn the block column's weights
     categories = [c for c in shared if kinds[c] == "category"]
-    train_col = max(categories, key=lambda c: min(coverage(left, c), coverage(right, c))) if categories else None
-    return {"shared": shared, "block_col": BLOCK_COL, "train_col": train_col,
-            "comparisons": comparisons, "category_mismatch_rates": rates}
+    train_col = (
+        max(categories, key=lambda c: min(coverage(left, c), coverage(right, c))) if categories else None
+    )
+    return {
+        "shared": shared,
+        "block_col": BLOCK_COL,
+        "train_col": train_col,
+        "comparisons": comparisons,
+        "category_mismatch_rates": rates,
+    }
 
 
 def quiet_splink():
@@ -352,11 +365,13 @@ def scored_pairs(linker, a, cutoff):
     scored = scored[scored["match_probability"] >= cutoff]
     # Keep the left record from source a, whichever way round Splink returned it
     flip = scored["source_l"] != a
-    return pd.DataFrame({
-        "record_id_l": scored["unique_id_l"].where(~flip, scored["unique_id_r"]),
-        "record_id_r": scored["unique_id_r"].where(~flip, scored["unique_id_l"]),
-        "match_probability": scored["match_probability"].astype(float).round(6),
-    })
+    return pd.DataFrame(
+        {
+            "record_id_l": scored["unique_id_l"].where(~flip, scored["unique_id_r"]),
+            "record_id_r": scored["unique_id_r"].where(~flip, scored["unique_id_l"]),
+            "match_probability": scored["match_probability"].astype(float).round(6),
+        }
+    )
 
 
 def train_and_score(a, b, left, right, kinds, candidates, cutoff):
@@ -365,8 +380,13 @@ def train_and_score(a, b, left, right, kinds, candidates, cutoff):
     Raises TrainingRefused when Splink's own training calls refuse (too small to train); any other error stops."""
     settings = build_pair_settings(left, right, kinds)
     block = settings["block_col"]
-    log.info("Step 4: %s-%s compares %s; category mismatch rates %s", a, b, settings["shared"],
-             settings["category_mismatch_rates"])
+    log.info(
+        "Step 4: %s-%s compares %s; category mismatch rates %s",
+        a,
+        b,
+        settings["shared"],
+        settings["category_mismatch_rates"],
+    )
     # First three letters, a tighter key for unsupervised training (see below)
     for df in (left, right):
         df[f"{block}_prefix"] = df[block].str[:3]
@@ -385,7 +405,9 @@ def train_and_score(a, b, left, right, kinds, candidates, cutoff):
             source_dataset_column_name="source",
             comparisons=settings["comparisons"],
             # Two records are compared if they share a candidate pair id, i.e. exactly the pairs in candidates.csv
-            blocking_rules_to_generate_predictions=[block_on("candidate_ids", arrays_to_explode=["candidate_ids"])],
+            blocking_rules_to_generate_predictions=[
+                block_on("candidate_ids", arrays_to_explode=["candidate_ids"])
+            ],
             retain_intermediate_calculation_columns=False,
         ),
         # One Splink model per pair, run on DuckDB (in-memory, no setup)
@@ -394,11 +416,20 @@ def train_and_score(a, b, left, right, kinds, candidates, cutoff):
     )
 
     # How many pairs each training pass below will see, to judge afterwards whether the model is worth using
-    rules = [block_on(block)] + ([block_on(settings["train_col"], f"{block}_prefix")] if settings["train_col"] else [])
-    counts = [count_comparisons_from_blocking_rule(
-        table_or_tables=[left, right], blocking_rule=rule, link_type="link_only", db_api=DuckDBAPI(),
-        unique_id_column_name="unique_id", source_dataset_column_name="source",
-    )["number_of_comparisons_to_be_scored_post_filter_conditions"] for rule in rules]
+    rules = [block_on(block)] + (
+        [block_on(settings["train_col"], f"{block}_prefix")] if settings["train_col"] else []
+    )
+    counts = [
+        count_comparisons_from_blocking_rule(
+            table_or_tables=[left, right],
+            blocking_rule=rule,
+            link_type="link_only",
+            db_api=DuckDBAPI(),
+            unique_id_column_name="unique_id",
+            source_dataset_column_name="source",
+        )["number_of_comparisons_to_be_scored_post_filter_conditions"]
+        for rule in rules
+    ]
     training_pairs = [int(n) for n in counts] + ([] if settings["train_col"] else [None])
 
     # Only Splink's own training calls are guarded: their refusal (SplinkException, or a ValueError from its
@@ -414,18 +445,26 @@ def train_and_score(a, b, left, right, kinds, candidates, cutoff):
         linker.training.estimate_parameters_using_expectation_maximisation(block_on(block))
         if settings["train_col"]:
             linker.training.estimate_parameters_using_expectation_maximisation(
-                block_on(settings["train_col"], f"{block}_prefix"))
+                block_on(settings["train_col"], f"{block}_prefix")
+            )
     except (SplinkException, ValueError) as e:
-        raise TrainingRefused(f"{type(e).__name__}: {str(e).splitlines()[0] if str(e) else ''}".rstrip(": ")) from e
+        raise TrainingRefused(
+            f"{type(e).__name__}: {str(e).splitlines()[0] if str(e) else ''}".rstrip(": ")
+        ) from e
 
     # Score the candidates and keep those at or above the cutoff
     pairs = scored_pairs(linker, a, cutoff)
     log.info("  %d of %d candidates scored >= %s", len(pairs), len(candidates), cutoff)
     model = linker.misc.save_model_to_json()
-    info = {"compared_columns": settings["shared"], "blocking_column": block,
-            "category_mismatch_rates": settings["category_mismatch_rates"],
-            "pairs_at_or_above_cutoff": len(pairs), "training_pairs": training_pairs,
-            "untrained_levels": untrained_levels(model), "prior": model["probability_two_random_records_match"]}
+    info = {
+        "compared_columns": settings["shared"],
+        "blocking_column": block,
+        "category_mismatch_rates": settings["category_mismatch_rates"],
+        "pairs_at_or_above_cutoff": len(pairs),
+        "training_pairs": training_pairs,
+        "untrained_levels": untrained_levels(model),
+        "prior": model["probability_two_random_records_match"],
+    }
     return pairs, linker, info
 
 
@@ -452,8 +491,12 @@ def setup_logging(out_dir: Path, mode: str) -> None:
     # Always appending: worker processes (--workers) add their lines to the same file, and a handler that opened it
     # for writing would write over them
     log_file = logging.FileHandler(path, mode="a")
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s",
-                        handlers=[log_file, logging.StreamHandler()], force=True)
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s %(message)s",
+        handlers=[log_file, logging.StreamHandler()],
+        force=True,
+    )
     logging.getLogger().setLevel(logging.WARNING)
     log.setLevel(logging.INFO)
     quiet_splink()
@@ -530,8 +573,12 @@ def resolve_workers(requested: int, pairs_to_train: int) -> int:
 
 def untrained_levels(model):
     """Comparison levels training never estimated: non-null levels without an m or u value in the saved model."""
-    return sum(1 for comparison in model["comparisons"] for level in comparison["comparison_levels"]
-               if not level.get("is_null_level") and ("m_probability" not in level or "u_probability" not in level))
+    return sum(
+        1
+        for comparison in model["comparisons"]
+        for level in comparison["comparison_levels"]
+        if not level.get("is_null_level") and ("m_probability" not in level or "u_probability" not in level)
+    )
 
 
 def training_verdict(training_pairs, untrained, error, min_pairs):
@@ -565,21 +612,29 @@ def score_with_model(a, b, left, right, kinds, candidates, cutoff, model):
     rows are what gets scored."""
     compared = [c["output_column_name"] for c in model["comparisons"]]
     add_candidate_ids(left, right, candidates)
-    keep = ["unique_id", "source", *compared, *(f"{c}_words" for c in compared if kinds[c] == "text"),
-            "candidate_ids"]
+    keep = [
+        "unique_id",
+        "source",
+        *compared,
+        *(f"{c}_words" for c in compared if kinds[c] == "text"),
+        "candidate_ids",
+    ]
     tables = []
     for df in (left, right):
         df = df.copy()
         for col in keep:
             if col not in df.columns:
-                df[col] = None  # a column the source lacks lands on the comparison's "missing" level: no evidence
+                df[col] = (
+                    None  # a column the source lacks lands on the comparison's "missing" level: no evidence
+                )
         tables.append(df[keep])
     linker = Linker(tables, model, db_api=DuckDBAPI(), input_table_aliases=[a, b])
     return scored_pairs(linker, a, cutoff), linker
 
 
-def keep_one_record_per_source(raw: dict[str, pd.DataFrame], trained_links: pd.DataFrame,
-                               borrowed_links: pd.DataFrame | None = None) -> tuple[pd.DataFrame, dict[str, int]]:
+def keep_one_record_per_source(
+    raw: dict[str, pd.DataFrame], trained_links: pd.DataFrame, borrowed_links: pd.DataFrame | None = None
+) -> tuple[pd.DataFrame, dict[str, int]]:
     """Keep the links that join records into clusters with at most one record per source, strongest first.
 
     Weak links chained different companies into one cluster: a 0.01 link between DBpedia and FullContact joined
@@ -628,8 +683,19 @@ def model_json(model: dict[str, Any]) -> str:
 def training_code_sha256() -> str:
     """The sha256 of the source of the functions a trained model depends on: preparing the records, the comparisons
     and their settings, and the training calls (checked against TRAINING_CODE_SHA256 by the tests)."""
-    functions = (load_attribute_kinds, words, parse_list, prepare, comparison, coverage, same_name_mismatch_rate,
-                 shared_columns, build_pair_settings, train_and_score, untrained_levels)
+    functions = (
+        load_attribute_kinds,
+        words,
+        parse_list,
+        prepare,
+        comparison,
+        coverage,
+        same_name_mismatch_rate,
+        shared_columns,
+        build_pair_settings,
+        train_and_score,
+        untrained_levels,
+    )
     return hashlib.sha256("\n".join(inspect.getsource(f) for f in functions).encode()).hexdigest()
 
 
@@ -642,8 +708,12 @@ def model_key(args: argparse.Namespace, a: str, b: str) -> tuple[str, dict[str, 
         "pair": f"{a}__{b}",
         "sources": {s: sha256(Path(args.normalized_dir) / f"{s}.csv") for s in (a, b)},
         "schema": sha256(args.schema),
-        "settings": {"block_col": BLOCK_COL, "min_same_name_pairs": MIN_SAME_NAME_PAIRS,
-                     "u_sample_pairs": U_SAMPLE_PAIRS, "seed": SEED},
+        "settings": {
+            "block_col": BLOCK_COL,
+            "min_same_name_pairs": MIN_SAME_NAME_PAIRS,
+            "u_sample_pairs": U_SAMPLE_PAIRS,
+            "seed": SEED,
+        },
         "versions": {p: version(p) for p in ("splink", "duckdb")},
     }
     return hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest(), inputs
@@ -661,8 +731,11 @@ def load_saved_model(store: Path, name: str, key: str) -> tuple[dict[str, Any], 
     except (json.JSONDecodeError, UnicodeDecodeError, OSError) as e:
         log.warning("Step 4: %s: cannot read the saved model %s (%s), training again", name, folder, e)
         return None
-    if not isinstance(meta, dict) or not isinstance(meta.get("info"), dict) or not (
-            {"training_pairs", "untrained_levels", "prior"} <= meta["info"].keys()):
+    if (
+        not isinstance(meta, dict)
+        or not isinstance(meta.get("info"), dict)
+        or not ({"training_pairs", "untrained_levels", "prior"} <= meta["info"].keys())
+    ):
         log.warning("Step 4: %s: saved model %s has an incomplete meta.json, training again", name, folder)
         return None
     if meta.get("model_sha256") != hashlib.sha256(model_bytes).hexdigest():
@@ -671,16 +744,22 @@ def load_saved_model(store: Path, name: str, key: str) -> tuple[dict[str, Any], 
     return json.loads(model_bytes), meta
 
 
-def save_model(store: Path, name: str, key: str, key_inputs: dict[str, Any], model: dict[str, Any],
-               info: dict[str, Any]) -> tuple[Path, dict[str, Any]]:
+def save_model(
+    store: Path, name: str, key: str, key_inputs: dict[str, Any], model: dict[str, Any], info: dict[str, Any]
+) -> tuple[Path, dict[str, Any]]:
     """Write model.json, then meta.json (which marks the save complete), in store/<pair>/<key>/."""
     folder = store / name / key
     folder.mkdir(parents=True, exist_ok=True)
     model_bytes = model_json(model).encode()
     (folder / "model.json").write_bytes(model_bytes)
-    meta = {"pair": name, "key": key, "key_inputs": key_inputs, "model_sha256": hashlib.sha256(model_bytes).hexdigest(),
-            "info": {k: v for k, v in info.items() if k != "pairs_at_or_above_cutoff"},
-            "git_sha": os.environ.get("GIT_SHA", "")}
+    meta = {
+        "pair": name,
+        "key": key,
+        "key_inputs": key_inputs,
+        "model_sha256": hashlib.sha256(model_bytes).hexdigest(),
+        "info": {k: v for k, v in info.items() if k != "pairs_at_or_above_cutoff"},
+        "git_sha": os.environ.get("GIT_SHA", ""),
+    }
     write_json(folder / "meta.json", meta)
     return folder, meta
 
@@ -703,7 +782,7 @@ def one_to_one(pairs: pd.DataFrame, cutoff: float) -> pd.DataFrame:
     cluster the same pairs differently. Here the order is score, then record IDs, on every machine."""
     kept = pairs[pairs["score"] >= cutoff].sort_values(["score", "id1", "id2"], ascending=[False, True, True])
     linked, chosen = set(), []
-    for position, (id1, id2) in enumerate(zip(kept["id1"], kept["id2"])):
+    for position, (id1, id2) in enumerate(zip(kept["id1"], kept["id2"], strict=False)):
         if id1 not in linked and id2 not in linked:
             chosen.append(position)
             linked.update((id1, id2))
@@ -723,13 +802,17 @@ def build_clusters(raw, kept_pairs):
     graph = nx.Graph()
     # Every record is a node, so unlinked records become clusters of one
     graph.add_nodes_from(members["record_id"])
-    graph.add_edges_from(zip(kept_pairs["id1"], kept_pairs["id2"]))
+    graph.add_edges_from(zip(kept_pairs["id1"], kept_pairs["id2"], strict=False))
     # Cluster IDs numbered by each cluster's smallest record_id, so reruns give the same IDs
     clusters = sorted(sorted(c) for c in nx.connected_components(graph))
     cluster_of = {rid: f"c{i:05d}" for i, c in enumerate(clusters) for rid in c}
     members["cluster_id"] = members["record_id"].map(cluster_of)
-    log.info("Step 6: %d records in %d clusters (%d multi-record)",
-             len(members), len(clusters), sum(len(c) > 1 for c in clusters))
+    log.info(
+        "Step 6: %d records in %d clusters (%d multi-record)",
+        len(members),
+        len(clusters),
+        sum(len(c) > 1 for c in clusters),
+    )
     return members.sort_values(["cluster_id", "source", "record_id"])[["record_id", "source", "cluster_id"]]
 
 
@@ -747,23 +830,35 @@ def load_labels(labels_dir: str | Path | None) -> dict[frozenset[str], bool]:
     return labels
 
 
-def label_check(stage: str, labels: dict[frozenset[str], bool],
-                kept: set[frozenset[str]]) -> dict[str, int | float] | None:
+def label_check(
+    stage: str, labels: dict[frozenset[str], bool], kept: set[frozenset[str]]
+) -> dict[str, int | float] | None:
     """Log and return how many labelled true pairs `kept` (a set of frozensets) still holds after a stage."""
     if not labels:
         return None
     true = [p for p, is_match in labels.items() if is_match]
     hits = sum(p in kept for p in true)
     false_hits = sum(p in kept for p, is_match in labels.items() if not is_match)
-    log.info("  check (validation labels, not used to match): %s keeps %d of %d true pairs (%.3f); "
-             "%d labelled non-matches", stage, hits, len(true), hits / len(true), false_hits)
-    return {"true_pairs_kept": hits, "true_pairs": len(true), "share": round(hits / len(true), 4),
-            "labelled_non_matches_kept": false_hits}
+    log.info(
+        "  check (validation labels, not used to match): %s keeps %d of %d true pairs (%.3f); "
+        "%d labelled non-matches",
+        stage,
+        hits,
+        len(true),
+        hits / len(true),
+        false_hits,
+    )
+    return {
+        "true_pairs_kept": hits,
+        "true_pairs": len(true),
+        "share": round(hits / len(true), 4),
+        "labelled_non_matches_kept": false_hits,
+    }
 
 
 def pair_set(df):
     """The pairs of a pairs/candidates table as unordered {id, id} sets, to compare with the labels."""
-    return set(map(frozenset, zip(df["record_id_l"], df["record_id_r"])))
+    return set(map(frozenset, zip(df["record_id_l"], df["record_id_r"], strict=False)))
 
 
 # ---------------------------------------------------------------- Files
@@ -780,13 +875,17 @@ def write_json(path: str | Path, obj: object) -> None:
 def read_json(path: str | Path) -> dict[str, Any]:
     path = Path(path)
     if not path.is_file():
-        raise FileNotFoundError(f"{path} not found: run the earlier stage first (python cli.py all runs them all)")
+        raise FileNotFoundError(
+            f"{path} not found: run the earlier stage first (python cli.py all runs them all)"
+        )
     return json.loads(path.read_text())
 
 
 def read_pairs(path: str | Path, columns: list[str]) -> pd.DataFrame:
     if not Path(path).is_file():
-        raise FileNotFoundError(f"{path} not found: run the earlier stage first (python cli.py all runs them all)")
+        raise FileNotFoundError(
+            f"{path} not found: run the earlier stage first (python cli.py all runs them all)"
+        )
     return pd.read_csv(path, dtype={c: str for c in columns if c.startswith("record_id")})[columns]
 
 
@@ -804,15 +903,22 @@ def check_inputs(report: dict[str, Any], current: dict[str, str], earlier: str) 
     recorded = report.get("inputs")
     if recorded is not None and recorded != current:
         changed = sorted(k for k in set(recorded) | set(current) if recorded.get(k) != current.get(k))
-        raise ValueError(f"{', '.join(changed)} changed since `{earlier}` ran: rerun `python cli.py {earlier}` "
-                         f"and the stages after it (or `python cli.py all`)")
+        raise ValueError(
+            f"{', '.join(changed)} changed since `{earlier}` ran: rerun `python cli.py {earlier}` "
+            f"and the stages after it (or `python cli.py all`)"
+        )
 
 
 # ---------------------------------------------------------------- Stages
 
 
-def run_block(args: argparse.Namespace, kinds: dict[str, str], raw: dict[str, pd.DataFrame],
-              prepared: dict[str, pd.DataFrame], labels: dict[frozenset[str], bool]) -> None:
+def run_block(
+    args: argparse.Namespace,
+    kinds: dict[str, str],
+    raw: dict[str, pd.DataFrame],
+    prepared: dict[str, pd.DataFrame],
+    labels: dict[frozenset[str], bool],
+) -> None:
     """Steps 1-3: write candidates.csv (every cross-source pair that shares a name word) and block.json."""
     log.info("Step 3: list candidate pairs (names share a word)")
     out, report = [pd.DataFrame(columns=["record_id_l", "record_id_r"])], {}
@@ -820,8 +926,12 @@ def run_block(args: argparse.Namespace, kinds: dict[str, str], raw: dict[str, pd
         if not (has_names(prepared[a]) and has_names(prepared[b])):
             # A source with no names (an empty upload, say) has nothing to block on; score skips the pair
             report[f"{a}__{b}"] = {"candidate_pairs": 0}
-            log.warning("  %s-%s: no candidate pairs, %s has no record with a name", a, b,
-                        a if not has_names(prepared[a]) else b)
+            log.warning(
+                "  %s-%s: no candidate pairs, %s has no record with a name",
+                a,
+                b,
+                a if not has_names(prepared[a]) else b,
+            )
             continue
         pairs = candidate_pairs(prepared[a], prepared[b])
         report[f"{a}__{b}"] = {"candidate_pairs": len(pairs)}
@@ -829,12 +939,23 @@ def run_block(args: argparse.Namespace, kinds: dict[str, str], raw: dict[str, pd
         out.append(pairs)
     candidates = pd.concat(out, ignore_index=True)
     candidates.to_csv(args.out_dir / "candidates.csv", index=False)
-    write_json(args.out_dir / "block.json", {"inputs": input_hashes(args, raw), "pairs": report,
-                                            "check": label_check("block", labels, pair_set(candidates))})
+    write_json(
+        args.out_dir / "block.json",
+        {
+            "inputs": input_hashes(args, raw),
+            "pairs": report,
+            "check": label_check("block", labels, pair_set(candidates)),
+        },
+    )
 
 
-def run_score(args: argparse.Namespace, kinds: dict[str, str], raw: dict[str, pd.DataFrame],
-              prepared: dict[str, pd.DataFrame], labels: dict[frozenset[str], bool]) -> None:
+def run_score(
+    args: argparse.Namespace,
+    kinds: dict[str, str],
+    raw: dict[str, pd.DataFrame],
+    prepared: dict[str, pd.DataFrame],
+    labels: dict[frozenset[str], bool],
+) -> None:
     """Step 4: train one Splink model per pair of sources, score its candidates, write pairs.csv and models/.
 
     A pair that can't be trained borrows a trained pair's model (see the module docstring)."""
@@ -845,7 +966,9 @@ def run_score(args: argparse.Namespace, kinds: dict[str, str], raw: dict[str, pd
     source = pd.concat([df[["record_id", "source"]] for df in raw.values()]).set_index("record_id")["source"]
 
     def candidates_of(a, b):
-        mine = candidates[(candidates["record_id_l"].map(source) == a) & (candidates["record_id_r"].map(source) == b)]
+        mine = candidates[
+            (candidates["record_id_l"].map(source) == a) & (candidates["record_id_r"].map(source) == b)
+        ]
         return mine.reset_index(drop=True)
 
     store = Path(args.model_store) if args.model_store else None
@@ -860,19 +983,41 @@ def run_score(args: argparse.Namespace, kinds: dict[str, str], raw: dict[str, pd
     workers = resolve_workers(args.workers, len(to_train))
     trained_elsewhere = {}
     if workers > 1:
-        log.info("Step 4: training %d pairs in %d processes: %s", len(to_train), workers,
-                 ", ".join(f"{a}__{b}" for a, b in to_train))
+        log.info(
+            "Step 4: training %d pairs in %d processes: %s",
+            len(to_train),
+            workers,
+            ", ".join(f"{a}__{b}" for a, b in to_train),
+        )
         trained_elsewhere = train_in_parallel(
-            [(a, b, prepared[a].copy(), prepared[b].copy(), kinds, candidates_of(a, b), args.cutoff, args.out_dir)
-             for a, b in to_train], workers)
+            [
+                (
+                    a,
+                    b,
+                    prepared[a].copy(),
+                    prepared[b].copy(),
+                    kinds,
+                    candidates_of(a, b),
+                    args.cutoff,
+                    args.out_dir,
+                )
+                for a, b in to_train
+            ],
+            workers,
+        )
 
     out, report, linkers, untrained, saved, new_models = [], {}, {}, [], {}, []
     for a, b in source_pairs(raw):
         name = f"{a}__{b}"
         if name not in plans:
             side = a if not has_names(prepared[a]) else b
-            report[name] = {"mode": "skipped", "reason": f"{side} has no record with a name",
-                            "training_pairs": None, "untrained_levels": None, "prior": None}
+            report[name] = {
+                "mode": "skipped",
+                "reason": f"{side} has no record with a name",
+                "training_pairs": None,
+                "untrained_levels": None,
+                "prior": None,
+            }
             log.warning("Step 4: %s skipped: %s", name, report[name]["reason"])
             continue
         key, key_inputs, found = plans[name]
@@ -880,11 +1025,18 @@ def run_score(args: argparse.Namespace, kinds: dict[str, str], raw: dict[str, pd
             # A model trained earlier on these same inputs: score with it, as `train_and_score` would have
             model, meta = found
             mine = candidates_of(a, b)
-            pairs, linker = score_with_model(a, b, prepared[a].copy(), prepared[b].copy(), kinds, mine,
-                                             args.cutoff, model)
+            pairs, linker = score_with_model(
+                a, b, prepared[a].copy(), prepared[b].copy(), kinds, mine, args.cutoff, model
+            )
             info = {**meta["info"], "pairs_at_or_above_cutoff": len(pairs)}
-            log.info("Step 4: %s: loaded the saved model %s: %d of %d candidates scored >= %s", name, key[:12],
-                     len(pairs), len(mine), args.cutoff)
+            log.info(
+                "Step 4: %s: loaded the saved model %s: %d of %d candidates scored >= %s",
+                name,
+                key[:12],
+                len(pairs),
+                len(mine),
+                args.cutoff,
+            )
             error = None
         elif name in trained_elsewhere:
             pairs, model, info, error = trained_elsewhere[name]
@@ -894,14 +1046,21 @@ def run_score(args: argparse.Namespace, kinds: dict[str, str], raw: dict[str, pd
                 info = {"training_pairs": None, "untrained_levels": None, "prior": None}
         else:
             try:
-                pairs, linker, info = train_and_score(a, b, prepared[a].copy(), prepared[b].copy(), kinds,
-                                                      candidates_of(a, b), args.cutoff)
+                pairs, linker, info = train_and_score(
+                    a, b, prepared[a].copy(), prepared[b].copy(), kinds, candidates_of(a, b), args.cutoff
+                )
                 error = None
             except TrainingRefused as e:
                 log.warning("Step 4: %s: Splink could not train", name, exc_info=True)
-                pairs, linker, info = None, None, {"training_pairs": None, "untrained_levels": None, "prior": None}
+                pairs, linker, info = (
+                    None,
+                    None,
+                    {"training_pairs": None, "untrained_levels": None, "prior": None},
+                )
                 error = str(e)
-        reason = training_verdict(info["training_pairs"], info["untrained_levels"], error, args.min_training_pairs)
+        reason = training_verdict(
+            info["training_pairs"], info["untrained_levels"], error, args.min_training_pairs
+        )
         report[name] = {**info, "mode": "trained" if reason is None else "untrained", "reason": reason}
         if store:
             saved[name] = {"key": key, "loaded": bool(found)}
@@ -910,15 +1069,22 @@ def run_score(args: argparse.Namespace, kinds: dict[str, str], raw: dict[str, pd
             out.append(pairs)
             if store and not found:
                 try:
-                    folder, meta = save_model(store, name, key, key_inputs, linker.misc.save_model_to_json(), info)
+                    folder, meta = save_model(
+                        store, name, key, key_inputs, linker.misc.save_model_to_json(), info
+                    )
                 except OSError as e:
                     # A store this run can only read (a local rerun of a cloud pipeline, or a step whose service
                     # account cannot write the bucket): matching goes on, the pair just trains again next time.
                     # score.json says so too, so a store that never fills is visible without reading the log
                     saved[name]["save_error"] = f"{type(e).__name__}: {e}"
-                    log.warning("Step 4: %s: NOT SAVED: could not write its model to the model store %s (%s). "
-                                "Matching goes on, but this pair will train again on every run until the store "
-                                "is writable", name, store, e)
+                    log.warning(
+                        "Step 4: %s: NOT SAVED: could not write its model to the model store %s (%s). "
+                        "Matching goes on, but this pair will train again on every run until the store "
+                        "is writable",
+                        name,
+                        store,
+                        e,
+                    )
                 else:
                     new_models.append({"pair": name, "key": key, "dir": str(folder), "meta": meta})
                     log.info("Step 4: %s: saved its model as %s", name, folder)
@@ -926,8 +1092,10 @@ def run_score(args: argparse.Namespace, kinds: dict[str, str], raw: dict[str, pd
             log.warning("Step 4: %s not trained: %s", name, reason)
             untrained.append((a, b))
     if not linkers:
-        raise ValueError("no pair of sources could be trained: "
-                         + "; ".join(f"{name}: {m['reason']}" for name, m in report.items()))
+        raise ValueError(
+            "no pair of sources could be trained: "
+            + "; ".join(f"{name}: {m['reason']}" for name, m in report.items())
+        )
 
     # The pairs that could not be trained borrow the model of the trained pair that compares most of their columns
     trained = {name: report[name]["compared_columns"] for name in linkers}
@@ -938,15 +1106,27 @@ def run_score(args: argparse.Namespace, kinds: dict[str, str], raw: dict[str, pd
         prior = borrowed_prior(len(prepared[a]), len(prepared[b]), args.match_share)
         model["probability_two_random_records_match"] = prior
         mine = candidates_of(a, b)
-        pairs, linkers[name] = score_with_model(a, b, prepared[a].copy(), prepared[b].copy(), kinds, mine,
-                                                args.cutoff, model)
+        pairs, linkers[name] = score_with_model(
+            a, b, prepared[a].copy(), prepared[b].copy(), kinds, mine, args.cutoff, model
+        )
         # The donor's settings, not those of a model this pair trained and the checks threw away
-        report[name].update(mode="borrowed", borrowed_from=donor, prior=prior, compared_columns=trained[donor],
-                            blocking_column=report[donor]["blocking_column"],
-                            category_mismatch_rates=report[donor]["category_mismatch_rates"],
-                            pairs_at_or_above_cutoff=len(pairs))
-        log.info("Step 4: %s borrows %s's model: %d of %d candidates scored >= %s", name, donor, len(pairs),
-                 len(mine), args.cutoff)
+        report[name].update(
+            mode="borrowed",
+            borrowed_from=donor,
+            prior=prior,
+            compared_columns=trained[donor],
+            blocking_column=report[donor]["blocking_column"],
+            category_mismatch_rates=report[donor]["category_mismatch_rates"],
+            pairs_at_or_above_cutoff=len(pairs),
+        )
+        log.info(
+            "Step 4: %s borrows %s's model: %d of %d candidates scored >= %s",
+            name,
+            donor,
+            len(pairs),
+            len(mine),
+            args.cutoff,
+        )
         out.append(pairs)
 
     # Models of an earlier run go only now, once every pair has a model: models/ then holds only this run's pairs
@@ -959,28 +1139,47 @@ def run_score(args: argparse.Namespace, kinds: dict[str, str], raw: dict[str, pd
     pairs.to_csv(args.out_dir / "pairs.csv", index=False)
     # The score settings go in score.json too, so the manifest records them even when cluster runs on its own.
     # Which saved models were used sits apart from `pairs`, so metrics.json is the same whether a model was loaded
-    report_json = {"cutoff": args.cutoff, "min_training_pairs": args.min_training_pairs,
-                   "match_share": args.match_share, "inputs": inputs, "pairs": report,
-                   "check": label_check("score", labels, pair_set(pairs))}
+    report_json = {
+        "cutoff": args.cutoff,
+        "min_training_pairs": args.min_training_pairs,
+        "match_share": args.match_share,
+        "inputs": inputs,
+        "pairs": report,
+        "check": label_check("score", labels, pair_set(pairs)),
+    }
     if store:
         report_json["model_store"] = {"path": str(store), "pairs": saved}
     write_json(args.out_dir / "score.json", report_json)
     if args.wandb:
         import tracking  # W&B only when asked for
 
-        tracking.log_trained_models(new_models, {"cutoff": args.cutoff, "u_sample_pairs": U_SAMPLE_PAIRS,
-                                                 "seed": SEED, "model_format": MODEL_FORMAT,
-                                                 "sources": sorted(raw)})
+        tracking.log_trained_models(
+            new_models,
+            {
+                "cutoff": args.cutoff,
+                "u_sample_pairs": U_SAMPLE_PAIRS,
+                "seed": SEED,
+                "model_format": MODEL_FORMAT,
+                "sources": sorted(raw),
+            },
+        )
 
 
-def run_cluster(args: argparse.Namespace, kinds: dict[str, str], raw: dict[str, pd.DataFrame],
-                prepared: dict[str, pd.DataFrame], labels: dict[frozenset[str], bool]) -> None:
+def run_cluster(
+    args: argparse.Namespace,
+    kinds: dict[str, str],
+    raw: dict[str, pd.DataFrame],
+    prepared: dict[str, pd.DataFrame],
+    labels: dict[frozenset[str], bool],
+) -> None:
     """Steps 5-7: one-to-one links at --cutoff, clusters, then membership.csv, metrics.json and manifest.json."""
     scored = read_json(args.out_dir / "score.json")
     check_inputs(scored, input_hashes(args, raw), "score")
     if args.cutoff < scored["cutoff"]:
-        raise ValueError(f"--cutoff {args.cutoff} is below the {scored['cutoff']} that pairs.csv was scored at: "
-                         f"rerun `python cli.py score --cutoff {args.cutoff}` first")
+        raise ValueError(
+            f"--cutoff {args.cutoff} is below the {scored['cutoff']} that pairs.csv was scored at: "
+            f"rerun `python cli.py score --cutoff {args.cutoff}` first"
+        )
     blocked = read_json(args.out_dir / "block.json")
     pairs = read_pairs(args.out_dir / "pairs.csv", ["record_id_l", "record_id_r", "match_probability"])
     source = pd.concat([df[["record_id", "source"]] for df in raw.values()]).set_index("record_id")["source"]
@@ -999,21 +1198,34 @@ def run_cluster(args: argparse.Namespace, kinds: dict[str, str], raw: dict[str, 
         cutoff = max(args.borrowed_cutoff, args.cutoff) if mode == "borrowed" else args.cutoff
         mine = pairs[(pairs["record_id_l"].map(source) == a) & (pairs["record_id_r"].map(source) == b)]
         clean = one_to_one(mine.set_axis(["id1", "id2", "score"], axis=1), cutoff)
-        log.info("Step 5: %s-%s keeps %d links at cutoff %s%s", a, b, len(clean), cutoff,
-                 " (borrowed model)" if mode == "borrowed" else "")
+        log.info(
+            "Step 5: %s-%s keeps %d links at cutoff %s%s",
+            a,
+            b,
+            len(clean),
+            cutoff,
+            " (borrowed model)" if mode == "borrowed" else "",
+        )
         if mode == "borrowed":
             borrowed.append(clean[["id1", "id2", "score"]].assign(pair=name))
         else:
             links.append(clean[["id1", "id2", "score"]].assign(pair=name))
             trained_names.add(name)
-        metrics[name] = {**blocked["pairs"].get(name, {}), **info,
-                         "cutoff": cutoff, "links_after_one_to_one": len(clean)}
+        metrics[name] = {
+            **blocked["pairs"].get(name, {}),
+            **info,
+            "cutoff": cutoff,
+            "links_after_one_to_one": len(clean),
+        }
     trained = pd.concat(links, ignore_index=True)
     # Step 6: join the links strongest first, trained ones before borrowed ones, and drop a link that would put two
     # records of one source into one cluster
     borrowed_links = pd.concat(borrowed, ignore_index=True) if borrowed else None
     kept, dropped = keep_one_record_per_source(raw, trained, borrowed_links)
-    log.info("Step 6: dropped %d links that would put two records of one source in a cluster", sum(dropped.values()))
+    log.info(
+        "Step 6: dropped %d links that would put two records of one source in a cluster",
+        sum(dropped.values()),
+    )
     for name, m in metrics.items():
         if name in trained_names:
             m["links_dropped_same_source"] = dropped.get(name, 0)
@@ -1023,10 +1235,16 @@ def run_cluster(args: argparse.Namespace, kinds: dict[str, str], raw: dict[str, 
 
     # Label checks: same cluster counts as matched, as fusion sees it
     cluster = membership.set_index("record_id")["cluster_id"].to_dict()
-    together = {p for p in labels if len(p) == 2 and None not in (ids := [cluster.get(r) for r in p])
-                and ids[0] == ids[1]}
-    checks = {"block": blocked.get("check"), "score": scored.get("check"),
-              "cluster": label_check("cluster (same cluster)", labels, together)}
+    together = {
+        p
+        for p in labels
+        if len(p) == 2 and None not in (ids := [cluster.get(r) for r in p]) and ids[0] == ids[1]
+    }
+    checks = {
+        "block": blocked.get("check"),
+        "score": scored.get("check"),
+        "cluster": label_check("cluster (same cluster)", labels, together),
+    }
 
     # Step 7
     membership.to_csv(args.out_dir / "membership.csv", index=False)
@@ -1040,20 +1258,31 @@ def write_manifest(args: argparse.Namespace, raw: dict[str, pd.DataFrame], score
 
     scored: score.json, for the settings the score stage used (it may have run with other options)."""
     inputs = [Path(args.schema)] + [Path(args.normalized_dir) / f"{s}.csv" for s in raw]
-    outputs = [args.out_dir / f for f in ("candidates.csv", "pairs.csv", "membership.csv", "metrics.json",
-                                          "block.json", "score.json")]
-    write_json(args.out_dir / "manifest.json", {
-        "container": "matching",
-        "git_sha": os.environ.get("GIT_SHA", ""),
-        "versions": {p: version(p) for p in ("splink", "duckdb", "uma-pydi", "pandas")},
-        # Every setting that decides which links are made
-        "params": {"cutoff": args.cutoff, "borrowed_cutoff": args.borrowed_cutoff,
-                   "score_cutoff": scored["cutoff"], "min_training_pairs": scored.get("min_training_pairs"),
-                   "match_share": scored.get("match_share"), "min_same_name_pairs": MIN_SAME_NAME_PAIRS,
-                   "u_sample_pairs": U_SAMPLE_PAIRS, "seed": SEED},
-        "inputs": {str(p): sha256(p) for p in inputs},
-        "outputs": {str(p): sha256(p) for p in outputs},
-    })
+    outputs = [
+        args.out_dir / f
+        for f in ("candidates.csv", "pairs.csv", "membership.csv", "metrics.json", "block.json", "score.json")
+    ]
+    write_json(
+        args.out_dir / "manifest.json",
+        {
+            "container": "matching",
+            "git_sha": os.environ.get("GIT_SHA", ""),
+            "versions": {p: version(p) for p in ("splink", "duckdb", "uma-pydi", "pandas")},
+            # Every setting that decides which links are made
+            "params": {
+                "cutoff": args.cutoff,
+                "borrowed_cutoff": args.borrowed_cutoff,
+                "score_cutoff": scored["cutoff"],
+                "min_training_pairs": scored.get("min_training_pairs"),
+                "match_share": scored.get("match_share"),
+                "min_same_name_pairs": MIN_SAME_NAME_PAIRS,
+                "u_sample_pairs": U_SAMPLE_PAIRS,
+                "seed": SEED,
+            },
+            "inputs": {str(p): sha256(p) for p in inputs},
+            "outputs": {str(p): sha256(p) for p in outputs},
+        },
+    )
 
 
 # ---------------------------------------------------------------- main
@@ -1069,35 +1298,72 @@ def share_value(text):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("stage", nargs="?", default="all", choices=("all", *STAGES),
-                    help="which stage to run (default: all three in order)")
+    ap.add_argument(
+        "stage",
+        nargs="?",
+        default="all",
+        choices=("all", *STAGES),
+        help="which stage to run (default: all three in order)",
+    )
     ap.add_argument("--normalized-dir", default=str(NORMALIZED_DIR))
     ap.add_argument("--schema", default=str(SCHEMA_PATH), help="target_schema.json with the attribute types")
-    ap.add_argument("--cutoff", type=float, default=DEFAULT_CUTOFF,
-                    help="keep and link pairs at or above this match probability (default %(default)s)")
-    ap.add_argument("--min-training-pairs", type=int, default=DEFAULT_MIN_TRAINING_PAIRS,
-                    help="score: fewest pairs each training pass must see for a pair to count as trained; 0 turns "
-                         "the size and untrained-level checks off (default %(default)s)")
-    ap.add_argument("--match-share", type=share_value, default=DEFAULT_MATCH_SHARE,
-                    help="score: share of a borrowing source's records expected in the other source "
-                         "(default %(default)s)")
-    ap.add_argument("--borrowed-cutoff", type=share_value, default=DEFAULT_BORROWED_CUTOFF,
-                    help="cluster: link pairs scored with a borrowed model at or above this, never below --cutoff "
-                         "(default %(default)s)")
-    ap.add_argument("--labels-dir", default=str(LABELS_DIR),
-                    help="folder with MaDI's labelled *_val.csv pairs, for the read-only checks (skipped if absent)")
+    ap.add_argument(
+        "--cutoff",
+        type=float,
+        default=DEFAULT_CUTOFF,
+        help="keep and link pairs at or above this match probability (default %(default)s)",
+    )
+    ap.add_argument(
+        "--min-training-pairs",
+        type=int,
+        default=DEFAULT_MIN_TRAINING_PAIRS,
+        help="score: fewest pairs each training pass must see for a pair to count as trained; 0 turns "
+        "the size and untrained-level checks off (default %(default)s)",
+    )
+    ap.add_argument(
+        "--match-share",
+        type=share_value,
+        default=DEFAULT_MATCH_SHARE,
+        help="score: share of a borrowing source's records expected in the other source "
+        "(default %(default)s)",
+    )
+    ap.add_argument(
+        "--borrowed-cutoff",
+        type=share_value,
+        default=DEFAULT_BORROWED_CUTOFF,
+        help="cluster: link pairs scored with a borrowed model at or above this, never below --cutoff "
+        "(default %(default)s)",
+    )
+    ap.add_argument(
+        "--labels-dir",
+        default=str(LABELS_DIR),
+        help="folder with MaDI's labelled *_val.csv pairs, for the read-only checks (skipped if absent)",
+    )
     ap.add_argument("--out-dir", default=str(OUTPUT_DIR))
-    ap.add_argument("--model-store", default=None,
-                    help="score: folder of saved models; a pair whose model is there is scored with it instead of "
-                         "trained, and a newly trained model is saved there (default: off, train every pair)")
-    ap.add_argument("--retrain", action="store_true",
-                    help="score: train every pair even if its model is saved, and save the new models")
-    ap.add_argument("--workers", type=int, default=1,
-                    help="score: how many pairs of sources to train at once, each in its own process; 0: one per "
-                         "pair to train, at most one per CPU and one per 8 GiB of memory (default %(default)s: one at a "
-                         "time). Each large pair peaks at about 8 GiB, so give the machine that much per worker")
-    ap.add_argument("--wandb", action="store_true",
-                    help="score: log each newly saved model to Weights & Biases (needs --model-store)")
+    ap.add_argument(
+        "--model-store",
+        default=None,
+        help="score: folder of saved models; a pair whose model is there is scored with it instead of "
+        "trained, and a newly trained model is saved there (default: off, train every pair)",
+    )
+    ap.add_argument(
+        "--retrain",
+        action="store_true",
+        help="score: train every pair even if its model is saved, and save the new models",
+    )
+    ap.add_argument(
+        "--workers",
+        type=int,
+        default=1,
+        help="score: how many pairs of sources to train at once, each in its own process; 0: one per "
+        "pair to train, at most one per CPU and one per 8 GiB of memory (default %(default)s: one at a "
+        "time). Each large pair peaks at about 8 GiB, so give the machine that much per worker",
+    )
+    ap.add_argument(
+        "--wandb",
+        action="store_true",
+        help="score: log each newly saved model to Weights & Biases (needs --model-store)",
+    )
     args = ap.parse_args(argv)
     args.out_dir = Path(args.out_dir)
     if args.workers < 0:
@@ -1105,8 +1371,10 @@ def main(argv=None):
     if args.wandb and not args.model_store:
         ap.error("--wandb logs the models saved in --model-store: give --model-store too")
     if args.retrain and not args.model_store:
-        ap.error("--retrain replaces the models saved in --model-store: give --model-store too (without it, "
-                 "every pair is trained anyway)")
+        ap.error(
+            "--retrain replaces the models saved in --model-store: give --model-store too (without it, "
+            "every pair is trained anyway)"
+        )
     args.out_dir.mkdir(parents=True, exist_ok=True)
 
     # Log to the screen and run.log; `all` starts a fresh run.log, a single stage adds to it. PyDI and Splink log

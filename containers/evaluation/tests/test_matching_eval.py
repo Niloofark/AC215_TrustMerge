@@ -17,7 +17,9 @@ def _membership_from_true_pairs(pairs: pd.DataFrame) -> pd.DataFrame:
 
     for left, right in pairs.loc[pairs["label"], ["record_id_l", "record_id_r"]].itertuples(index=False):
         parent[find(left)] = find(right)
-    return pd.DataFrame([(x, "x", find(x)) for x in list(parent)], columns=["record_id", "source", "cluster_id"])
+    return pd.DataFrame(
+        [(x, "x", find(x)) for x in list(parent)], columns=["record_id", "source", "cluster_id"]
+    )
 
 
 def test_validation_pairs_load(bench) -> None:

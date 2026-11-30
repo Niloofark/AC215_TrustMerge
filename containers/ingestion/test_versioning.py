@@ -53,8 +53,12 @@ def run(data_dir, mapping_cached=True):
 def test_sources_json_matches_fusion_format(data_dir):
     sources_path, _ = run(data_dir)
     assert json.loads(sources_path.read_text()) == {
-        "example": {"date_published": "2016-06-09", "coverage_start": "2013-01-01", "coverage_end": "2013-12-31",
-                    "trust": None}
+        "example": {
+            "date_published": "2016-06-09",
+            "coverage_start": "2013-01-01",
+            "coverage_end": "2013-12-31",
+            "trust": None,
+        }
     }
 
 
@@ -65,14 +69,16 @@ def test_manifest_records_versions_and_every_file(data_dir):
     assert manifest["container"] == "ingestion"
     assert manifest["madi_commit"] == COMMIT
     assert manifest["schema_mapping"] == {"status": "cached", "model": None}
-    assert sorted(manifest["inputs"]) == sorted([
-        "data/raw/madi/SOURCE.md",
-        f"{base}/schemamatching/target_schema.json",
-        f"{base}/schemamatching/countries.csv",
-        f"{base}/data/example.csv",
-        f"{base}/data/example_metadata.json",
-        "data/normalized/schema_mapping.csv",
-    ])
+    assert sorted(manifest["inputs"]) == sorted(
+        [
+            "data/raw/madi/SOURCE.md",
+            f"{base}/schemamatching/target_schema.json",
+            f"{base}/schemamatching/countries.csv",
+            f"{base}/data/example.csv",
+            f"{base}/data/example_metadata.json",
+            "data/normalized/schema_mapping.csv",
+        ]
+    )
     assert sorted(manifest["outputs"]) == ["data/normalized/example.csv", "data/normalized/sources.json"]
     expected = hashlib.sha256(sources_path.read_bytes()).hexdigest()
     assert manifest["outputs"]["data/normalized/sources.json"] == expected
@@ -89,12 +95,20 @@ def test_generated_mapping_is_an_output(data_dir):
 def test_cached_mapping_keeps_the_model_that_generated_it(data_dir):
     run(data_dir, mapping_cached=False)
     _, manifest_path = run(data_dir, mapping_cached=True)
-    assert json.loads(manifest_path.read_text())["schema_mapping"] == {"status": "cached", "model": "gemini-test"}
+    assert json.loads(manifest_path.read_text())["schema_mapping"] == {
+        "status": "cached",
+        "model": "gemini-test",
+    }
 
 
 @pytest.mark.parametrize(
     "previous",
-    ['"not an object"', '{"inputs": null, "schema_mapping": null}', '{"inputs": [], "outputs": "x"}', "{oops"],
+    [
+        '"not an object"',
+        '{"inputs": null, "schema_mapping": null}',
+        '{"inputs": [], "outputs": "x"}',
+        "{oops",
+    ],
 )
 def test_malformed_previous_manifest_counts_as_no_record(data_dir, previous):
     (data_dir[0] / "normalized/manifest.json").write_text(previous)
@@ -172,7 +186,9 @@ def test_source_md_must_name_one_commit(data_dir):
 
 def test_pydi_must_be_pinned_to_a_commit(tmp_path):
     path = tmp_path / "pyproject.toml"
-    path.write_text('[project]\nversion = "0.1.0"\ndependencies = ["uma-pydi @ git+https://x/PyDI.git@main"]\n')
+    path.write_text(
+        '[project]\nversion = "0.1.0"\ndependencies = ["uma-pydi @ git+https://x/PyDI.git@main"]\n'
+    )
     with pytest.raises(ValueError, match="pinned to a full commit"):
         versioning.project_versions(path)
 
@@ -189,24 +205,43 @@ def test_pins_come_from_the_repo():
 
 def test_real_metadata_gives_the_agreed_source_dates():
     """Same values as fusion's fixture docs/shared_formats/examples/sources.json (team guide, section 5.2)."""
-    details = {name: versioning.source_details(BASE_INPUT / f"data/{name}_metadata.json")
-               for name in ("forbes", "dbpedia", "fullcontact")}
+    details = {
+        name: versioning.source_details(BASE_INPUT / f"data/{name}_metadata.json")
+        for name in ("forbes", "dbpedia", "fullcontact")
+    }
     assert details == {
-        "forbes": {"date_published": "2016-06-09", "coverage_start": "2013-01-01", "coverage_end": "2013-12-31",
-                   "trust": None},
-        "dbpedia": {"date_published": "2016-06-09", "coverage_start": "2012-01-01", "coverage_end": "2014-04-30",
-                    "trust": None},
-        "fullcontact": {"date_published": "2016-06-09", "coverage_start": "2014-01-01",
-                        "coverage_end": "2014-06-01", "trust": None},
+        "forbes": {
+            "date_published": "2016-06-09",
+            "coverage_start": "2013-01-01",
+            "coverage_end": "2013-12-31",
+            "trust": None,
+        },
+        "dbpedia": {
+            "date_published": "2016-06-09",
+            "coverage_start": "2012-01-01",
+            "coverage_end": "2014-04-30",
+            "trust": None,
+        },
+        "fullcontact": {
+            "date_published": "2016-06-09",
+            "coverage_start": "2014-01-01",
+            "coverage_end": "2014-06-01",
+            "trust": None,
+        },
     }
 
 
 def test_committed_manifest_matches_committed_files():
     """Catch normalized CSVs or raw inputs committed without rerunning `scripts/pipeline.sh ingest`."""
     manifest = json.loads((REPO / "data/normalized/manifest.json").read_text(encoding="utf-8"))
-    stale = [path for path, digest in {**manifest["inputs"], **manifest["outputs"]}.items()
-             if versioning.sha256(REPO / path) != digest]
-    assert not stale, f"data/normalized/manifest.json is stale for {stale}; run `scripts/pipeline.sh ingest` and commit data/normalized"
+    stale = [
+        path
+        for path, digest in {**manifest["inputs"], **manifest["outputs"]}.items()
+        if versioning.sha256(REPO / path) != digest
+    ]
+    assert not stale, (
+        f"data/normalized/manifest.json is stale for {stale}; run `scripts/pipeline.sh ingest` and commit data/normalized"
+    )
     assert (manifest["code_version"], manifest["pydi_commit"]) == versioning.project_versions()
 
     # A new source or normalized CSV committed without rerunning ingestion is missing from the manifest
@@ -215,4 +250,6 @@ def test_committed_manifest_matches_committed_files():
 
     recorded = {path for path in {**manifest["inputs"], **manifest["outputs"]} if path.endswith(".csv")}
     unrecorded = (csvs(REPO / "data/normalized") | csvs(BASE_INPUT / "data")) - recorded
-    assert not unrecorded, f"{sorted(unrecorded)} are not in data/normalized/manifest.json; run `scripts/pipeline.sh ingest`"
+    assert not unrecorded, (
+        f"{sorted(unrecorded)} are not in data/normalized/manifest.json; run `scripts/pipeline.sh ingest`"
+    )

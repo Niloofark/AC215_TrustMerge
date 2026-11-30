@@ -23,7 +23,9 @@ def test_smoke_pipeline_runs_one_step_on_the_given_image(tmp_path, monkeypatch):
     assert not container.get("command")  # command=[]: the image's entrypoint runs
     assert container["args"][:2] == ["bash", "-c"]
     assert "/gcs/trustmerge-data/pipeline/smoke/" in container["args"][2]
-    assert "ls /gcs/trustmerge-models" in container["args"][2]  # the training job writes there; fusion reads it
+    assert (
+        "ls /gcs/trustmerge-models" in container["args"][2]
+    )  # the training job writes there; fusion reads it
 
 
 def test_submit_turns_caching_off_and_runs_as_tm_train(tmp_path, monkeypatch):
@@ -57,8 +59,11 @@ def compiled(tmp_path, monkeypatch, func, name) -> dict:
 
 def container_executors(spec):
     """The container steps' executors (not the Python component's)."""
-    return [e["container"] for e in spec["deploymentSpec"]["executors"].values()
-            if e["container"]["image"].startswith(REG)]
+    return [
+        e["container"]
+        for e in spec["deploymentSpec"]["executors"].values()
+        if e["container"]["image"].startswith(REG)
+    ]
 
 
 def step_args(spec, display_name):
@@ -66,12 +71,14 @@ def step_args(spec, display_name):
     (task,) = [t for t in spec["root"]["dag"]["tasks"].values() if t["taskInfo"]["name"] == display_name]
     executor = spec["components"][task["componentRef"]["name"]]["executorLabel"]
     args = spec["deploymentSpec"]["executors"][executor]["container"]["args"]
-    values = {name: p.get("runtimeValue", {}).get("constant", p)
-              for name, p in task.get("inputs", {}).get("parameters", {}).items()}
+    values = {
+        name: p.get("runtimeValue", {}).get("constant", p)
+        for name, p in task.get("inputs", {}).get("parameters", {}).items()
+    }
     out = []
     for arg in args:
         for name, value in values.items():
-            arg = arg.replace("{{$.inputs.parameters['%s']}}" % name, str(value))
+            arg = arg.replace("{{$.inputs.parameters['%s']}}" % name, str(value))  # noqa: UP031 (KFP's {{ }})
         out.append(arg)
     return out
 
@@ -80,8 +87,12 @@ def test_training_pipeline_runs_its_steps_in_order(tmp_path, monkeypatch):
     tasks = compiled(tmp_path, monkeypatch, cli.training_pipeline(TAG, STAMP), "t")["root"]["dag"]["tasks"]
     key = {t["taskInfo"]["name"]: k for k, t in tasks.items()}
     assert set(key) == {"Ingestion", "Matching", "Fusion", "Features", "Training"}
-    for before, after in [("Ingestion", "Matching"), ("Matching", "Fusion"), ("Fusion", "Features"),
-                          ("Features", "Training")]:
+    for before, after in [
+        ("Ingestion", "Matching"),
+        ("Matching", "Fusion"),
+        ("Fusion", "Features"),
+        ("Features", "Training"),
+    ]:
         assert tasks[key[after]]["dependentTasks"] == [key[before]]
 
 
@@ -93,7 +104,12 @@ def test_every_step_has_caching_off(tmp_path, monkeypatch):
 def test_step_images_are_named_by_the_commit_tag(tmp_path, monkeypatch):
     spec = compiled(tmp_path, monkeypatch, cli.training_pipeline(TAG, STAMP), "t")
     images = {e["container"]["image"] for e in spec["deploymentSpec"]["executors"].values()}
-    assert images == {f"{REG}/ingestion:{TAG}", f"{REG}/matching:{TAG}", f"{REG}/fusion:{TAG}", "python:3.12-slim"}
+    assert images == {
+        f"{REG}/ingestion:{TAG}",
+        f"{REG}/matching:{TAG}",
+        f"{REG}/fusion:{TAG}",
+        "python:3.12-slim",
+    }
 
 
 def test_steps_keep_the_entrypoint_and_pass_each_argument_alone(tmp_path, monkeypatch):
@@ -108,23 +124,35 @@ def test_steps_keep_the_entrypoint_and_pass_each_argument_alone(tmp_path, monkey
     assert args[args.index("--output-dir") + 1] == f"/gcs/trustmerge-data/pipeline/train-{STAMP}/normalized"
 
 
-def test_fusion_writes_its_run_in_the_work_folder_and_the_model_goes_to_the_models_bucket(tmp_path, monkeypatch):
+def test_fusion_writes_its_run_in_the_work_folder_and_the_model_goes_to_the_models_bucket(
+    tmp_path, monkeypatch
+):
     paths = cli.training_paths(STAMP)
     assert paths["job_id"] == f"train-{STAMP}"
     assert paths["run_id"] == f"{STAMP}_tuned_validation_pipeline"
-    assert paths["run_dir"] == f"/gcs/trustmerge-data/pipeline/train-{STAMP}/runs/{STAMP}_tuned_validation_pipeline"
+    assert (
+        paths["run_dir"]
+        == f"/gcs/trustmerge-data/pipeline/train-{STAMP}/runs/{STAMP}_tuned_validation_pipeline"
+    )
     assert paths["model_dir"] == f"/gcs/trustmerge-models/{STAMP}_tuned_validation_pipeline__logreg"
     spec = compiled(tmp_path, monkeypatch, cli.training_pipeline(TAG, STAMP), "t")
     args = step_args(spec, "Fusion")
     assert [args[args.index(flag) + 1] for flag in ("--method", "--split", "--clusters", "--run-id")] == [
-        "tuned", "validation", "pipeline", paths["run_id"]]
+        "tuned",
+        "validation",
+        "pipeline",
+        paths["run_id"],
+    ]
 
 
 def test_the_training_job_reads_the_benchmark_uploaded_to_the_bucket(tmp_path, monkeypatch):
     spec = compiled(tmp_path, monkeypatch, cli.training_pipeline(TAG, STAMP), "t")
     (task,) = [t for t in spec["root"]["dag"]["tasks"].values() if t["taskInfo"]["name"] == "Training"]
-    assert task["inputs"]["parameters"]["bench"]["runtimeValue"]["constant"] == cli.BENCH == \
-        "/gcs/trustmerge-data/bench/madi"
+    assert (
+        task["inputs"]["parameters"]["bench"]["runtimeValue"]["constant"]
+        == cli.BENCH
+        == "/gcs/trustmerge-data/bench/madi"
+    )
 
 
 def test_nothing_in_the_pipeline_carries_the_wandb_key(tmp_path, monkeypatch):
@@ -139,6 +167,8 @@ REPO = Path(__file__).resolve().parents[3]
 
 def rows(text):
     return list(csv.DictReader(io.StringIO(text)))
+
+
 RID = "upload-20261111-153012-ab12"
 MODEL = "/gcs/trustmerge-models/20261111-051511_tuned_validation_pipeline__logreg"
 
@@ -169,17 +199,24 @@ def test_upload_fusion_uses_the_settings_model_and_writes_to_the_runs_folder(tmp
     assert args[args.index("--out-root") + 1] == "/gcs/trustmerge-data/runs"
     assert args[args.index("--method") + 1] == "calibrated"
     assert [args[args.index(f) + 1] for f in ("--run-id", "--added-source", "--started-from")] == [
-        RID, "acme", "terminal"]
+        RID,
+        "acme",
+        "terminal",
+    ]
     ingestion = commands["Ingestion"]
     assert ingestion[ingestion.index("--data-dir") + 1] == f"/gcs/trustmerge-data/pipeline/{RID}/input/data"
-    assert ingestion[ingestion.index("--mapping") + 1] == f"/gcs/trustmerge-data/pipeline/{RID}/input/schema_mapping.csv"
+    assert (
+        ingestion[ingestion.index("--mapping") + 1]
+        == f"/gcs/trustmerge-data/pipeline/{RID}/input/schema_mapping.csv"
+    )
 
 
 def test_matching_prints_its_checks_against_the_benchmark_labels_in_both_pipelines(tmp_path, monkeypatch):
     # Matching never learns from the labels; with them it logs how many true validation pairs each stage keeps
-    for pipeline, values in [(cli.training_pipeline(TAG, STAMP), {}),
-                             (cli.upload_pipeline(TAG), {"run_id": RID, "source_name": "acme",
-                                                         "started_from": "terminal"})]:
+    for pipeline, values in [
+        (cli.training_pipeline(TAG, STAMP), {}),
+        (cli.upload_pipeline(TAG), {"run_id": RID, "source_name": "acme", "started_from": "terminal"}),
+    ]:
         spec = compiled(tmp_path, monkeypatch, pipeline, "p")
         args = {name: a for name, _, a in cli.resolved_steps(spec, values)}["Matching"]
         assert args[args.index("--labels-dir") + 1] == f"{cli.BENCH_INPUT}/entitymatching"
@@ -199,7 +236,14 @@ def test_compose_mapping_replaces_an_existing_source():
     assert [r["source_column"] for r in out if r["source_dataset"] == "forbes"] == ["Company"]
     assert sum(r["source_dataset"] == "dbpedia" for r in out) == 9
     assert sum(r["source_dataset"] == "fullcontact" for r in out) == 6
-    assert list(out[0]) == ["source_dataset", "source_column", "target_dataset", "target_column", "score", "notes"]
+    assert list(out[0]) == [
+        "source_dataset",
+        "source_column",
+        "target_dataset",
+        "target_column",
+        "score",
+        "notes",
+    ]
     # A new source without a mapping: the benchmark rows only, so ingestion asks Gemini for it
     assert len(rows(cli.compose_mapping(bench, "acme", None))) == 21
 
@@ -230,16 +274,25 @@ class FakeBucket:
 
 
 def test_prepare_work_folder_leaves_out_the_replaced_benchmark_source(tmp_path):
-    bucket = FakeBucket({"bench/schema_mapping.csv": (REPO / "data/normalized/schema_mapping.csv").read_text()})
+    bucket = FakeBucket(
+        {"bench/schema_mapping.csv": (REPO / "data/normalized/schema_mapping.csv").read_text()}
+    )
     client = type("Client", (), {"bucket": lambda self, name: bucket})()
     csv = tmp_path / "forbes.csv"
     csv.write_text("ref,Company\nforbes:1,Acme\n")
     cli.prepare_work_folder(client, RID, csv, "forbes", None)
-    assert bucket.copies == {f"pipeline/{RID}/input/data/{n}" for n in
-                             ["dbpedia.csv", "dbpedia_metadata.json", "fullcontact.csv", "fullcontact_metadata.json"]}
-    assert set(bucket.uploads) == {f"pipeline/{RID}/input/data/forbes.csv", f"pipeline/{RID}/input/schema_mapping.csv"}
+    assert bucket.copies == {
+        f"pipeline/{RID}/input/data/{n}"
+        for n in ["dbpedia.csv", "dbpedia_metadata.json", "fullcontact.csv", "fullcontact_metadata.json"]
+    }
+    assert set(bucket.uploads) == {
+        f"pipeline/{RID}/input/data/forbes.csv",
+        f"pipeline/{RID}/input/schema_mapping.csv",
+    }
     mapping = rows(bucket.uploads[f"pipeline/{RID}/input/schema_mapping.csv"].decode())
-    assert "forbes" not in {r["source_dataset"] for r in mapping}  # the replaced source's benchmark rows are gone
+    assert "forbes" not in {
+        r["source_dataset"] for r in mapping
+    }  # the replaced source's benchmark rows are gone
 
 
 def test_local_commands_repeat_the_cloud_arguments(tmp_path, monkeypatch):
@@ -247,7 +300,7 @@ def test_local_commands_repeat_the_cloud_arguments(tmp_path, monkeypatch):
     values = {"run_id": RID, "source_name": "acme", "started_from": "terminal"}
     lines = cli.local_commands(spec, values)
     assert len(lines) == 3
-    for line, (name, image, args) in zip(lines, cli.resolved_steps(spec, values), strict=True):
+    for line, (_name, image, args) in zip(lines, cli.resolved_steps(spec, values), strict=True):
         assert image in line and args[-1] in line
         assert '-v "$LOCAL_GCS/trustmerge-data:/gcs/trustmerge-data"' in line
         assert "{{" not in line
@@ -266,7 +319,9 @@ def test_the_training_component_installs_the_locked_sdk(tmp_path, monkeypatch):
 
 def test_training_runs_started_in_the_same_minute_get_different_ids():
     assert cli.new_stamp(datetime(2026, 11, 11, 15, 30, 12)) == "20261111-153012"
-    assert cli.new_stamp(datetime(2026, 11, 11, 15, 30, 12)) != cli.new_stamp(datetime(2026, 11, 11, 15, 30, 48))
+    assert cli.new_stamp(datetime(2026, 11, 11, 15, 30, 12)) != cli.new_stamp(
+        datetime(2026, 11, 11, 15, 30, 48)
+    )
 
 
 def test_source_names_are_checked_before_anything_is_uploaded():
@@ -279,30 +334,45 @@ def test_source_names_are_checked_before_anything_is_uploaded():
 
 def test_started_from_is_app_or_terminal():
     with pytest.raises(SystemExit):
-        cli.main(["--local_commands", "--template", "t.yaml", "--run_id", RID, "--source_name", "acme",
-                  "--started_from", "somewhere"])
+        cli.main(
+            [
+                "--local_commands",
+                "--template",
+                "t.yaml",
+                "--run_id",
+                RID,
+                "--source_name",
+                "acme",
+                "--started_from",
+                "somewhere",
+            ]
+        )
 
 
 def test_matching_saves_its_models_in_the_models_bucket_and_logs_them_to_wandb(tmp_path, monkeypatch):
     # The same store in both pipelines, so an upload run loads the benchmark pairs' models the training run saved
-    for pipeline, values in [(cli.training_pipeline(TAG, STAMP), {}),
-                             (cli.upload_pipeline(TAG), {"run_id": RID, "source_name": "acme",
-                                                         "started_from": "terminal"})]:
+    for pipeline, values in [
+        (cli.training_pipeline(TAG, STAMP), {}),
+        (cli.upload_pipeline(TAG), {"run_id": RID, "source_name": "acme", "started_from": "terminal"}),
+    ]:
         spec = compiled(tmp_path, monkeypatch, pipeline, "p")
         args = {name: a for name, _, a in cli.resolved_steps(spec, values)}["Matching"]
         assert args[args.index("--model-store") + 1] == "/gcs/trustmerge-models/matching"
         assert "--wandb" in args
         (task,) = [t for t in spec["root"]["dag"]["tasks"].values() if t["taskInfo"]["name"] == "Matching"]
         executor = spec["components"][task["componentRef"]["name"]]["executorLabel"]
-        env = {e["name"]: e["value"] for e in spec["deploymentSpec"]["executors"][executor]["container"]["env"]}
+        env = {
+            e["name"]: e["value"] for e in spec["deploymentSpec"]["executors"][executor]["container"]["env"]
+        }
         assert env["WANDB_API_KEY_SECRET"] == cli.WANDB_SECRET
         assert {"WANDB_ENTITY", "WANDB_PROJECT"} <= set(env) and "WANDB_API_KEY" not in env
 
 
 def test_matching_gets_16_cpus_and_32_gb_and_trains_its_pairs_at_once(tmp_path, monkeypatch):
-    for pipeline, values in [(cli.training_pipeline(TAG, STAMP), {}),
-                             (cli.upload_pipeline(TAG), {"run_id": RID, "source_name": "acme",
-                                                         "started_from": "terminal"})]:
+    for pipeline, values in [
+        (cli.training_pipeline(TAG, STAMP), {}),
+        (cli.upload_pipeline(TAG), {"run_id": RID, "source_name": "acme", "started_from": "terminal"}),
+    ]:
         spec = compiled(tmp_path, monkeypatch, pipeline, "p")
         args = {name: a for name, _, a in cli.resolved_steps(spec, values)}["Matching"]
         assert args[args.index("--workers") + 1] == "0"

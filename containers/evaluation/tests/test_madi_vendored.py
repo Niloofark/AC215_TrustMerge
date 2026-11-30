@@ -1,4 +1,5 @@
 """The vendored MaDI-Bench scorer is byte-identical to the pinned clone (runs only with a full clone)."""
+
 import filecmp
 from pathlib import Path
 

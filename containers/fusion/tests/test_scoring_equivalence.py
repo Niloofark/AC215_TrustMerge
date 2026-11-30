@@ -1,6 +1,7 @@
 """Fusion's per-cell scoring (MadiScorer) reproduces the benchmark's score_fusion exactly.
 
 Checked on a published output (P4, Claude Code pipeline) so the test does not depend on our own fusion."""
+
 import pandas as pd
 
 from fusion_engine._madi.fusion_gold import anchors_by_cluster

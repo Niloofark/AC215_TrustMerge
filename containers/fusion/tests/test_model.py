@@ -35,11 +35,28 @@ def synthetic(n_companies=60, seed=0):
             agree = rng.integers(1, 4)
             for s in SOURCES:
                 row = {col: 0 for col in FEATURE_COLUMNS}
-                row.update({"cluster_id": f"c{c:03d}", "attribute": a, "record_id": f"{s}_{c}", "source": s,
-                            "value": f"v{c}{a}{s}", "graded": 1, "n_sources": 3, "n_records": 3,
-                            "n_agree_sources": int(agree), "agree_share": agree / 3, "unanimous": int(agree == 3),
-                            "valid": 1, "match_prob": 1.0, "match_prob_min": 1.0, "match_prob_mean": 1.0,
-                            "cluster_size": 3, "cluster_n_sources": 3, "source_set": "dbpedia+forbes+fullcontact"})
+                row.update(
+                    {
+                        "cluster_id": f"c{c:03d}",
+                        "attribute": a,
+                        "record_id": f"{s}_{c}",
+                        "source": s,
+                        "value": f"v{c}{a}{s}",
+                        "graded": 1,
+                        "n_sources": 3,
+                        "n_records": 3,
+                        "n_agree_sources": int(agree),
+                        "agree_share": agree / 3,
+                        "unanimous": int(agree == 3),
+                        "valid": 1,
+                        "match_prob": 1.0,
+                        "match_prob_min": 1.0,
+                        "match_prob_mean": 1.0,
+                        "cluster_size": 3,
+                        "cluster_n_sources": 3,
+                        "source_set": "dbpedia+forbes+fullcontact",
+                    }
+                )
                 logit = -2.0 + 1.8 * agree + (1.0 if s == "forbes" else 0.0)
                 row["label"] = int(rng.random() < 1 / (1 + np.exp(-logit)))
                 rows.append(row)
@@ -56,8 +73,9 @@ def test_company_folds_keep_a_company_together():
 
 
 def test_reliability_is_smoothed_toward_the_overall_rate():
-    train = pd.DataFrame({"source": ["forbes"] * 2 + ["dbpedia"] * 2, "attribute": ["city"] * 4,
-                          "label": [1, 1, 0, 0]})
+    train = pd.DataFrame(
+        {"source": ["forbes"] * 2 + ["dbpedia"] * 2, "attribute": ["city"] * 4, "label": [1, 1, 0, 0]}
+    )
     table, overall = reliability_table(train, prior_strength=2.0)
     assert overall == 0.5
     assert table[("forbes", "city")] == pytest.approx((2 + 2 * 0.5) / (2 + 2))
@@ -113,9 +131,17 @@ def test_ece_and_reliability_bins():
 
 
 def test_choose_per_cell_takes_the_most_likely_candidate():
-    oof = pd.DataFrame({"cluster_id": ["c1", "c1", "c2"], "attribute": ["city"] * 3, "source": SOURCES,
-                        "value": ["Berlin", "Wolfsburg", "Paris"], "p_correct": [0.2, 0.9, 0.5],
-                        "label": [0, 1, 1], "valid": [1, 1, 1]})
+    oof = pd.DataFrame(
+        {
+            "cluster_id": ["c1", "c1", "c2"],
+            "attribute": ["city"] * 3,
+            "source": SOURCES,
+            "value": ["Berlin", "Wolfsburg", "Paris"],
+            "p_correct": [0.2, 0.9, 0.5],
+            "label": [0, 1, 1],
+            "valid": [1, 1, 1],
+        }
+    )
     best = choose_per_cell(oof).set_index("cluster_id")
     assert best.loc["c1", "chosen_value_calibrated"] == "Wolfsburg"
     assert best.loc["c1", "confidence_calibrated"] == 0.9
@@ -145,8 +171,16 @@ def test_train_writes_the_model_folder(tmp_path):
     run = write_run(tmp_path / "run")
     metrics = train(run, kind="logreg", folds=4, n_boot=50)
     out = run / "model"
-    for name in ["model.joblib", "model.json", "metrics.json", "oof_candidates.csv", "oof_cells.csv",
-                 "curve.csv", "reliability.csv", "coefficients.csv"]:
+    for name in [
+        "model.joblib",
+        "model.json",
+        "metrics.json",
+        "oof_candidates.csv",
+        "oof_cells.csv",
+        "curve.csv",
+        "reliability.csv",
+        "coefficients.csv",
+    ]:
         assert (out / name).is_file(), name
     meta = json.loads((out / "model.json").read_text())
     assert meta["split"] == "validation" and meta["tolerance"] == 0.05 and meta["gold_version"] == "v2"
@@ -180,7 +214,9 @@ def test_weak_industry_labels_never_carry_the_confidence():
     """Training, fusion-run and the API agree: only clearly mapped labels support an industry value."""
     values, scores = ["Banks", "Banks", "Insurance"], [0.95, 0.70, 0.40]
     assert chosen_confidence("industry", "Banks", values, scores, [True, False, False]) == 0.70
-    assert chosen_confidence("industry", "Banks", values, scores, [True, True, False]) == 0.0  # only weak support
+    assert (
+        chosen_confidence("industry", "Banks", values, scores, [True, True, False]) == 0.0
+    )  # only weak support
     assert chosen_confidence("industry", "Banks", values, scores, [False, False, False]) == 0.95
     assert np.isnan(chosen_confidence("industry", None, values, scores, [False] * 3))
 
@@ -219,7 +255,7 @@ def test_a_bench_missing_one_value_check_file_is_refused_or_warned_about(tmp_pat
     folder = tmp_path / "bench" / "use cases" / "companies" / "base" / "input" / "schemamatching"
     folder.mkdir(parents=True)
     (folder / "target_schema.json").write_text("{}")
-    with pytest.raises(FileNotFoundError, match="CLDR_Country_Taxonomy.csv"):
+    with pytest.raises(FileNotFoundError, match=r"CLDR_Country_Taxonomy\.csv"):
         schema_source(tmp_path / "bench", required=True)
     with caplog.at_level("WARNING"):
         assert schema_source(tmp_path / "bench") is None

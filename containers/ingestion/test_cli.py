@@ -67,9 +67,7 @@ def test_compatible_cache_translates_and_writes_without_gemini(cached_mapping, t
     cli.write_sources(translated)
     written = pd.read_csv(cli.OUTPUT_DIR / "example.csv")
     assert written.columns.tolist() == ["record_id", "source", "name"]
-    assert written.to_dict("records") == [
-        {"record_id": "example:1", "source": "example", "name": "Example"}
-    ]
+    assert written.to_dict("records") == [{"record_id": "example:1", "source": "example", "name": "Example"}]
 
 
 def test_stale_cache_rejected_when_input_columns_change(cached_mapping):
@@ -96,9 +94,13 @@ def test_a_source_the_mapping_does_not_cover_goes_to_gemini(cached_mapping, monk
     class FakeMatcher:
         def match(self, df, df_target):
             asked.append(df.attrs["dataset_name"])
-            return pd.DataFrame([("new_source", "uri", "target_schema", "id"),
-                                 ("new_source", "company", "target_schema", "name")],
-                                columns=["source_dataset", "source_column", "target_dataset", "target_column"])
+            return pd.DataFrame(
+                [
+                    ("new_source", "uri", "target_schema", "id"),
+                    ("new_source", "company", "target_schema", "name"),
+                ],
+                columns=["source_dataset", "source_column", "target_dataset", "target_column"],
+            )
 
     monkeypatch.setattr(cli, "gemini_matcher", lambda *_: FakeMatcher())
     before = path.read_text()
@@ -173,7 +175,11 @@ BASE_INPUT = Path("madi/use cases/companies/base/input")
 def test_defaults_are_todays_paths():
     args = cli.parse_args([])
     assert (args.input_dir, args.data_dir, args.mapping, args.output_dir) == (
-        cli.INPUT_DIR, cli.INPUT_DIR / "data", cli.MAPPING_PATH, cli.OUTPUT_DIR)
+        cli.INPUT_DIR,
+        cli.INPUT_DIR / "data",
+        cli.MAPPING_PATH,
+        cli.OUTPUT_DIR,
+    )
 
 
 def test_main_reads_and_writes_the_given_folders(tmp_path):
@@ -189,8 +195,18 @@ def test_main_reads_and_writes_the_given_folders(tmp_path):
         columns=["source_dataset", "source_column", "target_dataset", "target_column"],
     ).to_csv(work / "input/schema_mapping.csv", index=False)
 
-    cli.main(["--input-dir", str(bench_input), "--data-dir", str(work / "input/data"),
-              "--mapping", str(work / "input/schema_mapping.csv"), "--output-dir", str(work / "normalized")])
+    cli.main(
+        [
+            "--input-dir",
+            str(bench_input),
+            "--data-dir",
+            str(work / "input/data"),
+            "--mapping",
+            str(work / "input/schema_mapping.csv"),
+            "--output-dir",
+            str(work / "normalized"),
+        ]
+    )
 
     written = pd.read_csv(work / "normalized/example.csv")
     assert written.to_dict("records") == [{"record_id": "example:1", "source": "example", "name": "Example"}]
@@ -204,10 +220,21 @@ def test_relative_and_absolute_folders_can_be_mixed(tmp_path, monkeypatch):
     shutil.copy(REPO_DATA / "raw/madi/SOURCE.md", tmp_path / "madi/SOURCE.md")
     (tmp_path / "work/input/data").mkdir(parents=True)
     (tmp_path / "work/input/data/example.csv").write_text("uri,company\nexample:1,Example Inc.\n")
-    pd.DataFrame([("example", "uri", "target_schema", "id"), ("example", "company", "target_schema", "name")],
-                 columns=["source_dataset", "source_column", "target_dataset", "target_column"]).to_csv(
-        tmp_path / "work/input/schema_mapping.csv", index=False)
+    pd.DataFrame(
+        [("example", "uri", "target_schema", "id"), ("example", "company", "target_schema", "name")],
+        columns=["source_dataset", "source_column", "target_dataset", "target_column"],
+    ).to_csv(tmp_path / "work/input/schema_mapping.csv", index=False)
     monkeypatch.chdir(tmp_path / "work")
-    cli.main(["--input-dir", str(bench_input), "--data-dir", "input/data", "--mapping", "input/schema_mapping.csv",
-              "--output-dir", "normalized"])
+    cli.main(
+        [
+            "--input-dir",
+            str(bench_input),
+            "--data-dir",
+            "input/data",
+            "--mapping",
+            "input/schema_mapping.csv",
+            "--output-dir",
+            "normalized",
+        ]
+    )
     assert (tmp_path / "work/normalized/example.csv").is_file()

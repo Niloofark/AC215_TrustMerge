@@ -22,7 +22,11 @@ ATTRIBUTE_TYPES: dict[str, str] = {
 SOURCES = ["forbes", "dbpedia", "fullcontact"]
 
 # Record-id prefix -> source (benchmark ids).
-SOURCE_PREFIXES = {"http://www.forbes.com/": "forbes", "http://dbpedia.org/": "dbpedia", "fullcontact_": "fullcontact"}
+SOURCE_PREFIXES = {
+    "http://www.forbes.com/": "forbes",
+    "http://dbpedia.org/": "dbpedia",
+    "fullcontact_": "fullcontact",
+}
 
 # Naive baseline: one global source order for every attribute.
 DEFAULT_SOURCE_PRIORITY = ["forbes", "dbpedia", "fullcontact"]
@@ -46,23 +50,23 @@ SOURCE_ORDERS_TO_TRY = [
 
 # Evaluation settings (team guide, section 7).
 TOLERANCES = [0.01, 0.02, 0.05]
-APP_THRESHOLD = 0.75             # the API's default for runs whose run.json has no threshold (TM_DEFAULT_THRESHOLD);
-                                 # metrics.json's at_app_threshold compares runs at it, as in MS2
-DEFAULT_TOLERANCE = 0.01          # app default and headline
-CONFIDENCE_LEVEL = 0.95           # one-sided upper bound on error among accepted values
+APP_THRESHOLD = 0.75  # the API's default for runs whose run.json has no threshold (TM_DEFAULT_THRESHOLD);
+# metrics.json's at_app_threshold compares runs at it, as in MS2
+DEFAULT_TOLERANCE = 0.01  # app default and headline
+CONFIDENCE_LEVEL = 0.95  # one-sided upper bound on error among accepted values
 N_BOOT = 2000
 SEED = 0
 
 # Versions (team guide, section 8).
 MADI_COMMIT = "062058d09c8abd97026e6d4e9908b433753f58d3"
 GOLD_VERSION = "v2"
-TASK_SUBDIR = "use cases/companies/base"   # inside the MaDI-Bench clone
+TASK_SUBDIR = "use cases/companies/base"  # inside the MaDI-Bench clone
 
 # Default container paths (data/ is mounted at /data).
 DEFAULT_BENCH = "/data/raw/madi"
 DEFAULT_NORMALIZED = "/data/normalized"
 DEFAULT_MATCHING = "/data/matching"
-DEFAULT_OUT_ROOT = "/data/runs"   # the API reads runs from here (containers/api/README.md)
+DEFAULT_OUT_ROOT = "/data/runs"  # the API reads runs from here (containers/api/README.md)
 
 
 def source_of(record_id: str) -> str | None:

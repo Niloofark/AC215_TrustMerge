@@ -1,4 +1,5 @@
 """Outputs follow docs/shared_formats (team guide). Runs the CLI on the fixtures without gold (--split none)."""
+
 import json
 from pathlib import Path
 
@@ -14,11 +15,30 @@ SHARED = Path(__file__).resolve().parents[3] / "docs" / "shared_formats"
 
 @pytest.fixture
 def run_dir(fixtures, tmp_path):
-    return main(["--method", "tuned", "--split", "none", "--clusters", "pipeline",
-                 "--normalized-dir", str(fixtures / "normalized"), "--membership", str(fixtures / "membership.csv"),
-                 "--pairs", str(fixtures / "pairs.csv"), "--from-run", str(fixtures / "validation_run"),
-                 "--out-root", str(tmp_path), "--run-id", "20261015-1430_tuned_none_pipeline",
-                 "--bench", str(tmp_path / "no-bench")])
+    return main(
+        [
+            "--method",
+            "tuned",
+            "--split",
+            "none",
+            "--clusters",
+            "pipeline",
+            "--normalized-dir",
+            str(fixtures / "normalized"),
+            "--membership",
+            str(fixtures / "membership.csv"),
+            "--pairs",
+            str(fixtures / "pairs.csv"),
+            "--from-run",
+            str(fixtures / "validation_run"),
+            "--out-root",
+            str(tmp_path),
+            "--run-id",
+            "20261015-1430_tuned_none_pipeline",
+            "--bench",
+            str(tmp_path / "no-bench"),
+        ]
+    )
 
 
 def test_fusion_decisions_match_schema(run_dir):
@@ -57,7 +77,9 @@ def test_output_files(run_dir):
     metrics = json.loads((run_dir / "metrics.json").read_text())
     assert run_info["threshold"] == metrics["decision_threshold"]["threshold"]
     # the app view counts what the app shows by default for this run
-    assert metrics["app_view"]["threshold"] == (1.0 if run_info["threshold"] is None else run_info["threshold"])
+    assert metrics["app_view"]["threshold"] == (
+        1.0 if run_info["threshold"] is None else run_info["threshold"]
+    )
     manifest = json.loads((run_dir / "manifest.json").read_text())
     assert manifest["run_id"] == run_dir.name and manifest["madi_commit"].startswith("062058d")
 

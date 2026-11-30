@@ -39,25 +39,25 @@ log = logging.getLogger(__name__)
 # Identifiers and label first, then the clues in the order of docs/plan.md section 7.
 ID_COLUMNS = ["cluster_id", "attribute", "record_id", "source", "value", "graded", "label"]
 FEATURE_COLUMNS = [
-    "n_sources",          # different sources giving a value for this cluster and attribute
-    "n_records",          # records giving a value (more than n_sources when a source has duplicates)
-    "dup_source",         # 1 if some source gave more than one record
+    "n_sources",  # different sources giving a value for this cluster and attribute
+    "n_records",  # records giving a value (more than n_sources when a source has duplicates)
+    "dup_source",  # 1 if some source gave more than one record
     "n_distinct_values",  # how many different values the sources give (same-fact rules)
-    "n_agree_sources",    # sources stating the same fact as this value (ambiguous industry labels never count)
-    "agree_share",        # n_agree_sources / n_sources
-    "unanimous",          # 1 if at least two sources and all of them agree with this value
-    "single_source",      # 1 if only one source gives a value
-    "recency_gap_days",   # days between this source's data and the newest in the cell (analysis only, see model.py)
-    "valid",              # 1 if the value fits the target schema (taxonomy, date range, number range, list size)
-    "garbled",            # 1 if the text has broken characters ("Ã©", "â€", the replacement character)
-    "money_log_dev",      # assets/revenue: distance, in powers of ten, from the cell's median value
-    "money_ratio_bad",    # assets/revenue: revenue/assets of the same record is implausible (scale error)
-    "industry_weak",      # 1 if the industry label was mapped to GICS ambiguously
-    "has_match_prob",     # 1 if matching gave a probability (pipeline clusters only)
-    "match_prob",         # this record's match probability to its cluster (1.0 when unknown)
-    "match_prob_min",     # lowest match probability among the cluster's records (1.0 when unknown)
-    "match_prob_mean",    # mean match probability among the cluster's records (1.0 when unknown)
-    "cluster_size",       # records in the cluster
+    "n_agree_sources",  # sources stating the same fact as this value (ambiguous industry labels never count)
+    "agree_share",  # n_agree_sources / n_sources
+    "unanimous",  # 1 if at least two sources and all of them agree with this value
+    "single_source",  # 1 if only one source gives a value
+    "recency_gap_days",  # days between this source's data and the newest in the cell (analysis only, see model.py)
+    "valid",  # 1 if the value fits the target schema (taxonomy, date range, number range, list size)
+    "garbled",  # 1 if the text has broken characters ("Ã©", "â€", the replacement character)
+    "money_log_dev",  # assets/revenue: distance, in powers of ten, from the cell's median value
+    "money_ratio_bad",  # assets/revenue: revenue/assets of the same record is implausible (scale error)
+    "industry_weak",  # 1 if the industry label was mapped to GICS ambiguously
+    "has_match_prob",  # 1 if matching gave a probability (pipeline clusters only)
+    "match_prob",  # this record's match probability to its cluster (1.0 when unknown)
+    "match_prob_min",  # lowest match probability among the cluster's records (1.0 when unknown)
+    "match_prob_mean",  # mean match probability among the cluster's records (1.0 when unknown)
+    "cluster_size",  # records in the cluster
     "cluster_n_sources",  # different sources in the cluster
 ]
 # Categorical clue: which sources give a value for this cluster and attribute, e.g. "dbpedia+forbes".
@@ -72,6 +72,7 @@ _RATIO_RANGE = (1e-3, 1e2)
 
 
 # ---------------------------------------------------------------- value checks from the target schema
+
 
 class SchemaChecks:
     """Is a value valid for its attribute? Rules come from MaDI-Bench's target_schema.json and taxonomies."""
@@ -91,8 +92,12 @@ class SchemaChecks:
         folder = Path(folder)
         schema = json.loads((folder / "target_schema.json").read_text(encoding="utf-8"))
         country_cols = ["Country Name", "Country Short Name", "Country Variant Name"]
-        countries = {row[c].strip() for row in _read_csv(folder / "CLDR_Country_Taxonomy.csv")
-                     for c in country_cols if (row.get(c) or "").strip()}
+        countries = {
+            row[c].strip()
+            for row in _read_csv(folder / "CLDR_Country_Taxonomy.csv")
+            for c in country_cols
+            if (row.get(c) or "").strip()
+        }
         industries = {row["Industry Name"] for row in _read_csv(folder / "GICS_Industry_Taxonomy.csv")}
         return cls(schema, countries, industries)
 
@@ -108,18 +113,25 @@ class SchemaChecks:
         if attribute == "founded":
             ts = to_date(text)
             limits = rule.get("x-pydi-consistency", {})
-            lo, hi = to_date(limits.get("minimumDate", "1700-01-01")), to_date(limits.get("maximumDate", "2016-12-31"))
+            lo, hi = (
+                to_date(limits.get("minimumDate", "1700-01-01")),
+                to_date(limits.get("maximumDate", "2016-12-31")),
+            )
             return ts is not None and lo <= ts <= hi
         if attribute in _MONEY:
             number = to_number(text)
-            return (number is not None and number >= rule.get("minimum", 0)
-                    and ("maximum" not in rule or number <= rule["maximum"]))
+            return (
+                number is not None
+                and number >= rule.get("minimum", 0)
+                and ("maximum" not in rule or number <= rule["maximum"])
+            )
         if attribute == "keypeople":
             people = to_list(text)
             return rule.get("minItems", 1) <= len(people) <= rule.get("maxItems", 20)
         # name, city: length limits from the schema, and at least one letter
-        return (rule.get("minLength", 1) <= len(text) <= rule.get("maxLength", 10_000)
-                and any(ch.isalpha() for ch in text))
+        return rule.get("minLength", 1) <= len(text) <= rule.get("maxLength", 10_000) and any(
+            ch.isalpha() for ch in text
+        )
 
 
 def _read_csv(path: Path) -> list[dict]:
@@ -129,8 +141,10 @@ def _read_csv(path: Path) -> list[dict]:
 
 # ---------------------------------------------------------------- features
 
-def build_features(cands: pd.DataFrame, checks: SchemaChecks | None = None,
-                   membership: pd.DataFrame | None = None) -> pd.DataFrame:
+
+def build_features(
+    cands: pd.DataFrame, checks: SchemaChecks | None = None, membership: pd.DataFrame | None = None
+) -> pd.DataFrame:
     """One row per candidate value with the clues in FEATURE_COLUMNS (labels are added by add_labels).
 
     `cands` is a run's candidates.csv: cluster_id, attribute, record_id, source, value, source_date,
@@ -138,7 +152,9 @@ def build_features(cands: pd.DataFrame, checks: SchemaChecks | None = None,
     c = cands.copy()
     c["cluster_id"] = c["cluster_id"].astype(str)
     c["record_id"] = c["record_id"].astype(str)
-    if "fusion_value" in c.columns:  # the value fusion compared and chose (GICS industry), see industry.for_app
+    if (
+        "fusion_value" in c.columns
+    ):  # the value fusion compared and chose (GICS industry), see industry.for_app
         c["value"] = c["fusion_value"].where(~c["fusion_value"].map(is_blank), c["value"])
     c["weak"] = c["weak"].map(_as_bool) if "weak" in c.columns else False
     c["source_date"] = pd.to_datetime(c.get("source_date"), errors="coerce")
@@ -153,14 +169,19 @@ def build_features(cands: pd.DataFrame, checks: SchemaChecks | None = None,
     out = c[["cluster_id", "attribute", "record_id", "source", "value"]].join(feats)
 
     out["money_ratio_bad"] = _money_ratio_bad(c).reindex(out.index).fillna(0).astype(int)
-    out["valid"] = [int(checks.is_valid(a, v)) if checks else 1 for a, v in zip(out["attribute"], out["value"])]
+    out["valid"] = [
+        int(checks.is_valid(a, v)) if checks else 1
+        for a, v in zip(out["attribute"], out["value"], strict=False)
+    ]
     out["garbled"] = out["value"].map(lambda v: int(bool(_GARBLED.search(str(v)))))
     out["industry_weak"] = c["weak"].astype(int)
 
     out = out.join(_cluster_features(c, membership), on="cluster_id")
     out["has_match_prob"] = c["match_probability"].notna().astype(int)
     out["match_prob"] = c["match_probability"].fillna(1.0)
-    out["source_set"] = c.groupby(["cluster_id", "attribute"])["source"].transform(lambda s: "+".join(sorted(set(s))))
+    out["source_set"] = c.groupby(["cluster_id", "attribute"])["source"].transform(
+        lambda s: "+".join(sorted(set(s)))
+    )
     out["graded"] = 0
     out["label"] = pd.NA
     return out[ID_COLUMNS + FEATURE_COLUMNS + CATEGORICAL_FEATURES].reset_index(drop=True)
@@ -185,22 +206,34 @@ def _cell_features(attribute: str, cell: pd.DataFrame) -> list[tuple[int, dict]]
 
     rows = []
     for i, (index, row) in enumerate(cell.iterrows()):
-        agree = {s for s, v, w in zip(sources, values, weak) if not w and values_agree(attribute, v, row["value"])}
+        agree = {
+            s
+            for s, v, w in zip(sources, values, weak, strict=False)
+            if not w and values_agree(attribute, v, row["value"])
+        }
         gap = (newest - row["source_date"]).days if pd.notna(newest) and pd.notna(row["source_date"]) else 0
-        dev = abs(money_logs[i] - median_log) if money_logs and money_logs[i] is not None and median_log is not None \
+        dev = (
+            abs(money_logs[i] - median_log)
+            if money_logs and money_logs[i] is not None and median_log is not None
             else 0.0
-        rows.append((index, {
-            "n_sources": n_sources,
-            "n_records": len(cell),
-            "dup_source": int(len(cell) > n_sources),
-            "n_distinct_values": len(facts),
-            "n_agree_sources": len(agree),
-            "agree_share": len(agree) / n_sources if n_sources else 0.0,
-            "unanimous": int(n_sources >= 2 and len(agree) == n_sources),
-            "single_source": int(n_sources == 1),
-            "recency_gap_days": int(gap),
-            "money_log_dev": round(dev, 4),
-        }))
+        )
+        rows.append(
+            (
+                index,
+                {
+                    "n_sources": n_sources,
+                    "n_records": len(cell),
+                    "dup_source": int(len(cell) > n_sources),
+                    "n_distinct_values": len(facts),
+                    "n_agree_sources": len(agree),
+                    "agree_share": len(agree) / n_sources if n_sources else 0.0,
+                    "unanimous": int(n_sources >= 2 and len(agree) == n_sources),
+                    "single_source": int(n_sources == 1),
+                    "recency_gap_days": int(gap),
+                    "money_log_dev": round(dev, 4),
+                },
+            )
+        )
     return rows
 
 
@@ -208,11 +241,13 @@ def _cluster_features(c: pd.DataFrame, membership: pd.DataFrame | None) -> pd.Da
     """Per cluster: size, sources, and the match probabilities of its records."""
     if membership is not None and not membership.empty:
         m = membership.astype({"record_id": str, "cluster_id": str})
-        size = m.groupby("cluster_id").agg(cluster_size=("record_id", "nunique"),
-                                           cluster_n_sources=("source", "nunique"))
+        size = m.groupby("cluster_id").agg(
+            cluster_size=("record_id", "nunique"), cluster_n_sources=("source", "nunique")
+        )
     else:
-        size = c.groupby("cluster_id").agg(cluster_size=("record_id", "nunique"),
-                                           cluster_n_sources=("source", "nunique"))
+        size = c.groupby("cluster_id").agg(
+            cluster_size=("record_id", "nunique"), cluster_n_sources=("source", "nunique")
+        )
     probs = c.drop_duplicates("record_id").groupby("cluster_id")["match_probability"]
     size["match_prob_min"] = probs.min().reindex(size.index).fillna(1.0)
     size["match_prob_mean"] = probs.mean().reindex(size.index).fillna(1.0)
@@ -241,8 +276,10 @@ def _as_bool(v) -> bool:
 
 # ---------------------------------------------------------------- labels
 
-def add_labels(feats: pd.DataFrame, gold: pd.DataFrame, membership: pd.DataFrame,
-               scorer: Scorer | None = None) -> pd.DataFrame:
+
+def add_labels(
+    feats: pd.DataFrame, gold: pd.DataFrame, membership: pd.DataFrame, scorer: Scorer | None = None
+) -> pd.DataFrame:
     """label = 1 if the candidate value is correct for a graded gold cell (MaDI-Bench comparator), else 0.
 
     Candidates of cells that are not graded keep an empty label (graded = 0): they are scored by the model
@@ -250,25 +287,39 @@ def add_labels(feats: pd.DataFrame, gold: pd.DataFrame, membership: pd.DataFrame
     scorer = scorer or MadiScorer()
     anchors = anchors_by_cluster(membership.astype({"record_id": str, "cluster_id": str}), DOMAIN)
     cluster_of = {str(a): str(cid) for cid, a in anchors.items()}
-    gold_value = {(cluster_of[str(g.anchor_id)], g.attribute): g.gold_value
-                  for g in gold.itertuples(index=False) if str(g.anchor_id) in cluster_of}
+    gold_value = {
+        (cluster_of[str(g.anchor_id)], g.attribute): g.gold_value
+        for g in gold.itertuples(index=False)
+        if str(g.anchor_id) in cluster_of
+    }
     out = feats.copy()
-    keys = list(zip(out["cluster_id"].astype(str), out["attribute"]))
+    keys = list(zip(out["cluster_id"].astype(str), out["attribute"], strict=False))
     out["graded"] = [int(k in gold_value) for k in keys]
-    out["label"] = pd.array([int(scorer.is_correct(k[1], v, gold_value[k])) if k in gold_value else pd.NA
-                             for k, v in zip(keys, out["value"])], dtype="Int64")
+    out["label"] = pd.array(
+        [
+            int(scorer.is_correct(k[1], v, gold_value[k])) if k in gold_value else pd.NA
+            for k, v in zip(keys, out["value"], strict=False)
+        ],
+        dtype="Int64",
+    )
     return out
 
 
 # ---------------------------------------------------------------- run folders
 
+
 def features_for_run(run_dir: str | Path, bench: str | Path = DEFAULT_BENCH) -> Path:
     """Write <run_dir>/features.csv and return its path."""
     run_dir = Path(run_dir)
     cands = pd.read_csv(run_dir / "candidates.csv", dtype=str, keep_default_na=False)
-    membership = pd.read_csv(run_dir / "membership.csv", dtype=str) if (run_dir / "membership.csv").is_file() else None
-    split = json.loads((run_dir / "run.json").read_text(encoding="utf-8")).get("split", "none") \
-        if (run_dir / "run.json").is_file() else "none"
+    membership = (
+        pd.read_csv(run_dir / "membership.csv", dtype=str) if (run_dir / "membership.csv").is_file() else None
+    )
+    split = (
+        json.loads((run_dir / "run.json").read_text(encoding="utf-8")).get("split", "none")
+        if (run_dir / "run.json").is_file()
+        else "none"
+    )
 
     feats = build_features(cands, SchemaChecks.from_bench(bench), membership)
     if split in ("validation", "test") and membership is not None:
@@ -276,8 +327,14 @@ def features_for_run(run_dir: str | Path, bench: str | Path = DEFAULT_BENCH) -> 
     out = run_dir / "features.csv"
     feats.to_csv(out, index=False)
     graded = feats[feats["graded"] == 1]
-    log.info("features: %d candidates, %d in graded cells (%d correct) | split=%s | %s",
-             len(feats), len(graded), int(graded["label"].sum()) if len(graded) else 0, split, out)
+    log.info(
+        "features: %d candidates, %d in graded cells (%d correct) | split=%s | %s",
+        len(feats),
+        len(graded),
+        int(graded["label"].sum()) if len(graded) else 0,
+        split,
+        out,
+    )
     return out
 
 

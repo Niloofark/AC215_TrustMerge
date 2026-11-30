@@ -30,7 +30,9 @@ from typing import Any
 log = logging.getLogger("matching")
 DEFAULT_PROJECT = "trustmerge"
 # The step's own service-account token, from the metadata server every Google Cloud machine has
-METADATA_TOKEN_URL = "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token"
+METADATA_TOKEN_URL = (
+    "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token"
+)
 
 
 def read_secret(name: str, urlopen: Callable[..., Any] = urllib.request.urlopen) -> str:
@@ -38,8 +40,9 @@ def read_secret(name: str, urlopen: Callable[..., Any] = urllib.request.urlopen)
     request = urllib.request.Request(METADATA_TOKEN_URL, headers={"Metadata-Flavor": "Google"})
     with urlopen(request, timeout=10) as response:
         token = json.load(response)["access_token"]
-    request = urllib.request.Request(f"https://secretmanager.googleapis.com/v1/{name}:access",
-                                     headers={"Authorization": f"Bearer {token}"})
+    request = urllib.request.Request(
+        f"https://secretmanager.googleapis.com/v1/{name}:access", headers={"Authorization": f"Bearer {token}"}
+    )
     with urlopen(request, timeout=10) as response:
         return base64.b64decode(json.load(response)["payload"]["data"]).decode()
 
@@ -67,17 +70,24 @@ def log_trained_models(entries: list[dict[str, Any]], config: dict[str, Any]) ->
         import wandb  # imported here so matching works without W&B unless --wandb is given
 
         ensure_api_key()
-        run = wandb.init(entity=os.environ.get("WANDB_ENTITY") or None,
-                         project=os.environ.get("WANDB_PROJECT") or DEFAULT_PROJECT,
-                         job_type="matching-train", tags=["matching", "splink"], config=config,
-                         dir=os.environ.get("WANDB_DIR") or tempfile.mkdtemp(prefix="wandb-"),
-                         reinit="finish_previous")
+        run = wandb.init(
+            entity=os.environ.get("WANDB_ENTITY") or None,
+            project=os.environ.get("WANDB_PROJECT") or DEFAULT_PROJECT,
+            job_type="matching-train",
+            tags=["matching", "splink"],
+            config=config,
+            dir=os.environ.get("WANDB_DIR") or tempfile.mkdtemp(prefix="wandb-"),
+            reinit="finish_previous",
+        )
         try:
             for entry in entries:
                 meta = entry["meta"]
-                artifact = wandb.Artifact(f"matching-model-{entry['pair']}", type="model",
-                                          description="Splink model for one pair of sources (TrustMerge matching)",
-                                          metadata=meta)
+                artifact = wandb.Artifact(
+                    f"matching-model-{entry['pair']}",
+                    type="model",
+                    description="Splink model for one pair of sources (TrustMerge matching)",
+                    metadata=meta,
+                )
                 for name in ("model.json", "meta.json"):
                     artifact.add_file(str(Path(entry["dir"]) / name))
                 run.log_artifact(artifact, aliases=["latest", f"key-{entry['key'][:16]}"])
@@ -86,7 +96,7 @@ def log_trained_models(entries: list[dict[str, Any]], config: dict[str, Any]) ->
             url = getattr(run, "url", None)
         finally:
             run.finish()
-    except Exception as e:  # noqa: BLE001 - tracking must never stop matching
+    except Exception as e:
         log.warning("W&B logging failed, models are in the store all the same: %s", e)
         return None
     if url:

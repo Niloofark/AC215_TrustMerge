@@ -33,8 +33,13 @@ def _binom_cdf(k: int, n: int, p: float) -> float:
     if p >= 1.0:
         return 1.0 if k >= n else 0.0
     lp, lq = math.log(p), math.log1p(-p)
-    return min(1.0, sum(math.exp(math.lgamma(n + 1) - math.lgamma(i + 1) - math.lgamma(n - i + 1) + i * lp + (n - i) * lq)
-                        for i in range(0, k + 1)))
+    return min(
+        1.0,
+        sum(
+            math.exp(math.lgamma(n + 1) - math.lgamma(i + 1) - math.lgamma(n - i + 1) + i * lp + (n - i) * lq)
+            for i in range(0, k + 1)
+        ),
+    )
 
 
 def error_upper_bound(errors: int, n: int, level: float = CONFIDENCE_LEVEL) -> float:
@@ -55,8 +60,9 @@ def error_upper_bound(errors: int, n: int, level: float = CONFIDENCE_LEVEL) -> f
     return hi
 
 
-def accuracy_coverage_curve(df: pd.DataFrame, conf_col: str = "confidence",
-                            correct_col: str = "correct") -> pd.DataFrame:
+def accuracy_coverage_curve(
+    df: pd.DataFrame, conf_col: str = "confidence", correct_col: str = "correct"
+) -> pd.DataFrame:
     """Accept values in order of decreasing confidence; one row per distinct threshold.
 
     coverage = accepted / all graded cells (cells without confidence are never accepted);
@@ -69,10 +75,19 @@ def accuracy_coverage_curve(df: pd.DataFrame, conf_col: str = "confidence",
     for thr in sorted(d[conf_col].unique(), reverse=True):
         acc = d[d[conf_col] >= thr]
         k, errors = len(acc), int((~acc[correct_col].astype(bool)).sum())
-        rows.append({"threshold": float(thr), "accepted": k, "coverage": k / n if n else 0.0,
-                     "accuracy": 1 - errors / k, "error_rate": errors / k,
-                     "error_ucb": error_upper_bound(errors, k)})
-    return pd.DataFrame(rows, columns=["threshold", "accepted", "coverage", "accuracy", "error_rate", "error_ucb"])
+        rows.append(
+            {
+                "threshold": float(thr),
+                "accepted": k,
+                "coverage": k / n if n else 0.0,
+                "accuracy": 1 - errors / k,
+                "error_rate": errors / k,
+                "error_ucb": error_upper_bound(errors, k),
+            }
+        )
+    return pd.DataFrame(
+        rows, columns=["threshold", "accepted", "coverage", "accuracy", "error_rate", "error_ucb"]
+    )
 
 
 def threshold_for_tolerance(curve: pd.DataFrame, tolerance: float, method: str = "ucb") -> dict:
@@ -83,26 +98,49 @@ def threshold_for_tolerance(curve: pd.DataFrame, tolerance: float, method: str =
     col = {"ucb": "error_ucb", "point": "error_rate"}[method]
     ok = curve[(curve[col] <= tolerance) & (curve["threshold"] > 0)]
     if ok.empty:
-        return {"tolerance": tolerance, "method": method, "threshold": None, "coverage": 0.0,
-                "accepted": 0, "error_rate": None, "error_ucb": None}
+        return {
+            "tolerance": tolerance,
+            "method": method,
+            "threshold": None,
+            "coverage": 0.0,
+            "accepted": 0,
+            "error_rate": None,
+            "error_ucb": None,
+        }
     best = ok.sort_values(["coverage", "threshold"], ascending=[False, False]).iloc[0]
-    return {"tolerance": tolerance, "method": method, "threshold": float(best["threshold"]),
-            "coverage": float(best["coverage"]), "accepted": int(best["accepted"]),
-            "error_rate": float(best["error_rate"]), "error_ucb": float(best["error_ucb"])}
+    return {
+        "tolerance": tolerance,
+        "method": method,
+        "threshold": float(best["threshold"]),
+        "coverage": float(best["coverage"]),
+        "accepted": int(best["accepted"]),
+        "error_rate": float(best["error_rate"]),
+        "error_ucb": float(best["error_ucb"]),
+    }
 
 
-def apply_threshold(df: pd.DataFrame, threshold: float | None,
-                    conf_col: str = "confidence", correct_col: str = "correct") -> dict:
+def apply_threshold(
+    df: pd.DataFrame, threshold: float | None, conf_col: str = "confidence", correct_col: str = "correct"
+) -> dict:
     """Automation rate and accepted-value error at a fixed threshold (e.g. the validation threshold on test)."""
     if threshold is None or len(df) == 0:
         return {"automation_rate": 0.0, "accepted": 0, "error_rate": None}
     acc = df[df[conf_col] >= threshold]
-    return {"automation_rate": len(acc) / len(df), "accepted": len(acc),
-            "error_rate": float(1 - acc[correct_col].mean()) if len(acc) else None}
+    return {
+        "automation_rate": len(acc) / len(df),
+        "accepted": len(acc),
+        "error_rate": float(1 - acc[correct_col].mean()) if len(acc) else None,
+    }
 
 
-def bootstrap_by_cluster(df: pd.DataFrame, stat, n_boot: int = N_BOOT, seed: int = SEED,
-                         cluster_col: str = "anchor_id", level: float = 0.95) -> tuple[float, float]:
+def bootstrap_by_cluster(
+    df: pd.DataFrame,
+    stat,
+    n_boot: int = N_BOOT,
+    seed: int = SEED,
+    cluster_col: str = "anchor_id",
+    level: float = 0.95,
+) -> tuple[float, float]:
     """Percentile interval for stat(df), resampling whole gold records (clusters), not single values."""
     rng = np.random.default_rng(seed)
     groups = {k: g for k, g in df.groupby(cluster_col)}
@@ -119,13 +157,28 @@ def bootstrap_by_cluster(df: pd.DataFrame, stat, n_boot: int = N_BOOT, seed: int
     return float(np.percentile(values, 100 * a)), float(np.percentile(values, 100 * (1 - a)))
 
 
-def bootstrap_ratio(df: pd.DataFrame, numerator: pd.Series, denominator: pd.Series,
-                    n_boot: int = N_BOOT, seed: int = SEED, cluster_col: str = "anchor_id",
-                    level: float = 0.95) -> tuple[float, float]:
+def bootstrap_ratio(
+    df: pd.DataFrame,
+    numerator: pd.Series,
+    denominator: pd.Series,
+    n_boot: int = N_BOOT,
+    seed: int = SEED,
+    cluster_col: str = "anchor_id",
+    level: float = 0.95,
+) -> tuple[float, float]:
     """Fast record-level bootstrap for ratio statistics sum(numerator) / sum(denominator)
     (accuracy, coverage, error among accepted). Same resampling as bootstrap_by_cluster."""
-    g = pd.DataFrame({"c": df[cluster_col].values, "n": numerator.astype(float).values,
-                      "d": denominator.astype(float).values}).groupby("c")[["n", "d"]].sum()
+    g = (
+        pd.DataFrame(
+            {
+                "c": df[cluster_col].values,
+                "n": numerator.astype(float).values,
+                "d": denominator.astype(float).values,
+            }
+        )
+        .groupby("c")[["n", "d"]]
+        .sum()
+    )
     num, den = g["n"].to_numpy(), g["d"].to_numpy()
     rng = np.random.default_rng(seed)
     idx = rng.integers(0, len(g), size=(n_boot, len(g)))
@@ -140,6 +193,8 @@ def bootstrap_ratio(df: pd.DataFrame, numerator: pd.Series, denominator: pd.Seri
 def unanimous_share(cells: pd.DataFrame) -> dict:
     """Share of graded cells whose candidates all agree (one distinct value from >= 2 sources), and their accuracy."""
     u = (cells["n_values"] == 1) & (cells["n_sources"] >= 2)
-    return {"share": float(u.mean()) if len(cells) else 0.0,
-            "accuracy": float(cells.loc[u, "correct"].mean()) if u.any() else None,
-            "n": int(u.sum())}
+    return {
+        "share": float(u.mean()) if len(cells) else 0.0,
+        "accuracy": float(cells.loc[u, "correct"].mean()) if u.any() else None,
+        "n": int(u.sum()),
+    }

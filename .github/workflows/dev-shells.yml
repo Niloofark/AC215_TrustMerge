@@ -57,9 +57,27 @@ jobs:
         with:
           persist-credentials: false
 
-      # The Dockerfiles also hold the dev stages, so check that the images Compose runs still build.
+      # A hosted runner has about 14 GB free, less than the six images and their build cache need together.
+      # Remove preinstalled toolchains this job never uses, and images and cache from the runner image.
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          docker system prune -af
+          df -h
+
+      # The Dockerfiles also hold the dev stages, so check that the images Compose runs still build. One image at a
+      # time, dropping the build cache in between, so the cache of all six never has to fit at once; the images
+      # themselves are kept for the next step.
       - name: Build every Compose image
-        run: docker compose --profile pipeline --profile matching --profile eval build
+        run: |
+          compose="docker compose --profile pipeline --profile matching --profile eval"
+          for service in $($compose config --services); do
+            echo "::group::$service"
+            $compose build "$service"
+            docker builder prune -af >/dev/null
+            echo "::endgroup::"
+          done
+          df -h
 
       # The GitHub CLI and the shared home folder belong only to the dev stages (containers/*/Dockerfile).
       - name: Compose images have no development tools

@@ -131,58 +131,154 @@ def steps(tag: str) -> types.SimpleNamespace:
     @dsl.container_component
     def ingestion(data_dir: str, mapping: str, output_dir: str):
         return dsl.ContainerSpec(
-            image=image("ingestion", tag), command=[],
-            args=["timeout", TIME_LIMIT, "python", "cli.py", "--input-dir", BENCH_INPUT, "--data-dir", data_dir,
-                  "--mapping", mapping, "--output-dir", output_dir])
+            image=image("ingestion", tag),
+            command=[],
+            args=[
+                "timeout",
+                TIME_LIMIT,
+                "python",
+                "cli.py",
+                "--input-dir",
+                BENCH_INPUT,
+                "--data-dir",
+                data_dir,
+                "--mapping",
+                mapping,
+                "--output-dir",
+                output_dir,
+            ],
+        )
 
     @dsl.container_component
     def matching(normalized_dir: str, out_dir: str):
         return dsl.ContainerSpec(
-            image=image("matching", tag), command=[],
-            args=["timeout", TIME_LIMIT, "python", "cli.py", "--normalized-dir", normalized_dir, "--schema", SCHEMA,
-                  "--labels-dir", LABELS, "--out-dir", out_dir, "--model-store", MATCHING_MODELS, "--wandb",
-                  "--workers", "0"])
+            image=image("matching", tag),
+            command=[],
+            args=[
+                "timeout",
+                TIME_LIMIT,
+                "python",
+                "cli.py",
+                "--normalized-dir",
+                normalized_dir,
+                "--schema",
+                SCHEMA,
+                "--labels-dir",
+                LABELS,
+                "--out-dir",
+                out_dir,
+                "--model-store",
+                MATCHING_MODELS,
+                "--wandb",
+                "--workers",
+                "0",
+            ],
+        )
 
     @dsl.container_component
     def fusion_tuned(normalized_dir: str, matching_dir: str, out_root: str, run_id: str):
         return dsl.ContainerSpec(
-            image=image("fusion", tag), command=[],
-            args=["timeout", TIME_LIMIT, "fusion-run", "--method", "tuned", "--split", "validation",
-                  "--clusters", "pipeline", "--bench", BENCH, "--normalized-dir", normalized_dir,
-                  "--membership", f"{matching_dir}/membership.csv", "--pairs", f"{matching_dir}/pairs.csv",
-                  "--out-root", out_root, "--run-id", run_id])
+            image=image("fusion", tag),
+            command=[],
+            args=[
+                "timeout",
+                TIME_LIMIT,
+                "fusion-run",
+                "--method",
+                "tuned",
+                "--split",
+                "validation",
+                "--clusters",
+                "pipeline",
+                "--bench",
+                BENCH,
+                "--normalized-dir",
+                normalized_dir,
+                "--membership",
+                f"{matching_dir}/membership.csv",
+                "--pairs",
+                f"{matching_dir}/pairs.csv",
+                "--out-root",
+                out_root,
+                "--run-id",
+                run_id,
+            ],
+        )
 
     @dsl.container_component
     def features(run_dir: str):
         return dsl.ContainerSpec(
-            image=image("fusion", tag), command=[],
-            args=["timeout", TIME_LIMIT, "fusion-features", "--run", run_dir, "--bench", BENCH])
+            image=image("fusion", tag),
+            command=[],
+            args=["timeout", TIME_LIMIT, "fusion-features", "--run", run_dir, "--bench", BENCH],
+        )
 
     @dsl.container_component
-    def fusion_calibrated(normalized_dir: str, matching_dir: str, run_id: str, source_name: str, started_from: str):
+    def fusion_calibrated(
+        normalized_dir: str, matching_dir: str, run_id: str, source_name: str, started_from: str
+    ):
         return dsl.ContainerSpec(
-            image=image("fusion", tag), command=[],
-            args=["timeout", TIME_LIMIT, "fusion-run", "--method", "calibrated", "--model", f"{MODELS}/{UPLOAD_MODEL}",
-                  "--split", "validation", "--clusters", "pipeline", "--bench", BENCH,
-                  "--normalized-dir", normalized_dir, "--membership", f"{matching_dir}/membership.csv",
-                  "--pairs", f"{matching_dir}/pairs.csv", "--out-root", RUNS, "--run-id", run_id,
-                  "--added-source", source_name, "--started-from", started_from])
+            image=image("fusion", tag),
+            command=[],
+            args=[
+                "timeout",
+                TIME_LIMIT,
+                "fusion-run",
+                "--method",
+                "calibrated",
+                "--model",
+                f"{MODELS}/{UPLOAD_MODEL}",
+                "--split",
+                "validation",
+                "--clusters",
+                "pipeline",
+                "--bench",
+                BENCH,
+                "--normalized-dir",
+                normalized_dir,
+                "--membership",
+                f"{matching_dir}/membership.csv",
+                "--pairs",
+                f"{matching_dir}/pairs.csv",
+                "--out-root",
+                RUNS,
+                "--run-id",
+                run_id,
+                "--added-source",
+                source_name,
+                "--started-from",
+                started_from,
+            ],
+        )
 
-    return types.SimpleNamespace(ingestion=ingestion, matching=matching, fusion_tuned=fusion_tuned,
-                                 features=features, fusion_calibrated=fusion_calibrated)
+    return types.SimpleNamespace(
+        ingestion=ingestion,
+        matching=matching,
+        fusion_tuned=fusion_tuned,
+        features=features,
+        fusion_calibrated=fusion_calibrated,
+    )
 
 
 def configure(task, name: str, tag: str, cpu: str = "4", memory: str = "16G"):
     """Name a step, size it, record the commit, and turn caching off."""
-    return (task.set_display_name(name).set_cpu_limit(cpu).set_memory_limit(memory)
-            .set_env_variable("GIT_SHA", tag).set_caching_options(False))
+    return (
+        task.set_display_name(name)
+        .set_cpu_limit(cpu)
+        .set_memory_limit(memory)
+        .set_env_variable("GIT_SHA", tag)
+        .set_caching_options(False)
+    )
 
 
 def with_wandb(task):
     """W&B settings for a step that logs to it itself (matching): the secret's name, never the key, which the step
     reads from Secret Manager as tm-train when it starts."""
-    return (task.set_env_variable("WANDB_ENTITY", WANDB_ENTITY).set_env_variable("WANDB_PROJECT", WANDB_PROJECT)
-            .set_env_variable("WANDB_API_KEY_SECRET", WANDB_SECRET))
+    return (
+        task.set_env_variable("WANDB_ENTITY", WANDB_ENTITY)
+        .set_env_variable("WANDB_PROJECT", WANDB_PROJECT)
+        .set_env_variable("WANDB_API_KEY_SECRET", WANDB_SECRET)
+    )
 
 
 def new_stamp(now: datetime | None = None) -> str:
@@ -212,20 +308,50 @@ def training_tasks(tag: str, stamp: str, only: str | None = None) -> None:
     tasks = {
         "Ingestion": lambda: configure(
             s.ingestion(data_dir=f"{BENCH_INPUT}/data", mapping=BENCH_MAPPING, output_dir=p["normalized"]),
-            "Ingestion", tag, cpu="2", memory="8G"),
-        "Matching": lambda: with_wandb(configure(
-            s.matching(normalized_dir=p["normalized"], out_dir=p["matching"]), "Matching", tag,
-            cpu=MATCHING_CPU, memory=MATCHING_MEMORY)),
+            "Ingestion",
+            tag,
+            cpu="2",
+            memory="8G",
+        ),
+        "Matching": lambda: with_wandb(
+            configure(
+                s.matching(normalized_dir=p["normalized"], out_dir=p["matching"]),
+                "Matching",
+                tag,
+                cpu=MATCHING_CPU,
+                memory=MATCHING_MEMORY,
+            )
+        ),
         "Fusion": lambda: configure(
-            s.fusion_tuned(normalized_dir=p["normalized"], matching_dir=p["matching"], out_root=p["runs"],
-                           run_id=p["run_id"]), "Fusion", tag),
+            s.fusion_tuned(
+                normalized_dir=p["normalized"],
+                matching_dir=p["matching"],
+                out_root=p["runs"],
+                run_id=p["run_id"],
+            ),
+            "Fusion",
+            tag,
+        ),
         "Features": lambda: configure(s.features(run_dir=p["run_dir"]), "Features", tag),
-        "Training": lambda: model_training(
-            project=GCP_PROJECT, location=GCP_REGION, staging_bucket=PIPELINE_ROOT, image=image("fusion", tag),
-            run_dir=p["run_dir"], model_dir=p["model_dir"], service_account=GCS_SERVICE_ACCOUNT,
-            wandb_entity=WANDB_ENTITY, wandb_project=WANDB_PROJECT, wandb_secret=WANDB_SECRET, bench=BENCH,
-            machine_type=TRAIN_MACHINE, timeout_seconds=int(TIME_LIMIT),
-        ).set_display_name("Training").set_caching_options(False),
+        "Training": lambda: (
+            model_training(
+                project=GCP_PROJECT,
+                location=GCP_REGION,
+                staging_bucket=PIPELINE_ROOT,
+                image=image("fusion", tag),
+                run_dir=p["run_dir"],
+                model_dir=p["model_dir"],
+                service_account=GCS_SERVICE_ACCOUNT,
+                wandb_entity=WANDB_ENTITY,
+                wandb_project=WANDB_PROJECT,
+                wandb_secret=WANDB_SECRET,
+                bench=BENCH,
+                machine_type=TRAIN_MACHINE,
+                timeout_seconds=int(TIME_LIMIT),
+            )
+            .set_display_name("Training")
+            .set_caching_options(False)
+        ),
     }
     previous = None
     for name, make in tasks.items():
@@ -265,8 +391,10 @@ def source_name(raw: str) -> str:
     schema_mapping. It becomes a file name, part of every pair's name (a__b) and a Vertex AI label value."""
     name = raw.strip().lower()
     if not SOURCE_NAME.match(name) or len(name) > 40 or name == "schema_mapping":
-        raise ValueError(f"source name {raw!r}: use letters, digits and single underscores (at most 40), "
-                         "not schema_mapping")
+        raise ValueError(
+            f"source name {raw!r}: use letters, digits and single underscores (at most 40), "
+            "not schema_mapping"
+        )
     return name
 
 
@@ -283,13 +411,36 @@ def upload_pipeline(tag: str):
     def pipeline(run_id: str, source_name: str, started_from: str = "terminal"):
         work = f"{WORK}/{run_id}"
         ingestion = configure(
-            s.ingestion(data_dir=f"{work}/input/data", mapping=f"{work}/input/schema_mapping.csv",
-                        output_dir=f"{work}/normalized"), "Ingestion", tag, cpu="2", memory="8G")
-        matching = with_wandb(configure(s.matching(normalized_dir=f"{work}/normalized", out_dir=f"{work}/matching"),
-                                        "Matching", tag, cpu=MATCHING_CPU, memory=MATCHING_MEMORY)).after(ingestion)
-        configure(s.fusion_calibrated(normalized_dir=f"{work}/normalized", matching_dir=f"{work}/matching",
-                                      run_id=run_id, source_name=source_name, started_from=started_from),
-                  "Fusion", tag).after(matching)
+            s.ingestion(
+                data_dir=f"{work}/input/data",
+                mapping=f"{work}/input/schema_mapping.csv",
+                output_dir=f"{work}/normalized",
+            ),
+            "Ingestion",
+            tag,
+            cpu="2",
+            memory="8G",
+        )
+        matching = with_wandb(
+            configure(
+                s.matching(normalized_dir=f"{work}/normalized", out_dir=f"{work}/matching"),
+                "Matching",
+                tag,
+                cpu=MATCHING_CPU,
+                memory=MATCHING_MEMORY,
+            )
+        ).after(ingestion)
+        configure(
+            s.fusion_calibrated(
+                normalized_dir=f"{work}/normalized",
+                matching_dir=f"{work}/matching",
+                run_id=run_id,
+                source_name=source_name,
+                started_from=started_from,
+            ),
+            "Fusion",
+            tag,
+        ).after(matching)
 
     return pipeline
 
@@ -298,7 +449,9 @@ def compose_mapping(bench_csv: str, source: str, extra_csv: str | None) -> str:
     """The benchmark sources' saved mapping without the rows of `source`, plus the rows of `extra_csv` (the
     uploaded source's confirmed mapping). Without extra rows the source has none, so ingestion asks Gemini."""
     bench = list(csv.DictReader(io.StringIO(bench_csv)))
-    fields = list(bench[0]) if bench else ["source_dataset", "source_column", "target_dataset", "target_column"]
+    fields = (
+        list(bench[0]) if bench else ["source_dataset", "source_column", "target_dataset", "target_column"]
+    )
     out = [row for row in bench if row["source_dataset"] != source]
     if extra_csv:
         extra = list(csv.DictReader(io.StringIO(extra_csv)))
@@ -318,8 +471,9 @@ def prepare_work_folder(client, run_id: str, csv_path: Path, source: str, mappin
     bucket.blob(f"{work}/data/{source}.csv").upload_from_filename(str(csv_path))
     bench_mapping = bucket.blob("bench/schema_mapping.csv").download_as_text()
     extra = Path(mapping_path).read_text() if mapping_path else None
-    bucket.blob(f"{work}/schema_mapping.csv").upload_from_string(compose_mapping(bench_mapping, source, extra),
-                                                                 content_type="text/csv")
+    bucket.blob(f"{work}/schema_mapping.csv").upload_from_string(
+        compose_mapping(bench_mapping, source, extra), content_type="text/csv"
+    )
     for other in BENCHMARK_SOURCES:
         if other == source:
             continue  # an upload named like a benchmark source replaces it in this run
@@ -333,7 +487,9 @@ def resolved_steps(spec: dict, values: dict[str, str]) -> list[tuple[str, str, l
     tasks = spec["root"]["dag"]["tasks"]
     order, done = [], set()
     while len(order) < len(tasks):
-        ready = sorted(k for k, t in tasks.items() if k not in done and set(t.get("dependentTasks", [])) <= done)
+        ready = sorted(
+            k for k, t in tasks.items() if k not in done and set(t.get("dependentTasks", [])) <= done
+        )
         if not ready:
             raise ValueError("the pipeline's steps depend on each other in a cycle")
         order += ready
@@ -341,7 +497,7 @@ def resolved_steps(spec: dict, values: dict[str, str]) -> list[tuple[str, str, l
 
     def fill(text: str) -> str:
         for name, value in values.items():
-            text = text.replace("{{$.inputs.parameters['pipelinechannel--%s']}}" % name, str(value))
+            text = text.replace("{{$.inputs.parameters['pipelinechannel--%s']}}" % name, str(value))  # noqa: UP031 (KFP's {{ }})
         return text
 
     out = []
@@ -358,7 +514,7 @@ def resolved_steps(spec: dict, values: dict[str, str]) -> list[tuple[str, str, l
         args = []
         for arg in container.get("args", []):
             for name, value in inputs.items():
-                arg = arg.replace("{{$.inputs.parameters['%s']}}" % name, value)
+                arg = arg.replace("{{$.inputs.parameters['%s']}}" % name, value)  # noqa: UP031 (KFP's {{ }})
             args.append(arg)
         out.append((task["taskInfo"]["name"], container["image"], args))
     return out
@@ -367,10 +523,14 @@ def resolved_steps(spec: dict, values: dict[str, str]) -> list[tuple[str, str, l
 def local_commands(spec: dict, values: dict[str, str]) -> list[str]:
     """`docker run` commands that rerun a compiled pipeline's steps on this machine, with $LOCAL_GCS standing in
     for the Cloud Storage mount (its trustmerge-data and trustmerge-models folders)."""
-    mounts = ('-v "$LOCAL_GCS/trustmerge-data:/gcs/trustmerge-data" '
-              '-v "$LOCAL_GCS/trustmerge-models:/gcs/trustmerge-models:ro"')
-    return [f"docker run --rm --platform linux/amd64 {mounts} {shlex.join([image, *args])}"
-            for _, image, args in resolved_steps(spec, values)]
+    mounts = (
+        '-v "$LOCAL_GCS/trustmerge-data:/gcs/trustmerge-data" '
+        '-v "$LOCAL_GCS/trustmerge-models:/gcs/trustmerge-models:ro"'
+    )
+    return [
+        f"docker run --rm --platform linux/amd64 {mounts} {shlex.join([image, *args])}"
+        for _, image, args in resolved_steps(spec, values)
+    ]
 
 
 def smoke_pipeline(image: str):
@@ -387,30 +547,53 @@ def smoke_pipeline(image: str):
     return pipeline
 
 
-STEP_FLAGS = {"ingestion": "Ingestion", "matching": "Matching", "fusion": "Fusion", "features": "Features",
-              "training": "Training"}
+STEP_FLAGS = {
+    "ingestion": "Ingestion",
+    "matching": "Matching",
+    "fusion": "Fusion",
+    "features": "Features",
+    "training": "Training",
+}
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="TrustMerge workflow CLI")
-    parser.add_argument("--training_pipeline", action="store_true",
-                        help="Training pipeline: ingestion, matching, fusion, features, training (W&B)")
+    parser.add_argument(
+        "--training_pipeline",
+        action="store_true",
+        help="Training pipeline: ingestion, matching, fusion, features, training (W&B)",
+    )
     for flag, name in STEP_FLAGS.items():
         parser.add_argument(f"--{flag}", action="store_true", help=f"Run just the {name} step")
-    parser.add_argument("--work_id", help="Work folder of the one-step flags, train-<stamp> (default: a new one)")
-    parser.add_argument("--upload_pipeline", action="store_true",
-                        help="Upload pipeline: add a source (--csv, --source, optional --mapping) and make a run")
+    parser.add_argument(
+        "--work_id", help="Work folder of the one-step flags, train-<stamp> (default: a new one)"
+    )
+    parser.add_argument(
+        "--upload_pipeline",
+        action="store_true",
+        help="Upload pipeline: add a source (--csv, --source, optional --mapping) and make a run",
+    )
     parser.add_argument("--csv", type=Path, help="The new source's CSV, for --upload_pipeline")
     parser.add_argument("--source", help="The new source's name, for --upload_pipeline")
-    parser.add_argument("--mapping", type=Path,
-                        help="The new source's schema mapping (ingestion's format); without it Gemini maps it")
-    parser.add_argument("--local_commands", action="store_true",
-                        help="Print docker commands that rerun a compiled upload pipeline (--template) locally")
+    parser.add_argument(
+        "--mapping",
+        type=Path,
+        help="The new source's schema mapping (ingestion's format); without it Gemini maps it",
+    )
+    parser.add_argument(
+        "--local_commands",
+        action="store_true",
+        help="Print docker commands that rerun a compiled upload pipeline (--template) locally",
+    )
     parser.add_argument("--template", type=Path, help="Compiled pipeline YAML, for --local_commands")
     parser.add_argument("--run_id", help="Run ID, for --local_commands")
     parser.add_argument("--source_name", help="Source name, for --local_commands")
-    parser.add_argument("--started_from", choices=["app", "terminal"], default="terminal",
-                        help="Where the run was started, for --local_commands")
+    parser.add_argument(
+        "--started_from",
+        choices=["app", "terminal"],
+        default="terminal",
+        help="Where the run was started, for --local_commands",
+    )
     parser.add_argument("--smoke", action="store_true", help="One-step pipeline that checks the /gcs/ mount")
     parser.add_argument("--image", help="Image for --smoke, e.g. the deployed API image")
     parser.add_argument("--tag", default=IMAGE_TAG, help="Tag of the team's images (default $IMAGE_TAG)")
@@ -419,15 +602,21 @@ def main(argv=None):
     steps_asked = [flag for flag in STEP_FLAGS if getattr(args, flag)]
 
     if (args.training_pipeline or steps_asked or args.upload_pipeline) and not args.tag:
-        parser.error("set --tag or IMAGE_TAG to the tag of the team's images (scripts/deploy.sh pipelines prints it)")
+        parser.error(
+            "set --tag or IMAGE_TAG to the tag of the team's images (scripts/deploy.sh pipelines prints it)"
+        )
 
     if args.training_pipeline:
         stamp = new_stamp()
         path = compile_pipeline(training_pipeline(args.tag, stamp), "training_pipeline")
         print(f"compiled {path}; work folder {training_paths(stamp)['work']}")
         if not args.compile_only:
-            submit(path, f"trustmerge-training-pipeline-{stamp}", job_id=training_paths(stamp)["job_id"],
-                   labels={"tm_pipeline": "training"})
+            submit(
+                path,
+                f"trustmerge-training-pipeline-{stamp}",
+                job_id=training_paths(stamp)["job_id"],
+                labels={"tm_pipeline": "training"},
+            )
     elif steps_asked:
         if args.work_id:
             if not args.work_id.startswith("train-"):
@@ -442,7 +631,9 @@ def main(argv=None):
             path = compile_pipeline(training_step_pipeline(args.tag, stamp, name), f"training_{flag}")
             print(f"compiled {path}; work folder {training_paths(stamp)['work']}")
             if not args.compile_only:
-                submit(path, f"trustmerge-{flag}-{stamp}-{generate_uuid(4)}", labels={"tm_pipeline": "training"})
+                submit(
+                    path, f"trustmerge-{flag}-{stamp}-{generate_uuid(4)}", labels={"tm_pipeline": "training"}
+                )
     elif args.upload_pipeline:
         path = compile_pipeline(upload_pipeline(args.tag), "upload_pipeline")
         print(f"compiled {path}")
@@ -456,11 +647,19 @@ def main(argv=None):
             from google.cloud import storage
 
             run_id = new_run_id(datetime.now(UTC), secrets.token_hex(2))
-            prepare_work_folder(storage.Client(project=GCP_PROJECT), run_id, args.csv, args.source, args.mapping)
-            print(f"run {run_id}, source {args.source}: input in gs://{GCS_BUCKET_NAME}/pipeline/{run_id}/input/")
-            submit(path, f"trustmerge-upload-pipeline-{run_id}", job_id=run_id,
-                   parameter_values={"run_id": run_id, "source_name": args.source, "started_from": "terminal"},
-                   labels={"tm_pipeline": "upload", "tm_source": args.source, "tm_started_from": "terminal"})
+            prepare_work_folder(
+                storage.Client(project=GCP_PROJECT), run_id, args.csv, args.source, args.mapping
+            )
+            print(
+                f"run {run_id}, source {args.source}: input in gs://{GCS_BUCKET_NAME}/pipeline/{run_id}/input/"
+            )
+            submit(
+                path,
+                f"trustmerge-upload-pipeline-{run_id}",
+                job_id=run_id,
+                parameter_values={"run_id": run_id, "source_name": args.source, "started_from": "terminal"},
+                labels={"tm_pipeline": "upload", "tm_source": args.source, "tm_started_from": "terminal"},
+            )
             print(f"run {run_id} finished: gs://{GCS_BUCKET_NAME}/runs/{run_id}/")
     elif args.local_commands:
         if not (args.template and args.run_id and args.source_name):

@@ -91,8 +91,14 @@ def source_details(metadata_path: Path) -> dict[str, str | None]:
     }
 
 
-def files_read(input_dir: Path, sources_dir: Path, target_schema: dict[str, Any], source_names: list[str],
-               mapping_path: Path, mapping_cached: bool) -> list[Path]:
+def files_read(
+    input_dir: Path,
+    sources_dir: Path,
+    target_schema: dict[str, Any],
+    source_names: list[str],
+    mapping_path: Path,
+    mapping_cached: bool,
+) -> list[Path]:
     """The files cli.py steps 1-6 read: schema, its taxonomies, gold mapping, cached mapping, source CSVs."""
     schemamatching = input_dir / "schemamatching"
     paths = [schemamatching / "target_schema.json"]
@@ -130,14 +136,26 @@ def recorded_mapping_model(manifest_path: Path, mapping_key: str, mapping_digest
     return model if isinstance(model, str) else None
 
 
-def write_versioning(*, data_dir: Path, input_dir: Path, sources_dir: Path, output_dir: Path, mapping_path: Path,
-                     mapping_cached: bool, gemini_model: str, target_schema: dict[str, Any],
-                     source_names: list[str]) -> None:
+def write_versioning(
+    *,
+    data_dir: Path,
+    input_dir: Path,
+    sources_dir: Path,
+    output_dir: Path,
+    mapping_path: Path,
+    mapping_cached: bool,
+    gemini_model: str,
+    target_schema: dict[str, Any],
+    source_names: list[str],
+) -> None:
     """Write sources.json, then manifest.json with the hashes of every file read and written."""
     print("Step 8: write sources.json and manifest.json")
     metadata_paths = [sources_dir / f"{name}_metadata.json" for name in source_names]
     sources_path = output_dir / "sources.json"
-    write_json(sources_path, {name: source_details(path) for name, path in zip(source_names, metadata_paths)})
+    write_json(
+        sources_path,
+        {name: source_details(path) for name, path in zip(source_names, metadata_paths, strict=False)},
+    )
 
     madi, source_md = madi_commit(input_dir)
     code_version, pydi = project_versions()
@@ -150,14 +168,19 @@ def write_versioning(*, data_dir: Path, input_dir: Path, sources_dir: Path, outp
     # A cached mapping was made by an earlier run, so keep the model that run recorded for this exact file
     # (null when no manifest vouches for it) instead of the model cli.py would use today.
     ((mapping_key, mapping_digest),) = hashes([mapping_path], data_dir).items()
-    model = recorded_mapping_model(manifest_path, mapping_key, mapping_digest) if mapping_cached else gemini_model
-    write_json(manifest_path, {
-        "container": "ingestion",
-        "code_version": code_version,
-        "madi_commit": madi,
-        "pydi_commit": pydi,
-        "schema_mapping": {"status": "cached" if mapping_cached else "generated", "model": model},
-        "inputs": hashes(inputs, data_dir),
-        "outputs": hashes(outputs, data_dir),
-    })
+    model = (
+        recorded_mapping_model(manifest_path, mapping_key, mapping_digest) if mapping_cached else gemini_model
+    )
+    write_json(
+        manifest_path,
+        {
+            "container": "ingestion",
+            "code_version": code_version,
+            "madi_commit": madi,
+            "pydi_commit": pydi,
+            "schema_mapping": {"status": "cached" if mapping_cached else "generated", "model": model},
+            "inputs": hashes(inputs, data_dir),
+            "outputs": hashes(outputs, data_dir),
+        },
+    )
     print(f"  {len(inputs)} inputs and {len(outputs)} outputs hashed -> {sources_path}, {manifest_path}")

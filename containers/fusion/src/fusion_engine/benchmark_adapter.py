@@ -31,8 +31,9 @@ def gold_cells(bench: str | Path, split: str) -> pd.DataFrame:
     """Graded gold cells (gold v2: blanked cells are not graded), values prepared as the scorer does."""
     gold = load_gold(task_dir(bench), split)
     attrs = [a for a in ATTRIBUTES if a in gold.columns]
-    long = gold.melt(id_vars=[ANCHOR_ID, "cluster_id"], value_vars=attrs,
-                     var_name="attribute", value_name="gold_value")
+    long = gold.melt(
+        id_vars=[ANCHOR_ID, "cluster_id"], value_vars=attrs, var_name="attribute", value_name="gold_value"
+    )
     long = long[long["gold_value"].map(is_present)]
     long = long.rename(columns={ANCHOR_ID: "anchor_id", "cluster_id": "gold_id"})
     long.attrs["gold_version"] = gold.attrs.get("gold_version")
@@ -45,7 +46,11 @@ def _em_positive_pairs(task: Path) -> pd.DataFrame:
     for path in sorted((task / "input" / "entitymatching").glob("*.csv")):
         df = pd.read_csv(path, header=None, names=["id1", "id2", "label"], dtype=str)
         frames.append(df[df["label"].str.strip().str.lower() == "true"][["id1", "id2"]])
-    return pd.concat(frames, ignore_index=True).drop_duplicates() if frames else pd.DataFrame(columns=["id1", "id2"])
+    return (
+        pd.concat(frames, ignore_index=True).drop_duplicates()
+        if frames
+        else pd.DataFrame(columns=["id1", "id2"])
+    )
 
 
 def gold_membership(bench: str | Path, split: str) -> pd.DataFrame:
@@ -59,8 +64,12 @@ def gold_membership(bench: str | Path, split: str) -> pd.DataFrame:
     task = task_dir(bench)
     _, members = parse_gold_xml(gold_path(task, split), "companies")
     pos = _em_positive_pairs(task)
-    extra = pd.concat([pos.rename(columns={"id1": "cluster_id", "id2": "record_id"}),
-                       pos.rename(columns={"id2": "cluster_id", "id1": "record_id"})])
+    extra = pd.concat(
+        [
+            pos.rename(columns={"id1": "cluster_id", "id2": "record_id"}),
+            pos.rename(columns={"id2": "cluster_id", "id1": "record_id"}),
+        ]
+    )
     extra = extra[extra["cluster_id"].isin(set(members["cluster_id"]))]
     m = pd.concat([members, extra[["record_id", "cluster_id"]]], ignore_index=True).drop_duplicates()
     m["source"] = m["record_id"].map(source_of)
@@ -74,11 +83,16 @@ def raw_tables(bench: str | Path) -> pd.DataFrame:
     """Raw source tables with columns renamed by the gold schema mapping: record_id, source, <attributes>.
     Used only to tell normalization errors from unrecoverable ones."""
     task = task_dir(bench)
-    mapping = json.loads((task / "input" / "schemamatching" / "sm_mapping_gold.json").read_text(encoding="utf-8"))
+    mapping = json.loads(
+        (task / "input" / "schemamatching" / "sm_mapping_gold.json").read_text(encoding="utf-8")
+    )
     frames = []
     for source in SOURCES:
-        cols = {m["source_column"]: ("record_id" if m["target_column"] == "id" else m["target_column"])
-                for m in mapping["mappings"] if m["source_dataset"] == source and m.get("label", True)}
+        cols = {
+            m["source_column"]: ("record_id" if m["target_column"] == "id" else m["target_column"])
+            for m in mapping["mappings"]
+            if m["source_dataset"] == source and m.get("label", True)
+        }
         df = pd.read_csv(task / "input" / "data" / f"{source}.csv", dtype=str, keep_default_na=False)
         df = df[list(cols)].rename(columns=cols)
         df["source"] = source
@@ -90,7 +104,9 @@ def source_dates_from_metadata(bench: str | Path) -> dict[str, str | None]:
     """source -> end of temporalCoverage, read from the benchmark metadata files."""
     out = {}
     for source in SOURCES:
-        meta = json.loads((task_dir(bench) / "input" / "data" / f"{source}_metadata.json").read_text(encoding="utf-8"))
+        meta = json.loads(
+            (task_dir(bench) / "input" / "data" / f"{source}_metadata.json").read_text(encoding="utf-8")
+        )
         cov = meta.get("temporalCoverage") or ""
         out[source] = cov.split("/")[-1] if "/" in cov else (cov or None)
     return out

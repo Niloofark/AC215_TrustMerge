@@ -220,14 +220,18 @@ def evaluate_mapping(mapping, input_dir=None):
     gold_df = pd.DataFrame(gold["mappings"] + gold.get("workflow_derived_mappings", []))
 
     overall = SchemaMappingEvaluator.evaluate(mapping, gold_df, complete=True)
-    print(f"  all sources: precision={overall['precision']:.2f} recall={overall['recall']:.2f} f1={overall['f1']:.2f}")
+    print(
+        f"  all sources: precision={overall['precision']:.2f} recall={overall['recall']:.2f} f1={overall['f1']:.2f}"
+    )
     for name in sorted(gold_df["source_dataset"].unique()):
         metrics = SchemaMappingEvaluator.evaluate(
             mapping[mapping["source_dataset"] == name],
             gold_df[gold_df["source_dataset"] == name],
             complete=True,
         )
-        print(f"  {name}: precision={metrics['precision']:.2f} recall={metrics['recall']:.2f} f1={metrics['f1']:.2f}")
+        print(
+            f"  {name}: precision={metrics['precision']:.2f} recall={metrics['recall']:.2f} f1={metrics['f1']:.2f}"
+        )
 
 
 # ---------------------------------------------------------------- Step 5
@@ -269,9 +273,13 @@ def normalize_iso_date_column(df, column):
 def load_country_names(taxonomy_path):
     """Read the schema's country list: code -> official name, names to keep as is, and alternative spellings."""
     countries = pd.read_csv(taxonomy_path, keep_default_na=False)
-    by_code = dict(zip(countries["Territory Code"], countries["Country Name"]))
+    by_code = dict(zip(countries["Territory Code"], countries["Country Name"], strict=False))
     keep = (set(countries["Country Name"]) | set(countries["Country Short Name"])) - {""}
-    variants = {v.lower(): name for v, name in zip(countries["Country Variant Name"], countries["Country Name"]) if v}
+    variants = {
+        v.lower(): name
+        for v, name in zip(countries["Country Variant Name"], countries["Country Name"], strict=False)
+        if v
+    }
     return by_code, keep, variants
 
 
@@ -403,7 +411,9 @@ def normalize_sources(sources, spec, input_dir=None):
             df["country"] = df["country"].apply(to_country_list_name, args=country_names)
 
         normalized[name] = df
-        print(f"  {name}: {result.total_transformed:,} values normalized, {result.total_failed:,} could not be and were kept as they were")
+        print(
+            f"  {name}: {result.total_transformed:,} values normalized, {result.total_failed:,} could not be and were kept as they were"
+        )
     return normalized
 
 
@@ -427,14 +437,27 @@ def write_sources(sources, output_dir=None):
 
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(description="TrustMerge ingestion: schema matching and normalization")
-    parser.add_argument("--input-dir", type=Path, default=INPUT_DIR,
-                        help="benchmark input folder with schemamatching/ (default %(default)s)")
-    parser.add_argument("--data-dir", type=Path, default=None,
-                        help="source CSVs and their <name>_metadata.json (default <input-dir>/data)")
-    parser.add_argument("--mapping", type=Path, default=MAPPING_PATH,
-                        help="saved schema mapping (default %(default)s)")
-    parser.add_argument("--output-dir", type=Path, default=OUTPUT_DIR,
-                        help="where the normalized sources go (default %(default)s)")
+    parser.add_argument(
+        "--input-dir",
+        type=Path,
+        default=INPUT_DIR,
+        help="benchmark input folder with schemamatching/ (default %(default)s)",
+    )
+    parser.add_argument(
+        "--data-dir",
+        type=Path,
+        default=None,
+        help="source CSVs and their <name>_metadata.json (default <input-dir>/data)",
+    )
+    parser.add_argument(
+        "--mapping", type=Path, default=MAPPING_PATH, help="saved schema mapping (default %(default)s)"
+    )
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        default=OUTPUT_DIR,
+        help="where the normalized sources go (default %(default)s)",
+    )
     args = parser.parse_args(argv)
     if args.data_dir is None:
         args.data_dir = args.input_dir / "data"

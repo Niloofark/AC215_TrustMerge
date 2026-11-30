@@ -43,7 +43,10 @@ def categorize(cells: pd.DataFrame, clusters: str) -> pd.Series:
 def breakdown(cells: pd.DataFrame) -> tuple[dict, pd.DataFrame]:
     """Counts and shares per category, overall and per attribute."""
     counts = cells["error_category"].value_counts().reindex(CATEGORIES, fill_value=0)
-    overall = {c: {"count": int(n), "share": float(n / len(cells)) if len(cells) else 0.0} for c, n in counts.items()}
-    per_attr = (pd.crosstab(cells["attribute"], cells["error_category"], normalize="index")
-                .reindex(columns=CATEGORIES, fill_value=0.0))
+    overall = {
+        c: {"count": int(n), "share": float(n / len(cells)) if len(cells) else 0.0} for c, n in counts.items()
+    }
+    per_attr = pd.crosstab(cells["attribute"], cells["error_category"], normalize="index").reindex(
+        columns=CATEGORIES, fill_value=0.0
+    )
     return overall, per_attr

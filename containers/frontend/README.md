@@ -68,7 +68,9 @@ Decisions you record there are written to the deployed demo.
 Run these npm commands from `containers/frontend`:
 
 ```bash
+npm run lint           # ESLint (warnings fail it too)
 npm test               # unit tests (vitest)
+npm run e2e            # Playwright system tests against the app on :3000 (see docs/testing.md)
 npm run build          # type check, then production build into dist/
 npm run preview        # serve dist/ locally
 npm run gen:api        # regenerate src/api/schema.d.ts after openapi.json changes
@@ -77,8 +79,10 @@ npm run gen:api        # regenerate src/api/schema.d.ts after openapi.json chang
 After changing the API contract, run `scripts/openapi.sh` from the repository root to refresh both the
 OpenAPI snapshot and its TypeScript types; it uses the development containers, so it needs only Docker.
 
-`scripts/check.sh frontend` runs the same checks as CI in the development container: the tests, the type
-check and production build, and the check that the generated API types match `openapi.json`.
+`scripts/check.sh frontend` runs the same checks as CI in the development container: ESLint, the tests, the
+type check and production build, and the check that the generated API types match `openapi.json`.
+`scripts/check.sh e2e` starts the app and runs the Playwright tests in `e2e/` against it
+([docs/testing.md](../../docs/testing.md#the-system-test)).
 See the [root README](../../README.md#development-and-checks) for the other checks.
 
 ## Docker

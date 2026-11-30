@@ -15,9 +15,9 @@ import ast
 import json
 import re
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass
 from statistics import median as _median
-from typing import Callable
 
 import pandas as pd
 
@@ -27,12 +27,13 @@ class Candidate:
     value: str
     source: str
     record_id: str = ""
-    source_date: str | None = None          # end of the source's temporal coverage (sources.json)
+    source_date: str | None = None  # end of the source's temporal coverage (sources.json)
     match_probability: float | None = None  # from matching/pairs.csv; None on gold clusters
-    weak: bool = False                       # ambiguous industry mapping: may be chosen, never counts as agreement
+    weak: bool = False  # ambiguous industry mapping: may be chosen, never counts as agreement
 
 
 # ---------- value helpers ----------
+
 
 def norm_text(v: str) -> str:
     """Comparison key for strings: case-folded, whitespace-collapsed."""
@@ -77,6 +78,7 @@ def _order_index(source: str, priority: list[str]) -> int:
 
 # ---------- rules ----------
 
+
 def voting(cands: list[Candidate], priority: list[str]) -> tuple[str, list[str]]:
     """Most frequent value; ties broken by source priority."""
     counts = Counter(norm_text(c.value) for c in cands)
@@ -114,6 +116,7 @@ def _numeric_rule(agg: Callable[[list[float]], float]):
         value = agg([n for n, _ in nums])
         support = sorted({c.source for n, c in nums if n == value})
         return (f"{value:.0f}" if float(value).is_integer() else str(value)), support
+
     return rule
 
 
@@ -131,6 +134,7 @@ def _date_rule(pick_latest: bool):
         d, winner = (max if pick_latest else min)(dated, key=lambda t: t[0])
         support = sorted({c.source for dd, c in dated if dd == d})
         return winner.value, support
+
     return rule
 
 

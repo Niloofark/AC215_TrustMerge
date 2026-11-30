@@ -31,8 +31,8 @@ export function SourcesPage() {
   const summary = useApi(() => (runId ? api.summary(runId, threshold) : Promise.resolve(undefined)), [runId, threshold]);
   const selectRun = (id: string) => setParams((current) => withRun(current, id), { replace: true });
   useEffect(() => {
-    if (!params.get("run") && defaultRun) selectRun(defaultRun.run_id);
-  }, [params, defaultRun]);
+    if (!params.get("run") && defaultRun) setParams((current) => withRun(current, defaultRun.run_id), { replace: true });
+  }, [params, defaultRun, setParams]);
 
   // Do not label a previous run's sources with a newly selected run's name.
   const run = summary.data?.run_id === runId ? summary.data : undefined;

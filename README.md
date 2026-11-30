@@ -33,6 +33,11 @@ The first call can take 10 to 15 s while Cloud Run starts instances (both servic
   `gs://trustmerge-models/matching`) and reuses it while its inputs are unchanged, logs new models to W&B, and trains
   the pairs that need it at once on a 16-CPU, 32 GB pipeline step. A run with the models saved loads the three
   benchmark pairs instead of training them: [matching models write-up](docs/evidence/ms4-matching-saved-models/README.md).
+- CI and testing: every pull request is linted (Ruff in every Python part, ESLint for the frontend), built and tested
+  in GitHub Actions, with a 50% coverage floor in every Python part, system tests of the app as Compose runs it
+  (pytest over HTTP to the API, as in the course's CI tutorial, and Playwright in the browser), and the test counts and coverage on each run's summary page. Testing strategy, coverage per part and how to
+  run the tests: [docs/testing.md](docs/testing.md); what MS4 adds to the MS3 tests:
+  [Test suite: MS3 and MS4](#test-suite-ms3-and-ms4).
 
 ## Milestone 3 deliverables
 
@@ -853,7 +858,7 @@ Each container has a `docker-shell.sh` that builds a development image (the part
 | Part | Start the shell | Container (to attach an editor) | In the shell | Python interpreter | Port |
 |---|---|---|---|---|---|
 | API | `containers/api/docker-shell.sh` | `trustmerge-api-dev` | `uvicorn_server`, `pytest`, `ruff check .` | `/.venv/bin/python` | 9000 |
-| Frontend | `containers/frontend/docker-shell.sh` | `trustmerge-frontend-dev` | `npm run dev -- --host`, `npm test`, `npm run build` | none (Node 22) | 5173 |
+| Frontend | `containers/frontend/docker-shell.sh` | `trustmerge-frontend-dev` | `npm run dev -- --host`, `npm run lint`, `npm test`, `npm run build` | none (Node 22) | 5173 |
 | Ingestion | `containers/ingestion/docker-shell.sh` | `trustmerge-ingestion-dev` | `python cli.py`, `pytest -q` | `/home/app/.venv/bin/python` | |
 | Matching | `containers/matching/docker-shell.sh` | `trustmerge-matching-dev` | `python cli.py`, `pytest -q` | `/home/app/.venv/bin/python` | |
 | Fusion | `containers/fusion/docker-shell.sh` | `trustmerge-fusion-dev` | `fusion-run`, `pytest -q` | `/home/app/.venv/bin/python` | |
@@ -907,23 +912,42 @@ Anything that runs in the shell, including the project's dependencies and Claude
 
 ## Development and checks
 
-`scripts/check.sh` runs the same checks as CI, each inside its part's development container, so it needs only Docker:
+`scripts/check.sh` runs the same checks as CI, each inside its part's development container, so it needs only Docker.
+[docs/testing.md](docs/testing.md) describes the testing strategy, what each part's tests cover, the coverage
+numbers, how CI reports results, and a manual test script.
 
 ```bash
-scripts/check.sh                 # every part, stopping at the first failure
+scripts/check.sh                 # every part except e2e, stopping at the first failure
 scripts/check.sh api frontend    # only these parts
+scripts/check.sh e2e             # system tests: starts the app, runs pytest (HTTP) and Playwright against it, stops it
 ```
+
+Every Python part runs `uv lock --check`, Ruff lint and format checks, and pytest with line coverage, which fails under
+50% and writes `report.xml` and `coverage.xml` to `containers/<part>/`.
 
 | Part | What `scripts/check.sh <part>` checks |
 |---|---|
-| `ingestion` | `uv.lock` is current; offline tests, including `& Co.` name handling and cached mapping validation |
-| `matching` | `uv.lock` is current; tests with small made-up sources and the committed benchmark schema |
-| `fusion` | `uv.lock` is current; tests (benchmark-equivalence tests run when a full MaDI-Bench clone is present) |
-| `evaluation` | `uv.lock` is current; tests against the committed benchmark gold |
-| `ml-workflow` | `uv.lock` is current; tests that the pipelines compile to the shape Agent Platform runs |
-| `api` | `uv.lock` is current; Ruff lint and format checks; tests with coverage, including one that `containers/frontend/openapi.json` matches the API |
-| `frontend` | unit tests; type check and production build; generated API types match `openapi.json`; `nginx -t` passes on the configuration the runtime image renders (the script builds that image under its own tag and removes it again) |
+| `ingestion` | Lock, Ruff, coverage; offline tests, including `& Co.` name handling and cached mapping validation |
+| `matching` | Lock, Ruff, coverage; tests with small made-up sources and the committed benchmark schema |
+| `fusion` | Lock, Ruff, coverage; tests (benchmark-equivalence tests run when a full MaDI-Bench clone is present) |
+| `evaluation` | Lock, Ruff, coverage; tests against the committed benchmark gold |
+| `ml-workflow` | Lock, Ruff, coverage; tests that the pipelines compile to the shape Agent Platform runs |
+| `api` | Lock, Ruff, coverage; tests, including one that `containers/frontend/openapi.json` matches the API |
+| `frontend` | ESLint; unit tests; type check and production build; generated API types match `openapi.json`; `nginx -t` passes on the configuration the runtime image renders (the script builds that image under its own tag and removes it again) |
 | `compose` | `docker-compose.yml` parses with and without the batch profiles |
+| `e2e` | Not run by default. `scripts/app.sh up` with an empty review log, then the API's system tests over HTTP (`containers/api/tests/system`), then Playwright in Chromium: `/api/health` through the app, accepting a value on the `p1_sample` run, downloading the CSV with provenance; then `scripts/app.sh down` |
+
+CI ([Tests workflow](.github/workflows/tests.yml)) runs every part, `e2e` included, on each pull request and push to
+`main`, adds the test counts and coverage to each run's summary page, and uploads the JUnit and coverage reports.
+
+### Test suite: MS3 and MS4
+
+| | What | Tests |
+|---|---|---|
+| **MS3** (existing) | Unit and integration tests in every part, run in CI on each PR: ingestion (normalization, schema mapping, versioning), matching (Splink training, borrowed and saved models, links and clusters), fusion (rules, confidence model, prediction service, output formats), evaluation (grading against the gold), ml-workflow (pipelines compile), API (every route on the sample run, Ruff, coverage), frontend (Vitest unit and component tests, type check, build). CI: `tests.yml` on every PR and push to `main`, `dev-shells.yml` on ARM when the container setup changes | 601 pytest (+3 that need a full MaDI-Bench clone), 165 Vitest |
+| **MS4** (added) | Ruff lint and format checks in all Python parts, not only the API; a 50% coverage floor in every Python part (measured 62–99%); ESLint for the frontend; system tests on the app as Compose runs it, with their own CI job: pytest over HTTP to the API (the Lecture 21 tutorial's pattern: health, runs, review queue, a decision, the export) and Playwright in the browser (health through `/api/`, accepting a value, downloading the CSV with provenance); test counts and coverage on each CI run's summary page, with the JUnit and coverage reports uploaded; test documentation in [docs/testing.md](docs/testing.md) | 5 API system tests (pytest), 3 Playwright system tests |
+
+Details per part, the coverage numbers and a manual test script are in [docs/testing.md](docs/testing.md).
 
 The other scripts:
 

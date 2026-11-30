@@ -52,17 +52,23 @@ log = logging.getLogger("trustmerge.fusion.serve")
 DEFAULT_MODEL_DIR = "/models/current"
 LATENCY_WINDOW = 1000
 Attribute = Literal["name", "founded", "country", "city", "industry", "assets", "revenue", "keypeople"]
-if list(Attribute.__args__) != ATTRIBUTES:  # an explicit check, not an assert: it must hold under python -O too
+if (
+    list(Attribute.__args__) != ATTRIBUTES
+):  # an explicit check, not an assert: it must hold under python -O too
     raise RuntimeError(f"serve.Attribute {Attribute.__args__} differs from config.ATTRIBUTES {ATTRIBUTES}")
 
 
 # ---------------------------------------------------------------- request and response shapes
 
+
 class CandidateIn(BaseModel):
     value: str = Field(min_length=1, max_length=2000, description="the value as the source gives it")
     source: str = Field(min_length=1, max_length=64, description="forbes, dbpedia or fullcontact")
-    record_id: str | None = Field(None, max_length=512,
-                                  description="the source record; default req_<n>_<source>, which no given ID uses")
+    record_id: str | None = Field(
+        None,
+        max_length=512,
+        description="the source record; default req_<n>_<source>, which no given ID uses",
+    )
     match_probability: float | None = Field(None, ge=0, le=1, description="from matching, if known")
 
 
@@ -70,10 +76,20 @@ class PredictIn(BaseModel):
     attribute: Attribute
     candidates: list[CandidateIn] = Field(min_length=1, max_length=50)
 
-    model_config = {"json_schema_extra": {"examples": [{
-        "attribute": "city",
-        "candidates": [{"value": "Wolfsburg", "source": "forbes"}, {"value": "Wolfsburg", "source": "dbpedia"},
-                       {"value": "Berlin", "source": "fullcontact"}]}]}}
+    model_config = {
+        "json_schema_extra": {
+            "examples": [
+                {
+                    "attribute": "city",
+                    "candidates": [
+                        {"value": "Wolfsburg", "source": "forbes"},
+                        {"value": "Wolfsburg", "source": "dbpedia"},
+                        {"value": "Berlin", "source": "fullcontact"},
+                    ],
+                }
+            ]
+        }
+    }
 
 
 class CandidateOut(BaseModel):
@@ -88,7 +104,9 @@ class PredictOut(BaseModel):
     value: str | None = Field(description="the value the tuned rules chose; null when no candidate is usable")
     confidence: float | None = Field(description="calibrated probability that the chosen value is correct")
     decision: Literal["accept", "review", "unresolved"]
-    threshold: float | None = Field(description="frozen on validation for the tolerance; null: accept nothing")
+    threshold: float | None = Field(
+        description="frozen on validation for the tolerance; null: accept nothing"
+    )
     tolerance: float
     reason: str
     model_version: str
@@ -108,6 +126,7 @@ class Health(BaseModel):
 
 # ---------------------------------------------------------------- the predictor
 
+
 class Predictor:
     """Model folder loaded once; predict() fuses one field exactly as fusion-run --method calibrated does."""
 
@@ -120,8 +139,10 @@ class Predictor:
         if not self.has_schema:
             # Training scored values with these checks; without them every value counts as valid, a silent skew
             if not allow_no_schema:
-                raise FileNotFoundError(f"{schema} not found: train the model with fusion-train --bench <MaDI-Bench> "
-                                        "(set TM_ALLOW_NO_SCHEMA=1 to serve it anyway, every value counting as valid)")
+                raise FileNotFoundError(
+                    f"{schema} not found: train the model with fusion-train --bench <MaDI-Bench> "
+                    "(set TM_ALLOW_NO_SCHEMA=1 to serve it anyway, every value counting as valid)"
+                )
             log.warning("no schema/ in %s: every value counts as valid (TM_ALLOW_NO_SCHEMA)", model_dir)
         self.checks = SchemaChecks.from_folder(schema) if self.has_schema else None
         self.taxonomy = schema / "GICS_Industry_Taxonomy.csv" if self.has_schema else None
@@ -132,27 +153,51 @@ class Predictor:
         self.version = self.meta.get("model_version", "unknown")
 
     def predict(self, req: PredictIn) -> PredictOut:
-        rows = [{"cluster_id": "request", "attribute": req.attribute, "source": c.source.strip().lower(),
-                 "record_id": c.record_id or f"req_{i}_{c.source.strip().lower()}", "value": c.value.strip(),
-                 "source_date": None, "match_probability": c.match_probability}
-                for i, c in enumerate(req.candidates)]
+        rows = [
+            {
+                "cluster_id": "request",
+                "attribute": req.attribute,
+                "source": c.source.strip().lower(),
+                "record_id": c.record_id or f"req_{i}_{c.source.strip().lower()}",
+                "value": c.value.strip(),
+                "source_date": None,
+                "match_probability": c.match_probability,
+            }
+            for i, c in enumerate(req.candidates)
+        ]
         cands = map_industry_candidates(pd.DataFrame(rows), self.taxonomy, "flagged")
         membership = cands[["record_id", "source", "cluster_id"]].drop_duplicates("record_id")
         cands["score"] = score_candidates(cands, membership, self.model, self.checks)
         key = ("request", req.attribute)
-        decision = fuse_one("serve", "request", req.attribute, group_candidates(cands)[key],
-                            self.choices[req.attribute], self.threshold, self.tolerance)
+        decision = fuse_one(
+            "serve",
+            "request",
+            req.attribute,
+            group_candidates(cands)[key],
+            self.choices[req.attribute],
+            self.threshold,
+            self.tolerance,
+        )
         apply_scores({key: decision}, cands, self.version)
         decision.decision = decide(decision.confidence, decision.chosen_value, self.threshold)
         return PredictOut(
-            attribute=req.attribute, value=decision.chosen_value, confidence=decision.confidence,
-            decision=decision.decision, threshold=self.threshold, tolerance=self.tolerance,
-            reason=decision.reason, model_version=self.version,
-            candidates=[CandidateOut(value=r.raw_value, source=r.source, record_id=r.record_id, score=float(r.score))
-                        for r in cands.itertuples(index=False)])
+            attribute=req.attribute,
+            value=decision.chosen_value,
+            confidence=decision.confidence,
+            decision=decision.decision,
+            threshold=self.threshold,
+            tolerance=self.tolerance,
+            reason=decision.reason,
+            model_version=self.version,
+            candidates=[
+                CandidateOut(value=r.raw_value, source=r.source, record_id=r.record_id, score=float(r.score))
+                for r in cands.itertuples(index=False)
+            ],
+        )
 
 
 # ---------------------------------------------------------------- monitoring
+
 
 class Metrics:
     """What this instance served since it started (Cloud Run's own charts cover all instances)."""
@@ -179,13 +224,20 @@ class Metrics:
             lat = sorted(self.latencies)
             total = sum(self.decisions.values())
             return {
-                "model_version": model_version, "started": self.started.isoformat(timespec="seconds"),
-                "requests": dict(self.requests), "server_errors": self.errors,
+                "model_version": model_version,
+                "started": self.started.isoformat(timespec="seconds"),
+                "requests": dict(self.requests),
+                "server_errors": self.errors,
                 "predictions": total,
                 "decisions": dict(self.decisions),
-                "decision_shares": {k: round(v / total, 4) for k, v in self.decisions.items()} if total else {},
-                "predict_latency_ms": {"p50": _percentile(lat, 0.50), "p95": _percentile(lat, 0.95),
-                                       "window": len(lat)},
+                "decision_shares": {k: round(v / total, 4) for k, v in self.decisions.items()}
+                if total
+                else {},
+                "predict_latency_ms": {
+                    "p50": _percentile(lat, 0.50),
+                    "p95": _percentile(lat, 0.95),
+                    "window": len(lat),
+                },
             }
 
 
@@ -199,8 +251,12 @@ class JsonFormatter(logging.Formatter):
     """One JSON object per line, the shape Cloud Logging reads from stdout (same keys as the API container)."""
 
     def format(self, record: logging.LogRecord) -> str:
-        entry = {"severity": record.levelname, "message": record.getMessage(),
-                 "time": datetime.fromtimestamp(record.created, UTC).isoformat(), "logger": record.name}
+        entry = {
+            "severity": record.levelname,
+            "message": record.getMessage(),
+            "time": datetime.fromtimestamp(record.created, UTC).isoformat(),
+            "logger": record.name,
+        }
         if record.exc_info:
             entry["message"] += "\n" + self.formatException(record.exc_info)
         for key, value in getattr(record, "fields", {}).items():
@@ -210,15 +266,18 @@ class JsonFormatter(logging.Formatter):
 
 def configure_logging(json_logs: bool) -> None:
     handler = logging.StreamHandler(sys.stdout)
-    handler.setFormatter(JsonFormatter() if json_logs else
-                         logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s"))
+    handler.setFormatter(
+        JsonFormatter() if json_logs else logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s")
+    )
     logging.basicConfig(level=logging.INFO, handlers=[handler], force=True)
 
 
 # ---------------------------------------------------------------- the app
 
-def create_app(model_dir: str | Path | None = None, tolerance: float | None = None,
-               allow_no_schema: bool | None = None) -> FastAPI:
+
+def create_app(
+    model_dir: str | Path | None = None, tolerance: float | None = None, allow_no_schema: bool | None = None
+) -> FastAPI:
     model_dir = model_dir or os.environ.get("TM_MODEL_DIR", DEFAULT_MODEL_DIR)
     if tolerance is None and os.environ.get("TM_TOLERANCE"):
         tolerance = float(os.environ["TM_TOLERANCE"])
@@ -226,10 +285,18 @@ def create_app(model_dir: str | Path | None = None, tolerance: float | None = No
         allow_no_schema = os.environ.get("TM_ALLOW_NO_SCHEMA") == "1"
     predictor = Predictor(model_dir, tolerance, allow_no_schema)
     metrics = Metrics()
-    app = FastAPI(title="TrustMerge prediction service", version=__version__,
-                  description="Calibrated confidence for fused company values (MS3). See fusion_engine/serve.py.")
-    log.info("model %s loaded from %s (tolerance %s, threshold %s)", predictor.version, model_dir,
-             predictor.tolerance, predictor.threshold)
+    app = FastAPI(
+        title="TrustMerge prediction service",
+        version=__version__,
+        description="Calibrated confidence for fused company values (MS3). See fusion_engine/serve.py.",
+    )
+    log.info(
+        "model %s loaded from %s (tolerance %s, threshold %s)",
+        predictor.version,
+        model_dir,
+        predictor.tolerance,
+        predictor.threshold,
+    )
 
     @app.middleware("http")
     async def observe(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
@@ -246,17 +313,36 @@ def create_app(model_dir: str | Path | None = None, tolerance: float | None = No
             # adding a key to /metrics for as long as the instance runs
             route = getattr(request.scope.get("route"), "path", None) or "unmatched"
             metrics.observe(route, status, latency, decision)
-            fields = {"route": route, "path": request.url.path, "method": request.method, "status": status,
-                      "latency_ms": latency, "model_version": predictor.version}
+            fields = {
+                "route": route,
+                "path": request.url.path,
+                "method": request.method,
+                "status": status,
+                "latency_ms": latency,
+                "model_version": predictor.version,
+            }
             if decision:
                 fields.update(decision=decision, attribute=getattr(request.state, "attribute", None))
-            log.log(logging.ERROR if status >= 500 else logging.INFO, "%s %s %s %.1f ms", request.method, route,
-                    status, latency, extra={"fields": fields})
+            log.log(
+                logging.ERROR if status >= 500 else logging.INFO,
+                "%s %s %s %.1f ms",
+                request.method,
+                route,
+                status,
+                latency,
+                extra={"fields": fields},
+            )
 
     @app.get("/health", response_model=Health, response_model_by_alias=True, tags=["meta"])
     def health() -> Health:
-        return Health(status="ok", model_version=predictor.version, tolerance=predictor.tolerance,
-                      threshold=predictor.threshold, schema=predictor.has_schema, fusion_engine=__version__)
+        return Health(
+            status="ok",
+            model_version=predictor.version,
+            tolerance=predictor.tolerance,
+            threshold=predictor.threshold,
+            schema=predictor.has_schema,
+            fusion_engine=__version__,
+        )
 
     @app.post("/predict", response_model=PredictOut, tags=["predict"])
     def predict(body: PredictIn, request: Request) -> PredictOut:
@@ -277,5 +363,10 @@ def cli() -> None:
 
     json_logs = os.environ.get("TM_LOG_FORMAT", "").lower() == "json"
     configure_logging(json_logs)
-    uvicorn.run(create_app(), host="0.0.0.0", port=int(os.environ.get("PORT", "8080")),
-                access_log=not json_logs, log_config=None)
+    uvicorn.run(
+        create_app(),
+        host="0.0.0.0",
+        port=int(os.environ.get("PORT", "8080")),
+        access_log=not json_logs,
+        log_config=None,
+    )

@@ -5,10 +5,10 @@ import shutil
 from pathlib import Path
 
 import pytest
-
-import cli
 from test_borrowed import UPLOAD, _write_upload
 from test_run import _match, normalized, restore_logging, run  # noqa: F401 (the fixtures)
+
+import cli
 
 SAME = ("candidates.csv", "pairs.csv", "membership.csv", "metrics.json", "score.json")
 MEMORY_LIMIT = cli.memory_limit
@@ -20,7 +20,9 @@ def memory_is_no_limit(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(cli, "memory_limit", lambda: None)
 
 
-def test_workers_zero_means_one_per_pair_to_train_at_most_one_per_cpu(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_workers_zero_means_one_per_pair_to_train_at_most_one_per_cpu(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setattr(cli.os, "cpu_count", lambda: 16)
     assert cli.resolve_workers(0, 3) == 3
     assert cli.resolve_workers(0, 40) == 16
@@ -35,7 +37,9 @@ def test_workers_zero_leaves_each_worker_8_gib(monkeypatch: pytest.MonkeyPatch) 
     assert cli.resolve_workers(0, 6) == 3
     monkeypatch.setattr(cli, "memory_limit", lambda: 12 * 1024**3)  # Docker Desktop
     assert cli.resolve_workers(0, 3) == 1
-    monkeypatch.setattr(cli, "memory_limit", lambda: 4 * 1024**3)  # less than one pair needs: still one at a time
+    monkeypatch.setattr(
+        cli, "memory_limit", lambda: 4 * 1024**3
+    )  # less than one pair needs: still one at a time
     assert cli.resolve_workers(0, 3) == 1
     assert cli.resolve_workers(3, 3) == 3  # a number given is used as given
 
@@ -54,8 +58,9 @@ def test_the_memory_limit_is_the_containers_or_else_the_machines(tmp_path: Path)
     assert MEMORY_LIMIT((missing,)) == machine
 
 
-def test_pairs_trained_at_once_write_the_same_files(run: Path, normalized: Path, schema: Path,
-                                                    monkeypatch: pytest.MonkeyPatch) -> None:
+def test_pairs_trained_at_once_write_the_same_files(
+    run: Path, normalized: Path, schema: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setattr(cli.os, "cpu_count", lambda: 16)  # CI runners have 2 CPUs
     out = _match(normalized, schema, normalized.parent / "workers", "--workers", "0")
     for name in SAME:
@@ -71,8 +76,9 @@ def test_pairs_trained_at_once_write_the_same_files(run: Path, normalized: Path,
     assert "dbpedia-forbes compares" in log  # the workers' lines are in run.log too
 
 
-def test_a_pair_splink_refuses_in_a_worker_still_borrows(normalized: Path, schema: Path, tmp_path: Path,
-                                                         restore_logging: None) -> None:
+def test_a_pair_splink_refuses_in_a_worker_still_borrows(
+    normalized: Path, schema: Path, tmp_path: Path, restore_logging: None
+) -> None:
     folder = tmp_path / "normalized"
     shutil.copytree(normalized, folder)
     _write_upload(folder, UPLOAD)
@@ -84,8 +90,9 @@ def test_a_pair_splink_refuses_in_a_worker_still_borrows(normalized: Path, schem
     assert modes["dbpedia__upload"] == "borrowed"
 
 
-def test_with_a_store_only_the_pairs_without_a_saved_model_go_to_workers(run: Path, normalized: Path, schema: Path,
-                                                                        tmp_path: Path) -> None:
+def test_with_a_store_only_the_pairs_without_a_saved_model_go_to_workers(
+    run: Path, normalized: Path, schema: Path, tmp_path: Path
+) -> None:
     store = tmp_path / "store"
     _match(normalized, schema, tmp_path / "fill", "--model-store", str(store), "--workers", "0")
     out = _match(normalized, schema, tmp_path / "again", "--model-store", str(store), "--workers", "0")

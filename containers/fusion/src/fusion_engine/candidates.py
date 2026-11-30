@@ -25,7 +25,15 @@ log = logging.getLogger(__name__)
 # API run-folder order first (cluster_id, attribute, record_id, source, value), then fusion extras.
 # run_baseline adds `raw_value`, `industry_mapping`, `weak` and `fusion_value` (industry mapping, see industry.py)
 # at the end.
-CANDIDATE_COLUMNS = ["cluster_id", "attribute", "record_id", "source", "value", "source_date", "match_probability"]
+CANDIDATE_COLUMNS = [
+    "cluster_id",
+    "attribute",
+    "record_id",
+    "source",
+    "value",
+    "source_date",
+    "match_probability",
+]
 
 
 # Files in the normalized folder that aren't sources
@@ -73,14 +81,21 @@ def record_match_probability(membership: pd.DataFrame, pairs: pd.DataFrame | Non
     cl = membership.set_index("record_id")["cluster_id"]
     p = pairs.assign(cl=pairs["record_id_l"].map(cl), cr=pairs["record_id_r"].map(cl))
     p = p[p["cl"].notna() & (p["cl"] == p["cr"])]
-    both = pd.concat([p[["record_id_l", "match_probability"]].rename(columns={"record_id_l": "record_id"}),
-                      p[["record_id_r", "match_probability"]].rename(columns={"record_id_r": "record_id"})])
+    both = pd.concat(
+        [
+            p[["record_id_l", "match_probability"]].rename(columns={"record_id_l": "record_id"}),
+            p[["record_id_r", "match_probability"]].rename(columns={"record_id_r": "record_id"}),
+        ]
+    )
     return both.groupby("record_id")["match_probability"].max()
 
 
-def build_candidates(membership: pd.DataFrame, normalized: pd.DataFrame,
-                     source_dates: dict[str, str | None] | None = None,
-                     pairs: pd.DataFrame | None = None) -> pd.DataFrame:
+def build_candidates(
+    membership: pd.DataFrame,
+    normalized: pd.DataFrame,
+    source_dates: dict[str, str | None] | None = None,
+    pairs: pd.DataFrame | None = None,
+) -> pd.DataFrame:
     """Long candidate table for every cluster in `membership` and every non-blank attribute value."""
     membership = membership.astype({"record_id": str, "cluster_id": str})
     recs = normalized.merge(membership[["record_id", "cluster_id"]], on="record_id", how="inner")
@@ -88,8 +103,12 @@ def build_candidates(membership: pd.DataFrame, normalized: pd.DataFrame,
     if n_unmatched:
         log.warning("%d membership records have no normalized row", n_unmatched)
     attrs = [a for a in ATTRIBUTES if a in recs.columns]
-    long = recs.melt(id_vars=["cluster_id", "record_id", "source"], value_vars=attrs,
-                     var_name="attribute", value_name="value")
+    long = recs.melt(
+        id_vars=["cluster_id", "record_id", "source"],
+        value_vars=attrs,
+        var_name="attribute",
+        value_name="value",
+    )
     long = long[~long["value"].map(is_blank)].copy()
     long["source_date"] = long["source"].map(source_dates or {})
     long["match_probability"] = long["record_id"].map(record_match_probability(membership, pairs))
