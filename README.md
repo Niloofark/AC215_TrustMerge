@@ -93,7 +93,7 @@ scripts/check.sh api frontend    # only these parts
 scripts/check.sh e2e             # system tests: start the app, call the API over HTTP, drive it in Chromium
 ```
 
-There are 601 pytest tests and 165 Vitest tests from MS3 and earlier, plus 5 API system tests (pytest over HTTP, the course tutorial's pattern) and 3 browser tests (Playwright). Every Python part fails under 50% line coverage. The tools, what each part's tests cover, the coverage per part and a manual click-through script are in [docs/testing.md](docs/testing.md). Two more checks, `worker` and `worker-image`, arrive with the worker (in progress). Details of what MS4 adds: [Test suite: MS3 and MS4](#test-suite-ms3-and-ms4).
+There are 601 pytest tests and 165 Vitest tests from MS3 and earlier, plus 5 API system tests (pytest over HTTP, the course tutorial's pattern) and 3 browser tests (Playwright). Every Python part fails under 50% line coverage. The tools, what each part's tests cover, the coverage per part and a manual click-through script are in [docs/testing.md](docs/testing.md). Two more checks cover the job worker: `worker` (its unit tests) and `worker-image` (ingestion, matching and fusion run in the worker image). Details of what MS4 adds: [Test suite: MS3 and MS4](#test-suite-ms3-and-ms4).
 
 ### CI
 
@@ -335,7 +335,7 @@ scripts/app.sh logs    # follow logs
 scripts/app.sh down    # stop
 ```
 
-Open http://localhost:3000 for the app and http://localhost:9000/docs for the API. A 39-entity sample of the MaDI-Bench P1 output ships with the API, so the app works from a clean clone. `scripts/app.sh up` starts only the API and frontend; `scripts/pipeline.sh run` runs the pipeline first ([Run the whole pipeline](#run-the-whole-pipeline)). The MS4 summary of how to run, scale and test the app is in [Milestone 4 deliverables](#run-the-app).
+Open http://localhost:3000 for the app and http://localhost:9000/docs for the API. A 39-entity sample of the MaDI-Bench P1 output ships with the API, so the app works from a clean clone. `scripts/app.sh up` starts the API, the frontend, the job queue (Redis) and one worker; `scripts/pipeline.sh run` runs the pipeline first ([Run the whole pipeline](#run-the-whole-pipeline)). The MS4 summary of how to run, scale and test the app is in [Milestone 4 deliverables](#run-the-app).
 
 ## Call the API
 
@@ -807,7 +807,7 @@ It also refuses a fusion folder containing `run.log` without its completion mani
 
 Each stage is a plain Docker Compose command; [scripts/pipeline.sh](scripts/pipeline.sh) lists them.
 
-Without active batch profiles, a plain `docker compose up` starts only the API and web server, like `scripts/app.sh up`. Compose still supports its optional batch profiles, but the script's sequential commands enforce stage success before app startup.
+Without active batch profiles, a plain `docker compose up` starts the API, the web server, Redis and the worker, like `scripts/app.sh up`. Compose still supports its optional batch profiles, but the script's sequential commands enforce stage success before app startup.
 
 The simplified `just run` recipe, which `scripts/pipeline.sh run` replaced with the same commands, was verified on 2026-10-20, producing `20261020-2313_tuned_validation_pipeline`. This run used base commit `652b07d` plus the uncommitted PR working-tree changes before they were committed; its manifest therefore records `652b07dfd7804a009d51e3706d990dcd781982d3-dirty`. Its [console output](docs/evidence/ms2-docker/simple-run/console.log) records the sequential batch jobs and healthy app startup; the [run manifest](docs/evidence/ms2-docker/simple-run/manifest.json) records pipeline clusters, input hashes, and Git provenance. The API served the new run, the frontend responded, and `data/runs.dvc` stayed unchanged.
 
@@ -1040,9 +1040,9 @@ Every Python part runs `uv lock --check`, Ruff lint and format checks, and pytes
 | `api` | Lock, Ruff, coverage; tests, including one that `containers/frontend/openapi.json` matches the API |
 | `frontend` | ESLint; unit tests; type check and production build; generated API types match `openapi.json`; `nginx -t` passes on the configuration the runtime image renders (the script builds that image under its own tag and removes it again) |
 | `compose` | `docker-compose.yml` parses with and without the batch profiles |
-| `e2e` | Not run by default. `scripts/app.sh up` with an empty review log, then the API's system tests over HTTP (`containers/api/tests/system`), then Playwright in Chromium: `/api/health` through the app, accepting a value on the `p1_sample` run, downloading the CSV with provenance; then `scripts/app.sh down` |
+| `e2e` | Not run by default. Starts its own Compose project (`<project>-e2e`, free host ports) with an empty review log, then the API's system tests over HTTP (`containers/api/tests/system`), then Playwright in Chromium: `/api/health` through the app, accepting a value on the `p1_sample` run, downloading the CSV with provenance; then removes that project and its volumes |
 
-Two more checks, `worker` and `worker-image`, arrive with the job worker (in progress, MS4 part F). [docs/testing.md](docs/testing.md#checks-for-the-job-worker-in-progress) says what they will do.
+Two more checks, `worker` and `worker-image`, cover the job worker. [docs/testing.md](docs/testing.md#checks-for-the-job-worker) says what they do.
 
 CI ([Tests workflow](.github/workflows/tests.yml)) runs every part, `e2e` included, on each pull request and push to
 `main`, adds the test counts and coverage to each run's summary page, and uploads the JUnit and coverage reports.
