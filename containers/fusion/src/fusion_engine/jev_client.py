@@ -154,6 +154,8 @@ class JevClient:
         self._offset = 0
         self._torn_at = -1
         self._writable = False
+        if self.cache_path.is_dir():
+            raise JevError(f"the Jev cache path {self.cache_path} is a folder, not a file")
         self._lock = threading.Lock()
         self._refresh()
 
@@ -162,15 +164,14 @@ class JevClient:
     def _refresh(self) -> None:
         """Read the lines other writers added since the last read. A torn last line is skipped."""
         try:
-            fd = os.open(self.cache_path, os.O_RDONLY)
+            with open(self.cache_path, "rb") as f:
+                fcntl.flock(f, fcntl.LOCK_SH)
+                f.seek(self._offset)
+                data = f.read()
         except FileNotFoundError:
             return
         except OSError as exc:
             raise JevError(f"cannot read the Jev cache {self.cache_path}: {exc.strerror or exc}") from None
-        with os.fdopen(fd, "rb") as f:
-            fcntl.flock(f, fcntl.LOCK_SH)
-            f.seek(self._offset)
-            data = f.read()
         end = data.rfind(b"\n") + 1
         for line in data[:end].splitlines():
             if not line.strip():
@@ -209,6 +210,13 @@ class JevClient:
                 os.fsync(fd)
         except OSError as exc:
             raise JevError(f"cannot write the Jev cache {self.cache_path}: {exc.strerror or exc}") from None
+
+    def _require_key(self) -> None:
+        """Exit 4 unless the key is set and is one printable word: a CR, LF or space would break the header."""
+        if not self._key:
+            raise JevKeyMissing("OPENROUTER_API_KEY is not set")
+        if not re.fullmatch(r"[!-~]+", self._key):
+            raise JevKeyMissing("OPENROUTER_API_KEY has spaces or control characters inside it")
 
     def _ensure_writable(self) -> None:
         """Before the first paid call: a paid answer that cannot be saved is lost, so stop here instead."""
@@ -279,8 +287,7 @@ class JevClient:
         entry = self._lookup(key)
         if entry is not None:
             return self._from_entry(entry, cached=True)
-        if not self._key:
-            raise JevKeyMissing("OPENROUTER_API_KEY is not set")
+        self._require_key()
         self._ensure_writable()
         with self._lock:
             self._check_budget()
@@ -298,6 +305,9 @@ class JevClient:
             except (OSError, http.client.HTTPException) as exc:
                 status, reply_headers, reply = 0, {}, b""
                 last = f"{type(exc).__name__}: {self._scrub(exc)}"[:200]
+            except Exception as exc:  # not retried; its text may hold the key, so scrub it and hide the chain
+                text = f"{type(exc).__name__}: {self._scrub(exc)[:200]}"
+                raise JevError(f"the transport failed ({text})") from None
             else:
                 latency = time.monotonic() - started
                 if status == 200:
@@ -364,8 +374,8 @@ class JevClient:
         with self._lock:
             self._refresh()
             todo = [requests[i] for k, i in first.items() if k not in self._cache]
-        if todo and not self._key:
-            raise JevKeyMissing("OPENROUTER_API_KEY is not set")
+        if todo:
+            self._require_key()
         if todo:
             self._ensure_writable()
         self._preflight(todo)

@@ -593,7 +593,7 @@ def test_a_cache_that_cannot_be_written_exits_5_with_few_calls_and_no_run_folder
         locked.chmod(0o700)
     err = capsys.readouterr().err
     assert stop.value.code == 5 and "cannot write the Jev cache" in err and KEY not in err
-    assert fake.calls <= 3 and not (tmp_path / "runs" / "20261129-1200_jev_none_pipeline").exists()
+    assert fake.calls == 0 and not (tmp_path / "runs" / "20261129-1200_jev_none_pipeline").exists()
 
 
 def test_a_cache_file_that_cannot_be_read_exits_5_and_leaves_no_run_folder(tmp_path, capsys):
@@ -639,9 +639,9 @@ def test_a_gold_trial_run_says_how_many_graded_companies_got_a_jev_pick(tmp_path
     info = json.loads((out / "run.json").read_text())
     jev = info["jev"]
     assert fake.calls == jev["clusters_sent"] == 5
-    assert jev["graded_clusters_answered"] == 5 and jev["graded_clusters"] > 5
+    assert jev["graded_clusters_sent"] == jev["graded_clusters_answered"] == 5 and jev["graded_clusters"] > 5
     assert (
-        f"Only 5 of {jev['graded_clusters']} graded companies were sent to Jev (--limit)"
+        f"Only 5 of {jev['graded_clusters']} graded companies got a Jev pick for every value"
         in info["description"]
     )
     assert "mix Jev picks and tuned picks" in info["description"]
@@ -655,5 +655,50 @@ def test_a_gold_run_that_asked_about_every_graded_company_needs_no_such_warning(
         gold_args(tmp_path, "20261129-1201_jev_validation_gold", "--limit", "100000"), jev_transport=fake
     )
     info = json.loads((out / "run.json").read_text())
-    assert info["jev"]["graded_clusters_answered"] == info["jev"]["graded_clusters"] > 5
+    jev = info["jev"]
+    assert jev["graded_clusters_sent"] == jev["graded_clusters_answered"] == jev["graded_clusters"] > 5
     assert "mix Jev picks" not in info["description"]
+
+
+def test_graded_companies_sent_to_jev_but_not_fully_answered_are_counted_apart(tmp_path):
+    def spoil(reply):
+        reply["answers"]["name"] = {}  # no usable answer for one value of every company
+
+    fake = FakeJev(mutate=spoil)
+    out = run_baseline.main(
+        gold_args(tmp_path, "20261129-1202_jev_validation_gold", "--limit", "100000"), jev_transport=fake
+    )
+    info = json.loads((out / "run.json").read_text())
+    jev = info["jev"]
+    assert jev["graded_clusters_sent"] == jev["graded_clusters"] > 5 and jev["graded_clusters_answered"] == 0
+    assert (
+        f"Only 0 of {jev['graded_clusters']} graded companies got a Jev pick for every value"
+        in info["description"]
+    )
+    assert "mix Jev picks and tuned picks" in info["description"]
+
+
+def test_a_key_with_a_line_break_in_it_exits_4_with_no_call_and_never_prints_it(
+    tmp_path, monkeypatch, capsys, caplog
+):
+    caplog.set_level(logging.DEBUG)
+    bad = "fake-key-not-secret\nX-Injected: 1"
+    monkeypatch.setenv("OPENROUTER_API_KEY", bad)
+    fake = FakeJev()
+    with pytest.raises(SystemExit) as stop:
+        run_baseline.cli(jev_args(tmp_path), jev_transport=fake)
+    err = capsys.readouterr().err
+    assert stop.value.code == 4 and "has spaces or control characters" in err and fake.calls == 0
+    assert "fake-key-not-secret" not in err + caplog.text and "X-Injected" not in err + caplog.text
+    assert not (tmp_path / "runs" / "20261129-1200_jev_none_pipeline").exists()
+
+
+def test_a_folder_as_the_jev_cache_exits_5_and_leaves_no_run_folder(tmp_path, capsys):
+    folder = tmp_path / "jev"
+    folder.mkdir()
+    argv = jev_args(tmp_path)
+    argv[argv.index("--jev-cache") + 1] = str(folder)
+    with pytest.raises(SystemExit) as stop:
+        run_baseline.cli(argv, jev_transport=FakeJev())
+    assert stop.value.code == 5 and "is a folder" in capsys.readouterr().err
+    assert not (tmp_path / "runs" / "20261129-1200_jev_none_pipeline").exists()

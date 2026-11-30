@@ -64,8 +64,8 @@ Both commands print the reason on stderr and write no output file.
 | 0 | Done |
 | 2 | Matching only: a file the command needs is missing |
 | 3 | The budget is used up |
-| 4 | `OPENROUTER_API_KEY` is not set |
-| 5 | The provider failed after 6 retries, sent a reply we refuse (wrong model, no `usage.cost`), or the cache cannot be written. Both commands check the cache before the first paid call, and stop at once if a save fails |
+| 4 | `OPENROUTER_API_KEY` is not set, or has a space or a control character inside it (the message never shows the key) |
+| 5 | The provider failed after 6 retries, sent a reply we refuse (wrong model, no `usage.cost`), or the cache cannot be read or written, or is a folder. Both commands check the cache before the first paid call, and stop at once if a save fails |
 
 ## Settings
 

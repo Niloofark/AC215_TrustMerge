@@ -451,7 +451,7 @@ def test_a_cache_that_cannot_be_written_exits_5_with_few_calls_and_no_pairs_file
         locked.chmod(0o700)
     err = capsys.readouterr().err
     assert exc.value.code == 5 and "cannot write the Jev cache" in err and KEY not in err
-    assert fake.calls <= 3 and not (chunk / "matching/jev_pairs.csv").exists()
+    assert fake.calls == 0 and not (chunk / "matching/jev_pairs.csv").exists()
     assert not (chunk / "matching/jev.json").exists()
 
 
@@ -530,3 +530,30 @@ def test_jev_links_end_up_in_the_merged_membership(tmp_path, schema):
         metrics["dbpedia__upload"]["mode"] == "jev"
         and metrics["dbpedia__upload"]["jev"]["links_after_one_to_one"] == 4
     )
+
+
+# ---- a key that would break the header, and a cache path that is a folder
+
+
+def test_a_key_with_a_line_break_in_it_exits_4_with_no_call_and_never_prints_it(
+    tmp_path, monkeypatch, capsys
+):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "fake-key-not-secret\nX-Injected: 1")
+    fake = FakeJev()
+    code, chunk = stop(tmp_path, fake)
+    err = capsys.readouterr().err
+    assert code == 4 and "has spaces or control characters" in err and fake.calls == 0
+    assert "fake-key-not-secret" not in err and "X-Injected" not in err
+    assert not (chunk / "matching/jev_pairs.csv").exists()
+
+
+def test_a_folder_as_the_cache_exits_5(tmp_path, capsys):
+    chunk = standard(tmp_path / "c")
+    folder = tmp_path / "jev"
+    folder.mkdir()
+    with pytest.raises(SystemExit) as exc:
+        jev_match.cli(
+            ["--chunk-dir", str(chunk), "--added-source", "acme", "--cache", str(folder)], transport=FakeJev()
+        )
+    assert exc.value.code == 5 and "is a folder" in capsys.readouterr().err
+    assert not (chunk / "matching/jev_pairs.csv").exists()

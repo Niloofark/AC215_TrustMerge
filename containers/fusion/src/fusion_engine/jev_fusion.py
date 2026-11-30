@@ -163,7 +163,7 @@ def _is_source_value(attribute: str, value: str, values: list[str]) -> bool:
     return False
 
 
-def _pick(attribute: str, rows: pd.DataFrame, option: list, choice: RuleChoice) -> str:
+def _pick(attribute: str, rows: pd.DataFrame, option: list[int], choice: RuleChoice) -> str:
     """The tuned rule's value within one option. If the rule would make a value no source gave, the option's first."""
     sub = rows.loc[option]
     value, _ = apply_rule(choice.rule, _candidates(sub), list(choice.priority))
@@ -253,6 +253,13 @@ def score_with_jev(
     if score_map:
         scores.loc[list(score_map)] = list(score_map.values())
     return JevResult(scores, picks, answers, {p[0] for p in plans})
+
+
+def clusters_fully_answered(decisions: dict[Key, FusionDecision], result: JevResult) -> set[str]:
+    """Clusters where every value got a Jev pick, not the tuned rules' fallback."""
+    missing = {cid for (cid, _), pick in result.picks.items() if pick is None}
+    asked = {cid for cid, _ in decisions}
+    return (result.sent & asked) - missing
 
 
 def apply_picks(

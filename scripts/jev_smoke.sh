@@ -33,6 +33,19 @@ print("reply keys         :", sorted(reply))
 PY
 }
 
+# Warns when the base URL is http:// for a host that is not this machine: the key would travel unencrypted.
+warn_if_plain_http() {
+    case "$1" in
+        http://127.0.0.1 | http://127.0.0.1[:/]* | http://localhost | http://localhost[:/]* | "http://[::1]"*) ;;
+        http://*) echo "jev_smoke: TM_JEV_BASE_URL uses http:// for a host that is not this machine, so the API key is sent unencrypted" >&2 ;;
+    esac
+}
+
+# True when the key is one run of printable characters: a space, CR or LF would break the header (or add one).
+key_is_clean() {
+    (export LC_ALL=C; [[ $1 =~ ^[[:graph:]]+$ ]])
+}
+
 main() {
     local root base model expected key work status
     root="$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)"
@@ -47,6 +60,11 @@ main() {
         echo "OPENROUTER_API_KEY is not set: put it in the repo's .env" >&2
         exit 4
     fi
+    if ! key_is_clean "$key"; then
+        echo "OPENROUTER_API_KEY has spaces or control characters inside it" >&2
+        exit 4
+    fi
+    warn_if_plain_http "$base"
     work="$(mktemp -d)"
     trap 'rm -rf "$work"' EXIT
     # The shared example request, with the model we mean to use.

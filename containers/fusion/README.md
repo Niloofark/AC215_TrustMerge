@@ -111,13 +111,13 @@ uv run fusion-run --method jev --split none --clusters pipeline --from-run ../..
 | Threshold | Always `null`: nothing is auto-accepted on a Jev score. Jev's scores stop at 0.9999, because the app's accept-nothing value is 1.0 |
 | Rules | From `--from-run`, a validation run of method `tuned`, `calibrated` or `jev`. Its thresholds are never read. `--split test` is refused until MS5 |
 | Cost | `run.json` and `metrics.json` get a `jev` block: `model`, `requests`, `cached`, `cost_usd`, `spent_usd` (new calls only), tokens and `latency_p50_s` / `latency_p95_s` |
-| `--limit N` | A trial. Only N requests that are not cached are sent; every other cluster keeps the tuned value with confidence 0.0 and says so in its reason. On a gold split the `jev` block adds `graded_clusters` and `graded_clusters_answered`, and when some graded companies got no Jev pick the description says the accuracy figures mix Jev picks and tuned picks |
+| `--limit N` | A trial. Only N requests that are not cached are sent; every other cluster keeps the tuned value with confidence 0.0 and says so in its reason. On a gold split the `jev` block adds `graded_clusters`, `graded_clusters_sent` (asked, new or from the cache) and `graded_clusters_answered` (every value got a Jev pick). Whenever `graded_clusters_answered` is below `graded_clusters`, the description says the accuracy figures mix Jev picks and tuned picks |
 
 In a Jev matching run, `run.json`'s `matching_pairs` for the upload's pairs say `mode: "jev"` (Jev decided the links) and the description says so. Their `borrowed_from`, `prior` and `training_pairs` stay as matching wrote them: they describe the Splink model that still wrote `pairs.csv`, and `splink_mode` and `splink_cutoff` give Splink's own mode and cutoff.
 
 Record IDs are never sent to Jev. Answers are cached on disk by request, so a rerun, or a second job, pays only for
 new requests. Exit codes, written to stderr with no run folder left behind: 3 budget used up, 4 `OPENROUTER_API_KEY`
-not set, 5 provider error after retries, or an answer cache that cannot be written (the run stops, because an answer that is paid for but not saved is lost).
+not set (or has spaces or control characters in it), 5 provider error after retries, or an answer cache that cannot be read or written, or is a folder (the run stops, because an answer that is paid for but not saved is lost).
 
 ## Prediction service (MS3)
 

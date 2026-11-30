@@ -85,7 +85,7 @@ from .error_analysis import breakdown, categorize
 from .industry import MODES as INDUSTRY_MODES
 from .industry import for_app, map_industry_candidates
 from .jev_client import WORKERS, JevClient, JevError, Transport
-from .jev_fusion import apply_picks, score_with_jev
+from .jev_fusion import apply_picks, clusters_fully_answered, score_with_jev
 from .model import load as load_model
 from .scoring import MadiScorer, lenient_match
 
@@ -454,9 +454,11 @@ def main(argv: list[str] | None = None, *, jev_transport: Transport | None = Non
         cands["score"] = result.scores
         apply_picks(decisions, cands, result, client.expected_model)
         jev_info = {**client.summary(result.answers), "limit": args.limit, "clusters_sent": len(result.sent)}
-        if has_gold:  # with --limit only some graded companies get a Jev pick, and the metrics mix the two
+        if has_gold:  # some graded companies may get no Jev pick (--limit, or answers we cannot use)
             jev_info.update(
-                graded_clusters=len(graded), graded_clusters_answered=len(set(graded) & result.sent)
+                graded_clusters=len(graded),
+                graded_clusters_sent=len(set(graded) & result.sent),
+                graded_clusters_answered=len(set(graded) & clusters_fully_answered(decisions, result)),
             )
         log.info("jev: %s", jev_info)
     for_app(cands).to_csv(out / "candidates.csv", index=False)
@@ -650,8 +652,8 @@ def main(argv: list[str] | None = None, *, jev_transport: Transport | None = Non
         run_info["jev"] = jev_info
         if jev_info.get("graded_clusters_answered", 0) < jev_info.get("graded_clusters", 0):
             run_info["description"] += (
-                f" Only {jev_info['graded_clusters_answered']} of {jev_info['graded_clusters']} graded companies were"
-                " sent to Jev (--limit), so the accuracy figures mix Jev picks and tuned picks."
+                f" Only {jev_info['graded_clusters_answered']} of {jev_info['graded_clusters']} graded companies got a"
+                " Jev pick for every value, so the accuracy figures mix Jev picks and tuned picks."
             )
     if args.added_source:
         run_info.update(

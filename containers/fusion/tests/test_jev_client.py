@@ -9,6 +9,7 @@ import os
 import socket
 import sys
 import threading
+import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -435,6 +436,44 @@ def test_a_reply_that_echoes_the_key_is_not_cached(tmp_path):
     with pytest.raises(JevError, match="API key"):
         make(tmp_path, FakeTransport([(200, {}, json.dumps(body).encode())])).decide(REQUEST)
     assert not cache_lines(tmp_path)
+
+
+@pytest.mark.parametrize(
+    "bad", ["fake\nkey", "fake\r\nX-Injected: 1", "fake key", "fake\tkey", "fake\x00key", "caf\u00e9-key"]
+)
+def test_a_key_that_would_break_the_header_exits_4_before_any_call_and_is_never_printed(
+    tmp_path, caplog, bad
+):
+    caplog.set_level(logging.DEBUG)
+    fake = FakeTransport()
+    for call in (lambda c: c.decide(REQUEST), lambda c: c.decide_many([REQUEST, request_n(2)])):
+        with pytest.raises(JevKeyMissing, match="has spaces or control characters") as err:
+            call(make(tmp_path, fake, api_key=bad))
+        assert err.value.exit_code == 4 and bad.strip() not in str(err.value)
+    assert fake.n == 0 and "fake" not in caplog.text and not cache_lines(tmp_path)
+
+
+def test_a_bad_key_is_not_needed_when_every_answer_is_cached(tmp_path):
+    fake = FakeTransport()
+    make(tmp_path, fake).decide(REQUEST)
+    assert make(tmp_path, fake, api_key="bad key").decide(REQUEST).cached and fake.n == 1
+
+
+def test_an_unexpected_error_from_the_transport_is_scrubbed_and_hides_its_chain(tmp_path):
+    def broken(url, body, headers, timeout):
+        raise ValueError(f"Invalid header value {headers['Authorization']!r}")
+
+    with pytest.raises(JevError, match="the transport failed") as err:
+        make(tmp_path, broken).decide(REQUEST)
+    shown = "".join(traceback.format_exception(err.value))
+    assert err.value.exit_code == 5 and KEY not in shown and "***" in str(err.value)
+
+
+def test_a_folder_as_the_cache_path_is_refused_up_front(tmp_path):
+    folder = tmp_path / "cache"
+    folder.mkdir()
+    with pytest.raises(JevError, match="is a folder"):
+        JevClient(folder, api_key=KEY, transport=FakeTransport())
 
 
 # ---- many requests
