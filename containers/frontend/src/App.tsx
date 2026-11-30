@@ -1,5 +1,7 @@
 import { Link, NavLink, Outlet, Route, Routes, useMatch, useSearchParams } from "react-router-dom";
 import { ExportPage } from "./pages/ExportPage";
+import { JobPage } from "./pages/JobPage";
+import { NewJobPage } from "./pages/NewJobPage";
 import { ReviewPage } from "./pages/ReviewPage";
 import { SourcesPage } from "./pages/SourcesPage";
 import { parseThreshold, runPagePath, sourcesPath } from "./utils/routes";
@@ -9,6 +11,8 @@ export function App() {
     <Routes>
       <Route element={<Layout />}>
         <Route index element={<SourcesPage />} />
+        <Route path="jobs/new" element={<NewJobPage />} />
+        <Route path="jobs/:jobId" element={<JobPage />} />
         <Route path="runs/:runId/review" element={<ReviewPage />} />
         <Route path="runs/:runId/export" element={<ExportPage />} />
         <Route path="*" element={<NotFound />} />

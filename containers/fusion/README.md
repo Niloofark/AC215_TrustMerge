@@ -2,7 +2,7 @@
 
 Fuses the candidate values of each entity cluster with rule-based baselines and writes one fusion decision
 (`accept`, `review` or `unresolved`) per value, with an agreement-based confidence or, from MS3, a calibrated one
-from a trained model ([Calibrated confidence](#calibrated-confidence-ms3)). Also produces the
+from a trained model ([Calibrated confidence](#calibrated-confidence-ms3)) or from Jev ([Jev](#jev---method-jev)). Also produces the
 accuracy-coverage curve, tolerance thresholds and error analysis on the MaDI-Bench gold.
 
 ## Inputs
@@ -25,7 +25,7 @@ One folder per run, `/data/runs/<run_id>/` (versioned with DVC as part of `data/
 | `candidates.csv` | One row per candidate value: `cluster_id, attribute, record_id, source, value, source_date, match_probability, raw_value, industry_mapping, weak, fusion_value`. For a weak (ambiguous) industry label, `value` is the label as the source wrote it and `fusion_value` the GICS industry fusion used |
 | `membership.csv` | `record_id, source, cluster_id` of the clusters used |
 | `scores.json` | Benchmark scores (`score_fusion`), keyed by split (gold splits only) |
-| `run.json` | Method, description, rules, versions (shown in the app); `threshold` and `tolerance`, the auto-accept threshold the decisions used, which the app uses as the run's default (`null` when none meets the tolerance: the decisions accept nothing, and so does the app by default); `model_version` for calibrated runs. A run made with `--added-source <name>` (the upload pipeline) also has `added_source`, `started_from` (`app` or `terminal`, from `--started-from`) `matching_pairs`: for each of matching's pairs with that source, its `mode` (trained or borrowed), `borrowed_from`, `cutoff`, `prior` and `training_pairs`, read from `metrics.json` next to the membership file; and `added_source_columns`: that source's columns and the attribute each was mapped to, from the `schema_mapping.csv` ingestion wrote next to the normalized sources (the app shows them). The description says the same in a sentence |
+| `run.json` | `run_id`, method, description, rules, versions (shown in the app); `threshold` and `tolerance`, the auto-accept threshold the decisions used, which the app uses as the run's default (`null` when none meets the tolerance: the decisions accept nothing, and so does the app by default); `model_version` for calibrated and Jev runs, and for Jev runs a `jev` block (model, requests, cached, cost, tokens, latency). A run made with `--added-source <name>` (the upload pipeline) also has `added_source`, `started_from` (`app` or `terminal`, from `--started-from`) `matching_pairs`: for each of matching's pairs with that source, its `mode` (trained or borrowed), `borrowed_from`, `cutoff`, `prior` and `training_pairs`, read from `metrics.json` next to the membership file; and `added_source_columns`: that source's columns and the attribute each was mapped to, from the `schema_mapping.csv` ingestion wrote next to the normalized sources (the app shows them). The description says the same in a sentence |
 | `fusion_decisions.jsonl` | One decision per cluster and attribute ([schema](../../docs/shared_formats/fusion_decision.schema.json)) |
 | `tuned_rules.json`, `rule_trials.csv` | Rule chosen per attribute, and every rule tried (tuned method) |
 | `metrics.json`, `curve.csv`, `cells.csv`, `errors_by_attribute.csv` | Accuracy, thresholds, bootstrap intervals, error categories (gold splits only) |
@@ -41,16 +41,20 @@ uv run fusion-run --method tuned --split validation --clusters gold \
 
 | Option | Values | Default |
 |---|---|---|
-| `--method` | `naive` (prefer Forbes, then DBpedia, then FullContact), `tuned` (best rule per attribute on validation), `calibrated` (tuned rules pick, the trained model gives the confidence) | `tuned` |
+| `--method` | `naive` (prefer Forbes, then DBpedia, then FullContact), `tuned` (best rule per attribute on validation), `calibrated` (tuned rules pick, the trained model gives the confidence), `jev` (Jev gives the confidence, see [Jev](#jev---method-jev)) | `tuned` |
 | `--model` | Model folder from `fusion-train` (with `--method calibrated`) | |
 | `--split` | `validation`, `test`, `none` (no gold) | `validation` |
 | `--clusters` | `gold`, `pipeline` | `gold` |
-| `--from-run` | Validation run to reuse rules and thresholds from | |
+| `--from-run` | Validation run to reuse rules and thresholds from (`jev`: the rules only) | |
 | `--final` | Required with `--split test` | |
 | `--tolerance` | Error tolerance for decisions: `0.01`, `0.02` or `0.05` | `0.01`; the model's (`0.05`) for `calibrated` |
+| `--jev-max-usd` | `jev`: spend cap in USD | `1.0` |
+| `--jev-cache` | `jev`: answer cache file | `$TM_JEV_CACHE_DIR/fusion-cache.jsonl` (`/data/jev`) |
+| `--jev-workers` | `jev`: requests in flight | `4` |
+| `--limit` | `jev`: send at most this many new requests (a trial run) | |
 | `--industry-map` | `flagged`, `all`, `clear`, `none`: how industry labels are mapped to GICS ([details](src/fusion_engine/resources/README.md)) | `flagged` |
 
-`--split test` runs only with `--final` and `--from-run <validation run>` (`--model` for `calibrated`); `--split none` needs `--from-run` or `--model`.
+`--split test` runs only with `--final` and `--from-run <validation run>` (`--model` for `calibrated`; never for `jev`); `--split none` needs `--from-run` or `--model`.
 
 ## Calibrated confidence (MS3)
 
@@ -85,6 +89,35 @@ git-ignored `.env`. On Vertex AI, the training job of the Agent Platform trainin
 (`containers/ml-workflow`) gets `WANDB_API_KEY_SECRET=projects/trustmerge/secrets/wandb-api-key/versions/latest`
 instead of the key: `tracking.py` reads the secret's latest version when the run starts, as the job's service
 account, so rotating the key needs no rebuild, and the key is never a job argument, a log line or part of the image.
+
+## Jev (`--method jev`)
+
+Jev is a decision model (`typesafe/jev-1.13` on OpenRouter). It answers one question per attribute of each cluster
+and gives a probability for each answer. What it is asked, the data rule, the limits and how to turn on live calls
+are in [docs/jev.md](../../docs/jev.md). **Live calls are off until Farzin approves them;** the tests use a fake Jev.
+
+```bash
+export OPENROUTER_API_KEY=...      # from the environment only, never a flag
+uv run fusion-run --method jev --split none --clusters pipeline --from-run ../../data/runs/<tuned validation run> \
+    --jev-max-usd 0.60 --jev-cache ../../data/jev/fusion-cache.jsonl --limit 100    # drop --limit for the full run
+```
+
+| Step | What |
+|---|---|
+| Questions | One request per cluster. For each attribute, a `choice` question when the records give two or more values, a `noul` (yes or no) question when they give one. `keypeople` is always one `noul` on the tuned rule's value |
+| Options | Values that state the same fact (`values_agree`) form one option, at most 10 per question (the ones most sources back) |
+| Pick | Jev picks an option. The tuned rule picks the value inside it, so a value is always one a source gave (`keypeople`: a union of the sources' lists). If the rule would make a new number, such as an average, the option's first value is used |
+| Confidence | The probability of the picked option, from `candidates.csv`'s `score`. A vague (weak) industry label still counts for nothing, as in `calibrated` |
+| Threshold | Always `null`: nothing is auto-accepted on a Jev score. Jev's scores stop at 0.9999, because the app's accept-nothing value is 1.0 |
+| Rules | From `--from-run`, a validation run of method `tuned`, `calibrated` or `jev`. Its thresholds are never read. `--split test` is refused until MS5 |
+| Cost | `run.json` and `metrics.json` get a `jev` block: `model`, `requests`, `cached`, `cost_usd`, `spent_usd` (new calls only), tokens and `latency_p50_s` / `latency_p95_s` |
+| `--limit N` | A trial. Only N requests that are not cached are sent; every other cluster keeps the tuned value with confidence 0.0 and says so in its reason. On a gold split the `jev` block adds `graded_clusters`, `graded_clusters_sent` (asked, new or from the cache) and `graded_clusters_answered` (every value got a Jev pick). Whenever `graded_clusters_answered` is below `graded_clusters`, the description says the accuracy figures mix Jev picks and tuned picks |
+
+In a Jev matching run, `run.json`'s `matching_pairs` for the upload's pairs say `mode: "jev"` (Jev decided the links) and the description says so. Their `borrowed_from`, `prior` and `training_pairs` stay as matching wrote them: they describe the Splink model that still wrote `pairs.csv`, and `splink_mode` and `splink_cutoff` give Splink's own mode and cutoff.
+
+Record IDs are never sent to Jev. Answers are cached on disk by request, so a rerun, or a second job, pays only for
+new requests. Exit codes, written to stderr with no run folder left behind: 3 budget used up, 4 `OPENROUTER_API_KEY`
+not set (or has spaces or control characters in it), 5 provider error after retries, or an answer cache that cannot be read or written, or is a folder (the run stops, because an answer that is paid for but not saved is lost).
 
 ## Prediction service (MS3)
 
@@ -192,6 +225,8 @@ The two benchmark tests need a full MaDI-Bench clone, with `madi_bench/evaluatio
 | `model.py` | Calibrated confidence model: folds by company, source reliability, logistic regression, Platt |
 | `train.py` | Training and out-of-fold evaluation (`fusion-train`) |
 | `calibrated.py` | The `calibrated` method: scores candidates and sets each decision's confidence |
+| `jev_fusion.py` | The `jev` method: questions per cluster, Jev's answers as picks and scores |
+| `jev_client.py` | Jev HTTP client with an on-disk cache, retries and a spend cap. Identical to `containers/matching/jev_client.py` |
 | `serve.py` | Prediction service (`fusion-serve`): `/health`, `/predict`, `/metrics` |
 | `agreement.py` | Confidence, accuracy-coverage curve, thresholds, bootstrap |
 | `error_analysis.py` | Error categories |

@@ -11,6 +11,8 @@ Examples (inside the container, data/ mounted at /data):
     python -m fusion_engine.run_baseline --method tuned --split test --clusters gold --from-run /data/runs/<run_id> --final
     # MS3 calibrated confidence: rules, model and thresholds from a model folder written by fusion-train
     python -m fusion_engine.run_baseline --method calibrated --model /data/runs/<run_id>/model --clusters pipeline
+    # Jev picks among the source values and gives the confidence (needs OPENROUTER_API_KEY; tuned rules from --from-run)
+    python -m fusion_engine.run_baseline --method jev --split none --clusters pipeline --from-run /data/runs/<run_id>
 
 Writes data/runs/<run_id>/ in the API's run-folder format (containers/api/README.md):
 fused.csv, candidates.csv, membership.csv, scores.json, run.json, plus fusion's own files
@@ -25,7 +27,9 @@ import json
 import logging
 import os
 import platform
+import shutil
 import subprocess
+import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -80,10 +84,14 @@ from .decision import decide
 from .error_analysis import breakdown, categorize
 from .industry import MODES as INDUSTRY_MODES
 from .industry import for_app, map_industry_candidates
+from .jev_client import WORKERS, JevClient, JevError, Transport
+from .jev_fusion import apply_picks, clusters_fully_answered, score_with_jev
 from .model import load as load_model
 from .scoring import MadiScorer, lenient_match
 
 log = logging.getLogger("fusion")
+
+JEV_MAX_USD = 1.0  # spend cap of one fusion run
 
 
 def sha256(path: Path) -> str | None:
@@ -118,9 +126,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument(
         "--method",
-        choices=["naive", "tuned", "calibrated"],
+        choices=["naive", "tuned", "calibrated", "jev"],
         default="tuned",
-        help="calibrated: tuned rules pick, the trained model gives the confidence (needs --model)",
+        help="calibrated: tuned rules pick, the trained model gives the confidence (needs --model); "
+        "jev: Jev picks among the source values and gives the confidence (needs --from-run for the rules)",
     )
     ap.add_argument("--model", default=None, help="model folder from fusion-train (for --method calibrated)")
     ap.add_argument("--split", choices=["validation", "test", "none"], default="validation")
@@ -155,6 +164,23 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=None,
         help="where the upload run was started (needs --added-source; default terminal)",
     )
+    ap.add_argument(
+        "--jev-max-usd",
+        type=float,
+        default=None,
+        help=f"--method jev: spend cap in USD (default {JEV_MAX_USD})",
+    )
+    ap.add_argument(
+        "--jev-cache",
+        default=None,
+        help="--method jev: answer cache (default $TM_JEV_CACHE_DIR/fusion-cache.jsonl)",
+    )
+    ap.add_argument(
+        "--jev-workers", type=int, default=None, help=f"--method jev: requests in flight (default {WORKERS})"
+    )
+    ap.add_argument(
+        "--limit", type=int, default=None, help="--method jev: send at most this many new requests (a trial)"
+    )
     ap.add_argument("--n-boot", type=int, default=N_BOOT)
     ap.add_argument(
         "--industry-map",
@@ -171,6 +197,25 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     args = ap.parse_args(argv)
     calibrated = args.method == "calibrated"
+    jev = args.method == "jev"
+    for flag, value in (
+        ("--jev-max-usd", args.jev_max_usd),
+        ("--jev-cache", args.jev_cache),
+        ("--jev-workers", args.jev_workers),
+        ("--limit", args.limit),
+    ):
+        if value is not None and not jev:
+            ap.error(f"{flag} is only used with --method jev")
+    if jev and args.split == "test":
+        ap.error("Jev runs on validation and unlabelled data only until MS5")
+    if jev and not args.from_run:
+        ap.error("--method jev needs --from-run <validation run> for the tuned rules")
+    if jev:
+        args.jev_max_usd = JEV_MAX_USD if args.jev_max_usd is None else args.jev_max_usd
+        args.jev_workers = WORKERS if args.jev_workers is None else args.jev_workers
+        args.jev_cache = args.jev_cache or str(
+            Path(os.environ.get("TM_JEV_CACHE_DIR", "/data/jev")) / "fusion-cache.jsonl"
+        )
     if calibrated and not args.model:
         ap.error("--method calibrated needs --model <folder written by fusion-train>")
     if args.model and not calibrated:
@@ -204,11 +249,17 @@ def _matching_pairs(membership_path: Path, source: str) -> dict[str, dict[str, o
     if not metrics_path.is_file():
         return {}
     metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
-    return {
+    pairs = {
         pair: {k: m.get(k) for k in MATCHING_FIELDS}
         for pair, m in sorted(metrics.items())
         if source in pair.split("__")
     }
+    for pair, entry in pairs.items():
+        entry.update({k: metrics[pair][k] for k in ("splink_mode", "splink_cutoff") if k in metrics[pair]})
+        chunks = metrics[pair].get("chunks")
+        if isinstance(chunks, list):  # a merged upload: how each chunk scored this pair
+            entry["chunks"] = [{k: c.get(k) for k in ("chunk", "mode", "borrowed_from")} for c in chunks]
+    return pairs
 
 
 def _added_source_columns(normalized_dir: Path, source: str) -> list[dict[str, str]]:
@@ -224,12 +275,26 @@ def _added_source_columns(normalized_dir: Path, source: str) -> list[dict[str, s
     return [{"name": r.source_column, "attribute": r.target_column} for r in rows.itertuples(index=False)]
 
 
+def _borrowed_text(m: dict[str, object]) -> str | None:
+    """What to say about a pair: 'links decided by Jev', or 'borrowed from <donor>' (also when only some chunks did)."""
+    if m.get("mode") == "jev":  # Splink's own mode is under splink_mode and is not the one that linked
+        return "links decided by Jev"
+    chunks = m.get("chunks") if isinstance(m.get("chunks"), list) else []
+    donors = sorted(
+        {c["borrowed_from"] for c in chunks if c.get("mode") == "borrowed" and c.get("borrowed_from")}
+    )
+    if m.get("mode") == "borrowed":
+        return "borrowed from " + (", ".join(donors) or str(m["borrowed_from"]))
+    n = sum(c.get("mode") == "borrowed" for c in chunks)
+    if m.get("mode") == "mixed" and n:
+        return f"borrowed from {', '.join(donors) or 'another pair'} in {n} of {len(chunks)} chunks"
+    return None
+
+
 def _added_source_text(source: str, started_from: str, pairs: dict[str, dict[str, object]]) -> str:
     """One more sentence for run.json's description, e.g. 'Adds the source acme (from the app); ...'."""
     where = "from the app" if started_from == "app" else "from the terminal"
-    borrowed = [
-        f"{pair}: borrowed from {m['borrowed_from']}" for pair, m in pairs.items() if m["mode"] == "borrowed"
-    ]
+    borrowed = [f"{pair}: {text}" for pair, m in pairs.items() if (text := _borrowed_text(m))]
     return f"Adds the source {source} ({where})" + ("; " + ", ".join(borrowed) if borrowed else "") + "."
 
 
@@ -253,7 +318,7 @@ def new_run_dir(root: Path, base: str) -> Path:
             name, n = f"{base}-{n}", n + 1
 
 
-def main(argv: list[str] | None = None) -> Path:
+def main(argv: list[str] | None = None, *, jev_transport: Transport | None = None) -> Path:
     args = parse_args(argv)
     if args.run_id:
         out = Path(args.out_root) / args.run_id
@@ -322,8 +387,6 @@ def main(argv: list[str] | None = None) -> Path:
     )
     if model is not None:  # the `score` column: P(candidate is correct), read by the API
         cands["score"] = score_candidates(cands, membership, model, schema_checks(args.bench))
-    for_app(cands).to_csv(out / "candidates.csv", index=False)
-    membership[["record_id", "source", "cluster_id"]].to_csv(out / "membership.csv", index=False)
     groups = group_candidates(cands)
     log.info("candidates: %d rows, %d (cluster, attribute) groups", len(cands), len(groups))
 
@@ -347,8 +410,11 @@ def main(argv: list[str] | None = None) -> Path:
     if args.from_run:
         prior = Path(args.from_run)
         prior_metrics = json.loads((prior / "metrics.json").read_text(encoding="utf-8"))
-        if prior_metrics.get("split") != "validation" or prior_metrics.get("method") != args.method:
-            raise SystemExit(f"--from-run must be a validation run of method {args.method}")
+        # for jev only the rules are read, so any validation run with tuned_rules.json will do
+        allowed = ("tuned", "calibrated", "jev") if args.method == "jev" else (args.method,)
+        if prior_metrics.get("split") != "validation" or prior_metrics.get("method") not in allowed:
+            names = ", ".join(allowed[:-1]) + " or " + allowed[-1] if len(allowed) > 1 else allowed[0]
+            raise SystemExit(f"--from-run must be a validation run of method {names}")
     if args.method == "naive":
         choices = naive_choices()
     elif args.method == "calibrated":
@@ -365,7 +431,7 @@ def main(argv: list[str] | None = None) -> Path:
             out / "tuned_rules.json",
             {"tuned_on": f"{args.split}/{args.clusters}", "run_id": run_id, "madi_commit": MADI_COMMIT},
         )
-    if args.method in ("tuned", "calibrated") and not (out / "tuned_rules.json").exists():
+    if args.method in ("tuned", "calibrated", "jev") and not (out / "tuned_rules.json").exists():
         save_choices(
             choices, out / "tuned_rules.json", {"reused_from": args.from_run or args.model, "run_id": run_id}
         )
@@ -373,8 +439,30 @@ def main(argv: list[str] | None = None) -> Path:
 
     # ---- fuse
     decisions = fuse_all(groups, choices, run_id)
+    jev_info = None
     if model is not None:
         apply_scores(decisions, cands, model_meta.get("model_version", "calibrated"))
+    elif args.method == "jev":
+        graded = sorted(set(anchor_to_cluster.values()))
+        order = graded + sorted(set(membership["cluster_id"].astype(str)) - set(graded))
+        try:
+            client = JevClient(args.jev_cache, max_usd=args.jev_max_usd, transport=jev_transport)
+            result = score_with_jev(cands, choices, client, order, args.limit, args.jev_workers)
+        except JevError:
+            shutil.rmtree(out, ignore_errors=True)  # leave no half-written run behind
+            raise
+        cands["score"] = result.scores
+        apply_picks(decisions, cands, result, client.expected_model)
+        jev_info = {**client.summary(result.answers), "limit": args.limit, "clusters_sent": len(result.sent)}
+        if has_gold:  # some graded companies may get no Jev pick (--limit, or answers we cannot use)
+            jev_info.update(
+                graded_clusters=len(graded),
+                graded_clusters_sent=len(set(graded) & result.sent),
+                graded_clusters_answered=len(set(graded) & clusters_fully_answered(decisions, result)),
+            )
+        log.info("jev: %s", jev_info)
+    for_app(cands).to_csv(out / "candidates.csv", index=False)
+    membership[["record_id", "source", "cluster_id"]].to_csv(out / "membership.csv", index=False)
     fused = fused_table(decisions, sorted(membership["cluster_id"].astype(str).unique()))
     fused.to_csv(out / "fused.csv", index=False)
 
@@ -397,6 +485,9 @@ def main(argv: list[str] | None = None) -> Path:
                 "metrics.json. Decisions use the thresholds frozen in the model folder."
             ),
         }
+
+    if jev_info:
+        metrics["jev"] = jev_info
 
     # ---- evaluation (gold splits only)
     threshold = None
@@ -475,6 +566,8 @@ def main(argv: list[str] | None = None) -> Path:
                 metrics["test_at_validation_threshold"] = apply_threshold(
                     cells.fillna({"confidence": -1}), threshold
                 )
+        elif args.method == "jev":
+            threshold = None  # nothing is auto-accepted on a Jev score until one is validated
         elif args.split == "validation":
             threshold = next(t for t in thresholds["ucb"] if t["tolerance"] == args.tolerance)["threshold"]
         else:  # test: thresholds frozen from validation
@@ -499,11 +592,12 @@ def main(argv: list[str] | None = None) -> Path:
             next(t for t in thresholds["ucb"] if t["tolerance"] == args.tolerance),
         )
     else:
-        threshold = (
-            _model_threshold(model_meta, args.tolerance)
-            if model is not None
-            else _prior_threshold(prior_metrics, args.tolerance)
-        )
+        if model is not None:
+            threshold = _model_threshold(model_meta, args.tolerance)
+        elif args.method == "jev":
+            threshold = None
+        else:
+            threshold = _prior_threshold(prior_metrics, args.tolerance)
 
     # ---- fusion decisions
     counts = {"accept": 0, "review": 0, "unresolved": 0}
@@ -537,6 +631,7 @@ def main(argv: list[str] | None = None) -> Path:
         )
     created = datetime.now(UTC)
     run_info = {
+        "run_id": run_id,
         "method": run_label(args.method, args.clusters, args.membership, created),
         "description": f"{_METHOD_TEXT[args.method]} on {args.clusters} clusters, {args.split} split.",
         "created_at": created.isoformat(timespec="seconds"),
@@ -553,6 +648,14 @@ def main(argv: list[str] | None = None) -> Path:
     }
     if model is not None:
         run_info["model_version"] = model_meta.get("model_version")
+    if jev_info:
+        run_info["model_version"] = jev_info["model"]
+        run_info["jev"] = jev_info
+        if jev_info.get("graded_clusters_answered", 0) < jev_info.get("graded_clusters", 0):
+            run_info["description"] += (
+                f" Only {jev_info['graded_clusters_answered']} of {jev_info['graded_clusters']} graded companies got a"
+                " Jev pick for every value, so the accuracy figures mix Jev picks and tuned picks."
+            )
     if args.added_source:
         run_info.update(
             added_source=args.added_source,
@@ -599,6 +702,13 @@ def main(argv: list[str] | None = None) -> Path:
             "model_version": model_meta.get("model_version"),
         },
     }
+    if jev_info:
+        manifest["params"].update(
+            jev_model=client.model,
+            jev_max_usd=args.jev_max_usd,
+            limit=args.limit,
+            jev_cache_sha256=sha256(Path(args.jev_cache)),
+        )
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     log.info("app view: %s", metrics["app_view"])
     log.info("decisions: %s | artifacts written to %s", counts, out)
@@ -618,6 +728,7 @@ _METHOD_TEXT = {
     "naive": "Naive rules (prefer Forbes, then DBpedia, then FullContact)",
     "tuned": "Tuned rules (best rule per attribute on validation)",
     "calibrated": "Tuned rules with calibrated confidence (MS3 model)",
+    "jev": "Jev (TypeSafe decision model) picks among the sources' values and gives the confidence",
 }
 
 
@@ -673,9 +784,13 @@ def _gold_in_raw(args, gold) -> pd.Series:
     )
 
 
-def cli() -> None:
-    """Console entry point (`fusion-run`): exit code 0 on success."""
-    main()
+def cli(argv: list[str] | None = None, *, jev_transport: Transport | None = None) -> None:
+    """Console entry point (`fusion-run`): exit 0 on success; a Jev stop exits 3, 4 or 5 with the reason on stderr."""
+    try:
+        main(argv, jev_transport=jev_transport)
+    except JevError as exc:
+        print(f"jev: {exc}", file=sys.stderr)
+        raise SystemExit(exc.exit_code) from None
 
 
 if __name__ == "__main__":

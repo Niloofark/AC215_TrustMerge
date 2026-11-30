@@ -427,6 +427,8 @@ export interface components {
             max_columns: number;
             /** Chunk Rows */
             chunk_rows: number | null;
+            /** Jev Max Rows */
+            jev_max_rows: number;
             matching: components["schemas"]["MatchingMethods"];
             fusion: components["schemas"]["FusionMethods"];
         };

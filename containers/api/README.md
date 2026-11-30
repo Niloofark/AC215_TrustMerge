@@ -66,36 +66,70 @@ describes the shared checks.
 ## Jobs (MS4)
 
 The job routes let a person add a source, or one company, to the benchmark from the app. A queue (Redis) holds the
-work and the [worker](../worker/README.md) runs it. **They are stubs for now**: the contract and the routes are in
-place. The real routes are built in part AD and the worker's steps in part B. Until then every job route answers 503
-`jobs_disabled` when jobs are off and 501 `not_implemented` when they are on. A request of the wrong shape gets 422
-`request_invalid` first, and the three POST routes need an `Idempotency-Key` header (400
-`idempotency_key_required`).
+work and the [worker](../worker/README.md) runs it. The API checks and stores the request, then puts one `prepare`
+job on the queue. It never runs the pipeline itself.
 
 | Route | What it does |
 |---|---|
-| `POST /api/jobs/batch` | Queue a job for an uploaded CSV (multipart: `file` and `spec`) |
-| `POST /api/jobs/single` | Queue a job for one company typed in by hand |
-| `GET /api/jobs` | Jobs, newest first (`limit`, `offset`, `state`) |
+| `POST /api/jobs/batch` | Queue a job for an uploaded CSV (multipart: `file` and `spec`, the confirmed column mapping and methods as JSON text). 201 for a new job, 200 for a repeat |
+| `POST /api/jobs/single` | Queue a job for one company typed in by hand (JSON). The API writes the one-row CSV |
+| `GET /api/jobs` | Jobs, newest first (`limit`, `offset`, `state`), with the total that matches |
 | `GET /api/jobs/{job_id}` | One job's state, stage and chunk progress. `job_id` is 16 lowercase hex digits; anything else is 422 |
-| `POST /api/jobs/{job_id}/retry` | Queue a new job from a failed one |
-| `GET /api/capabilities` | Real, not a stub: whether jobs are on, whether Redis answers, how many workers are alive, and which methods the worker reported it can run |
+| `POST /api/jobs/{job_id}/retry` | Queue a **new** job from a failed one (copies its `spec.json` and input; `retry_of` names the old job) |
+| `GET /api/capabilities` | Whether jobs are on, whether Redis answers, how many workers are alive, the limits, and which methods the worker reported it can run. Never 503 |
 
-`GET /api/capabilities` is the one the app asks first. `jobs_available` is true only when jobs are enabled, Redis
-answers and at least one worker is alive. The models and the error codes are in
-`src/trustmerge_api/jobs/models.py`, and the shared formats in `docs/shared_formats/job_*.schema.json`.
+The models and the error codes are in `src/trustmerge_api/jobs/models.py`, and the shared formats in
+`docs/shared_formats/job_*.schema.json`. The routes are always registered, so `openapi.json` never depends on the
+settings. With `TM_JOBS_ENABLED` off every job route except `/api/capabilities` answers 503 `jobs_disabled`.
+
+**Errors.** Every 4xx and 5xx from a job route is `{"detail": {"code", "message", "errors"?}}`, and the checks run in
+this order, so a request with two faults gets the first one:
+
+| Status | `detail.code` | When |
+|---|---|---|
+| 422 | `request_invalid` | The body, form parts or query have the wrong shape (`errors` lists the fields). A multipart body that can't be read is also this |
+| 503 | `jobs_disabled` | `TM_JOBS_ENABLED` is off |
+| 400 | `idempotency_key_required` | The `Idempotency-Key` header is missing or malformed (the three POST routes) |
+| 413 | `file_too_large` | The file is over 25 MB |
+| 503 | `queue_unavailable` | Redis does not answer within 1 s |
+| 409 | `idempotency_conflict` | The key was used before with a different request. The same request gets 200 and the first job |
+| 404 | `job_not_found` | No such job (a retry also gets it when the job's files are gone) |
+| 409 | `job_not_failed` | A retry of a job that has not failed |
+| 422 | `csv_unreadable`, `csv_empty` | The CSV can't be parsed, or has no data rows |
+| 413 | `too_many_rows`, `too_many_columns` | Over `TM_MAX_ROWS` (20,000) or `TM_MAX_COLUMNS` (50) |
+| 422 | `spec_invalid` | `spec` is not a valid `JobSpec` |
+| 422 | `mapping_unknown_column`, `mapping_duplicate_column`, `mapping_duplicate_target`, `mapping_missing_id`, `mapping_no_attribute` | The column mapping does not fit the CSV |
+| 422 | `id_empty`, `id_duplicate` | A row has no ID, or two rows share one (after the `<source>:` prefix the worker adds) |
+| 409 | `source_name_taken` | The source name is a benchmark source (`TM_BASELINE_SOURCES`) or `schema_mapping` |
+| 422 | `method_combination_unsupported` | Jev matching with calibrated fusion |
+| 503 | `method_unavailable` | A chosen method is not available in `/api/capabilities` (this includes no worker running), or a job that uses Jev has more than `TM_JEV_MAX_ROWS` rows |
+
+**Idempotency.** The browser sends one `Idempotency-Key` per click. The API hashes the request (the file bytes and the
+`spec` text as received, the single entry's JSON, or the job id for a retry) and looks the key up. The same key and
+hash return the first job (200); the same key with another hash is 409. A new job is made in one Redis script that sets
+the key only if nobody has it, and creates the job record in the same step, so 16 simultaneous requests make one job.
+The files are written to `data/jobs/.tmp-<job_id>/` and renamed to `data/jobs/<job_id>/`; if the write fails, the key
+and the record are removed. A repeat waits for that rename before it returns the job. If the first writer fails, a
+waiting request can make a clean replacement instead of returning a job that is about to disappear. Concurrent retries
+with different keys all bind their key and request hash to the one retry child, so reusing any of those keys for another
+parent is 409. A repeat that finds a `queued` job that was never put on the queue (the first request died after writing
+it) queues its `prepare` once. A repeat of a job that has started only returns it.
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `TM_JOBS_ENABLED` | `false` | `true` turns the job routes on; off, they answer 503. Compose sets it to `true` (`TM_JOBS_ENABLED=false scripts/app.sh up` turns it off) |
-| `TM_REDIS_URL` | `redis://localhost:6379/0` | The job queue's Redis. Compose sets `redis://redis:6379/0` |
+| `TM_REDIS_URL` | `redis://localhost:6379/0` | The job queue's Redis. Compose sets `redis://redis:6379/0`. The API connects on first use with a 1 s timeout, so it starts without Redis |
 | `TM_JOBS_DIR` | `/data/jobs` | Folder with one sub-folder per job |
-| `TM_APP_RUNS_DIR` | `/data/app_runs` | Where the worker publishes finished app runs |
+| `TM_APP_RUNS_DIR` | `/data/app_runs` | Where the worker publishes finished app runs. The API lists it as a third run folder: samples, then app runs, then `TM_RUNS_DIR`, and a later folder wins when a run ID repeats |
 | `TM_MAX_ROWS` | `20000` | Most rows in an uploaded CSV |
 | `TM_MAX_COLUMNS` | `50` | Most columns in an uploaded CSV |
+| `TM_JEV_MAX_ROWS` | `2000` | Most rows in a job that uses Jev (it keeps a job inside its budget) |
 | `TM_BASELINE_SOURCES` | `forbes,dbpedia,fullcontact` | Benchmark source names that a new source cannot take |
 
 The upload size limit is fixed at 25 MiB (`MAX_UPLOAD_BYTES`); the review app's nginx also caps a body at 26 MB.
+
+The job tests start a real `redis-server` (installed in the dev image) on a free port, so `scripts/check.sh api` needs
+nothing else.
 
 ## Run folder contract
 
@@ -195,7 +229,7 @@ Full schema at `/docs` (Swagger) and `/openapi.json`. The frontend builds its ty
 | GET | `/api/health` | Liveness and number of runs |
 | GET | `/api/metrics` | Requests since the process started: count, server errors, and p50/p95/max latency per method and route (methods other than GET, HEAD, POST, PUT, PATCH, DELETE, and OPTIONS count as `OTHER`); responses per status; reviewer decisions per action |
 | GET | `/api/schema` | Target attributes |
-| POST | `/api/sources/preview` | Upload a CSV, get column profile and suggested mapping to the target schema |
+| POST | `/api/sources/preview` | Upload a CSV, get column profile and suggested mapping to the target schema (same 25 MB, row and column limits as a batch job) |
 | GET | `/api/runs` | Runs found on disk, each with `added_source` and `started_from` when the upload pipeline made it |
 | GET | `/api/runs/{run_id}` | Counts per status and attribute, sources (the source an upload run added with its `columns`), benchmark scores |
 | GET | `/api/runs/{run_id}/cells` | Review queue. Filters: `status`, `reviewed`, `attribute`, `q`; `sort`, `offset`, `limit` |
@@ -246,6 +280,10 @@ or `reviewer` for an edited value with no source support.
 | File | Role |
 |---|---|
 | `src/trustmerge_api/main.py` | Routes and response assembly |
+| `src/trustmerge_api/jobs/routes.py` | The job routes, the create-or-replay flow and `/api/capabilities` |
+| `src/trustmerge_api/jobs/store.py` | The job records in Redis (one Lua script creates the key and the job together) and the job folder |
+| `src/trustmerge_api/jobs/queue.py` | The lazy Redis client, the RQ `prepare` enqueue call and the worker's capability report |
+| `src/trustmerge_api/jobs/validate.py` | CSV, mapping, source name and method checks, each with its error code |
 | `src/trustmerge_api/runs.py` | Reads run folders, builds cells, computes confidence, caches runs |
 | `src/trustmerge_api/agreement.py` | Per-attribute rules for "same fact" |
 | `src/trustmerge_api/review.py` | Three-way status, candidate options, evidence sentence |
