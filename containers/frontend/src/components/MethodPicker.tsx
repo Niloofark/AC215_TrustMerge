@@ -88,7 +88,7 @@ function Group<M extends string>({
               onChange={() => onPick(option.value)}
             />
             <span className="method-body">
-              <span className="method-label">{option.label}</span>
+              <span className="method-label">{option.label}</span>{" "}
               <span className="method-hint">{state.available ? option.hint : state.reason ?? "Not available."}</span>
             </span>
           </label>
