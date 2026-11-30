@@ -125,7 +125,7 @@ check_e2e() {
     if [ "$status" -eq 0 ]; then
         echo "e2e: jobs_enabled=$jobs_on" >&2
         if ! curl -fsS "http://localhost:$web_port/api/capabilities" 2>/dev/null | grep -q "\"jobs_enabled\":$jobs_on"; then
-            echo "/api/capabilities did not answer with \"jobs_enabled\":$jobs_on (TM_JOBS_ENABLED=${TM_JOBS_ENABLED:-true})" >&2
+            echo "/api/capabilities did not answer with \"jobs_enabled\":$jobs_on (TM_JOBS_ENABLED=${TM_JOBS_ENABLED:-true}; also check .env)" >&2
             status=1
         fi
     fi

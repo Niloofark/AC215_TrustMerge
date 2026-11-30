@@ -29,18 +29,18 @@ The first call can take 10 to 15 s while Cloud Run starts instances (both servic
 
 The [Milestone 4 page](https://harvard-iacs.github.io/2026-AC215/milestone4/) asks for the application (frontend and API) in containers, a design document, CI, tests with a coverage report, test documentation, and a team presentation. It is due on 1 December at 22:00 ET: the `milestone4` branch, and its full commit hash on Canvas. Each requirement, its status, and where to find it.
 
-**In progress** means another MS4 part is building it now (phase B: the job queue and worker; phase C: Jev). Those pieces are described as planned. The release step updates this table before we submit, and anything that did not land is named as cut under [Limitations](#limitations-of-milestone-4).
+**In progress** means another MS4 part is building it now (the real job steps, parts B and AD, and Jev). Those pieces are described as planned. The job queue, the worker process, the job contract and the stub job routes are done (part F). The release step updates this table before we submit, and anything that did not land is named as cut under [Limitations](#limitations-of-milestone-4).
 
 | Requirement | Status | Where |
 |---|---|---|
 | Design document: UI mockups and user flows, solution architecture, technical architecture, data flow diagram, sequence diagram, API contract summary, code organization | Done. The job queue parts of it are marked in progress | [docs/design.md](docs/design.md) |
-| Frontend and API containerized with the MS2 and MS3 services, started with one command, no manual setup | Done: `scripts/app.sh up` builds and starts the API and the review app. The job queue (Redis and a worker) joins the same command when it lands (in progress) | [Run the app](#run-the-app), [Run the application](#run-the-application) |
+| Frontend and API containerized with the MS2 and MS3 services, started with one command, no manual setup | Done: `scripts/app.sh up` builds and starts the API, the review app, the job queue (Redis) and one worker. The worker takes jobs but only marks them `not_implemented` until the real job steps land (in progress) | [Run the app](#run-the-app), [Run the application](#run-the-application) |
 | Documented local URLs | Done: the app at <http://localhost:3000>, the API's docs at <http://localhost:9000/docs> | [Run the app](#run-the-app) |
 | A screenshot or demo of the frontend calling the API | Done for the review flow: the Sources, Review and Export screens with a real API. Screenshots of the new job screens are added by part J | [Screenshots](#ms4-screenshots), [Application screenshots](#application-screenshots) |
 | Loading, error and empty states in the frontend | Done on the existing pages: "Loading the review queue…", "Could not load … Check that the API is running", "Nothing is waiting for review", "No values match these filters", "No runs available". The job pages get the same three states (in progress) | `containers/frontend/src/pages/`, `containers/frontend/src/components/LoadError.tsx` |
-| CI that builds, lints and tests on every push and pull request | Done: PR #44 is merged (`9e76444`). Every pull request and every push to `main` is linted, built and tested. A `milestone4` push trigger and a manual trigger are planned | [CI](#ci), [`tests.yml`](.github/workflows/tests.yml) |
-| Unit, integration and system tests, with their results reported | Done in PR #44 (5 API system tests over HTTP and 3 Playwright tests, on top of the MS3 unit and integration tests). Job tests are in progress | [Tests](#tests), [docs/testing.md](docs/testing.md) |
-| Coverage of at least 50% for the API and backend code, in CI | Done in PR #44: every Python part fails below 50% (measured 62% to 99%). The worker is added when it lands (in progress) | [docs/testing.md](docs/testing.md#what-each-parts-tests-cover) |
+| CI that builds, lints and tests on every push and pull request | Done: PR #44 is merged (`9e76444`). Every pull request, every push to `main` or `milestone4`, and every manual run is linted, built and tested. The worker has its own job, and the system test job also runs the worker image's three-stage smoke run | [CI](#ci), [`tests.yml`](.github/workflows/tests.yml) |
+| Unit, integration and system tests, with their results reported | Done in PR #44 (5 API system tests over HTTP and 3 Playwright tests, on top of the MS3 unit and integration tests). The worker has its own 104 tests and a check that runs all three stage tools in its image (done). Tests of the whole job flow are in progress | [Tests](#tests), [docs/testing.md](docs/testing.md) |
+| Coverage of at least 50% for the API and backend code, in CI | Done in PR #44, and the worker's in PR #47: every Python part fails below 50% (measured 62% to 99.7%; the worker 99.7%) | [docs/testing.md](docs/testing.md#what-each-parts-tests-cover) |
 | Test documentation: the tools, and how to run the tests by hand | Done | [docs/testing.md](docs/testing.md) |
 | README with the components, setup and usage | This section and the sections below it | |
 | Presentation, with every member able to explain every part | Outline written: seven slides, a presenter for each, and a table of likely questions | [docs/ms4-presentation.md](docs/ms4-presentation.md) |
@@ -51,9 +51,10 @@ The [Milestone 4 page](https://harvard-iacs.github.io/2026-AC215/milestone4/) as
 You need Docker with Compose 2.20.0 or newer, and Bash. Nothing else is installed on your computer, and no data has to be downloaded: the benchmark inputs and a 39-company sample run are in the repository. From the repository root:
 
 ```bash
-scripts/app.sh up      # build and start the API and the review app
-scripts/app.sh logs    # follow the logs
-scripts/app.sh down    # stop
+scripts/app.sh up         # build and start the API, the review app, Redis and a worker
+scripts/app.sh logs       # follow the logs
+scripts/app.sh workers 2  # run two workers
+scripts/app.sh down       # stop
 ```
 
 | What | Address |
@@ -63,20 +64,20 @@ scripts/app.sh down    # stop
 | API health check | <http://localhost:9000/api/health> |
 | The public MS3 deployment of the same app | <https://trustmerge-app-587577989771.us-central1.run.app> ([Try it](#try-it)) |
 
-- **First build.** The first `scripts/app.sh up` builds two images (the API and the review app), which [docs/testing.md](docs/testing.md#the-system-test) puts at a few minutes. The time measured on the final `main` is recorded by the clean-clone test in the release step. The worker image (in progress) is larger and will make the first build longer.
-- **Docker memory.** Reviewing and exporting need little. Matching peaks at about 8 GiB of memory, so give Docker Desktop **12 GB or more** to run the pipeline (`scripts/pipeline.sh run`) or, when it lands, jobs started from the app. Without enough memory, matching is killed and the job fails; review and export still work.
-- **Ports.** The app listens on 127.0.0.1 only, on the fixed ports 3000 and 9000, so only one copy runs at a time. The job queue part adds `TM_API_PORT` and `TM_WEB_PORT` so copies can run side by side (in progress).
+- **First build.** The first `scripts/app.sh up` builds three images (the API, the review app and the worker), which [docs/testing.md](docs/testing.md#the-system-test) puts at a few minutes. The worker image holds three Python environments, one each for ingestion, matching and fusion: it is 2.39 GB, and a cold build with no cache took 226 s on a 6-CPU machine ([worker README](containers/worker/README.md#the-image-size-and-build-time)). The time measured on the final `main` is recorded by the clean-clone test in the release step.
+- **Docker memory.** Reviewing and exporting need little. Matching peaks at about 8 GiB of memory, so give Docker Desktop **12 GB or more** to run the pipeline (`scripts/pipeline.sh run`) or, when the real job steps land, jobs started from the app. Without enough memory, matching is killed and the job fails; review and export still work.
+- **Ports.** The app listens on 127.0.0.1 only, on ports 3000 and 9000 by default. To run a second copy next to the first, give it its own project name and ports, e.g. `COMPOSE_PROJECT_NAME=tm-two TM_API_PORT=9101 TM_WEB_PORT=3101 scripts/app.sh up` (0 picks a free port). The image names are the same in every project, so a build in another worktree retags them ([worker README](containers/worker/README.md#run-it)). Redis has no host port.
 
 ### Start a run from the app (in progress)
 
-MS4 phase B. Today the Sources page previews an uploaded CSV and suggests its column mapping, but starts nothing. The job flow adds a queue so the app can run ingestion, matching and fusion on an upload, or on one typed-in company, and open the new run for review. Its design is in [docs/design.md](docs/design.md) (the [job queue](docs/design.md#what-the-job-queue-adds), the [job sequence](docs/design.md#upload-a-csv-follow-the-job-review-the-run-in-progress) and the [job endpoints](docs/design.md#job-endpoints-in-progress)). In short:
+MS4 phases B and AD. Today the Sources page previews an uploaded CSV and suggests its column mapping, but starts nothing. The queue, the worker process and the job routes exist, but the job routes answer 501 `not_implemented` (503 `jobs_disabled` when jobs are off) and the worker marks every job it takes as failed with the same code. The job flow adds a queue so the app can run ingestion, matching and fusion on an upload, or on one typed-in company, and open the new run for review. Its design is in [docs/design.md](docs/design.md) (the [job queue](docs/design.md#what-the-job-queue-adds), the [job sequence](docs/design.md#upload-a-csv-follow-the-job-review-the-run-in-progress) and the [job endpoints](docs/design.md#job-endpoints-in-progress)). In short:
 
 - A **Redis** container keeps the job records and the queues. A **worker** container takes jobs from it with RQ (Redis Queue) and runs the three stages as separate commands.
 - An upload of up to 25 MB, 20,000 rows and 50 columns is split into chunks of 2,000 rows. Each chunk is matched as its own job. A final step merges the matches and runs fusion once. The finished run lands in `data/app_runs/`, which the API reads next to `data/runs/`.
 - The API setting `TM_JOBS_ENABLED` is off by default. Only the local Compose app turns it on, so the deployed Cloud Run API keeps jobs off.
 - A new run is named `upload-<date>-<time>-<first 8 characters of the job ID>`, so the app labels it like the runs from the Vertex AI upload pipeline.
 
-**Scale the workers** (in progress; the commands arrive with the worker, and `scripts/app.sh up` starts one worker by default):
+**Scale the workers** (`scripts/app.sh up` starts one worker by default; the commands below work today, and the jobs the workers take are stubs until part B):
 
 ```bash
 scripts/app.sh workers 2                                       # two workers
@@ -93,11 +94,11 @@ scripts/check.sh api frontend    # only these parts
 scripts/check.sh e2e             # system tests: start the app, call the API over HTTP, drive it in Chromium
 ```
 
-There are 601 pytest tests and 165 Vitest tests from MS3 and earlier, plus 5 API system tests (pytest over HTTP, the course tutorial's pattern) and 3 browser tests (Playwright). Every Python part fails under 50% line coverage. The tools, what each part's tests cover, the coverage per part and a manual click-through script are in [docs/testing.md](docs/testing.md). Two more checks cover the job worker: `worker` (its unit tests) and `worker-image` (ingestion, matching and fusion run in the worker image). Details of what MS4 adds: [Test suite: MS3 and MS4](#test-suite-ms3-and-ms4).
+There are 601 pytest tests and 165 Vitest tests from MS3 and earlier, plus 5 API system tests (pytest over HTTP, the course tutorial's pattern) and 3 browser tests (Playwright). Every Python part fails under 50% line coverage. The tools, what each part's tests cover, the coverage per part and a manual click-through script are in [docs/testing.md](docs/testing.md). Two more checks cover the job worker: `worker` (its 104 unit tests, with a real Redis) and `worker-image` (ingestion, matching and fusion run in the worker image). Details of what MS4 adds: [Test suite: MS3 and MS4](#test-suite-ms3-and-ms4).
 
 ### CI
 
-The [Tests workflow](.github/workflows/tests.yml) runs `scripts/check.sh` for each part and the system test on every pull request and on every push to `main`. The repository is private, so its runs are at <https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/tests.yml> for team members. Each run's summary page shows the tests passed, failed and skipped, and the line coverage. The JUnit and coverage reports are uploaded as artifacts. A `milestone4` push trigger and a manual trigger are planned, so the submitted commit has a run of its own. [docs/testing.md](docs/testing.md#how-ci-reports-results) explains how to read the results.
+The [Tests workflow](.github/workflows/tests.yml) runs `scripts/check.sh` for each part and the system test on every pull request, on every push to `main` or `milestone4`, and when someone starts it by hand (Actions, Run workflow). The repository is private, so its runs are at <https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/tests.yml> for team members. Each run's summary page shows the tests passed, failed and skipped, and the line coverage. The JUnit and coverage reports are uploaded as artifacts. The `milestone4` and manual triggers give the submitted commit a run of its own. [docs/testing.md](docs/testing.md#how-ci-reports-results) explains how to read the results.
 
 ### MS4 screenshots
 
@@ -114,7 +115,7 @@ The screenshots of the new job screens need a running job flow, so part J adds t
 
 ### Limitations of Milestone 4
 
-- **The job queue, the worker, chunked uploads and Jev are in progress.** Today the app reviews and exports runs that the pipeline already wrote, and previews a CSV without running it. The final README names any piece that did not land.
+- **The real job steps, chunked uploads and Jev are in progress.** The job queue, the worker process, the job contract and the stub job routes are done (part F). Today the app reviews and exports runs that the pipeline already wrote, and previews a CSV without running it. The final README names any piece that did not land.
 - **Upload limits (planned).** 25 MB, 20,000 rows and 50 columns per upload. Each chunk trains its own Splink model for its upload pairs, so scores from different chunks come from different models. The throughput demo will count how many links differ between a one-chunk and a six-chunk run of the same file.
 - **Memory.** Matching peaks at about 8 GiB per process, so a laptop runs one worker.
 - **No link corrections.** A reviewer can accept, edit or mark a value unresolved. Splitting or moving matched records is not part of MS4.
@@ -299,7 +300,7 @@ flowchart LR
     api <-- "append, read" --> reviews
 ```
 
-`scripts/app.sh up` starts the web server and the API with Docker Compose (services `frontend` and `api`) and publishes them only on 127.0.0.1, at ports 3000 and 9000, because the API has no authentication ([Run the application](#run-the-application)). nginx serves the built React app and forwards its `/api/` calls to the API. The API never changes a run, by design rather than through a read-only mount (Compose mounts `data/` writable). It computes each value's confidence from source agreement, or takes a candidate `score` column when a run has one, and appends each reviewer decision to `data/reviews/<run_id>.jsonl`. Exports apply those decisions without rewriting the run; the decision-log download is the raw log, including superseded and stale decisions. The API also serves `p1_sample`, a 39-company sample run built into its image, so the app works from a clean clone. On Cloud Run the same image forwards `/api/` to the deployed API ([The review app](#the-review-app)). Uploading a CSV on the Sources screen only previews its columns and a suggested mapping; it does not start ingestion. The run-folder contract and the scoring rules are in the [API README](containers/api/README.md).
+`scripts/app.sh up` starts the web server and the API with Docker Compose (services `frontend` and `api`), plus the job queue and a worker (services `redis` and `worker`, which this diagram leaves out because no real job runs yet), and publishes the web server and the API only on 127.0.0.1, at ports 3000 and 9000 by default, because the API has no authentication ([Run the application](#run-the-application)). nginx serves the built React app and forwards its `/api/` calls to the API. The API never changes a run, by design rather than through a read-only mount (Compose mounts `data/` writable). It computes each value's confidence from source agreement, or takes a candidate `score` column when a run has one, and appends each reviewer decision to `data/reviews/<run_id>.jsonl`. Exports apply those decisions without rewriting the run; the decision-log download is the raw log, including superseded and stale decisions. The API also serves `p1_sample`, a 39-company sample run built into its image, so the app works from a clean clone. On Cloud Run the same image forwards `/api/` to the deployed API ([The review app](#the-review-app)). Uploading a CSV on the Sources screen only previews its columns and a suggested mapping; it does not start ingestion. The run-folder contract and the scoring rules are in the [API README](containers/api/README.md).
 
 ## Application screenshots
 
@@ -330,9 +331,10 @@ To refresh the screenshots, follow the [local API instructions](containers/api/R
 Requires Docker with Compose 2.20.0 or newer (the optional dependency in `docker-compose.yml` uses `required`, [added in 2.20.0](https://docs.docker.com/reference/compose-file/services/#long-syntax-1); tested with v5.0.2) and Bash. The project's commands are Bash scripts in [scripts/](scripts/); they need only Docker, plus Git for the pipeline and uv for `scripts/data.sh`. Run them from the repository root, or by their path from any folder. `-h` shows a script's commands:
 
 ```bash
-scripts/app.sh up      # build and start the API on :9000 and the review app on :3000
-scripts/app.sh logs    # follow logs
-scripts/app.sh down    # stop
+scripts/app.sh up         # build and start the API on :9000, the review app on :3000, Redis and a worker
+scripts/app.sh logs       # follow logs
+scripts/app.sh workers 2  # run two workers (each matching run needs about 8 GiB)
+scripts/app.sh down       # stop
 ```
 
 Open http://localhost:3000 for the app and http://localhost:9000/docs for the API. A 39-entity sample of the MaDI-Bench P1 output ships with the API, so the app works from a clean clone. `scripts/app.sh up` starts the API, the frontend, the job queue (Redis) and one worker; `scripts/pipeline.sh run` runs the pipeline first ([Run the whole pipeline](#run-the-whole-pipeline)). The MS4 summary of how to run, scale and test the app is in [Milestone 4 deliverables](#run-the-app).
@@ -1052,7 +1054,7 @@ CI ([Tests workflow](.github/workflows/tests.yml)) runs every part, `e2e` includ
 | | What | Tests |
 |---|---|---|
 | **MS3** (existing) | Unit and integration tests in every part, run in CI on each PR: ingestion (normalization, schema mapping, versioning), matching (Splink training, borrowed and saved models, links and clusters), fusion (rules, confidence model, prediction service, output formats), evaluation (grading against the gold), ml-workflow (pipelines compile), API (every route on the sample run, Ruff, coverage), frontend (Vitest unit and component tests, type check, build). CI: `tests.yml` on every PR and push to `main`, `dev-shells.yml` on ARM when the container setup changes | 601 pytest (+3 that need a full MaDI-Bench clone), 165 Vitest |
-| **MS4** (added) | Ruff lint and format checks in all Python parts, not only the API; a 50% coverage floor in every Python part (measured 62–99%); ESLint for the frontend; system tests on the app as Compose runs it, with their own CI job: pytest over HTTP to the API (the Lecture 21 tutorial's pattern: health, runs, review queue, a decision, the export) and Playwright in the browser (health through `/api/`, accepting a value, downloading the CSV with provenance); test counts and coverage on each CI run's summary page, with the JUnit and coverage reports uploaded; test documentation in [docs/testing.md](docs/testing.md) | 5 API system tests (pytest), 3 Playwright system tests |
+| **MS4** (added) | Ruff lint and format checks in all Python parts, not only the API; a 50% coverage floor in every Python part (measured 62–99.7%); ESLint for the frontend; system tests on the app as Compose runs it, with their own CI job: pytest over HTTP to the API (the Lecture 21 tutorial's pattern: health, runs, review queue, a decision, the export) and Playwright in the browser (health through `/api/`, accepting a value, downloading the CSV with provenance); test counts and coverage on each CI run's summary page, with the JUnit and coverage reports uploaded; test documentation in [docs/testing.md](docs/testing.md) | 5 API system tests (pytest), 3 Playwright system tests; 104 worker tests |
 
 Details per part, the coverage numbers and a manual test script are in [docs/testing.md](docs/testing.md).
 
@@ -1060,7 +1062,8 @@ The other scripts:
 
 | Script | Purpose |
 |---|---|
-| `scripts/app.sh up` / `logs` / `down` | Start, follow, or stop the API and the review app ([Run the application](#run-the-application)) |
+| `scripts/app.sh up` / `logs` / `down` | Start, follow, or stop the API, the review app, Redis and a worker; `up --no-build` starts the images that are already built ([Run the application](#run-the-application)) |
+| `scripts/app.sh workers N` | Run N workers; each matching run needs about 8 GiB of memory ([worker README](containers/worker/README.md#run-it)) |
 | `scripts/pipeline.sh run` | Run ingestion, matching, and fusion sequentially with matching's clusters, then start the API and app; record DVC outputs separately |
 | `scripts/pipeline.sh ingest` / `match` | Rebuild one stage's image and rewrite `data/normalized` or `data/matching` |
 | `scripts/pipeline.sh fusion [options]` | Run fusion alone with gold clusters by default into `data/runs/`; pass options after the command, e.g. `scripts/pipeline.sh fusion --method naive --split validation --clusters gold` (see the [fusion README](containers/fusion/README.md)) |
