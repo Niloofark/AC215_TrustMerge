@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api, readScores, type SourcePreview } from "../api/client";
+import { jobsApi } from "../api/jobs";
+import { JobEntryPoints, JobsList } from "../components/JobsList";
 import { LoadError } from "../components/LoadError";
 import { SourceUpload } from "../components/SourceUpload";
 import { columnsForSource } from "../data/sourceCatalog";
@@ -20,9 +22,11 @@ export function SourcesPage() {
   const [params, setParams] = useSearchParams();
   const [selectedSource, setSelectedSource] = useState<string>();
   const [preview, setPreview] = useState<SourcePreview>();
+  const [previewFile, setPreviewFile] = useState<File>();
   const threshold = parseThreshold(params.get("threshold"));
   const runs = useApi(api.runs, []);
   const schema = useApi(api.schema, []);
+  const capabilities = useApi(jobsApi.capabilities, []);
   const titleOf = (name: string) =>
     name === "id" ? "Company ID" : schema.data?.find((attribute) => attribute.name === name)?.title ?? name;
 
@@ -61,10 +65,12 @@ export function SourcesPage() {
   const scores = readScores(run?.scores ?? null);
   const knownSources = sources.filter((source) => columnsForSource(source));
 
-  function receivePreview(value: SourcePreview) {
+  function receivePreview(value: SourcePreview, file: File) {
     setPreview(value);
+    setPreviewFile(file);
     setSelectedSource("preview");
   }
+  const jobsAvailable = capabilities.data?.jobs_available === true;
 
   return (
     <section className="sources panel" aria-labelledby="sources-title">
@@ -137,6 +143,13 @@ export function SourcesPage() {
             </ul>
             {run && sources.length === 0 && <p className="hint">This run has no loaded sources.</p>}
             <SourceUpload onPreview={receivePreview} />
+            <JobEntryPoints
+              capabilities={capabilities.data}
+              loading={capabilities.loading}
+              failed={!!capabilities.error}
+              file={selectedIsPreview ? previewFile : undefined}
+              preview={selectedIsPreview ? preview : undefined}
+            />
           </div>
 
           <section className="mapping-column" aria-labelledby="mapping-title">
@@ -207,6 +220,8 @@ export function SourcesPage() {
           </ul>
           {knownSources.length !== sources.length && <p className="hint">Coverage includes the {knownSources.length} sources with a known mapping.</p>}
         </section>
+
+        {jobsAvailable && <JobsList />}
 
         {run && (
           <Link className="button primary block" to={runPagePath(run.run_id, "review", threshold)}>
