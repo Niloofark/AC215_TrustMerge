@@ -25,6 +25,7 @@ only the part you change, inside the container, with the code and data live-moun
 | `python cli.py score` | 4: train Splink, score the candidates | `pairs.csv`, `models/`, `score.json` | each pair's category weights; true pairs scored at or above `--cutoff` |
 | `python cli.py cluster` | 5-7: one-to-one links, clusters | `membership.csv`, `metrics.json`, `manifest.json` | links per pair; true pairs in the same cluster, and labelled non-matches that are |
 | `python cli.py` or `python cli.py all` | 1-7 | everything | all of the above |
+| `python cli.py merge` | 5-7 on the chunks of one upload (see "Merging the chunks of one upload") | `membership.csv`, `pairs.csv`, `metrics.json`, `merge.json`, `manifest.json` | links per pair; true pairs in the same cluster, if labels are given |
 
 ```bash
 containers/matching/docker-shell.sh      # build the image, open a shell in the container
@@ -47,7 +48,7 @@ Options (each has a default that works inside the container):
 
 | Option | Default | What it is |
 |---|---|---|
-| Stage (first argument) | `all` | `block`, `score`, `cluster` or `all` |
+| Stage (first argument) | `all` | `block`, `score`, `cluster`, `merge` or `all` |
 | `--normalized-dir` | `/data/normalized` | Folder of normalized CSVs; each one is a source |
 | `--schema` | `/data/raw/madi/use cases/companies/base/input/schemamatching/target_schema.json` | Gives each column's type |
 | `--cutoff` | `0.001` | Keep (`score`) and link (`cluster`) pairs whose match probability is at or above this. `cluster` can use a higher cutoff than `score` did, not a lower one: rerun `score` for that |
@@ -56,6 +57,9 @@ Options (each has a default that works inside the container):
 | `--borrowed-cutoff` | `0.5` | `cluster`: link pairs scored with a borrowed model (see below) at or above this, never below `--cutoff` |
 | `--labels-dir` | `/data/raw/madi/use cases/companies/base/input/entitymatching` | MaDI's labelled pairs; only the `*_val.csv` files are read, for the printed checks |
 | `--out-dir` | `/data/matching` | Where the outputs go, and where each stage reads the previous stage's |
+| `--chunk-dirs` | none | `merge`: the chunks' folders, each with `normalized/` and `matching/` (what `all` wrote for the chunk) |
+| `--added-source` | none | `merge`: the source the chunks split, as its CSV name without `.csv` |
+| `--jev-cutoff` | `0.5` | `merge`: link Jev's pairs (`jev_pairs.csv` in the chunks) at or above this. Provisional: not yet chosen on validation labels |
 
 ## Steps
 
@@ -160,6 +164,56 @@ instead of 8, because the two DBpedia pairs, each about 8 GiB at its peak, run s
 pipelines run the Matching step with `--workers 0` on 16 CPUs and 32 GB. Compose keeps the default, so Docker
 Desktop's 12 GB is still enough.
 
+## Merging the chunks of one upload
+
+The app matches a big upload in chunks. Each chunk is one run of `cli.py all` on the benchmark sources plus some of the
+upload's records. `merge` turns the chunks' runs into one result, as if matching had seen the whole upload.
+
+Joining the chunks' `membership.csv` files would not work. Cluster IDs differ from chunk to chunk, and two chunks can link
+different upload records to the same benchmark record. Each chunk is right on its own, but together a cluster would hold
+two records of one source. So `merge` pools the chunks' links and runs steps 5 to 7 on them once:
+
+```bash
+python cli.py merge --chunk-dirs chunks/000 chunks/001 --normalized-dir normalized --added-source upload --out-dir matching
+```
+
+`--normalized-dir` is the whole upload's normalized folder (the benchmark sources and all of the upload).
+
+1. **Checks.** Each one that fails stops the run with a message and exit code 2:
+   - each chunk's `score.json` has the sha256 of the same benchmark sources and schema as `--normalized-dir`;
+   - no upload record is in two chunks, and the chunks together hold exactly the records of `<added-source>.csv`;
+   - every chunk has the same set of benchmark pairs (their scores may differ by 1e-6, the last digit of a rounded
+     score; `merge.json` counts the pairs that differ by more);
+   - either every chunk has a `jev_pairs.csv` or none does, and every pair names records of the sources in order;
+   - `--cutoff` is not below the cutoff a chunk was scored at.
+2. **Links.** The benchmark pairs come from the first chunk by folder name. The pairs with the upload come from every
+   chunk, each with its chunk's mode (`trained` or `borrowed`) and cutoff (`--cutoff`; a borrowed pair at least
+   `--borrowed-cutoff`). A chunk that skipped a pair adds no links for it. Chunks are read in folder-name order, so the
+   order of `--chunk-dirs` changes nothing.
+3. **Steps 5 to 7, with the same functions as `all`.** Each link is cut at its own chunk's cutoff. Then `one_to_one` runs
+   per pair of sources on all the chunks' links together, strongest first, ties by record ID. So two chunks that link
+   different upload records to one benchmark record are settled like any other conflict. Then
+   `keep_one_record_per_source` adds the trained links, then the borrowed ones, then Jev's, and `build_clusters`
+   numbers the clusters over all the records.
+
+A merge of one chunk writes the same `membership.csv` and `pairs.csv` as `all` did (`tests/test_merge.py` compares the
+bytes). One gap remains: each chunk trains its own model for the upload's pairs, so scores from different chunks are not
+on one scale.
+
+**Jev.** With a `jev_pairs.csv` in every chunk (`record_id_l, record_id_r, match_probability`), its pairs go through
+`one_to_one` per pair of sources at `--jev-cutoff`, and `keep_one_record_per_source` adds them after every Splink link, so
+a Jev link never displaces a Splink one. `pairs.csv` keeps Splink's probabilities. `jev_pairs.csv` is the union of the
+chunks' files.
+
+| File | Contents |
+|---|---|
+| `membership.csv` | As in `all`: every record once, with its cluster. |
+| `pairs.csv` | The union of the chunks' Splink pairs (benchmark pairs once), with Splink's probability, also in a Jev run. |
+| `jev_pairs.csv` | Jev runs only: the union of the chunks' Jev pairs. |
+| `metrics.json` | Per pair of sources: `mode` (what the chunks that scored it agree on, else `mixed`; `skipped` if none did), `borrowed_from`, `cutoff` and `prior` (`mixed` when the chunks differ), `training_pairs` (added up pass by pass), `links_after_one_to_one`, the links dropped in step 6, and a `chunks` list with each chunk's own values. A Jev run adds a `jev` block to each pair with the upload. Plus `validation_checks`, as in `all`. |
+| `merge.json` | `chunks`; `links_dropped_one_to_one_cross_chunk` (links a chunk's own one-to-one kept that the merge dropped); `links_dropped_one_per_source_cross_chunk` (links the merge dropped in step 6 that a chunk kept in its clusters); `benchmark_pairs_differing` (benchmark pairs whose scores differ between chunks by more than 1e-6). |
+| `manifest.json` | As in `all`, with the sha256 of the files read from every chunk. |
+
 ## Why categories are measured
 
 Splink's EM learns each column's m values from how it varies alongside the other columns. Forbes and FullContact
@@ -261,6 +315,14 @@ the key follows the inputs and not the cutoff, `--wandb` logs only the models tr
 `--model-store`, and neither a W&B failure nor a read-only store stops matching. `tests/test_workers.py` checks that `--workers 0`
 writes the same files and models as one pair at a time, also when Splink refuses a pair in a worker (it borrows, as
 before), that only pairs without a saved model go to the workers, and that the workers' log lines reach `run.log`.
+`tests/test_merge.py` checks `merge`. One chunk merged writes the same `membership.csv` and `pairs.csv` as `all` (a real
+run, compared byte for byte). The other tests use small hand-built chunks (`tests/fixtures/merge/`) whose `membership.csv`
+comes from the real `cluster` stage: two chunks that link one record keep the stronger link, and on a tie the smaller
+record IDs (the loser takes its next best link); reversing the chunk order changes no file; no cluster holds two records
+of one source; each chunk's own cutoff applies to its links; a pair's mode is `mixed` only when the chunks that scored it
+disagree; benchmark scores that differ in the last digit pass and bigger differences are counted; Jev links come after
+Splink links and `pairs.csv` keeps Splink's probabilities; and each failed check (other benchmark data, overlapping or
+missing upload records, Jev in only some chunks, an unknown record) exits 2.
 CI runs
 all of them as the `Matching (pytest)` job.
 
