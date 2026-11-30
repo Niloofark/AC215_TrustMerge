@@ -61,7 +61,12 @@ def _order(source: str, priority: Sequence[str]) -> int:
 
 def _candidates(rows: pd.DataFrame) -> list[Candidate]:
     return [
-        Candidate(value=str(r.value), source=r.source, record_id=str(r.record_id), weak=bool(r.weak))
+        Candidate(
+            value=str(r.value),
+            source=r.source,
+            record_id=str(r.record_id),
+            weak=bool(getattr(r, "weak", False)),
+        )
         for r in rows.itertuples()
     ]
 
