@@ -1,0 +1,8 @@
+{
+  "model": "typesafe/jev-1.13-20260917",
+  "answers": {
+    "founded": {"choice": "a", "probabilities": {"a": 0.93, "b": 0.07}, "confidence": 0.86},
+    "name": {"noul": 0.97}
+  },
+  "usage": {"input_tokens": 412, "output_tokens": 18, "cost": 0.0000173}
+}
