@@ -170,6 +170,17 @@ class TestEnqueueFailureAndReplay:
         assert post_batch(jobs_client).status_code == 200
         assert queued(redis) == []  # `enqueued_at` is set, so the reconcile loop owns it from here
 
+    def test_a_replay_marks_an_existing_rq_job_as_enqueued(self, jobs_client, redis):
+        job_id = post_batch(jobs_client).json()["job_id"]
+        redis.hdel(f"tm:job:{job_id}", "enqueued_at")
+        assert queued(redis) == [f"{job_id}-prepare"]
+
+        replay = post_batch(jobs_client)
+
+        assert replay.status_code == 200
+        assert "enqueued_at" in hash_of(redis, job_id)
+        assert queued(redis) == [f"{job_id}-prepare"]
+
 
 class TestDurability:
     def test_a_job_survives_a_redis_restart_on_the_same_append_only_file(

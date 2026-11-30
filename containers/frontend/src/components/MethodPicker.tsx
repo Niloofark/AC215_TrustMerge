@@ -102,7 +102,7 @@ function Group<M extends string>({
 export function JevNotice({ maxRows }: { maxRows?: number }) {
   return (
     <p className="notice notice-warn jev-notice" role="note">
-      Jev sends company records to OpenRouter, a service outside this app, and each run costs money (the cap is $1 a run).
+      Jev sends company records to OpenRouter, a service outside this app, and each run has a spending cap.
       Use it only with data you may share.{maxRows ? ` A job that uses Jev takes up to ${formatCount(maxRows)} rows.` : ""}
     </p>
   );

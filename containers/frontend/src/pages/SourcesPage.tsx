@@ -70,7 +70,7 @@ export function SourcesPage() {
     setPreviewFile(file);
     setSelectedSource("preview");
   }
-  const jobsAvailable = capabilities.data?.jobs_available === true;
+  const jobsVisible = capabilities.data?.jobs_enabled === true && capabilities.data.queue_reachable;
 
   return (
     <section className="sources panel" aria-labelledby="sources-title">
@@ -221,7 +221,7 @@ export function SourcesPage() {
           {knownSources.length !== sources.length && <p className="hint">Coverage includes the {knownSources.length} sources with a known mapping.</p>}
         </section>
 
-        {jobsAvailable && <JobsList />}
+        {jobsVisible && <JobsList />}
 
         {run && (
           <Link className="button primary block" to={runPagePath(run.run_id, "review", threshold)}>

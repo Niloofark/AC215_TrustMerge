@@ -34,6 +34,30 @@ end
 return 0
 """
 
+# One failed parent gets one retry child even when callers use different idempotency keys.
+CREATE_RETRY_LUA = """
+if redis.call('EXISTS', KEYS[1]) == 1 then
+    return ''
+end
+local winner = redis.call('GET', KEYS[4])
+if winner then
+    return winner
+end
+redis.call('SET', KEYS[4], ARGV[4])
+redis.call('SET', KEYS[1], cjson.encode({hash=ARGV[1], job_id=ARGV[4]}), 'EX', ARGV[2])
+redis.call('HSET', KEYS[2], unpack(ARGV, 5))
+redis.call('ZADD', KEYS[3], ARGV[3], ARGV[4])
+return ARGV[4]
+"""
+
+DISCARD_RETRY_LUA = """
+redis.call('DEL', KEYS[1], KEYS[2], KEYS[3])
+redis.call('ZREM', KEYS[4], ARGV[1])
+if redis.call('GET', KEYS[5]) == ARGV[1] then
+    redis.call('DEL', KEYS[5])
+end
+"""
+
 
 def job_key(job_id: str) -> str:
     return f"tm:job:{job_id}"
@@ -45,6 +69,10 @@ def chunks_key(job_id: str) -> str:
 
 def idem_key(key: str) -> str:
     return f"tm:idem:{key}"
+
+
+def retry_key(job_id: str) -> str:
+    return f"tm:job:{job_id}:retry"
 
 
 def _text(value: bytes | str) -> str:
@@ -76,7 +104,7 @@ def chunk_progress(record: dict[str, str], chunks: dict[str, str]) -> ChunkProgr
 def to_status(record: dict[str, str], chunks: dict[str, str]) -> JobStatus:
     """The API's view of a job from its Redis hash and chunk hash (all strings)."""
     error = None
-    if record.get("error_code"):
+    if record.get("state") == "failed" and record.get("error_code"):
         error = JobError(code=record["error_code"], message=(record.get("error_message") or "")[:500])
     return JobStatus(
         job_id=record["job_id"],
@@ -92,7 +120,7 @@ def to_status(record: dict[str, str], chunks: dict[str, str]) -> JobStatus:
         created_at=record["created_at"],
         started_at=record.get("started_at"),
         finished_at=record.get("finished_at"),
-        run_id=record.get("run_id"),
+        run_id=record.get("run_id") if record.get("state") == "succeeded" else None,
         retry_of=record.get("retry_of"),
         error=error,
     )
@@ -102,6 +130,8 @@ class JobStore:
     def __init__(self, redis: Redis):
         self.redis = redis
         self._create = redis.register_script(CREATE_LUA)
+        self._create_retry = redis.register_script(CREATE_RETRY_LUA)
+        self._discard_retry = redis.register_script(DISCARD_RETRY_LUA)
 
     def lookup_idempotency(self, key: str) -> IdempotencyEntry | None:
         raw = self.redis.get(idem_key(key))
@@ -125,8 +155,26 @@ class JobStore:
         )
         return created == 1
 
-    def discard(self, key: str, job_id: str) -> None:
+    def create_retry(
+        self, key: str, request_hash: str, parent_id: str, record: dict[str, str], score: float
+    ) -> str | None:
+        """Return the parent's retry child, or None when the idempotency key already exists."""
+        job_id = record["job_id"]
+        fields = [item for pair in record.items() for item in pair]
+        winner = self._create_retry(
+            keys=[idem_key(key), job_key(job_id), JOBS_KEY, retry_key(parent_id)],
+            args=[request_hash, IDEMPOTENCY_TTL_S, score, job_id, *fields],
+        )
+        return _text(winner) if winner else None
+
+    def discard(self, key: str, job_id: str, retry_of: str | None = None) -> None:
         """Remove what `create` made, in one step so a replay never sees a key without its job."""
+        if retry_of:
+            self._discard_retry(
+                keys=[idem_key(key), job_key(job_id), chunks_key(job_id), JOBS_KEY, retry_key(retry_of)],
+                args=[job_id],
+            )
+            return
         pipe = self.redis.pipeline(transaction=True)
         pipe.delete(idem_key(key), job_key(job_id), chunks_key(job_id))
         pipe.zrem(JOBS_KEY, job_id)

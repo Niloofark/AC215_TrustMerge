@@ -34,6 +34,7 @@ from .models import (
     ErrorResponse,
     FieldError,
     FusionMethods,
+    InputKind,
     JobPage,
     JobSpec,
     JobState,
@@ -220,7 +221,9 @@ class JobService:
         # Only a job still queued, whose first request enqueued nothing, gets its `prepare` queued now.
         pending = "enqueued_at" not in record and record.get("state") == "queued"
         if pending and job_folder(self.settings.jobs_dir, entry.job_id).is_dir():
-            if not prepare_in_rq(store.redis, entry.job_id):
+            if prepare_in_rq(store.redis, entry.job_id):
+                store.mark_enqueued(entry.job_id, _utc(datetime.now(UTC)))
+            else:
                 self.enqueue(store, entry.job_id)
         return _status_response(store.status(entry.job_id), 200)
 
@@ -262,8 +265,18 @@ class JobService:
         for field in ("filename", "retry_of"):
             if spec[field]:
                 record[field] = spec[field]
-        if not store.create(key, request_hash, record, now.timestamp()):
-            # Another request with this key won the race: answer it as a repeat.
+        retry_of = spec.get("retry_of")
+        winner = (
+            store.create_retry(key, request_hash, retry_of, record, now.timestamp())
+            if retry_of
+            else job_id
+            if store.create(key, request_hash, record, now.timestamp())
+            else None
+        )
+        if winner != job_id:
+            if winner is not None:
+                return _status_response(store.status(winner), 200)
+            # Another request with this idempotency key won the race: answer it as a repeat.
             repeat = self.existing(store, key, request_hash)
             if repeat is None:
                 raise JobRefusal(
@@ -274,7 +287,7 @@ class JobService:
             write_job_folder(self.settings.jobs_dir, job_id, spec, csv_bytes)
         except BaseException:
             try:
-                store.discard(key, job_id)
+                store.discard(key, job_id, retry_of)
             except RedisError:
                 logger.exception("could not remove job %s after its folder failed", job_id)
             raise
@@ -485,7 +498,7 @@ def build_jobs_router(settings: Settings) -> APIRouter:
 
 
 def _spec_json(
-    spec: JobSpec, *, input_kind: str, filename: str | None, n_rows: int, n_columns: int
+    spec: JobSpec, *, input_kind: InputKind, filename: str | None, n_rows: int, n_columns: int
 ) -> dict[str, Any]:
     """The `spec.json` content (shared_formats/job_spec.schema.json) without `job_id` and `created_at`."""
     return {

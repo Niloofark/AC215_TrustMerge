@@ -31,9 +31,9 @@ function caps(override: Partial<Capabilities> = {}): Capabilities {
     ...override,
   };
 }
-const off = (reason: string) => {
+const off = (reason: string, override: Partial<Capabilities> = {}) => {
   const method = { available: false, reason };
-  return caps({ jobs_available: false, matching: { splink: method, jev: method }, fusion: { tuned: method, calibrated: method, jev: method } });
+  return caps({ jobs_available: false, matching: { splink: method, jev: method }, fusion: { tuned: method, calibrated: method, jev: method }, ...override });
 };
 
 type State = { data?: unknown; loading?: boolean; error?: string };
@@ -70,13 +70,19 @@ describe("SourcesPage with jobs available", () => {
 
 describe("SourcesPage with jobs not available", () => {
   it.each([
-    ["jobs are turned off", off("Background jobs are turned off on this server."), "Background jobs are turned off on this server."],
-    ["no worker runs", off("No worker is running."), "No worker is running."],
-    ["the queue is down", off("The job queue is not reachable."), "The job queue is not reachable."],
-  ])("shows no job entry point, only the reason, when %s", (_name, capabilities, reason) => {
+    ["jobs are turned off", off("Background jobs are turned off on this server.", { jobs_enabled: false }), "Background jobs are turned off on this server."],
+    ["the queue is down", off("The job queue is not reachable.", { queue_reachable: false }), "The job queue is not reachable."],
+  ])("shows no job entry point or history, only the reason, when %s", (_name, capabilities, reason) => {
     const html = render({ data: capabilities });
     expect(html).toContain(`${REASON} ${reason}`);
     for (const text of [...JOB_ENTRY, "Run the pipeline with this file", "A CSV file", "Recent jobs"]) expect(html).not.toContain(text);
+    expect(html).not.toContain('href="/jobs/new');
+  });
+
+  it("keeps Recent jobs visible but hides start buttons when no worker runs", () => {
+    const html = render({ data: off("No worker is running.", { workers: 0 }) });
+    expect(html).toContain("RECENT JOBS LIST");
+    expect(html).toContain(`${REASON} No worker is running.`);
     expect(html).not.toContain('href="/jobs/new');
   });
 

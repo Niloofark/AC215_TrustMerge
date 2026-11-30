@@ -4,7 +4,7 @@ import type { SourcePreview } from "../api/client";
 import { jobsApi, type Capabilities, type Job, type JobPage, type JobState } from "../api/jobs";
 import { formatCount, formatDateTime } from "../utils/format";
 import { useApi } from "../utils/hooks";
-import { chunkText, isFinal, jobPath, newJobPath, unavailableReason } from "../utils/jobs";
+import { chunkText, isFinal, jobPath, newJobPath, rememberPendingFile, unavailableReason } from "../utils/jobs";
 import { LoadError } from "./LoadError";
 import { Pager } from "./Pager";
 
@@ -45,7 +45,7 @@ export function JobEntryPoints({
       <p className="hint">Add a CSV file or one company to the benchmark sources. The result opens as a new run.</p>
       <div className="actions">
         {file && preview ? (
-          <Link className="button primary" to={newJobPath("file")} state={{ file, preview }}>
+          <Link className="button primary" to={newJobPath("file")} onClick={() => rememberPendingFile(file, preview)}>
             Run the pipeline with this file
           </Link>
         ) : (

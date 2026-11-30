@@ -19,6 +19,19 @@ import {
 export const jobPath = (jobId: string) => `/jobs/${encodeURIComponent(jobId)}`;
 export const newJobPath = (kind: "file" | "company" = "file") => (kind === "company" ? "/jobs/new?kind=company" : "/jobs/new");
 
+type PendingFile = { file: File; preview: SourcePreview };
+let pendingFile: PendingFile | undefined;
+
+export function rememberPendingFile(file: File, preview: SourcePreview): void {
+  pendingFile = { file, preview };
+}
+
+export function takePendingFile(): PendingFile | undefined {
+  const value = pendingFile;
+  pendingFile = undefined;
+  return value;
+}
+
 /** A job is final when it has succeeded or failed: nothing more will change. */
 export const isFinal = (job: Pick<Job, "state">) => job.state === "succeeded" || job.state === "failed";
 
@@ -259,16 +272,16 @@ export function buildSpec(form: JobForm): JobSpec {
 // ---------- one company ----------
 
 export type EntryFields = Record<keyof SingleEntry, string>;
-export const ENTRY_FIELDS: { key: keyof EntryFields; label: string; required?: boolean; hint?: string }[] = [
-  { key: "name", label: "Company name", required: true },
-  { key: "id", label: "Company ID", hint: "Optional. Left empty, the app makes one." },
-  { key: "founded", label: "Founded", hint: "A date or a year, as a source would write it." },
-  { key: "country", label: "Country" },
-  { key: "city", label: "City" },
-  { key: "industry", label: "Industry" },
-  { key: "assets", label: "Assets", hint: "A number, such as 1200000000." },
-  { key: "revenue", label: "Revenue", hint: "A number, such as 450000000." },
-  { key: "keypeople", label: "Key people", hint: "Names, as a source would write them." },
+export const ENTRY_FIELDS: { key: keyof EntryFields; label: string; maxLength: number; required?: boolean; hint?: string }[] = [
+  { key: "name", label: "Company name", maxLength: 500, required: true },
+  { key: "id", label: "Company ID", maxLength: 200, hint: "Optional. Left empty, the app makes one." },
+  { key: "founded", label: "Founded", maxLength: 100, hint: "A date or a year, as a source would write it." },
+  { key: "country", label: "Country", maxLength: 200 },
+  { key: "city", label: "City", maxLength: 200 },
+  { key: "industry", label: "Industry", maxLength: 200 },
+  { key: "assets", label: "Assets", maxLength: 100, hint: "A number, such as 1200000000." },
+  { key: "revenue", label: "Revenue", maxLength: 100, hint: "A number, such as 450000000." },
+  { key: "keypeople", label: "Key people", maxLength: 2000, hint: "Names, as a source would write them." },
 ];
 export const emptyEntry = (): EntryFields => ({ id: "", name: "", founded: "", country: "", city: "", industry: "", assets: "", revenue: "", keypeople: "" });
 
@@ -280,11 +293,24 @@ export function entryProblem(fields: EntryFields, sourceName: string, methods: M
 
 /** The API's request for one company: blank fields are left out. */
 export function buildSingleRequest(fields: EntryFields, sourceName: string, methods: Methods): SingleJobRequest {
-  const entry: Record<string, string> = {};
-  for (const [key, value] of Object.entries(fields)) if (value.trim()) entry[key] = value.trim();
+  const optional = (key: Exclude<keyof SingleEntry, "name">) => {
+    const value = fields[key].trim();
+    return value ? { [key]: value } : {};
+  };
+  const entry: SingleEntry = {
+    name: fields.name.trim(),
+    ...optional("id"),
+    ...optional("founded"),
+    ...optional("country"),
+    ...optional("city"),
+    ...optional("industry"),
+    ...optional("assets"),
+    ...optional("revenue"),
+    ...optional("keypeople"),
+  };
   return {
     source_name: sourceName,
-    entry: entry as unknown as SingleEntry,
+    entry,
     matching_method: methods.matching,
     fusion_method: methods.fusion,
   };

@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from "react";
-import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api, type SourcePreview } from "../api/client";
 import { jobsApi, type Capabilities } from "../api/jobs";
 import { LoadError } from "../components/LoadError";
@@ -26,6 +26,7 @@ import {
   normalizeMethods,
   submitErrorText,
   submitProblem,
+  takePendingFile,
   unavailableReason,
   type EntryFields,
   type Methods,
@@ -37,11 +38,9 @@ type ChosenFile = { file?: File; preview?: SourcePreview };
 export function NewJobPage() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const location = useLocation();
   const kind = params.get("kind") === "company" ? "company" : "file";
   const capabilities = useApi(jobsApi.capabilities, []);
-  const carried = (location.state ?? {}) as ChosenFile;
-  const [chosen, setChosen] = useState<ChosenFile>({ file: carried.file, preview: carried.preview });
+  const [chosen, setChosen] = useState<ChosenFile>(() => takePendingFile() ?? {});
   const caps = capabilities.data;
 
   return (
@@ -69,7 +68,7 @@ export function NewJobPage() {
                   aria-selected={kind === value}
                   aria-controls="job-form"
                   className={`tab${kind === value ? " is-selected" : ""}`}
-                  onClick={() => navigate(newJobPath(value), { replace: true, state: chosen })}
+                  onClick={() => navigate(newJobPath(value), { replace: true })}
                 >
                   {value === "file" ? "CSV file" : "One company"}
                 </button>
@@ -329,7 +328,7 @@ function CompanyJob({ caps }: { caps: Capabilities }) {
             <input
               value={fields[field.key]}
               required={field.required}
-              maxLength={field.key === "keypeople" ? 2000 : 500}
+              maxLength={field.maxLength}
               onChange={(event) => setFields((current) => ({ ...current, [field.key]: event.target.value }))}
             />
             {field.hint && <span className="hint">{field.hint}</span>}

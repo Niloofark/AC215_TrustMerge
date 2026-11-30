@@ -6,6 +6,7 @@ import json
 import re
 import time
 import zlib
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 
 import jsonschema
@@ -29,6 +30,7 @@ from conftest import (
     queued,
 )
 from trustmerge_api.config import MAX_UPLOAD_BYTES, Settings
+from trustmerge_api.jobs import validate
 from trustmerge_api.jobs.models import JOB_ID, JobPage, JobStatus
 from trustmerge_api.jobs.validate import JobRefusal, check_mappings, parse_spec
 from trustmerge_api.main import create_app
@@ -316,6 +318,23 @@ class TestRefusals:
         )
         assert post_batch(jobs_client, data=wide(50), spec=spec, key="key-50cols-01234").status_code == 201
         assert code_of(post_batch(jobs_client, data=wide(51), spec=spec)) == (413, "too_many_columns")
+
+    def test_csv_limits_are_applied_before_an_unbounded_dataframe_is_built(self, monkeypatch):
+        calls: list[int | None] = []
+        real = validate.pd.read_csv
+
+        def tracked(*args, **kwargs):
+            calls.append(kwargs.get("nrows"))
+            return real(*args, **kwargs)
+
+        monkeypatch.setattr(validate.pd, "read_csv", tracked)
+        frame = validate.read_csv(make_csv(3), max_rows=20_000, max_columns=50)
+        assert len(frame) == 3 and calls == [20_001]
+
+        wide = (",".join(f"c{i}" for i in range(51)) + "\n" + ",".join("v" for _ in range(51))).encode()
+        with pytest.raises(JobRefusal) as refused:
+            validate.read_csv(wide, max_rows=20_000, max_columns=50)
+        assert refused.value.code == "too_many_columns" and calls == [20_001]
 
     @pytest.mark.parametrize(
         "spec",
@@ -617,6 +636,20 @@ class TestListAndGet:
         good = jobs_client.get(f"/api/jobs/{done}").json()
         assert good["run_id"] == "upload-20261130-140509-3f9a1c7e" and good["error"] is None
 
+    def test_transitional_worker_fields_are_hidden_until_their_final_state(self, jobs_client, redis):
+        job_id = post_batch(jobs_client).json()["job_id"]
+        redis.hset(
+            f"tm:job:{job_id}",
+            mapping={
+                "state": "running",
+                "error_code": "fusion_failed",
+                "error_message": "Fusion failed.",
+                "run_id": "upload-20261130-140509-3f9a1c7e",
+            },
+        )
+        running = jobs_client.get(f"/api/jobs/{job_id}").json()
+        assert running["error"] is None and running["run_id"] is None
+
 
 class TestRetry:
     def fail(self, redis: Redis, job_id: str) -> None:
@@ -666,6 +699,21 @@ class TestRetry:
         assert (first.status_code, again.status_code) == (201, 200)
         assert first.json()["job_id"] == again.json()["job_id"]
         assert queued(redis).count(f"{first.json()['job_id']}-prepare") == 1
+
+    def test_concurrent_retry_keys_make_one_child_for_the_failed_parent(self, jobs_client, redis):
+        old = post_batch(jobs_client).json()["job_id"]
+        self.fail(redis, old)
+
+        with ThreadPoolExecutor(16) as pool:
+            replies = list(
+                pool.map(lambda n: self.retry(jobs_client, old, key=f"key-retry-{n:08d}"), range(16))
+            )
+
+        assert sorted(reply.status_code for reply in replies) == [200] * 15 + [201]
+        child_ids = {reply.json()["job_id"] for reply in replies}
+        assert len(child_ids) == 1 and redis.zcard("tm:jobs") == 2
+        child_id = child_ids.pop()
+        assert queued(redis).count(f"{child_id}-prepare") == 1
 
     def test_a_retry_of_a_retry_works(self, jobs_client, redis):
         first = post_batch(jobs_client).json()["job_id"]

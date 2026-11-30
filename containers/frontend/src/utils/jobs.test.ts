@@ -3,6 +3,7 @@ import { ApiError } from "../api/client";
 import type { Capabilities, Job, JobErrorCode } from "../api/jobs";
 import {
   CALIBRATED_AFTER_JEV,
+  ENTRY_FIELDS,
   JOB_ERROR_TEXT,
   STAGE_ORDER,
   buildSingleRequest,
@@ -24,10 +25,12 @@ import {
   newIdempotencyKey,
   newJobPath,
   normalizeMethods,
+  rememberPendingFile,
   stageSteps,
   startPolling,
   submitErrorText,
   submitProblem,
+  takePendingFile,
   unavailableReason,
   type JobForm,
 } from "./jobs";
@@ -92,6 +95,16 @@ describe("paths and states", () => {
   it("calls a job final only when it succeeded or failed", () => {
     expect(["queued", "running"].map((state) => isFinal({ state } as Job))).toEqual([false, false]);
     expect(["succeeded", "failed"].map((state) => isFinal({ state } as Job))).toEqual([true, true]);
+  });
+});
+
+describe("pending file", () => {
+  it("keeps a selected File in memory for one navigation only", () => {
+    const file = new File(["id,name\n1,Acme\n"], "acme.csv");
+    const preview = { filename: "acme.csv", n_rows: 1, n_columns: 2, columns: [], unmapped_required: [] };
+    rememberPendingFile(file, preview);
+    expect(takePendingFile()).toEqual({ file, preview });
+    expect(takePendingFile()).toBeUndefined();
   });
 });
 
@@ -330,6 +343,20 @@ describe("one company", () => {
       entry: { name: "Acme Corp", country: "Canada" },
       matching_method: "splink",
       fusion_method: "tuned",
+    });
+  });
+
+  it("uses the API's exact limit for every field", () => {
+    expect(Object.fromEntries(ENTRY_FIELDS.map((field) => [field.key, field.maxLength]))).toEqual({
+      name: 500,
+      id: 200,
+      founded: 100,
+      country: 200,
+      city: 200,
+      industry: 200,
+      assets: 100,
+      revenue: 100,
+      keypeople: 2000,
     });
   });
 });

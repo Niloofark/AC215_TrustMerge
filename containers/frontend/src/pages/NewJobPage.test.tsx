@@ -5,7 +5,7 @@ import { ApiError, type SourcePreview } from "../api/client";
 import type { Capabilities } from "../api/jobs";
 import { MethodPicker } from "../components/MethodPicker";
 import { useApi } from "../utils/hooks";
-import type { Methods } from "../utils/jobs";
+import { rememberPendingFile, type Methods } from "../utils/jobs";
 import { JobSubmitError, NewJobPage } from "./NewJobPage";
 
 vi.mock("../utils/hooks", () => ({ useApi: vi.fn() }));
@@ -50,8 +50,9 @@ function render(
 ): string {
   vi.mocked(useApi).mockReset();
   vi.mocked(useApi).mockReturnValue({ data: data.caps, loading: data.loading ?? false, error: data.error, reload: () => {} });
+  if (state?.file && state.preview) rememberPendingFile(state.file, state.preview);
   return renderToStaticMarkup(
-    <MemoryRouter initialEntries={[{ pathname: "/jobs/new", search, state }]}>
+    <MemoryRouter initialEntries={[{ pathname: "/jobs/new", search }]}>
       <Routes>
         <Route path="/jobs/new" element={<NewJobPage />} />
       </Routes>
@@ -192,6 +193,7 @@ describe("MethodPicker", () => {
     for (const methods of jevChosen) {
       const html = picker(caps(), methods);
       expect(html).toContain("Jev sends company records to OpenRouter");
+      expect(html).toContain("each run has a spending cap");
       expect(html).toContain("A job that uses Jev takes up to 2,000 rows.");
       expect(html).toContain('role="note"');
     }

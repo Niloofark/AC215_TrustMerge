@@ -22,11 +22,22 @@ from .models import (
     JobSpec,
     MatchingMethod,
     SingleJobRequest,
+    TargetColumn,
 )
 
 # Never a name for an uploaded source: the benchmark's own sources and the mapping file.
 RESERVED_SOURCES = ("schema_mapping",)
-SINGLE_COLUMNS = ("id", "name", "founded", "country", "city", "industry", "assets", "revenue", "keypeople")
+SINGLE_COLUMNS: tuple[TargetColumn, ...] = (
+    "id",
+    "name",
+    "founded",
+    "country",
+    "city",
+    "industry",
+    "assets",
+    "revenue",
+    "keypeople",
+)
 
 
 class JobRefusal(Exception):
@@ -48,10 +59,25 @@ class SingleInput:
 
 
 def read_csv(raw: bytes, max_rows: int, max_columns: int) -> pd.DataFrame:
-    """Parse the upload as the preview does (all text), then apply the row and column limits."""
+    """Check the header first, then parse at most one row past the limit."""
+    try:
+        header = next(csv.reader(io.StringIO(raw.decode("utf-8", errors="replace")), strict=True))
+    except (StopIteration, csv.Error):
+        header = []
+    if len(header) > max_columns:
+        raise JobRefusal(
+            413,
+            "too_many_columns",
+            f"The file has {len(header)} columns; a job takes at most {max_columns}.",
+        )
     try:
         frame = pd.read_csv(
-            io.BytesIO(raw), dtype=str, keep_default_na=False, encoding_errors="replace", index_col=False
+            io.BytesIO(raw),
+            dtype=str,
+            keep_default_na=False,
+            encoding_errors="replace",
+            index_col=False,
+            nrows=max_rows + 1,
         )
     except pd.errors.EmptyDataError:
         raise JobRefusal(422, "csv_empty", "The file has no data rows.") from None
@@ -64,12 +90,6 @@ def read_csv(raw: bytes, max_rows: int, max_columns: int) -> pd.DataFrame:
     if len(frame) > max_rows:
         raise JobRefusal(
             413, "too_many_rows", f"The file has {len(frame):,} rows; a job takes at most {max_rows:,}."
-        )
-    if len(frame.columns) > max_columns:
-        raise JobRefusal(
-            413,
-            "too_many_columns",
-            f"The file has {len(frame.columns)} columns; a job takes at most {max_columns}.",
         )
     return frame
 
@@ -191,5 +211,5 @@ def single_input(request: SingleJobRequest, job_id: str) -> SingleInput:
     writer = csv.writer(out, lineterminator="\n")
     writer.writerow(columns)
     writer.writerow([cleaned[name] for name in columns])
-    mappings = [ColumnMapping(source_column=name, target_column=name) for name in columns]  # type: ignore[arg-type]
+    mappings = [ColumnMapping(source_column=name, target_column=name) for name in columns]
     return SingleInput(out.getvalue().encode(), mappings, len(columns))
