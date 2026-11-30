@@ -19,6 +19,15 @@ def run_id_for(world, job_id: str) -> str:
     return tasks.run_id_of(world.record(job_id)["created_at"], job_id)
 
 
+def make_run(folder: Path, **meta: object) -> Path:
+    """Write a run folder with real fusion metadata."""
+    folder.mkdir()
+    for name in publish.REQUIRED_FILES:
+        (folder / name).write_text("x")
+    (folder / "run.json").write_text(json.dumps({"method": "Fusion tuned", "added_source": "acme", **meta}))
+    return folder
+
+
 class TestChecks:
     def test_an_incomplete_staging_folder_fails_with_publish_failed_and_nothing_is_published(self, world):
         job_id = world.make_job(rows=5)
@@ -34,13 +43,10 @@ class TestChecks:
 
     @pytest.mark.parametrize("missing", ["fused.csv", "candidates.csv", "run.json"])
     def test_each_required_file_is_checked(self, tmp_path, missing):
-        run = tmp_path / "r1"
-        run.mkdir()
-        for name in publish.REQUIRED_FILES:
-            (run / name).write_text(json.dumps({"run_id": "r1"}) if name == "run.json" else "x")
+        run = make_run(tmp_path / "r1")
         (run / missing).unlink()
         with pytest.raises(StepFailed, match=missing) as caught:
-            publish.check_run(run, "r1")
+            publish.check_run(run, "r1", "acme")
         assert (caught.value.code, caught.value.stage) == ("publish_failed", "publishing")
 
     def test_a_run_json_that_names_another_run_fails(self, world):
@@ -50,20 +56,32 @@ class TestChecks:
         assert world.record(job_id)["error_code"] == "publish_failed"
         assert not world.app_runs.exists()
 
-    def test_an_unreadable_run_json_fails(self, tmp_path):
-        run = tmp_path / "r1"
-        run.mkdir()
-        for name in publish.REQUIRED_FILES:
-            (run / name).write_text("not json" if name == "run.json" else "x")
-        with pytest.raises(StepFailed, match="cannot be read"):
-            publish.check_run(run, "r1")
+    def test_a_run_json_for_another_source_fails(self, tmp_path):
+        run = make_run(tmp_path / "r1", added_source="someone_else")
+        with pytest.raises(StepFailed, match="someone_else"):
+            publish.check_run(run, "r1", "acme")
 
-    def test_a_good_run_passes(self, tmp_path):
-        run = tmp_path / "r1"
-        run.mkdir()
-        for name in publish.REQUIRED_FILES:
-            (run / name).write_text(json.dumps({"run_id": "r1"}) if name == "run.json" else "x")
-        publish.check_run(run, "r1")
+    def test_a_run_json_with_no_added_source_fails(self, tmp_path):
+        run = make_run(tmp_path / "r1")
+        (run / "run.json").write_text("{}")
+        with pytest.raises(StepFailed, match="adds None"):
+            publish.check_run(run, "r1", "acme")
+
+    def test_an_unreadable_run_json_fails(self, tmp_path):
+        run = make_run(tmp_path / "r1")
+        (run / "run.json").write_text("not json")
+        with pytest.raises(StepFailed, match="cannot be read"):
+            publish.check_run(run, "r1", "acme")
+
+    def test_a_run_json_that_is_not_an_object_fails(self, tmp_path):
+        run = make_run(tmp_path / "r1")
+        (run / "run.json").write_text("[1, 2]")
+        with pytest.raises(StepFailed, match="cannot be read"):
+            publish.check_run(run, "r1", "acme")
+
+    def test_a_good_run_passes_with_or_without_a_run_id_in_run_json(self, tmp_path):
+        publish.check_run(make_run(tmp_path / "r1"), "r1", "acme")
+        publish.check_run(make_run(tmp_path / "r2", run_id="r2"), "r2", "acme")
 
 
 class TestConflict:

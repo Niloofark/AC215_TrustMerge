@@ -394,7 +394,7 @@ def reduce_body(ctx: Ctx, job_id: str, prog: Progress) -> None:
     if not set_stage(ctx, job_id, "publishing"):
         return
     staged = job / "staging" / run_id
-    publish.check_run(staged, run_id)
+    publish.check_run(staged, run_id, source)
     publish.check_free(run_id, settings.runs_dir, settings.app_runs_dir)
     if not is_running(ctx, job_id):  # right before the rename: a failed job publishes nothing
         log.warning("job %s is no longer running; nothing is published", job_id)

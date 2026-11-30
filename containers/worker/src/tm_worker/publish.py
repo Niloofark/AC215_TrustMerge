@@ -18,17 +18,20 @@ PUBLISH_STAGE = "publishing"
 SAFE_NAME = re.compile(r"^[A-Za-z0-9_-]+$")
 
 
-def check_run(staging_run: Path, run_id: str) -> None:
-    """fused.csv, candidates.csv and run.json exist, and run.json names this run."""
+def check_run(staging_run: Path, run_id: str, source: str) -> None:
+    """Check required files and verify that run.json belongs to this upload."""
     missing = [name for name in REQUIRED_FILES if not (staging_run / name).is_file()]
     if missing:
         raise StepFailed("publish_failed", PUBLISH_STAGE, f"fusion wrote no {', '.join(missing)}")
     try:
-        found = json.loads((staging_run / "run.json").read_text(encoding="utf-8")).get("run_id")
+        meta = json.loads((staging_run / "run.json").read_text(encoding="utf-8"))
+        added, named = meta.get("added_source"), meta.get("run_id", run_id)
     except (OSError, ValueError, AttributeError):
         raise StepFailed("publish_failed", PUBLISH_STAGE, "run.json cannot be read") from None
-    if found != run_id:
-        raise StepFailed("publish_failed", PUBLISH_STAGE, f"run.json says {found!r}, not {run_id!r}")
+    if added != source:
+        raise StepFailed("publish_failed", PUBLISH_STAGE, f"run.json adds {added!r}, not {source!r}")
+    if named != run_id:
+        raise StepFailed("publish_failed", PUBLISH_STAGE, f"run.json says {named!r}, not {run_id!r}")
 
 
 def check_free(run_id: str, *folders: Path) -> None:

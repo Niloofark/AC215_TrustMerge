@@ -75,7 +75,7 @@ class TestHappyPath:
         assert record["run_id"] == f"upload-{created}-{job_id[:8]}"
         run = world.app_runs / record["run_id"]
         assert sorted(p.name for p in run.iterdir()) == ["candidates.csv", "fused.csv", "run.json"]
-        assert json.loads((run / "run.json").read_text())["run_id"] == record["run_id"]
+        assert json.loads((run / "run.json").read_text())["added_source"] == "acme_list"
         assert not (world.jobs / job_id / "staging" / record["run_id"]).exists()
 
     def test_one_chunk_copies_chunk_000_and_never_calls_merge(self, world):
@@ -264,7 +264,9 @@ class TestFanIn:
         assert len(world.calls("match")) == 3
         assert world.reduces(job_id) == [f"{job_id}-reduce"]
 
-    def test_a_redis_error_while_queueing_reduce_is_logged_and_reconcile_finds_the_job(self, world, monkeypatch):
+    def test_a_redis_error_while_queueing_reduce_is_logged_and_reconcile_finds_the_job(
+        self, world, monkeypatch
+    ):
         from redis.exceptions import RedisError
 
         from tm_worker.reconcile import Reconciler
@@ -278,7 +280,9 @@ class TestFanIn:
         monkeypatch.setattr(tasks, "enqueue_reduce", refuse)
         tasks.match_chunk(job_id, 0)  # the chunk succeeded; only the enqueue failed
         assert world.chunks(job_id)[0]["state"] == "succeeded"
-        assert world.redis.get(f"tm:job:{job_id}:claim:reduce-enqueue") == b"1" and world.reduces(job_id) == []
+        assert (
+            world.redis.get(f"tm:job:{job_id}:claim:reduce-enqueue") == b"1" and world.reduces(job_id) == []
+        )
         with Ctx(load_settings()) as ctx:
             rec = Reconciler(ctx)
             assert rec.run_pass() == [] and rec.run_pass() == [job_id]
