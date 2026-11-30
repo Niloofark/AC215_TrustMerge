@@ -54,7 +54,8 @@ USER root
 ARG GH_VERSION=2.103.3
 ARG GH_SHA256_AMD64=e3bafef96328d1a67de3a968bdfe1cc2ffd58cf6aba8b5e201356897ed06bb3d
 ARG GH_SHA256_ARM64=cac3ff84b60b68e64cca69f31f303210c26320361cc3286b773655d4226b7b06
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git && \
+# redis-server is for the job tests, which start their own (not part of the runtime image).
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git redis-server && \
     arch="$(dpkg --print-architecture)" && \
     case "$arch" in amd64) sum="$GH_SHA256_AMD64" ;; arm64) sum="$GH_SHA256_ARM64" ;; \
         *) echo "No gh checksum for $arch" >&2; exit 1 ;; esac && \

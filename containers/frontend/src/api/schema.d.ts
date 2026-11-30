@@ -221,10 +221,142 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/jobs/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Batch Job
+         * @description Upload a CSV with its confirmed column mapping and queue a job for it.
+         */
+        post: operations["create_batch_job_api_jobs_batch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/jobs/single": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Single Job
+         * @description Queue a job for one company typed in by hand.
+         */
+        post: operations["create_single_job_api_jobs_single_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Jobs
+         * @description Jobs, newest first.
+         */
+        get: operations["list_jobs_api_jobs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/jobs/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Job
+         * @description One job's state, stage and chunk progress.
+         */
+        get: operations["get_job_api_jobs__job_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/jobs/{job_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry Job
+         * @description Queue a new job from a failed one. The new job has `retry_of` set.
+         */
+        post: operations["retry_job_api_jobs__job_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Capabilities
+         * @description What this server can do now: whether jobs are on, the queue answers, and which methods work.
+         */
+        get: operations["capabilities_api_capabilities_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** ApiError */
+        ApiError: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "idempotency_key_required" | "job_not_found" | "idempotency_conflict" | "source_name_taken" | "job_not_failed" | "file_too_large" | "too_many_rows" | "too_many_columns" | "request_invalid" | "spec_invalid" | "csv_unreadable" | "csv_empty" | "mapping_unknown_column" | "mapping_duplicate_column" | "mapping_duplicate_target" | "mapping_missing_id" | "mapping_no_attribute" | "id_empty" | "id_duplicate" | "method_combination_unsupported" | "jobs_disabled" | "queue_unavailable" | "method_unavailable";
+            /** Message */
+            message: string;
+            /** Errors */
+            errors?: components["schemas"]["FieldError"][] | null;
+        };
         /** AttributeCounts */
         AttributeCounts: {
             /** Total */
@@ -248,6 +380,19 @@ export interface components {
             /** Attribute */
             attribute: string;
         };
+        /** Body_create_batch_job_api_jobs_batch_post */
+        Body_create_batch_job_api_jobs_batch_post: {
+            /**
+             * File
+             * @description The CSV.
+             */
+            file: string;
+            /**
+             * Spec
+             * @description A JobSpec as JSON text: source name, column mapping, methods.
+             */
+            spec: string;
+        };
         /** Body_preview_source_api_sources_preview_post */
         Body_preview_source_api_sources_preview_post: {
             /** File */
@@ -263,6 +408,27 @@ export interface components {
             value: string;
             /** Score */
             score: number | null;
+        };
+        /** Capabilities */
+        Capabilities: {
+            /** Jobs Enabled */
+            jobs_enabled: boolean;
+            /** Queue Reachable */
+            queue_reachable: boolean;
+            /** Workers */
+            workers: number;
+            /** Jobs Available */
+            jobs_available: boolean;
+            /** Max Upload Bytes */
+            max_upload_bytes: number;
+            /** Max Rows */
+            max_rows: number;
+            /** Max Columns */
+            max_columns: number;
+            /** Chunk Rows */
+            chunk_rows: number | null;
+            matching: components["schemas"]["MatchingMethods"];
+            fusion: components["schemas"]["FusionMethods"];
         };
         /** CellDetail */
         CellDetail: {
@@ -372,6 +538,21 @@ export interface components {
             /** Items */
             items: components["schemas"]["CellOut"][];
         };
+        /** ChunkProgress */
+        ChunkProgress: {
+            /** Total */
+            total: number;
+            /** Queued */
+            queued: number;
+            /** Running */
+            running: number;
+            /** Succeeded */
+            succeeded: number;
+            /** Failed */
+            failed: number;
+            /** Skipped */
+            skipped: number;
+        };
         /** ColumnPreview */
         ColumnPreview: {
             /** Name */
@@ -462,6 +643,25 @@ export interface components {
             /** Created At */
             created_at: string;
         };
+        /** ErrorResponse */
+        ErrorResponse: {
+            detail: components["schemas"]["ApiError"];
+        };
+        /** FieldError */
+        FieldError: {
+            /** Loc */
+            loc: (string | number)[];
+            /** Msg */
+            msg: string;
+            /** Type */
+            type: string;
+        };
+        /** FusionMethods */
+        FusionMethods: {
+            tuned: components["schemas"]["MethodAvailability"];
+            calibrated: components["schemas"]["MethodAvailability"];
+            jev: components["schemas"]["MethodAvailability"];
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -479,6 +679,86 @@ export interface components {
             version: string;
             /** Runs */
             runs: number;
+        };
+        /** JobError */
+        JobError: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "not_implemented" | "mapping_incomplete" | "ingestion_failed" | "matching_failed" | "merge_failed" | "fusion_failed" | "publish_failed" | "publish_conflict" | "stage_timeout" | "worker_lost" | "jev_unavailable" | "jev_budget_exceeded" | "jev_error";
+            /** Message */
+            message: string;
+        };
+        /** JobPage */
+        JobPage: {
+            /** Items */
+            items: components["schemas"]["JobStatus"][];
+            /** Total */
+            total: number;
+        };
+        /** JobStatus */
+        JobStatus: {
+            /** Job Id */
+            job_id: string;
+            /**
+             * Input Kind
+             * @enum {string}
+             */
+            input_kind: "batch" | "single";
+            /** Source Name */
+            source_name: string;
+            /** Filename */
+            filename: string | null;
+            /** N Rows */
+            n_rows: number;
+            /**
+             * Matching Method
+             * @enum {string}
+             */
+            matching_method: "splink" | "jev";
+            /**
+             * Fusion Method
+             * @enum {string}
+             */
+            fusion_method: "tuned" | "calibrated" | "jev";
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "queued" | "running" | "succeeded" | "failed";
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "queued" | "preparing" | "matching" | "merging" | "fusing" | "publishing" | "done";
+            chunks: components["schemas"]["ChunkProgress"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Started At */
+            started_at: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** Run Id */
+            run_id: string | null;
+            /** Retry Of */
+            retry_of: string | null;
+            error: components["schemas"]["JobError"] | null;
+        };
+        /** MatchingMethods */
+        MatchingMethods: {
+            splink: components["schemas"]["MethodAvailability"];
+            jev: components["schemas"]["MethodAvailability"];
+        };
+        /** MethodAvailability */
+        MethodAvailability: {
+            /** Available */
+            available: boolean;
+            /** Reason */
+            reason?: string | null;
         };
         /**
          * Metrics
@@ -727,6 +1007,48 @@ export interface components {
             description: string;
             /** Required */
             required: boolean;
+        };
+        /** SingleEntry */
+        SingleEntry: {
+            /** Id */
+            id?: string | null;
+            /** Name */
+            name: string;
+            /** Founded */
+            founded?: string | null;
+            /** Country */
+            country?: string | null;
+            /** City */
+            city?: string | null;
+            /** Industry */
+            industry?: string | null;
+            /** Assets */
+            assets?: string | null;
+            /** Revenue */
+            revenue?: string | null;
+            /** Keypeople */
+            keypeople?: string | null;
+        };
+        /** SingleJobRequest */
+        SingleJobRequest: {
+            /**
+             * Source Name
+             * @default single_entry
+             */
+            source_name: string;
+            entry: components["schemas"]["SingleEntry"];
+            /**
+             * Matching Method
+             * @default splink
+             * @enum {string}
+             */
+            matching_method: "splink" | "jev";
+            /**
+             * Fusion Method
+             * @default tuned
+             * @enum {string}
+             */
+            fusion_method: "tuned" | "calibrated" | "jev";
         };
         /** SourceColumn */
         SourceColumn: {
@@ -1203,6 +1525,350 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_batch_job_api_jobs_batch_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A random string of 8 to 128 letters, digits, '_' or '-'. A repeated request with the same key returns the first job instead of starting another. */
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_create_batch_job_api_jobs_batch_post"];
+            };
+        };
+        responses: {
+            /** @description The same request again: the first job. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobStatus"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobStatus"];
+                };
+            };
+            /** @description The Idempotency-Key header is missing or malformed. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The key was used for a different request, or the job is not in a state this request needs. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The file or the table is larger than the limits in /api/capabilities. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The request, the CSV or the column mapping is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Jobs are off, the queue is down, or the chosen method is unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_single_job_api_jobs_single_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A random string of 8 to 128 letters, digits, '_' or '-'. A repeated request with the same key returns the first job instead of starting another. */
+                "Idempotency-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SingleJobRequest"];
+            };
+        };
+        responses: {
+            /** @description The same request again: the first job. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobStatus"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobStatus"];
+                };
+            };
+            /** @description The Idempotency-Key header is missing or malformed. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The key was used for a different request, or the job is not in a state this request needs. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The request, the CSV or the column mapping is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Jobs are off, the queue is down, or the chosen method is unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_jobs_api_jobs_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+                /** @description Only jobs in this state. */
+                state?: ("queued" | "running" | "succeeded" | "failed") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobPage"];
+                };
+            };
+            /** @description The request, the CSV or the column mapping is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Jobs are off, the queue is down, or the chosen method is unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_job_api_jobs__job_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobStatus"];
+                };
+            };
+            /** @description No such job. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The request, the CSV or the column mapping is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Jobs are off, the queue is down, or the chosen method is unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    retry_job_api_jobs__job_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description A random string of 8 to 128 letters, digits, '_' or '-'. A repeated request with the same key returns the first job instead of starting another. */
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The same request again: the first retry. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobStatus"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobStatus"];
+                };
+            };
+            /** @description The Idempotency-Key header is missing or malformed. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description No such job. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The key was used for a different request, or the job is not in a state this request needs. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The request, the CSV or the column mapping is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Jobs are off, the queue is down, or the chosen method is unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    capabilities_api_capabilities_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Capabilities"];
                 };
             };
         };

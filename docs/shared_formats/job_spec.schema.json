@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "trustmerge/job_spec/v1",
+  "title": "Job spec",
+  "description": "data/jobs/<job_id>/spec.json, written by the API when it accepts a job: the JobSpec the user sent, plus what the API learned about the input.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["job_id", "input_kind", "source_name", "mappings", "matching_method", "fusion_method",
+               "filename", "n_rows", "n_columns", "created_at", "retry_of"],
+  "properties": {
+    "job_id": {"type": "string", "pattern": "^[0-9a-f]{16}$"},
+    "input_kind": {"enum": ["batch", "single"]},
+    "source_name": {"type": "string", "pattern": "^[a-z0-9]+(?:_[a-z0-9]+)*$", "maxLength": 40},
+    "mappings": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 50,
+      "description": "Unmapped columns are dropped. A single entry maps its one-row CSV's columns the same way.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["source_column", "target_column"],
+        "properties": {
+          "source_column": {"type": "string", "minLength": 1, "maxLength": 200},
+          "target_column": {"enum": ["id", "name", "founded", "country", "city", "industry", "assets", "revenue", "keypeople"]}
+        }
+      }
+    },
+    "matching_method": {"enum": ["splink", "jev"]},
+    "fusion_method": {"enum": ["tuned", "calibrated", "jev"]},
+    "filename": {"type": ["string", "null"], "description": "The uploaded file's name; null for a single entry."},
+    "n_rows": {"type": "integer", "minimum": 1},
+    "n_columns": {"type": "integer", "minimum": 1, "maximum": 50},
+    "created_at": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$", "description": "UTC, ISO 8601 with Z."},
+    "retry_of": {"type": ["string", "null"], "pattern": "^[0-9a-f]{16}$", "description": "The failed job this one retries."}
+  }
+}
