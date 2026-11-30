@@ -7,6 +7,7 @@ import json
 import logging
 import os
 import subprocess
+import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
@@ -17,9 +18,10 @@ from rq import Worker
 from rq.serializers import JSONSerializer
 
 from . import __version__
+from .reconcile import reconcile_loop
 from .settings import Settings, load_settings
-from .smoke import STAGE_ENV_KEYS
-from .tasks import utc_now
+from .stages import STAGE_ENV_KEYS
+from .state import Ctx, utc_now
 
 log = logging.getLogger("tm_worker")
 
@@ -59,8 +61,16 @@ def capabilities(
         calibrated = {"available": True, "reason": None}
     else:
         calibrated = {"available": False, "reason": "The calibrated model is not on the worker."}
+    # Jev matching also needs the matching tool's `merge` stage, which part M adds to the image.
+    if not jev["available"]:
+        jev_matching = dict(jev)
+    elif not jev_probe([*settings.matching_cmd, "merge"]):
+        jev_matching = {"available": False, "reason": "The matching tool in the worker has no merge stage."}
+    else:
+        jev_matching = {"available": True, "reason": None}
     return {
         "jev": jev,
+        "jev_matching": jev_matching,
         "calibrated": calibrated,
         "chunk_rows": settings.chunk_rows,
         "worker_version": __version__,
@@ -90,8 +100,15 @@ def run_worker(settings: Settings, env: Mapping[str, str]) -> int:
     redis = Redis.from_url(settings.redis_url)
     wait_for_redis(redis)
     redis.set(CAPABILITIES_KEY, json.dumps(capabilities(settings, env)))
+    stop = threading.Event()
+    reconciler = Ctx(settings)  # its own connections: the reconcile thread never shares one with RQ
+    threading.Thread(target=reconcile_loop, args=(reconciler, stop), name="reconcile", daemon=True).start()
     log.info("worker %s listening on %s", __version__, ", ".join(QUEUES))
-    build_worker(redis).work()
+    try:
+        build_worker(redis).work()
+    finally:
+        stop.set()
+        reconciler.close()
     return 0
 
 
@@ -105,6 +122,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     smoke.add_argument(
         "--work-dir", type=Path, default=None, help="where to work (default: a temporary folder)"
     )
+    local = sub.add_parser(
+        "submit-local", help="start a job without the API: tm-worker submit-local <csv> <mapping csv>"
+    )
+    local.add_argument("upload", type=Path, help="the CSV to add as a new source")
+    local.add_argument("mapping", type=Path, help="its confirmed mapping, in the form of schema_mapping.csv")
+    local.add_argument("--matching-method", choices=["splink", "jev"], default="splink")
+    local.add_argument("--fusion-method", choices=["tuned", "calibrated", "jev"], default="tuned")
     return ap.parse_args(argv)
 
 
@@ -117,4 +141,19 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
         from .smoke import run_smoke
 
         return run_smoke(settings, args.fixtures, args.work_dir)
+    if args.command == "submit-local":
+        return submit_local_command(settings, args)
     return run_worker(settings, env)
+
+
+def submit_local_command(settings: Settings, args: argparse.Namespace) -> int:
+    from .local import SubmitError, submit_local
+
+    with Ctx(settings) as ctx:
+        try:
+            job_id = submit_local(ctx, args.upload, args.mapping, args.matching_method, args.fusion_method)
+        except (SubmitError, OSError) as exc:
+            print(f"submit-local: FAILED: {exc}")
+            return 1
+    print(job_id)
+    return 0

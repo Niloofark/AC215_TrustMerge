@@ -44,6 +44,7 @@ class Settings:
     chunk_rows: int
     jev_enabled: bool
     jev_max_usd_per_run: float
+    jev_cache_dir: Path
     timeout_prepare_s: int
     timeout_chunk_s: int
     timeout_reduce_s: int
@@ -127,6 +128,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         chunk_rows=_int(env, "TM_CHUNK_ROWS", 2000, CHUNK_ROWS_MIN, CHUNK_ROWS_MAX),
         jev_enabled=_flag(env, "TM_JEV_ENABLED"),
         jev_max_usd_per_run=_float(env, "TM_JEV_MAX_USD_PER_RUN", 1.0, above_zero=True),
+        jev_cache_dir=Path(_text(env, "TM_JEV_CACHE_DIR", "/data/jev")),
         timeout_prepare_s=_int(env, "TM_TIMEOUT_PREPARE_S", 1200, 1),
         timeout_chunk_s=_int(env, "TM_TIMEOUT_CHUNK_S", 2400, 1),
         timeout_reduce_s=_int(env, "TM_TIMEOUT_REDUCE_S", 2400, 1),
