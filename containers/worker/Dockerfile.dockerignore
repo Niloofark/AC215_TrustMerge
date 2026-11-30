@@ -1,0 +1,19 @@
+# The build context is ./containers; only what the worker image copies goes in.
+*
+!worker/pyproject.toml
+!worker/uv.lock
+!worker/docker-entrypoint.sh
+!worker/src
+!worker/frozen
+!ingestion/pyproject.toml
+!ingestion/uv.lock
+!ingestion/*.py
+!matching/pyproject.toml
+!matching/uv.lock
+!matching/*.py
+!fusion/pyproject.toml
+!fusion/uv.lock
+!fusion/src
+**/__pycache__
+**/*.pyc
+**/test_*.py

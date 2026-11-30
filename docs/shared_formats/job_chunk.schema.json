@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "trustmerge/job_chunk/v1",
+  "title": "Job chunk",
+  "description": "One field of the Redis hash tm:job:<job_id>:chunks (field name: the chunk index). Each match_chunk job writes only its own field.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["state", "rows"],
+  "properties": {
+    "state": {"enum": ["queued", "running", "succeeded", "failed", "skipped"], "description": "skipped: not run because another chunk failed first."},
+    "rows": {"type": "integer", "minimum": 1, "description": "Upload rows in this chunk."},
+    "worker": {"type": ["string", "null"], "description": "Name of the RQ worker that ran it."},
+    "started_at": {"type": ["string", "null"], "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},
+    "finished_at": {"type": ["string", "null"], "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},
+    "error_code": {"enum": [null, "not_implemented", "mapping_incomplete", "ingestion_failed", "matching_failed", "merge_failed",
+                            "fusion_failed", "publish_failed", "publish_conflict", "stage_timeout", "worker_lost",
+                            "jev_unavailable", "jev_budget_exceeded", "jev_error"]}
+  }
+}

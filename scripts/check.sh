@@ -5,7 +5,7 @@
 if [ -z "$BASH_VERSION" ]; then exec bash "$0" "$@"; fi  # started as `sh check.sh`
 set -eo pipefail
 
-ALL_PARTS="ingestion matching fusion evaluation ml-workflow api frontend compose"
+ALL_PARTS="ingestion matching fusion evaluation ml-workflow api worker frontend compose"
 # Minimum line coverage, in percent, of each Python part's code (Milestone 4 asks for at least 50).
 COVERAGE_FLOOR=50
 
@@ -17,10 +17,21 @@ Usage: scripts/check.sh [part ...]
             (fails under ${COVERAGE_FLOOR}%; writes report.xml and coverage.xml in containers/<part>/).
   frontend: ESLint, unit tests (writes containers/frontend/report.xml), type check and build, generated API types match openapi.json, and nginx accepts
             the configuration the runtime image renders (it builds that image once and removes it afterwards).
-  compose: docker-compose.yml parses with and without the batch profiles.
-  e2e:     system tests, not run by default (a few minutes): starts the app with scripts/app.sh up and an empty
-           review log, runs the API's system tests (containers/api/tests/system) and the Playwright tests
-           (containers/frontend/e2e) against it, then stops the app.
+  compose: docker-compose.yml parses with and without the batch profiles, and its container names and host ports
+           follow COMPOSE_PROJECT_NAME, TM_API_PORT and TM_WEB_PORT.
+  worker-image: not run by default (it builds the image with all three stage tools): builds the worker's runtime image,
+           runs each stage tool with --help, then `tm-worker smoke` (ingestion, matching and fusion on the small fixtures
+           in containers/worker/tests/fixtures). Keeps the image, which Compose reuses.
+           TM_WORKER_IMAGE_NO_BUILD=1: use the trustmerge-worker image that is already built.
+  e2e:     system tests, not run by default (a few minutes): starts a copy of the app (Compose project
+           ${COMPOSE_PROJECT_NAME:-trustmerge}-e2e, free host ports, its own volumes) with an empty review log,
+           runs the API's system tests (containers/api/tests/system) and the Playwright tests (containers/frontend/e2e)
+           against it, then removes that project and its volumes. Only one e2e run starts at a time on a machine.
+           TM_E2E_EXTRA_COMPOSE: more Compose override files, separated by spaces.
+           TM_E2E_ONLY: only the Playwright tests that match these words (file names or --grep options).
+           TM_E2E_NO_BUILD=1: start the images that are already built.
+           TM_E2E_SYSTEM_ARGS: what pytest runs in the API system tests (default tests/system).
+           TM_JOBS_ENABLED (default true): the app must report that value; with jobs off, the queue and shared-volume checks are skipped.
 EOF
 }
 
@@ -44,75 +55,145 @@ check_nginx_config() {
     return "$status"
 }
 
-# System tests: the real app (scripts/app.sh up: the API and nginx serving the built frontend), first called over HTTP
-# by the API's system tests (pytest), then driven by a browser (Playwright).
-# The API writes decisions to an empty in-memory folder (containers/frontend/e2e/compose.e2e.yml): an empty review log
-# at app start, and data/reviews is untouched. Playwright runs in its own image, the version package.json pins, on the
-# app's Compose network. The app is stopped whether or not the tests pass. Reports go to
-# containers/api/system-report.xml and containers/frontend/test-results/ (JUnit), and containers/frontend/playwright-report/
-# (HTML, with traces on failure).
-# Stops an already running `scripts/app.sh up` at the end, since both use the same containers.
+# Builds the worker image Compose runs (and keeps it), checks each stage tool starts in it, then runs `tm-worker smoke`.
+check_worker_image() {
+    local image=trustmerge-worker tool
+    if [ "${TM_WORKER_IMAGE_NO_BUILD:-}" != 1 ]; then
+        docker build --target runtime -f containers/worker/Dockerfile -t "$image" containers >&2
+    fi
+    for tool in "/opt/venvs/ingestion/bin/python /opt/ingestion/cli.py" \
+        "/opt/venvs/matching/bin/python /opt/matching/cli.py" "/opt/venvs/fusion/bin/fusion-run"; do
+        # Word splitting is intended: each tool is a command and its script.
+        # shellcheck disable=SC2086
+        docker run --rm "$image" $tool --help >/dev/null || { echo "$tool does not start in the worker image" >&2; return 1; }
+    done
+    docker run --rm "$image" tm-worker --help >/dev/null
+    local rc=0
+    docker run --rm "$image" sh -c 'command -v gh || test -e /devhome' >/dev/null 2>&1 || rc=$?
+    if [ "$rc" -eq 0 ]; then echo "the worker image includes the GitHub CLI or /devhome, which belong only to a dev stage" >&2; return 1; fi
+    docker run --rm --memory 10g \
+        -v "$ROOT/containers/worker/tests/fixtures":/fixtures:ro -v "$ROOT/data/raw":/data/raw:ro \
+        "$image" tm-worker smoke --fixtures /fixtures >&2
+}
+
+# System tests on the real app (API, nginx with the built frontend, queue, worker): the API's pytest system tests call
+# it over HTTP, then Playwright drives it in a browser. It is a Compose project of its own, <project>-e2e, on free host
+# ports, and only one e2e run starts at a time on a machine. The API writes decisions to an empty in-memory folder
+# (compose.e2e.yml), so data/reviews is untouched. Reports: containers/api/system-report.xml, containers/frontend/test-results/.
 check_e2e() {
-    local status=0 version user_args=()
+    local status=0 version user_args=() project web_port extra
     version="$(sed -nE 's/.*"@playwright\/test": "([0-9.]+)".*/\1/p' containers/frontend/package.json)"
     if [ -z "$version" ]; then echo "No pinned @playwright/test version in containers/frontend/package.json" >&2; return 1; fi
     # On Linux, run as you, so the reports belong to you (Docker Desktop on macOS maps ownership itself).
     if [ "$(uname -s)" = Linux ] && [ "$(id -u)" != 0 ]; then user_args=(--user "$(id -u):$(id -g)"); fi
+
+    local lock="${XDG_RUNTIME_DIR:-$HOME}/.trustmerge-e2e.lock"
+    if command -v flock >/dev/null 2>&1; then
+        exec 9>"$lock"
+        if ! flock -n 9; then echo "Another e2e run is in progress on this machine; waiting for it ($lock)" >&2; flock 9; fi
+    else
+        echo "flock is not installed: not checking for another e2e run on this machine" >&2
+    fi
+
+    project="${COMPOSE_PROJECT_NAME:-trustmerge}-e2e"
+    export COMPOSE_PROJECT_NAME="$project" TM_API_PORT=0 TM_WEB_PORT=0
     export COMPOSE_FILE="docker-compose.yml:containers/frontend/e2e/compose.e2e.yml"
-    scripts/app.sh up >&2 || status=$?
+    # Word splitting is intended: TM_E2E_EXTRA_COMPOSE is a list of files.
+    # shellcheck disable=SC2086
+    for extra in ${TM_E2E_EXTRA_COMPOSE:-}; do COMPOSE_FILE="$COMPOSE_FILE:$extra"; done
+    # Any leftover of an earlier run of this project goes first, so it cannot hold a stale volume. The same cleanup runs
+    # when this subshell ends, however it ends: only this project's containers, network and volumes, never another copy.
+    docker compose --profile pipeline --profile matching down -v >&2 || true
+    trap 'docker compose --profile pipeline --profile matching down -v >&2 || true' EXIT
+
+    if [ "${TM_E2E_NO_BUILD:-}" = 1 ]; then scripts/app.sh up --no-build >&2 || status=$?; else scripts/app.sh up >&2 || status=$?; fi
     if [ "$status" -eq 0 ]; then
+        web_port="$(docker compose port frontend 80 | sed 's/.*://')"
         local tries=0
-        until curl -fsS http://localhost:3000/api/health >/dev/null 2>&1; do
+        until curl -fsS "http://localhost:$web_port/api/health" >/dev/null 2>&1; do
             tries=$((tries + 1))
-            if [ "$tries" -ge 60 ]; then echo "The review app did not answer on http://localhost:3000 within 2 minutes" >&2; status=1; break; fi
+            if [ "$tries" -ge 60 ]; then echo "The review app did not answer on http://localhost:$web_port within 2 minutes" >&2; status=1; break; fi
             sleep 2
         done
+    fi
+    # Jobs are on unless TM_JOBS_ENABLED says otherwise (Compose passes it to the API, which reads it the same way).
+    # The API must say the same, so a failed call cannot skip the queue checks.
+    local jobs_on=false
+    case "$(printf '%s' "${TM_JOBS_ENABLED:-true}" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')" in
+        1 | true | yes | on) jobs_on=true ;;
+    esac
+    if [ "$status" -eq 0 ]; then
+        echo "e2e: jobs_enabled=$jobs_on" >&2
+        if ! curl -fsS "http://localhost:$web_port/api/capabilities" 2>/dev/null | grep -q "\"jobs_enabled\":$jobs_on"; then
+            echo "/api/capabilities did not answer with \"jobs_enabled\":$jobs_on (TM_JOBS_ENABLED=${TM_JOBS_ENABLED:-true}; also check .env)" >&2
+            status=1
+        fi
+    fi
+    if [ "$status" -eq 0 ] && [ "$jobs_on" = true ]; then
+        # The worker registered with the queue, so the API sees jobs as available.
+        local tries=0
+        until curl -fsS "http://localhost:$web_port/api/capabilities" 2>/dev/null | grep -q '"jobs_available":true'; do
+            tries=$((tries + 1))
+            if [ "$tries" -ge 30 ]; then echo "/api/capabilities did not report jobs_available within a minute (is the worker running?)" >&2; status=1; break; fi
+            sleep 2
+        done
+    fi
+    if [ "$status" -eq 0 ] && [ "$jobs_on" = true ]; then
+        # The API and the worker share /e2e (both run as the same user): each writes a file the other reads.
+        if ! { docker compose exec -T api sh -c 'echo from-api > /e2e/probe-api' &&
+            docker compose exec -T worker sh -c 'echo from-worker > /e2e/probe-worker' &&
+            [ "$(docker compose exec -T worker cat /e2e/probe-api | tr -d '\r')" = from-api ] &&
+            [ "$(docker compose exec -T api cat /e2e/probe-worker | tr -d '\r')" = from-worker ]; }; then
+            echo "The API and the worker do not share a writable /e2e volume" >&2
+            status=1
+        fi
     fi
     if [ "$status" -eq 0 ]; then
         # API system tests first (containers/api/tests/system, the course tutorial's pattern): pytest in the API's dev
         # shell calls the running API over HTTP. The shell is on the dev network, so the API joins it for this.
         docker network create trustmerge-dev >/dev/null 2>&1 || true
-        if ! docker inspect -f '{{json .NetworkSettings.Networks}}' trustmerge-api | grep -q '"trustmerge-dev"'; then
-            docker network connect trustmerge-dev trustmerge-api >&2 || status=$?
+        if ! docker inspect -f '{{json .NetworkSettings.Networks}}' "$project-api" | grep -q '"trustmerge-dev"'; then
+            docker network connect trustmerge-dev "$project-api" >&2 || status=$?
         fi
         if [ "$status" -eq 0 ]; then
-            containers/api/docker-shell.sh bash -c "TM_SYSTEM_API_URL=http://trustmerge-api:9000 \
-                pytest -q tests/system --junitxml=system-report.xml" >&2 || status=$?
+            # TM_E2E_SYSTEM_ARGS is split into words on purpose: test paths or pytest options.
+            containers/api/docker-shell.sh bash -c "TM_SYSTEM_API_URL=http://$project-api:9000 \
+                pytest -q ${TM_E2E_SYSTEM_ARGS:-tests/system} --junitxml=system-report.xml" >&2 || status=$?
         fi
     fi
     if [ "$status" -eq 0 ]; then
         # The tests run from a copy inside the container, so its packages never land in containers/frontend; only
-        # the reports are copied back.
+        # the reports are copied back. TM_E2E_ONLY is split into words on purpose: file names or --grep options.
         # Single quotes on purpose: the variables expand inside the container.
         # shellcheck disable=SC2016
-        docker run --rm "${user_args[@]}" --network trustmerge_default --ipc=host \
-            -e CI="${CI:-}" -e HOME=/tmp -e PLAYWRIGHT_BASE_URL=http://frontend \
+        docker run --rm "${user_args[@]}" --network "${project}_default" --ipc=host \
+            -e CI="${CI:-}" -e HOME=/tmp -e PLAYWRIGHT_BASE_URL=http://frontend -e TM_E2E_ONLY="${TM_E2E_ONLY:-}" \
             -v "$ROOT/containers/frontend":/src "mcr.microsoft.com/playwright:v$version-noble" bash -c '
                 set -e
                 mkdir /tmp/work && cd /tmp/work
                 cp -r /src/package.json /src/package-lock.json /src/playwright.config.ts /src/e2e .
                 npm ci --no-audit --no-fund >/dev/null
                 rc=0
-                npx playwright test || rc=$?
+                # shellcheck disable=SC2086
+                npx playwright test $TM_E2E_ONLY || rc=$?
                 rm -rf /src/test-results /src/playwright-report
                 cp -r test-results playwright-report /src/ 2>/dev/null || true
                 exit "$rc"' >&2 || status=$?
     fi
-    if [ "$status" -ne 0 ]; then docker compose logs api frontend >&2 || true; fi
-    scripts/app.sh down >&2 || true
-    unset COMPOSE_FILE
+    if [ "$status" -ne 0 ]; then docker compose logs api frontend worker redis >&2 || true; fi
     return "$status"
 }
 
 check() {
     echo "== $1" >&2
     case "$1" in
-        ingestion | matching | fusion | evaluation | ml-workflow | api)
+        ingestion | matching | fusion | evaluation | ml-workflow | api | worker)
             # Coverage of the part's own code; the scripts-only parts measure their folder (tests are omitted in
             # each pyproject.toml). report.xml (JUnit) and coverage.xml land in containers/<part>/ for CI to upload.
             local cov=.
             case "$1" in
                 api) cov=trustmerge_api ;;
+                worker) cov=tm_worker ;;
                 fusion) cov=fusion_engine ;;
                 evaluation) cov=trustmerge_eval ;;
             esac
@@ -135,12 +216,23 @@ check() {
                     fi
                 }'
             check_nginx_config ;;
+        worker-image)
+            check_worker_image ;;
         e2e)
-            check_e2e ;;
+            # A subshell, so the project name and ports it exports stay out of any check that runs after it.
+            ( check_e2e ) ;;
         compose)
             docker compose config -q
             docker compose --profile pipeline config -q
-            docker compose --profile pipeline --profile matching --profile eval config -q ;;
+            docker compose --profile pipeline --profile matching --profile eval config -q
+            # Side by side: the container names and the host ports follow the environment.
+            rendered="$(COMPOSE_PROJECT_NAME=x TM_API_PORT=9101 TM_WEB_PORT=3101 docker compose config)"
+            for expected in "^name: x$" "container_name: x-api" "container_name: x-frontend" 'published: "9101"' 'published: "3101"'; do
+                if ! grep -q -- "$expected" <<<"$rendered"; then
+                    echo "docker-compose.yml does not follow COMPOSE_PROJECT_NAME, TM_API_PORT and TM_WEB_PORT: no match for $expected" >&2
+                    exit 1
+                fi
+            done ;;
         *)
             echo "Unknown part: $1" >&2
             usage

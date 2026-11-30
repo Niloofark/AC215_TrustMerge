@@ -1,9 +1,30 @@
-# Added to docker-compose.yml by `scripts/check.sh e2e` (through COMPOSE_FILE): the API writes reviewer decisions to
-# an empty in-memory folder: the review log is empty at app start (the API system tests then add one decision before
-# Playwright runs), and data/reviews is left untouched.
+# Added to docker-compose.yml by `scripts/check.sh e2e` (through COMPOSE_FILE).
+# The API writes reviewer decisions to an empty in-memory folder, so data/reviews is untouched.
+# The API and the worker share the e2e-data volume for jobs; the worker reads the small benchmark copy, with test hooks on.
 services:
   api:
     environment:
       TM_REVIEWS_DIR: /e2e-reviews
+      TM_JOBS_DIR: /e2e/jobs
+      TM_APP_RUNS_DIR: /e2e/app_runs
     tmpfs:
       - /e2e-reviews:mode=1777
+    volumes:
+      - e2e-data:/e2e
+  worker:
+    environment:
+      TM_JOBS_DIR: /e2e/jobs
+      TM_APP_RUNS_DIR: /e2e/app_runs
+      TM_MODEL_STORE: /e2e/matching-models
+      TM_BASELINE_DATA_DIR: /fixtures/baseline_small/data
+      TM_BASELINE_MAPPING: /fixtures/baseline_small/schema_mapping.csv
+      TM_TEST_HOOKS: "1"
+      TM_TEST_SLOW_SOURCE: slow_me
+      TM_TEST_DELAY_S: "15"
+      TM_TEST_FAIL_ONCE_SOURCE: fail_once
+    volumes:
+      - e2e-data:/e2e
+      - ./containers/worker/tests/fixtures/baseline_small:/fixtures/baseline_small:ro
+
+volumes:
+  e2e-data:

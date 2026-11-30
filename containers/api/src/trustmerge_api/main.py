@@ -12,6 +12,7 @@ from typing import Literal
 
 import pandas as pd
 from fastapi import APIRouter, Depends, FastAPI, File, HTTPException, Query, Security, UploadFile
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse, Response
 from pydantic import ValidationError
@@ -19,7 +20,8 @@ from pydantic import ValidationError
 from . import __version__
 from .agreement import backing, values_agree
 from .auth import ApiKeyMiddleware, api_key_scheme
-from .config import Settings, load_settings
+from .config import MAX_UPLOAD_BYTES, Settings, load_settings
+from .jobs.routes import build_jobs_router, request_invalid_handler
 from .models import (
     AttributeCounts,
     CandidateOut,
@@ -63,7 +65,6 @@ from .schema import load_target_schema, suggest_mapping
 
 logger = logging.getLogger("trustmerge.api")
 
-MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 ThresholdQuery = Query(default=None, ge=0.0, le=1.0, description="Auto-accept threshold.")
 
 
@@ -493,6 +494,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
     app.include_router(api)
+    app.include_router(build_jobs_router(services.settings))
+    app.add_exception_handler(RequestValidationError, request_invalid_handler)
     return app
 
 

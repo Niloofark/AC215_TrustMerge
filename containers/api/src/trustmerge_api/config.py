@@ -16,6 +16,14 @@ TM_API_KEY            when set (and not empty), every request except GET /api/he
                       (/docs, /redoc, /openapi.json) and CORS preflights needs the header X-API-Key
                       with exactly this value, or the API answers 401 (default: unset, no check). The
                       Cloud Run deployment reads it from Secret Manager. Never logged or printed.
+TM_JOBS_ENABLED       "true" turns on the job routes (/api/jobs); off, they answer 503 (default false)
+TM_REDIS_URL          the job queue's Redis (default redis://localhost:6379/0)
+TM_JOBS_DIR           folder with one sub-folder per job (default /data/jobs)
+TM_APP_RUNS_DIR       folder the worker publishes finished app runs to (default /data/app_runs)
+TM_MAX_ROWS           most rows in an uploaded CSV (default 20000)
+TM_MAX_COLUMNS        most columns in an uploaded CSV (default 50)
+TM_BASELINE_SOURCES   comma-separated benchmark source names a new source can't take
+                      (default forbes,dbpedia,fullcontact)
 """
 
 from __future__ import annotations
@@ -28,9 +36,20 @@ from typing import Literal
 PACKAGE_DIR = Path(__file__).resolve().parent
 API_ROOT = PACKAGE_DIR.parents[1]
 
+MAX_UPLOAD_BYTES = 25 * 1024 * 1024
+
 
 def _flag(name: str, default: str) -> bool:
     return os.environ.get(name, default).strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _positive_int(name: str, default: int) -> int:
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return default
+    if not (raw.isdigit() and int(raw) > 0):
+        raise ValueError(f"{name} must be a positive whole number, not {raw!r}")
+    return int(raw)
 
 
 @dataclass(frozen=True)
@@ -45,6 +64,14 @@ class Settings:
     review_log_max_bytes: int | None = None
     # repr=False keeps the key out of the repr, and so out of anything that prints or logs the settings.
     api_key: str | None = field(default=None, repr=False)
+    jobs_enabled: bool = False
+    # repr=False keeps a Redis password in the URL out of the repr.
+    redis_url: str = field(default="redis://localhost:6379/0", repr=False)
+    jobs_dir: Path = Path("/data/jobs")
+    app_runs_dir: Path = Path("/data/app_runs")
+    max_rows: int = 20_000
+    max_columns: int = 50
+    baseline_sources: tuple[str, ...] = ("forbes", "dbpedia", "fullcontact")
 
 
 def load_settings() -> Settings:
@@ -68,4 +95,15 @@ def load_settings() -> Settings:
         log_format=log_format,
         review_log_max_bytes=int(max_bytes) if max_bytes else None,
         api_key=os.environ.get("TM_API_KEY", "").strip() or None,
+        jobs_enabled=_flag("TM_JOBS_ENABLED", "false"),
+        redis_url=os.environ.get("TM_REDIS_URL", "").strip() or "redis://localhost:6379/0",
+        jobs_dir=Path(os.environ.get("TM_JOBS_DIR", "/data/jobs")),
+        app_runs_dir=Path(os.environ.get("TM_APP_RUNS_DIR", "/data/app_runs")),
+        max_rows=_positive_int("TM_MAX_ROWS", 20_000),
+        max_columns=_positive_int("TM_MAX_COLUMNS", 50),
+        baseline_sources=tuple(
+            s.strip()
+            for s in os.environ.get("TM_BASELINE_SOURCES", "forbes,dbpedia,fullcontact").split(",")
+            if s.strip()
+        ),
     )

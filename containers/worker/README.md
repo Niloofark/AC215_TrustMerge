@@ -1,0 +1,152 @@
+# TrustMerge worker
+
+Takes queued jobs from Redis and runs the pipeline on them: ingestion, then matching, then fusion. A job adds an
+uploaded source, or one company typed in by hand, to the benchmark. The API puts the job in the queue
+([Jobs (MS4)](../api/README.md#jobs-ms4)) and the worker does the work.
+
+**The jobs are stubs for now.** The worker starts, registers with the queue, reports what it can do to
+`GET /api/capabilities`, and takes the three jobs (`prepare`, `match_chunk`, `reduce`). Each one marks its job
+`failed` with `not_implemented`. The real steps are built in part B, and the real API routes in part AD. What already works is the image and
+`tm-worker smoke`, which runs the real three stage tools on small files.
+
+## The three stage environments
+
+The worker does not import the other parts' code. It runs their command-line tools as subprocesses, each in its own
+Python environment, built from that part's own `pyproject.toml` and `uv.lock`:
+
+| Stage | Environment | Code | Command |
+|---|---|---|---|
+| ingestion | `/opt/venvs/ingestion` | `/opt/ingestion` | `python /opt/ingestion/cli.py` |
+| matching | `/opt/venvs/matching` | `/opt/matching` | `python /opt/matching/cli.py` |
+| fusion | `/opt/venvs/fusion` | `/opt/fusion` | `fusion-run` |
+
+The worker's own code (`tm_worker`) is in the image's main environment, with only `rq` and `redis`. The stage tools
+get a small environment (`PATH`, `LANG`, `HOME` and a few more), never the worker's credentials. The image also holds
+`frozen/tuned_validation/`, the tuned fusion rules that a job gives fusion as `--from-run`
+([its README](frozen/tuned_validation/README.md)).
+
+## Run it
+
+Start Docker with Compose, then from the repository root:
+
+| How | Command |
+|---|---|
+| The whole app: API, review app, Redis and one worker | `scripts/app.sh up` |
+| More workers | `scripts/app.sh workers 2` |
+| Follow the logs | `scripts/app.sh logs` |
+| Worker dev shell (tests, lint) | `containers/worker/docker-shell.sh` |
+
+**Memory.** A matching run on the full benchmark peaks near 8 GiB, so each worker container may use up to
+`TM_WORKER_MEM_LIMIT` (default `10g`) and `scripts/app.sh workers N` needs about N x 8 GiB, plus 2 GiB for Docker.
+The small fixtures need far less (628 MiB at the peak, see `baseline_small/README.md`).
+
+**Side by side.** Container names and host ports follow the environment, so a second copy of the app can run next to
+the first:
+
+```bash
+COMPOSE_PROJECT_NAME=tm-two TM_API_PORT=9101 TM_WEB_PORT=3101 scripts/app.sh up
+```
+
+The image names (`trustmerge-api`, `trustmerge-worker`) are the same in every project, so a build in another
+worktree retags them, and the next `scripts/app.sh up --no-build` of the first copy starts the other branch's image.
+Running containers are not affected.
+
+## Settings
+
+All settings are `TM_*` environment variables, read at start. A bad value stops the worker with a message naming it.
+The API reads the same names for the settings it shares ([API settings](../api/README.md#jobs-ms4)).
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `TM_REDIS_URL` | `redis://localhost:6379/0` | The job queue (Compose: `redis://redis:6379/0`) |
+| `TM_JOBS_DIR` | `/data/jobs` | One sub-folder per job |
+| `TM_APP_RUNS_DIR` | `/data/app_runs` | Where a finished job's run is published for the API |
+| `TM_RUNS_DIR` | `/data/runs` | The benchmark's fusion runs |
+| `TM_MODEL_STORE` | `/data/matching-models` | Matching's saved Splink models, reused between jobs |
+| `TM_BENCH` | `/data/raw/madi` | The MaDI-Bench folder |
+| `TM_BASELINE_DATA_DIR` | `<TM_BENCH>/use cases/companies/base/input/data` | The benchmark's source CSVs |
+| `TM_BASELINE_MAPPING` | `/data/normalized/schema_mapping.csv` | The benchmark's saved schema mapping |
+| `TM_FROZEN_TUNED_RUN` | `/opt/tm_worker/frozen/tuned_validation` | The run fusion takes its tuned rules from |
+| `TM_CALIBRATED_MODEL_DIR` | `/data/models/20261111-051511_tuned_validation_pipeline__logreg` | The calibrated confidence model ([below](#the-calibrated-model)) |
+| `TM_CHUNK_ROWS` | `2000` | Rows per matching chunk (200 to 20,000) |
+| `TM_JEV_ENABLED` | `false` | Turns Jev on. Jev fusion needs a key too (`OPENROUTER_API_KEY`); Jev matching also needs the Jev matcher in the image |
+| `OPENROUTER_API_KEY` | empty | Jev's key. Not a `TM_` name; Compose passes it from your environment or `.env`, empty if unset |
+| `TM_JEV_MAX_USD_PER_RUN` | `1.0` | Most a Jev run may spend, in US dollars |
+| `TM_TIMEOUT_PREPARE_S` | `1200` | Time limit of `prepare`, in seconds |
+| `TM_TIMEOUT_CHUNK_S` | `2400` | Time limit of `match_chunk`, in seconds |
+| `TM_TIMEOUT_REDUCE_S` | `2400` | Time limit of `reduce`, in seconds |
+| `TM_INGESTION_CMD`, `TM_MATCHING_CMD`, `TM_FUSION_CMD`, `TM_JEV_MATCH_CMD` | the commands in the table above | The stage commands, as one line each |
+| `TM_TEST_HOOKS` | off | `1` turns on the test hooks below. Only the system tests set it |
+| `TM_TEST_SLOW_SOURCE`, `TM_TEST_DELAY_S`, `TM_TEST_FAIL_ONCE_SOURCE` | unset | With hooks on: a source with this name makes every chunk wait first, or fails fusion on the job's first run only |
+
+At start the worker writes what it can do (`jev`, `jev_matching`, `calibrated`, `chunk_rows`, its version) to the Redis
+key `tm:capabilities`, and `GET /api/capabilities` passes it on. Two entries are about Jev:
+
+- `jev` (shown as `fusion.jev`) is available when `TM_JEV_ENABLED` is true and a key is set.
+- `jev_matching` (shown as `matching.jev`) needs the same, and also the Jev matcher command must answer `--help` with
+  exit 0. A missing matcher turns off Jev matching only; Jev fusion stays on.
+
+The key itself is never written.
+
+### The calibrated model
+
+`DEFAULT_CALIBRATED_MODEL` in `src/tm_worker/settings.py` is the model folder of the training pipeline run
+`train-20261111-051511`: `gs://trustmerge-models/20261111-051511_tuned_validation_pipeline__logreg/`. It is the model
+the upload pipeline uses (`UPLOAD_MODEL` in `containers/ml-workflow/cli.py`). It is not in Git or DVC on this
+branch. To use it, copy the folder to `data/models/20261111-051511_tuned_validation_pipeline__logreg` (Compose mounts
+`data/` at `/data`) or point `TM_CALIBRATED_MODEL_DIR` at another copy. While the folder is missing, the worker
+reports the calibrated method as not available.
+
+## `tm-worker smoke`
+
+Runs ingestion, matching on one chunk and fusion on the small files in `tests/fixtures`, the way one job would, and
+checks that `fused.csv`, `candidates.csv` and `run.json` exist. It needs the stage tools, so it runs in the runtime
+image:
+
+```bash
+scripts/check.sh worker-image   # builds the image, runs each stage tool with --help, then the smoke run
+```
+
+The last run took 26 s and peaked at 628 MiB. To run it by hand in the image:
+`docker run --rm -v "$PWD/containers/worker/tests/fixtures":/fixtures:ro -v "$PWD/data/raw":/data/raw:ro trustmerge-worker tm-worker smoke --fixtures /fixtures`.
+`--work-dir DIR` keeps the files, but DIR must be empty. CI runs `worker-image` in the system test job.
+
+## Tests
+
+Requires only Docker. From the repository root:
+
+```bash
+scripts/check.sh worker
+```
+
+This runs the checks in the worker's development container: `uv.lock` is current, Ruff lint and formatting, and
+pytest with coverage (at least 50%). The dev image has a real `redis-server`, so the queue tests use a real Redis,
+not a fake. The stage tools are not in the dev image; the tests use fake stage commands, and
+`scripts/check.sh worker-image` covers the real ones. `scripts/check.sh e2e` also starts the worker with the API.
+
+## The image: size and build time
+
+Measured on 2026-11-30 on a 6-CPU Linux machine, with `docker compose build --no-cache worker`:
+
+| | |
+|---|---|
+| Image size | 2.39 GB (`docker image ls trustmerge-worker`) |
+| Cold build, no cache | 226 s |
+
+It is big because it holds three Python environments: ingestion with PyDI, matching with Splink and DuckDB, and
+fusion. `git` and `build-essential` are in the build stage only. With the cache, a rebuild reuses the three
+environments unless a lock file of ingestion, matching or fusion changes. `scripts/app.sh up` builds this image, so
+the first `up` of a clean clone is slower than before the worker existed. Docker keeps the build cache on disk, so
+`docker builder prune` clears it when space is short.
+
+## Files
+
+| Path | What it is |
+|---|---|
+| `src/tm_worker/settings.py` | The settings above |
+| `src/tm_worker/main.py` | The `tm-worker` command: capabilities, the RQ worker on the queues `tm-high` then `tm-default` |
+| `src/tm_worker/tasks.py` | The three jobs (stubs) |
+| `src/tm_worker/smoke.py` | `tm-worker smoke` |
+| `frozen/tuned_validation/` | The tuned fusion rules every job uses |
+| `tests/fixtures/` | `baseline_small/`, the small copy of the benchmark, and a sample upload ([README](tests/fixtures/baseline_small/README.md)) |
+| `Dockerfile` | Stages `base`, `stages` (the three environments), `dev` and `runtime` |

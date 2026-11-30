@@ -796,10 +796,604 @@
                     }
                 }
             }
+        },
+        "/api/jobs/batch": {
+            "post": {
+                "tags": [
+                    "jobs"
+                ],
+                "summary": "Create Batch Job",
+                "description": "Upload a CSV with its confirmed column mapping and queue a job for it.",
+                "operationId": "create_batch_job_api_jobs_batch_post",
+                "security": [
+                    {
+                        "APIKeyHeader": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "description": "A random string of 8 to 128 letters, digits, '_' or '-'. A repeated request with the same key returns the first job instead of starting another.",
+                            "title": "Idempotency-Key"
+                        },
+                        "description": "A random string of 8 to 128 letters, digits, '_' or '-'. A repeated request with the same key returns the first job instead of starting another."
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Body_create_batch_job_api_jobs_batch_post"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JobStatus"
+                                }
+                            }
+                        }
+                    },
+                    "200": {
+                        "description": "The same request again: the first job.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JobStatus"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The Idempotency-Key header is missing or malformed.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The key was used for a different request, or the job is not in a state this request needs.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "The file or the table is larger than the limits in /api/capabilities.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The request, the CSV or the column mapping is not valid.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Jobs are off, the queue is down, or the chosen method is unavailable.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/jobs/single": {
+            "post": {
+                "tags": [
+                    "jobs"
+                ],
+                "summary": "Create Single Job",
+                "description": "Queue a job for one company typed in by hand.",
+                "operationId": "create_single_job_api_jobs_single_post",
+                "security": [
+                    {
+                        "APIKeyHeader": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "description": "A random string of 8 to 128 letters, digits, '_' or '-'. A repeated request with the same key returns the first job instead of starting another.",
+                            "title": "Idempotency-Key"
+                        },
+                        "description": "A random string of 8 to 128 letters, digits, '_' or '-'. A repeated request with the same key returns the first job instead of starting another."
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/SingleJobRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JobStatus"
+                                }
+                            }
+                        }
+                    },
+                    "200": {
+                        "description": "The same request again: the first job.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JobStatus"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The Idempotency-Key header is missing or malformed.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The key was used for a different request, or the job is not in a state this request needs.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The request, the CSV or the column mapping is not valid.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Jobs are off, the queue is down, or the chosen method is unavailable.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/jobs": {
+            "get": {
+                "tags": [
+                    "jobs"
+                ],
+                "summary": "List Jobs",
+                "description": "Jobs, newest first.",
+                "operationId": "list_jobs_api_jobs_get",
+                "security": [
+                    {
+                        "APIKeyHeader": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "maximum": 100,
+                            "minimum": 1,
+                            "default": 20,
+                            "title": "Limit"
+                        }
+                    },
+                    {
+                        "name": "offset",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "default": 0,
+                            "title": "Offset"
+                        }
+                    },
+                    {
+                        "name": "state",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "enum": [
+                                        "queued",
+                                        "running",
+                                        "succeeded",
+                                        "failed"
+                                    ],
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "description": "Only jobs in this state.",
+                            "title": "State"
+                        },
+                        "description": "Only jobs in this state."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JobPage"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The request, the CSV or the column mapping is not valid.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Jobs are off, the queue is down, or the chosen method is unavailable.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/jobs/{job_id}": {
+            "get": {
+                "tags": [
+                    "jobs"
+                ],
+                "summary": "Get Job",
+                "description": "One job's state, stage and chunk progress.",
+                "operationId": "get_job_api_jobs__job_id__get",
+                "security": [
+                    {
+                        "APIKeyHeader": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "job_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{16}$",
+                            "description": "A job's id: 16 lowercase hex digits.",
+                            "title": "Job Id"
+                        },
+                        "description": "A job's id: 16 lowercase hex digits."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JobStatus"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such job.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The request, the CSV or the column mapping is not valid.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Jobs are off, the queue is down, or the chosen method is unavailable.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/jobs/{job_id}/retry": {
+            "post": {
+                "tags": [
+                    "jobs"
+                ],
+                "summary": "Retry Job",
+                "description": "Queue a new job from a failed one. The new job has `retry_of` set.",
+                "operationId": "retry_job_api_jobs__job_id__retry_post",
+                "security": [
+                    {
+                        "APIKeyHeader": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "job_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{16}$",
+                            "description": "A job's id: 16 lowercase hex digits.",
+                            "title": "Job Id"
+                        },
+                        "description": "A job's id: 16 lowercase hex digits."
+                    },
+                    {
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "description": "A random string of 8 to 128 letters, digits, '_' or '-'. A repeated request with the same key returns the first job instead of starting another.",
+                            "title": "Idempotency-Key"
+                        },
+                        "description": "A random string of 8 to 128 letters, digits, '_' or '-'. A repeated request with the same key returns the first job instead of starting another."
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JobStatus"
+                                }
+                            }
+                        }
+                    },
+                    "200": {
+                        "description": "The same request again: the first retry.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JobStatus"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The Idempotency-Key header is missing or malformed.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such job.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The key was used for a different request, or the job is not in a state this request needs.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The request, the CSV or the column mapping is not valid.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Jobs are off, the queue is down, or the chosen method is unavailable.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/capabilities": {
+            "get": {
+                "tags": [
+                    "jobs"
+                ],
+                "summary": "Capabilities",
+                "description": "What this server can do now: whether jobs are on, the queue answers, and which methods work.",
+                "operationId": "capabilities_api_capabilities_get",
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Capabilities"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "APIKeyHeader": []
+                    }
+                ]
+            }
         }
     },
     "components": {
         "schemas": {
+            "ApiError": {
+                "properties": {
+                    "code": {
+                        "type": "string",
+                        "enum": [
+                            "idempotency_key_required",
+                            "job_not_found",
+                            "idempotency_conflict",
+                            "source_name_taken",
+                            "job_not_failed",
+                            "file_too_large",
+                            "too_many_rows",
+                            "too_many_columns",
+                            "request_invalid",
+                            "spec_invalid",
+                            "csv_unreadable",
+                            "csv_empty",
+                            "mapping_unknown_column",
+                            "mapping_duplicate_column",
+                            "mapping_duplicate_target",
+                            "mapping_missing_id",
+                            "mapping_no_attribute",
+                            "id_empty",
+                            "id_duplicate",
+                            "method_combination_unsupported",
+                            "jobs_disabled",
+                            "queue_unavailable",
+                            "method_unavailable"
+                        ],
+                        "title": "Code"
+                    },
+                    "message": {
+                        "type": "string",
+                        "title": "Message"
+                    },
+                    "errors": {
+                        "anyOf": [
+                            {
+                                "items": {
+                                    "$ref": "#/components/schemas/FieldError"
+                                },
+                                "type": "array"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Errors"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "code",
+                    "message"
+                ],
+                "title": "ApiError"
+            },
             "AttributeCounts": {
                 "properties": {
                     "total": {
@@ -844,6 +1438,27 @@
                     "attribute"
                 ],
                 "title": "AttributeCounts"
+            },
+            "Body_create_batch_job_api_jobs_batch_post": {
+                "properties": {
+                    "file": {
+                        "type": "string",
+                        "contentMediaType": "application/octet-stream",
+                        "title": "File",
+                        "description": "The CSV."
+                    },
+                    "spec": {
+                        "type": "string",
+                        "title": "Spec",
+                        "description": "A JobSpec as JSON text: source name, column mapping, methods."
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "file",
+                    "spec"
+                ],
+                "title": "Body_create_batch_job_api_jobs_batch_post"
             },
             "Body_preview_source_api_sources_preview_post": {
                 "properties": {
@@ -893,6 +1508,69 @@
                     "score"
                 ],
                 "title": "CandidateOut"
+            },
+            "Capabilities": {
+                "properties": {
+                    "jobs_enabled": {
+                        "type": "boolean",
+                        "title": "Jobs Enabled"
+                    },
+                    "queue_reachable": {
+                        "type": "boolean",
+                        "title": "Queue Reachable"
+                    },
+                    "workers": {
+                        "type": "integer",
+                        "title": "Workers"
+                    },
+                    "jobs_available": {
+                        "type": "boolean",
+                        "title": "Jobs Available"
+                    },
+                    "max_upload_bytes": {
+                        "type": "integer",
+                        "title": "Max Upload Bytes"
+                    },
+                    "max_rows": {
+                        "type": "integer",
+                        "title": "Max Rows"
+                    },
+                    "max_columns": {
+                        "type": "integer",
+                        "title": "Max Columns"
+                    },
+                    "chunk_rows": {
+                        "anyOf": [
+                            {
+                                "type": "integer"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Chunk Rows"
+                    },
+                    "matching": {
+                        "$ref": "#/components/schemas/MatchingMethods"
+                    },
+                    "fusion": {
+                        "$ref": "#/components/schemas/FusionMethods"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "jobs_enabled",
+                    "queue_reachable",
+                    "workers",
+                    "jobs_available",
+                    "max_upload_bytes",
+                    "max_rows",
+                    "max_columns",
+                    "chunk_rows",
+                    "matching",
+                    "fusion"
+                ],
+                "title": "Capabilities"
             },
             "CellDetail": {
                 "properties": {
@@ -1206,6 +1884,50 @@
                 ],
                 "title": "CellPage"
             },
+            "ChunkProgress": {
+                "properties": {
+                    "total": {
+                        "type": "integer",
+                        "minimum": 0.0,
+                        "title": "Total"
+                    },
+                    "queued": {
+                        "type": "integer",
+                        "minimum": 0.0,
+                        "title": "Queued"
+                    },
+                    "running": {
+                        "type": "integer",
+                        "minimum": 0.0,
+                        "title": "Running"
+                    },
+                    "succeeded": {
+                        "type": "integer",
+                        "minimum": 0.0,
+                        "title": "Succeeded"
+                    },
+                    "failed": {
+                        "type": "integer",
+                        "minimum": 0.0,
+                        "title": "Failed"
+                    },
+                    "skipped": {
+                        "type": "integer",
+                        "minimum": 0.0,
+                        "title": "Skipped"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "total",
+                    "queued",
+                    "running",
+                    "succeeded",
+                    "failed",
+                    "skipped"
+                ],
+                "title": "ChunkProgress"
+            },
             "ColumnPreview": {
                 "properties": {
                     "name": {
@@ -1435,6 +2157,71 @@
                 ],
                 "title": "DecisionOut"
             },
+            "ErrorResponse": {
+                "properties": {
+                    "detail": {
+                        "$ref": "#/components/schemas/ApiError"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "detail"
+                ],
+                "title": "ErrorResponse"
+            },
+            "FieldError": {
+                "properties": {
+                    "loc": {
+                        "items": {
+                            "anyOf": [
+                                {
+                                    "type": "string"
+                                },
+                                {
+                                    "type": "integer"
+                                }
+                            ]
+                        },
+                        "type": "array",
+                        "title": "Loc"
+                    },
+                    "msg": {
+                        "type": "string",
+                        "title": "Msg"
+                    },
+                    "type": {
+                        "type": "string",
+                        "title": "Type"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "loc",
+                    "msg",
+                    "type"
+                ],
+                "title": "FieldError"
+            },
+            "FusionMethods": {
+                "properties": {
+                    "tuned": {
+                        "$ref": "#/components/schemas/MethodAvailability"
+                    },
+                    "calibrated": {
+                        "$ref": "#/components/schemas/MethodAvailability"
+                    },
+                    "jev": {
+                        "$ref": "#/components/schemas/MethodAvailability"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "tuned",
+                    "calibrated",
+                    "jev"
+                ],
+                "title": "FusionMethods"
+            },
             "HTTPValidationError": {
                 "properties": {
                     "detail": {
@@ -1471,6 +2258,261 @@
                     "runs"
                 ],
                 "title": "Health"
+            },
+            "JobError": {
+                "properties": {
+                    "code": {
+                        "type": "string",
+                        "enum": [
+                            "not_implemented",
+                            "mapping_incomplete",
+                            "ingestion_failed",
+                            "matching_failed",
+                            "merge_failed",
+                            "fusion_failed",
+                            "publish_failed",
+                            "publish_conflict",
+                            "stage_timeout",
+                            "worker_lost",
+                            "jev_unavailable",
+                            "jev_budget_exceeded",
+                            "jev_error"
+                        ],
+                        "title": "Code"
+                    },
+                    "message": {
+                        "type": "string",
+                        "maxLength": 500,
+                        "title": "Message"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "code",
+                    "message"
+                ],
+                "title": "JobError"
+            },
+            "JobPage": {
+                "properties": {
+                    "items": {
+                        "items": {
+                            "$ref": "#/components/schemas/JobStatus"
+                        },
+                        "type": "array",
+                        "title": "Items"
+                    },
+                    "total": {
+                        "type": "integer",
+                        "title": "Total"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "items",
+                    "total"
+                ],
+                "title": "JobPage"
+            },
+            "JobStatus": {
+                "properties": {
+                    "job_id": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{16}$",
+                        "title": "Job Id"
+                    },
+                    "input_kind": {
+                        "type": "string",
+                        "enum": [
+                            "batch",
+                            "single"
+                        ],
+                        "title": "Input Kind"
+                    },
+                    "source_name": {
+                        "type": "string",
+                        "title": "Source Name"
+                    },
+                    "filename": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Filename"
+                    },
+                    "n_rows": {
+                        "type": "integer",
+                        "title": "N Rows"
+                    },
+                    "matching_method": {
+                        "type": "string",
+                        "enum": [
+                            "splink",
+                            "jev"
+                        ],
+                        "title": "Matching Method"
+                    },
+                    "fusion_method": {
+                        "type": "string",
+                        "enum": [
+                            "tuned",
+                            "calibrated",
+                            "jev"
+                        ],
+                        "title": "Fusion Method"
+                    },
+                    "state": {
+                        "type": "string",
+                        "enum": [
+                            "queued",
+                            "running",
+                            "succeeded",
+                            "failed"
+                        ],
+                        "title": "State"
+                    },
+                    "stage": {
+                        "type": "string",
+                        "enum": [
+                            "queued",
+                            "preparing",
+                            "matching",
+                            "merging",
+                            "fusing",
+                            "publishing",
+                            "done"
+                        ],
+                        "title": "Stage"
+                    },
+                    "chunks": {
+                        "$ref": "#/components/schemas/ChunkProgress"
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "title": "Created At"
+                    },
+                    "started_at": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "format": "date-time"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Started At"
+                    },
+                    "finished_at": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "format": "date-time"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Finished At"
+                    },
+                    "run_id": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Run Id"
+                    },
+                    "retry_of": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Retry Of"
+                    },
+                    "error": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/components/schemas/JobError"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ]
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "job_id",
+                    "input_kind",
+                    "source_name",
+                    "filename",
+                    "n_rows",
+                    "matching_method",
+                    "fusion_method",
+                    "state",
+                    "stage",
+                    "chunks",
+                    "created_at",
+                    "started_at",
+                    "finished_at",
+                    "run_id",
+                    "retry_of",
+                    "error"
+                ],
+                "title": "JobStatus"
+            },
+            "MatchingMethods": {
+                "properties": {
+                    "splink": {
+                        "$ref": "#/components/schemas/MethodAvailability"
+                    },
+                    "jev": {
+                        "$ref": "#/components/schemas/MethodAvailability"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "splink",
+                    "jev"
+                ],
+                "title": "MatchingMethods"
+            },
+            "MethodAvailability": {
+                "properties": {
+                    "available": {
+                        "type": "boolean",
+                        "title": "Available"
+                    },
+                    "reason": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Reason"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "available"
+                ],
+                "title": "MethodAvailability"
             },
             "Metrics": {
                 "properties": {
@@ -2024,6 +3066,158 @@
                     "required"
                 ],
                 "title": "SchemaAttribute"
+            },
+            "SingleEntry": {
+                "properties": {
+                    "id": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "maxLength": 200,
+                                "minLength": 1
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Id"
+                    },
+                    "name": {
+                        "type": "string",
+                        "maxLength": 500,
+                        "minLength": 1,
+                        "title": "Name"
+                    },
+                    "founded": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "maxLength": 100
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Founded"
+                    },
+                    "country": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "maxLength": 200
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Country"
+                    },
+                    "city": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "maxLength": 200
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "City"
+                    },
+                    "industry": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "maxLength": 200
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Industry"
+                    },
+                    "assets": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "maxLength": 100
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Assets"
+                    },
+                    "revenue": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "maxLength": 100
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Revenue"
+                    },
+                    "keypeople": {
+                        "anyOf": [
+                            {
+                                "type": "string",
+                                "maxLength": 2000
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Keypeople"
+                    }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                    "name"
+                ],
+                "title": "SingleEntry"
+            },
+            "SingleJobRequest": {
+                "properties": {
+                    "source_name": {
+                        "type": "string",
+                        "maxLength": 40,
+                        "pattern": "^[a-z0-9]+(?:_[a-z0-9]+)*$",
+                        "title": "Source Name",
+                        "default": "single_entry"
+                    },
+                    "entry": {
+                        "$ref": "#/components/schemas/SingleEntry"
+                    },
+                    "matching_method": {
+                        "type": "string",
+                        "enum": [
+                            "splink",
+                            "jev"
+                        ],
+                        "title": "Matching Method",
+                        "default": "splink"
+                    },
+                    "fusion_method": {
+                        "type": "string",
+                        "enum": [
+                            "tuned",
+                            "calibrated",
+                            "jev"
+                        ],
+                        "title": "Fusion Method",
+                        "default": "tuned"
+                    }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                    "entry"
+                ],
+                "title": "SingleJobRequest"
             },
             "SourceColumn": {
                 "properties": {

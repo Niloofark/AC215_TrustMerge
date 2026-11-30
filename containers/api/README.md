@@ -63,6 +63,40 @@ describes the shared checks.
 | `TM_LOG_FORMAT` | `text` | `json` writes every log line as a JSON object on standard output, which Cloud Logging reads as a structured entry; the Cloud Run deployment sets it |
 | `TM_API_KEY` | unset | When set (not empty), every request except `GET /api/health`, the docs and CORS preflights needs the header `X-API-Key` with exactly this value ([API key](#api-key)). The Cloud Run deployment sets it from Secret Manager. Local runs, Docker Compose and the tests leave it unset, so nothing is checked |
 
+## Jobs (MS4)
+
+The job routes let a person add a source, or one company, to the benchmark from the app. A queue (Redis) holds the
+work and the [worker](../worker/README.md) runs it. **They are stubs for now**: the contract and the routes are in
+place. The real routes are built in part AD and the worker's steps in part B. Until then every job route answers 503
+`jobs_disabled` when jobs are off and 501 `not_implemented` when they are on. A request of the wrong shape gets 422
+`request_invalid` first, and the three POST routes need an `Idempotency-Key` header (400
+`idempotency_key_required`).
+
+| Route | What it does |
+|---|---|
+| `POST /api/jobs/batch` | Queue a job for an uploaded CSV (multipart: `file` and `spec`) |
+| `POST /api/jobs/single` | Queue a job for one company typed in by hand |
+| `GET /api/jobs` | Jobs, newest first (`limit`, `offset`, `state`) |
+| `GET /api/jobs/{job_id}` | One job's state, stage and chunk progress. `job_id` is 16 lowercase hex digits; anything else is 422 |
+| `POST /api/jobs/{job_id}/retry` | Queue a new job from a failed one |
+| `GET /api/capabilities` | Real, not a stub: whether jobs are on, whether Redis answers, how many workers are alive, and which methods the worker reported it can run |
+
+`GET /api/capabilities` is the one the app asks first. `jobs_available` is true only when jobs are enabled, Redis
+answers and at least one worker is alive. The models and the error codes are in
+`src/trustmerge_api/jobs/models.py`, and the shared formats in `docs/shared_formats/job_*.schema.json`.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `TM_JOBS_ENABLED` | `false` | `true` turns the job routes on; off, they answer 503. Compose sets it to `true` (`TM_JOBS_ENABLED=false scripts/app.sh up` turns it off) |
+| `TM_REDIS_URL` | `redis://localhost:6379/0` | The job queue's Redis. Compose sets `redis://redis:6379/0` |
+| `TM_JOBS_DIR` | `/data/jobs` | Folder with one sub-folder per job |
+| `TM_APP_RUNS_DIR` | `/data/app_runs` | Where the worker publishes finished app runs |
+| `TM_MAX_ROWS` | `20000` | Most rows in an uploaded CSV |
+| `TM_MAX_COLUMNS` | `50` | Most columns in an uploaded CSV |
+| `TM_BASELINE_SOURCES` | `forbes,dbpedia,fullcontact` | Benchmark source names that a new source cannot take |
+
+The upload size limit is fixed at 25 MiB (`MAX_UPLOAD_BYTES`); the review app's nginx also caps a body at 26 MB.
+
 ## Run folder contract
 
 This is the interface between the pipeline and the app. The fusion step writes one folder per
