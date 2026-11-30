@@ -36,21 +36,21 @@ made up in the test or committed to the repo (the MaDI-Bench schema, gold and th
 
 ## What each part's tests cover
 
-Counts and coverage as measured on this branch with `scripts/check.sh` (line coverage of the part's own code, tests
-excluded).
+Counts and coverage as measured on this branch with `scripts/check.sh` on 2026-11-30 (line coverage of the part's own
+code, tests excluded).
 
 | Part | Tests | Coverage | What they cover |
 |---|---:|---:|---|
-| ingestion | 57 | 85.5% | Name and country normalization (`& Co.`, list values), the cached schema mapping and its validation, `sources.json` and `manifest.json` (versioning), the CLI on small sources |
-| matching | 119 | 94.0% | Attribute types and the cleaned columns Splink compares, loading sources, each pair's training (refusals, untrained levels), the borrowed-model fallback for small sources, one-to-one links, clustering that never puts two records of one source together, output files and stale-input checks, saved models (reuse, retraining, damaged files, W&B logging) and training pairs in parallel |
-| fusion | 121 (+2 skipped) | 66.7% | Rule baselines and the tuned rules, value agreement, candidates and clusters, features and the calibrated confidence model, error reports, industry mapping, the prediction service (`fusion-serve`), W&B tracking with fakes, shared output formats. The 2 skipped tests need a full MaDI-Bench clone: they check the vendored scorer is byte-identical and scores like the original |
+| ingestion | 57 | 85.6% | Name and country normalization (`& Co.`, list values), the cached schema mapping and its validation, `sources.json` and `manifest.json` (versioning), the CLI on small sources |
+| matching | 179 | 93.2% | Attribute types and the cleaned columns Splink compares, loading sources, each pair's training (refusals, untrained levels), the borrowed-model fallback for small sources, one-to-one links, clustering that never puts two records of one source together, output files and stale-input checks, saved models (reuse, retraining, damaged files, W&B logging), training pairs in parallel, the `merge` step that combines the matches of several chunks (the same one-to-one and one-record-per-source rules, independent of chunk order), and the Jev matcher on a fake service |
+| fusion | 228 (+2 skipped) | 81.0% | Rule baselines and the tuned rules, value agreement, candidates and clusters, features and the calibrated confidence model, error reports, industry mapping, the prediction service (`fusion-serve`), W&B tracking with fakes, shared output formats, Jev fusion with its fake client and cost cap. The 2 skipped tests need a full MaDI-Bench clone: they check the vendored scorer is byte-identical and scores like the original |
 | evaluation | 24 (+1 skipped) | 62.4% | Grading fusion runs and matching output against the committed gold, refusing a run fused on another split, the CLI. The skipped test needs a full MaDI-Bench clone |
 | ml-workflow | 24 | 77.4% | The Kubeflow pipelines compile to the shape Agent Platform runs, upload-run IDs and inputs, the training job definition, the local rerun commands |
-| api | 359 (+5 skipped) | 99.0% | Every route through FastAPI's `TestClient`: runs, summary, review queue, decisions and the append-only review log, CSV export with provenance, the decision log, uploads, the API key, logging and metrics, key-people agreement, the P1 importer; the job contract (the stub job routes, their error order, `/api/capabilities` against a real `redis-server`, the shared job formats); `openapi.json` matches the API. The 5 skipped are the system tests, which need a running app |
-| worker | 104 | 99.7% | The settings and their limits, the job and chunk formats against their JSON Schemas, the capabilities report (Jev fusion, Jev matching, the calibrated model, the chunk size), the RQ worker against a real `redis-server` (queue order, JSON-only jobs, a short registration time), the three stub jobs, and `tm-worker smoke` on fake stage commands. Coverage is `tm_worker` only |
-| frontend | 165 | not measured | API client, routes and thresholds, queue and review helpers, keyboard shortcuts, the cell review card, provenance panel, review and export pages, the source catalog, the nginx configuration template |
-| e2e (system), API | 5 | n/a | Over HTTP to the API container: health, the sample run is listed, the review queue is least confident first, a decision is saved, counted, logged and exported, invalid requests are refused (skipped in `scripts/check.sh api`) |
-| e2e (system), browser | 3 | n/a | `/api/health` answers through the app's `/api/` path; accepting a value on `p1_sample` saves it, the reviewed count goes up by one and the next value opens; the export page downloads the CSV with provenance, which includes the accepted value |
+| api | 480 (+14 skipped) | 98.3% | Every route through FastAPI's `TestClient`: runs, summary, review queue, decisions and the append-only review log, CSV export with provenance, the decision log, uploads, the API key, logging and metrics, key-people agreement, the P1 importer; the job routes (validation and error order, idempotency, the Redis job store against a real `redis-server`, retry, `/api/capabilities`, the shared job formats, app runs listed next to the benchmark runs); `openapi.json` matches the API. The 14 skipped are the system tests, which need a running app |
+| worker | 326 | 96.7% | The settings and their limits, the job and chunk formats against their JSON Schemas, the capabilities report, the RQ worker against a real `redis-server`, and the real job steps with fake stage commands: no Gemini call, chunk splitting, stage order, fan-in (two chunks finishing together queue the merge once), failures, timeouts that kill a stage and its children, atomic publish, lost workers marked failed, records surviving a Redis kill, `submit-local` and `tm-worker smoke`. Coverage is `tm_worker` only |
+| frontend | 280 | not measured | API client, routes and thresholds, queue and review helpers, keyboard shortcuts, the cell review card, provenance panel, review and export pages, the source catalog, the nginx configuration template, and the job screens: the new-job form and its mapping, the job page and its polling, the stage stepper, the error messages, the Recent jobs list |
+| e2e (system), API | 14 | n/a | Over HTTP to the API container: health, the sample run is listed, the review queue is least confident first, a decision is saved, counted, logged and exported, invalid requests are refused (5 tests); and the job flow on real jobs (5 tests, plus 4 restart tests that `check.sh` runs in 3 phases). All are skipped in `scripts/check.sh api`; the job tests also skip when jobs are off. [Details](#system-tests-of-the-job-flow) |
+| e2e (system), browser | 8 | n/a | `/api/health` answers through the app's `/api/` path; accepting a value on `p1_sample` saves it, the reviewed count goes up by one and the next value opens; the export page downloads the CSV with provenance, which includes the accepted value (3 tests); and the job flow: a CSV and one company turned into runs, a reload during a job, a failed job and Retry, a file over 25 MB (5 tests) |
 
 Fusion and evaluation coverage includes the vendored MaDI-Bench scorer (`_madi/`), which is only partly exercised
 here. The vendored files are excluded from Ruff, because they must stay byte-identical to the pinned clone.
@@ -69,18 +69,16 @@ scripts/check.sh worker
 scripts/check.sh worker-image
 ```
 
-What the worker's tests cover now:
+What the worker's tests cover:
 
 - the settings and their limits, and the job and chunk formats against their JSON Schemas;
 - the capabilities report the worker writes to Redis: Jev fusion, Jev matching (which also needs a working matcher command), the calibrated model and the chunk size;
 - the RQ worker on a real `redis-server`: it listens to `tm-high` before `tm-default`, queues JSON and never a pickle, and registers with a short time to live;
-- the three stub jobs: each fails its job with `not_implemented` in one Redis call, the first failure wins, and a second delivery changes nothing;
-- `tm-worker smoke` on fake stage commands: the stage order, no credentials passed to a stage, a failing, missing or hanging stage, and a work folder that is not empty.
-
-Part B adds the tests of the real job steps: building the mapping with no Gemini call, splitting an upload into chunks,
-a job's stages in order, two chunks finishing together queueing the merge step once, a failed chunk failing the job, a
-stage that outlives its timeout being killed, a half-written run refusing to publish, a lost worker being marked
-failed, and the job records surviving a Redis restart. The whole job flow in Compose is covered by the system tests in
+- the real job steps, with fake stage commands: building the mapping with no Gemini call, splitting an upload into chunks,
+  a job's stages in order, two chunks finishing together queueing the merge step once, a failed chunk failing the job, a
+  stage that outlives its timeout being killed, a half-written run refusing to publish, a lost worker being marked
+  failed, and the job records surviving a Redis restart;
+- `tm-worker smoke` on fake stage commands: the stage order, no credentials passed to a stage, a failing, missing or hanging stage, and a work folder that is not empty. The whole job flow in Compose is covered by the system tests in
 [the next section](#system-tests-of-the-job-flow). A Jev pass against a fake service (part JJ) is in progress and is
 not described here until it merges.
 

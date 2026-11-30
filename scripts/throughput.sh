@@ -15,6 +15,7 @@ Usage: scripts/throughput.sh --file <csv> --mapping <json> [options]   (-h for t
   --compare            then run the same file as one chunk (TM_CHUNK_ROWS=20000), and count the links that differ
                        from the first measured job
   --warmup-rows <n>    rows of the file for the untimed first job that trains the benchmark pairs' models (default 200)
+  --extra-compose <f>  one more Compose override file (for a trial run on the small benchmark copy, see docs/testing.md)
   --project <name>     Compose project (default tm-throughput); --api-port and --web-port set its host ports
   --out <dir>          where the results go (default docs/evidence/ms4-throughput)
 A job's time is from its creation to its end, read from the job record. Peak memory is the container's cgroup
@@ -25,7 +26,7 @@ EOF2
 ROOT="$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-FILE="" MAPPING="" WORKERS="1" CHUNK_ROWS=2000 COMPARE=false WARMUP_ROWS=200
+FILE="" MAPPING="" WORKERS="1" CHUNK_ROWS=2000 COMPARE=false WARMUP_ROWS=200 EXTRA_COMPOSE=""
 PROJECT=tm-throughput API_PORT=9106 WEB_PORT=3106 OUT=docs/evidence/ms4-throughput
 while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -36,6 +37,7 @@ while [ "$#" -gt 0 ]; do
         --chunk-rows) CHUNK_ROWS="$2"; shift 2 ;;
         --compare) COMPARE=true; shift ;;
         --warmup-rows) WARMUP_ROWS="$2"; shift 2 ;;
+        --extra-compose) EXTRA_COMPOSE="$2"; shift 2 ;;
         --project) PROJECT="$2"; shift 2 ;;
         --api-port) API_PORT="$2"; shift 2 ;;
         --web-port) WEB_PORT="$2"; shift 2 ;;
@@ -51,7 +53,7 @@ export COMPOSE_PROJECT_NAME="$PROJECT" TM_API_PORT="$API_PORT" TM_WEB_PORT="$WEB
 WORK="$(mktemp -d)"
 OVERRIDE="$WORK/chunk-rows.yml"
 printf 'services:\n  worker:\n    environment:\n      TM_CHUNK_ROWS: "${TM_CHUNK_ROWS:-2000}"\n' >"$OVERRIDE"
-export COMPOSE_FILE="docker-compose.yml:$OVERRIDE"
+export COMPOSE_FILE="docker-compose.yml${EXTRA_COMPOSE:+:$EXTRA_COMPOSE}:$OVERRIDE"  # ours last, so TM_CHUNK_ROWS wins
 API="http://localhost:$API_PORT"
 JOB_IDS=()
 cleanup() {
@@ -82,7 +84,7 @@ start_workers() {
 submit() {
     local csv="$1" spec response code
     spec="$(python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1]))))' "$MAPPING")"
-    response="$(curl -sS -w '\n%{http_code}' -F "file=@$csv;type=text/csv" -F "spec=$spec" \
+    response="$(curl -sS -w '\n%{http_code}' -F "file=@$csv;type=text/csv" --form-string "spec=$spec" \
         -H "Idempotency-Key: tp-$(date +%s)-$RANDOM-$RANDOM" "$API/api/jobs/batch")"
     code="${response##*$'\n'}"
     if [ "$code" != 201 ]; then echo "throughput: the job was refused ($code): ${response%$'\n'*}" >&2; return 1; fi
@@ -147,7 +149,6 @@ measure() {  # <workers> <chunk rows>
     job="$(submit "$FILE")"
     JOB_IDS+=("$job")
     record="$(wait_job "$job")"
-    printf '%s\t%s\t%s\t%s\n' "$n" "$rows" "$(worker_peak)" "$job" >"$WORK/last"
     python3 - "$record" "$n" "$rows" "$(worker_peak)" "$job" >>"$RESULTS" <<'EOF'
 import json, sys
 from datetime import datetime
@@ -169,7 +170,11 @@ done
 if [ "$COMPARE" = true ]; then
     measure 1 20000
     ONE_CHUNK="${JOB_IDS[-1]}"
-    python3 - "data/jobs/$FIRST_JOB/matching/membership.csv" "data/jobs/$ONE_CHUNK/matching/membership.csv" >"$OUT/compare.txt" <<'EOF'
+    # The worker's own jobs folder, whichever volume it is on.
+    for job in "$FIRST_JOB" "$ONE_CHUNK"; do
+        docker compose exec -T worker sh -c "cat \"\$TM_JOBS_DIR/$job/matching/membership.csv\"" >"$WORK/membership-$job.csv"
+    done
+    python3 - "$WORK/membership-$FIRST_JOB.csv" "$WORK/membership-$ONE_CHUNK.csv" >"$OUT/compare.txt" <<'EOF'
 import csv, sys
 
 def clusters(path):
@@ -195,4 +200,4 @@ EOF
     cat "$OUT/compare.txt" >&2
 fi
 say "results: $RESULTS"
-say "jobs (their folders are in data/jobs and their runs in data/app_runs): ${JOB_IDS[*]}"
+say "jobs (their folders are in the worker's TM_JOBS_DIR, data/jobs by default): ${JOB_IDS[*]}"

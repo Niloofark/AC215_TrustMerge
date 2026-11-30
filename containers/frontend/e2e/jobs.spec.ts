@@ -58,7 +58,7 @@ async function openRun(page: Page): Promise<string> {
   return new URL(page.url()).pathname.split("/")[2];
 }
 
-/** The first value in the review queue that can be accepted. */
+/** Accept the value that is open in the review queue, and wait for the reviewed count to go up by one. */
 async function accept(page: Page): Promise<void> {
   const progress = page.getByText(/reviewed so far/);
   await expect(progress).toBeVisible();
