@@ -40,7 +40,7 @@ Using the same words keeps our code, slides and conversations consistent.
 | Published pipelines | `p1_human`, `p2_best_of_breed`, `p3_llm`, `p4_claude_code` |
 | **Fusion decision** | What the fusion engine outputs for each value: `accept`, `review` or `unresolved` (`fusion_decisions.jsonl`) |
 | **Review** | What a person does in the app: `accept`, `edit` or `unresolved` (`reviews.jsonl`) |
-| Confidence | A number from 0 to 1; `confidence_type` is `agreement` in MS2 and `calibrated` from MS3 |
+| Confidence | A number from 0 to 1; `confidence_type` is `agreement` in MS2, `calibrated` from MS3, and `jev` for Jev runs |
 
 Two words are easy to mix up: a *fusion decision* comes from the engine and a *review* comes from a person. We also say "tuned" rather than "learned" for the rule baseline, since nothing is trained.
 

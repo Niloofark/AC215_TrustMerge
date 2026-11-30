@@ -11,15 +11,18 @@ import logging
 import math
 import os
 import re
+import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 log = logging.getLogger("jev")
 
@@ -31,6 +34,7 @@ WORKERS = 4
 MAX_RETRIES = 6
 TIMEOUT_S = 30.0
 MAX_RETRY_AFTER_S = 120.0
+LOOPBACK = ("127.0.0.1", "::1", "localhost")
 
 EXIT_BUDGET, EXIT_NO_KEY, EXIT_PROVIDER = 3, 4, 5
 
@@ -55,7 +59,7 @@ class JevBudgetExceeded(JevError):
 @dataclass(frozen=True)
 class JevAnswer:
     key: str
-    answers: dict[str, dict]
+    answers: dict[str, dict[str, Any]]
     model: str
     input_tokens: int
     output_tokens: int
@@ -65,13 +69,13 @@ class JevAnswer:
     missing: tuple[str, ...] = ()  # asked questions the reply left out (only with allow_partial)
 
 
-def request_key(request: dict) -> str:
+def request_key(request: dict[str, Any]) -> str:
     """sha256 of the request as canonical JSON, so key order does not matter."""
     text = json.dumps(request, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def estimate_usd(requests: Iterable[dict]) -> float:
+def estimate_usd(requests: Iterable[dict[str, Any]]) -> float:
     """Input cost at the listed price, counting 4 bytes to a token."""
     size = sum(len(json.dumps(r, ensure_ascii=False).encode("utf-8")) for r in requests)
     return size / 4 / 1e6 * INPUT_USD_PER_M
@@ -90,14 +94,16 @@ def _percentile(sorted_values: list[float], q: float) -> float | None:
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *args, **kwargs):
+    def redirect_request(self, *args: object, **kwargs: object) -> None:
         return None  # a redirect is an error, so the key never follows it elsewhere
 
 
 _OPENER = urllib.request.build_opener(_NoRedirect)
 
 
-def urllib_transport(url: str, body: bytes, headers: dict[str, str], timeout: float):
+def urllib_transport(
+    url: str, body: bytes, headers: dict[str, str], timeout: float
+) -> tuple[int, dict[str, str], bytes]:
     req = urllib.request.Request(url, data=body, headers=headers, method="POST")
     try:
         with _OPENER.open(req, timeout=timeout) as resp:
@@ -130,6 +136,11 @@ class JevClient:
         )
         base = base_url or os.environ.get("TM_JEV_BASE_URL") or DEFAULT_BASE_URL
         self.url = base.rstrip("/") + "/decisions"
+        parts = urllib.parse.urlsplit(self.url)
+        if parts.scheme == "http" and parts.hostname not in LOOPBACK:
+            note = f"jev: TM_JEV_BASE_URL uses http:// for host {parts.hostname}, so the API key is sent unencrypted"
+            log.warning(note)
+            print(note, file=sys.stderr)
         self.max_usd = max_usd
         self._key = (os.environ.get("OPENROUTER_API_KEY", "") if api_key is None else api_key).strip()
         self._transport = transport or urllib_transport
@@ -139,9 +150,10 @@ class JevClient:
         self.cache_path = Path(cache_path)
         self.spent_usd = 0.0  # new calls only; a cache hit costs nothing
         self.new_calls = 0
-        self._cache: dict[str, dict] = {}
+        self._cache: dict[str, dict[str, Any]] = {}
         self._offset = 0
         self._torn_at = -1
+        self._writable = False
         self._lock = threading.Lock()
         self._refresh()
 
@@ -153,6 +165,8 @@ class JevClient:
             fd = os.open(self.cache_path, os.O_RDONLY)
         except FileNotFoundError:
             return
+        except OSError as exc:
+            raise JevError(f"cannot read the Jev cache {self.cache_path}: {exc.strerror or exc}") from None
         with os.fdopen(fd, "rb") as f:
             fcntl.flock(f, fcntl.LOCK_SH)
             f.seek(self._offset)
@@ -175,34 +189,48 @@ class JevClient:
             self._torn_at = self._offset + end
         self._offset += end
 
-    def _append(self, entry: dict) -> None:
+    def _append(self, entry: dict[str, Any]) -> None:
         """One whole line per write, under an exclusive lock, so processes sharing the file never interleave."""
         line = json.dumps(entry, ensure_ascii=False, separators=(",", ":")) + "\n"
         if self._key and self._key in line:
             raise JevError("refusing to write the API key into the cache")
         data = line.encode("utf-8")
-        self.cache_path.parent.mkdir(parents=True, exist_ok=True)
-        fd = os.open(self.cache_path, os.O_RDWR | os.O_APPEND | os.O_CREAT, 0o600)
-        with os.fdopen(fd, "r+b", buffering=0) as f:
-            fcntl.flock(f, fcntl.LOCK_EX)
-            size = os.fstat(fd).st_size
-            if size and os.pread(fd, 1, size - 1) != b"\n":
-                data = b"\n" + data  # end a line a crashed writer left half-written
-            view = memoryview(data)
-            while view:
-                view = view[os.write(fd, view) :]
-            os.fsync(fd)
+        try:
+            self.cache_path.parent.mkdir(parents=True, exist_ok=True)
+            fd = os.open(self.cache_path, os.O_RDWR | os.O_APPEND | os.O_CREAT, 0o600)
+            with os.fdopen(fd, "r+b", buffering=0) as f:
+                fcntl.flock(f, fcntl.LOCK_EX)
+                size = os.fstat(fd).st_size
+                if size and os.pread(fd, 1, size - 1) != b"\n":
+                    data = b"\n" + data  # end a line a crashed writer left half-written
+                view = memoryview(data)
+                while view:
+                    view = view[os.write(fd, view) :]
+                os.fsync(fd)
+        except OSError as exc:
+            raise JevError(f"cannot write the Jev cache {self.cache_path}: {exc.strerror or exc}") from None
 
-    def _lookup(self, key: str) -> dict | None:
+    def _ensure_writable(self) -> None:
+        """Before the first paid call: a paid answer that cannot be saved is lost, so stop here instead."""
+        if self._writable:
+            return
+        try:
+            self.cache_path.parent.mkdir(parents=True, exist_ok=True)
+            os.close(os.open(self.cache_path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600))
+        except OSError as exc:
+            raise JevError(f"cannot write the Jev cache {self.cache_path}: {exc.strerror or exc}") from None
+        self._writable = True
+
+    def _lookup(self, key: str) -> dict[str, Any] | None:
         with self._lock:
             if key not in self._cache:
                 self._refresh()
             return self._cache.get(key)
 
-    def is_cached(self, request: dict) -> bool:
+    def is_cached(self, request: dict[str, Any]) -> bool:
         return self._lookup(request_key(request)) is not None
 
-    def _from_entry(self, entry: dict, cached: bool) -> JevAnswer:
+    def _from_entry(self, entry: dict[str, Any], cached: bool) -> JevAnswer:
         reply = entry["response"]
         usage = reply.get("usage") or {}
         return JevAnswer(
@@ -245,7 +273,7 @@ class JevClient:
                 f"cap of ${self.max_usd:.2f} reached; answers so far are cached, and a rerun resumes"
             )
 
-    def decide(self, request: dict, *, allow_partial: bool = False) -> JevAnswer:
+    def decide(self, request: dict[str, Any], *, allow_partial: bool = False) -> JevAnswer:
         """One answer: from the cache, else from Jev. With allow_partial, missing answers are left out, not refused."""
         key = request_key(request)
         entry = self._lookup(key)
@@ -253,6 +281,7 @@ class JevClient:
             return self._from_entry(entry, cached=True)
         if not self._key:
             raise JevKeyMissing("OPENROUTER_API_KEY is not set")
+        self._ensure_writable()
         with self._lock:
             self._check_budget()
         body = json.dumps(request, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
@@ -283,7 +312,9 @@ class JevClient:
             self._sleep(delay)
         raise JevError(f"Jev did not answer after {self.max_retries + 1} tries ({last})")
 
-    def _accept(self, key: str, request: dict, body: bytes, latency: float, allow_partial: bool) -> JevAnswer:
+    def _accept(
+        self, key: str, request: dict[str, Any], body: bytes, latency: float, allow_partial: bool
+    ) -> JevAnswer:
         try:
             reply = json.loads(body)
         except ValueError:
@@ -322,7 +353,7 @@ class JevClient:
         return dataclasses.replace(self._from_entry(entry, cached=False), missing=missing)
 
     def decide_many(
-        self, requests: Iterable[dict], workers: int = WORKERS, *, allow_partial: bool = False
+        self, requests: Iterable[dict[str, Any]], workers: int = WORKERS, *, allow_partial: bool = False
     ) -> list[JevAnswer]:
         """Answers in input order. In-flight calls finish and are cached before an error is raised."""
         requests = list(requests)
@@ -335,6 +366,8 @@ class JevClient:
             todo = [requests[i] for k, i in first.items() if k not in self._cache]
         if todo and not self._key:
             raise JevKeyMissing("OPENROUTER_API_KEY is not set")
+        if todo:
+            self._ensure_writable()
         self._preflight(todo)
         stop = threading.Event()
 
@@ -343,18 +376,18 @@ class JevClient:
                 return None
             try:
                 return self.decide(requests[i], allow_partial=allow_partial)
-            except JevError:
+            except BaseException:  # whatever went wrong, send nothing more: every call costs money
                 stop.set()
                 raise
 
         with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
             futures = {k: pool.submit(work, i) for k, i in first.items()}
-            errors: list[JevError] = []
+            errors: list[Exception] = []
             done: dict[str, JevAnswer] = {}
             for key, future in futures.items():
                 try:
                     answer = future.result()
-                except JevError as exc:
+                except Exception as exc:
                     errors.append(exc)
                 else:
                     if answer is not None:
@@ -369,7 +402,7 @@ class JevClient:
             seen.add(key)
         return out
 
-    def _preflight(self, todo: list[dict]) -> None:
+    def _preflight(self, todo: list[dict[str, Any]]) -> None:
         if not todo:
             return
         estimate = estimate_usd(todo)
@@ -386,7 +419,7 @@ class JevClient:
                 "answers are cached, and a rerun resumes"
             )
 
-    def summary(self, answers: Iterable[JevAnswer]) -> dict:
+    def summary(self, answers: Iterable[JevAnswer]) -> dict[str, object]:
         """Model, request counts, cost, tokens and latency of a set of answers (cached ones included)."""
         answers = list(answers)
         latencies = sorted(a.latency_s for a in answers)

@@ -25,7 +25,7 @@
   "questions": {
     "name": {
       "type": "noul",
-      "instructions": "Is 'Acme Corp' the company's legal name?",
+      "instructions": "Is \"Acme Corp\" the company's legal name?",
       "criteria": {
         "true": "Yes, this value is correct",
         "false": "No, it is wrong or out of date"

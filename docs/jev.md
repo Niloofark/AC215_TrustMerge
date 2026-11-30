@@ -11,7 +11,7 @@ against a fake Jev, and no test reads a key or reaches OpenRouter.
 - **Fusion** (`fusion-run --method jev`). One request per company. For each attribute Jev answers one question:
   - a `choice` question when the company's records give two or more different values ("Which value is the
     company's founding year?");
-  - a `noul` (yes or no) question when they all give the same value ("Is 'Acme Corp' the company's legal name?").
+  - a `noul` (yes or no) question when they all give the same value (`Is "Acme Corp" the company's legal name?`).
 
   Jev's probability becomes the confidence of the value. The tuned rules still make the pick inside the option Jev
   prefers, so a fused value is always a value a source gave. For `keypeople` the value is the tuned rule's value,
@@ -35,7 +35,7 @@ against a fake Jev, and no test reads a key or reaches OpenRouter.
 Only benchmark records and our own sample uploads go to Jev, never a user's private file during MS4.
 
 - Record IDs and cluster IDs are never sent. Forbes and DBpedia IDs contain the company name.
-- The matching request shows no source names. The fusion request shows each record's source name and date.
+- The matching request shows no source names, and only the target attributes (`name`, `founded`, `country`, `city`, `industry`, `assets`, `revenue`, `keypeople`) of each record. Any other column of an upload stays local. The fusion request shows each record's source name and date and its target attributes.
 - OpenRouter's Jev endpoint (`/api/alpha/decisions`) is alpha, and the model page states no retention policy.
   Check that the benchmark's licenses allow sending the records to a third party before approving.
 
@@ -65,14 +65,14 @@ Both commands print the reason on stderr and write no output file.
 | 2 | Matching only: a file the command needs is missing |
 | 3 | The budget is used up |
 | 4 | `OPENROUTER_API_KEY` is not set |
-| 5 | The provider failed after 6 retries, or sent a reply we refuse (wrong model, no `usage.cost`) |
+| 5 | The provider failed after 6 retries, sent a reply we refuse (wrong model, no `usage.cost`), or the cache cannot be written. Both commands check the cache before the first paid call, and stop at once if a save fails |
 
 ## Settings
 
 | Setting | Meaning | Default |
 |---|---|---|
 | `OPENROUTER_API_KEY` | The key. Read from the environment only: never a flag, a file, a cache line or a log line | none |
-| `TM_JEV_BASE_URL` | Base URL. The clients POST to `${TM_JEV_BASE_URL}/decisions` | `https://openrouter.ai/api/alpha` |
+| `TM_JEV_BASE_URL` | Base URL. The clients POST to `${TM_JEV_BASE_URL}/decisions`. An `http://` URL for any host but this machine prints a warning, because the key would travel unencrypted | `https://openrouter.ai/api/alpha` |
 | `TM_JEV_MODEL` | The model we send | `typesafe/jev-1.13` |
 | `TM_JEV_RESPONSE_MODEL` | The only model a reply may name | `typesafe/jev-1.13-20260917` |
 | `TM_JEV_CACHE_DIR` | Folder of the shared fusion cache `fusion-cache.jsonl` | `/data/jev` |

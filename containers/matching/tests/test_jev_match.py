@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 import socket
 import threading
 import time
@@ -9,7 +10,10 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
+from test_merge import Spec, clusters, make_job, merge
+from test_run import restore_logging  # noqa: F401 (the fixture)
 
+import jev_client
 import jev_match
 from jev_client import DEFAULT_MODEL, DEFAULT_RESPONSE_MODEL
 
@@ -398,3 +402,131 @@ def test_the_client_is_a_byte_for_byte_copy_of_fusions():
     fusion = REPO / "containers/fusion/src/fusion_engine/jev_client.py"
     mine = REPO / "containers/matching/jev_client.py"
     assert hashlib.sha256(mine.read_bytes()).hexdigest() == hashlib.sha256(fusion.read_bytes()).hexdigest()
+
+
+# ---- only the target attributes are sent
+
+
+def test_a_column_that_is_not_a_target_attribute_is_never_sent(tmp_path):
+    chunk = standard(tmp_path / "c")
+    for name in ("acme", "dbpedia", "forbes", "fullcontact"):
+        path = chunk / "normalized" / f"{name}.csv"
+        frame = pd.read_csv(path, dtype=str, keep_default_na=False)
+        frame["email"] = "secret-person@example.test"
+        frame["internal_note"] = "do not share"
+        frame.to_csv(path, index=False)
+    fake = FakeJev()
+    run(chunk, tmp_path, fake)
+    text = json.dumps(fake.requests)
+    assert "secret-person" not in text and "do not share" not in text and "email" not in text
+    assert (
+        json.dumps(fake.requests[0]["state"]["record"]).count("country") == 1
+    )  # the target attributes still go
+
+
+# ---- a cache that cannot be written: stop, because every call costs money
+
+
+def many_requests(folder: Path) -> Path:
+    uploads = [(f"u{i}", "Zed Co") for i in range(20)]
+    return write_chunk(
+        folder, {"forbes": [("f1", "Zed")], "acme": uploads}, [(rid, "f1") for rid, _ in uploads]
+    )
+
+
+def test_a_cache_that_cannot_be_written_exits_5_with_few_calls_and_no_pairs_file(tmp_path, capsys):
+    locked = tmp_path / "locked"
+    locked.mkdir()
+    locked.chmod(0o500)
+    if os.access(locked, os.W_OK):
+        locked.chmod(0o700)
+        pytest.skip("this user can write to a read-only folder")
+    chunk, fake = many_requests(tmp_path / "c"), FakeJev()
+    (chunk / "matching/jev_pairs.csv").write_text("record_id_l,record_id_r,match_probability\nold,old,1.0\n")
+    argv = ["--chunk-dir", str(chunk), "--added-source", "acme", "--workers", "3"]
+    try:
+        with pytest.raises(SystemExit) as exc:
+            jev_match.cli([*argv, "--cache", str(locked / "sub" / "cache.jsonl")], transport=fake)
+    finally:
+        locked.chmod(0o700)
+    err = capsys.readouterr().err
+    assert exc.value.code == 5 and "cannot write the Jev cache" in err and KEY not in err
+    assert fake.calls <= 3 and not (chunk / "matching/jev_pairs.csv").exists()
+    assert not (chunk / "matching/jev.json").exists()
+
+
+def test_a_cache_that_fails_to_save_exits_5_after_at_most_one_call_per_worker(tmp_path, monkeypatch, capsys):
+    def full_disk(fd):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(jev_client.os, "fsync", full_disk)
+    chunk, fake = many_requests(tmp_path / "c"), FakeJev()
+    argv = [
+        "--chunk-dir",
+        str(chunk),
+        "--added-source",
+        "acme",
+        "--workers",
+        "3",
+        "--cache",
+        str(tmp_path / "cache.jsonl"),
+    ]
+    with pytest.raises(SystemExit) as exc:
+        jev_match.cli(argv, transport=fake)
+    assert exc.value.code == 5 and "No space left on device" in capsys.readouterr().err
+    assert 1 <= fake.calls <= 3 and not (chunk / "matching/jev_pairs.csv").exists()
+
+
+# ---- Jev's pairs through matching's own merge stage
+
+
+@pytest.mark.usefixtures("restore_logging")
+def test_jev_links_end_up_in_the_merged_membership(tmp_path, schema):
+    """Two chunks of one upload: Splink's wrong upload link is ignored, and Jev's links make the clusters."""
+    job = make_job(
+        tmp_path,
+        schema,
+        {
+            "000": Spec(ids=["upload:1", "upload:3"], pairs=[("d4", "upload:1", 0.9)]),
+            "001": Spec(ids=["upload:2", "upload:4"], pairs=[("d1", "upload:2", 0.9)]),
+        },
+    )
+    candidates = {
+        "000": [
+            ("upload:1", "d1"),
+            ("upload:1", "f1"),
+            ("upload:1", "x1"),
+            ("upload:3", "d3"),
+            ("upload:3", "f3"),
+        ],
+        "001": [("upload:2", "d2"), ("upload:2", "f2"), ("upload:4", "d4"), ("upload:4", "x2")],
+    }
+    fake = FakeJev()
+    for chunk in job.chunks:
+        pd.DataFrame(candidates[chunk.name], columns=["record_id_r", "record_id_l"]).iloc[:, ::-1].to_csv(
+            chunk / "matching/candidates.csv", index=False
+        )
+        argv = [
+            "--chunk-dir",
+            str(chunk),
+            "--added-source",
+            "upload",
+            "--cache",
+            str(tmp_path / "cache.jsonl"),
+        ]
+        jev_match.main(argv, transport=fake)
+        assert (chunk / "matching/jev_pairs.csv").is_file()
+    got = clusters(merge(job))
+    expected = [
+        {"upload:1", "d1", "f1", "x1"},
+        {"upload:3", "d3", "f3"},
+        {"upload:2", "d2", "f2"},
+        {"upload:4", "d4", "x2"},
+    ]
+    assert all(frozenset(c) in got for c in expected), got
+    assert not any({"upload:1", "d4"} <= c for c in got) and not any({"upload:2", "d1"} <= c for c in got)
+    metrics = json.loads((tmp_path / "merged" / "metrics.json").read_text())
+    assert (
+        metrics["dbpedia__upload"]["mode"] == "jev"
+        and metrics["dbpedia__upload"]["jev"]["links_after_one_to_one"] == 4
+    )

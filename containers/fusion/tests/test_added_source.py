@@ -156,3 +156,121 @@ def test_an_added_source_comes_from_the_terminal_unless_said_otherwise():
     assert run_baseline.parse_args(base).started_from == "terminal"
     assert run_baseline.parse_args([*base, "--started-from", "app"]).started_from == "app"
     assert run_baseline.parse_args(base[:-2]).added_source is None
+
+
+# ---- a merged upload: matching's metrics.json can say "mixed" or "jev" for a pair
+
+
+def write_metrics(folder: Path, pairs: dict) -> Path:
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "metrics.json").write_text(json.dumps(pairs))
+    (folder / "membership.csv").write_text("record_id,source,cluster_id\n")
+    return folder / "membership.csv"
+
+
+MIXED = {
+    "acme__dbpedia": {
+        "mode": "mixed",
+        "borrowed_from": "dbpedia__forbes",
+        "cutoff": "mixed",
+        "prior": "mixed",
+        "training_pairs": [10, None],
+        "chunks": [
+            {"chunk": "000", "mode": "trained", "borrowed_from": None, "cutoff": 0.001, "prior": 0.1},
+            {
+                "chunk": "001",
+                "mode": "borrowed",
+                "borrowed_from": "dbpedia__forbes",
+                "cutoff": 0.5,
+                "prior": 0.5,
+            },
+            {
+                "chunk": "002",
+                "mode": "borrowed",
+                "borrowed_from": "forbes__fullcontact",
+                "cutoff": 0.5,
+                "prior": 0.5,
+            },
+        ],
+    },
+    "acme__forbes": {
+        "mode": "trained",
+        "borrowed_from": None,
+        "cutoff": 0.001,
+        "prior": 0.01,
+        "training_pairs": [5, 5],
+    },
+}
+
+
+def test_a_mixed_pair_where_some_chunks_borrowed_is_named_in_the_description(tmp_path):
+    pairs = run_baseline._matching_pairs(write_metrics(tmp_path, MIXED), "acme")
+    assert pairs["acme__dbpedia"]["mode"] == "mixed" and pairs["acme__dbpedia"]["cutoff"] == "mixed"
+    assert [c["mode"] for c in pairs["acme__dbpedia"]["chunks"]] == ["trained", "borrowed", "borrowed"]
+    assert "chunks" in pairs["acme__dbpedia"] and "cutoff" not in pairs["acme__dbpedia"]["chunks"][0]
+    text = run_baseline._added_source_text("acme", "app", pairs)
+    assert "acme__dbpedia: borrowed from dbpedia__forbes, forbes__fullcontact in 2 of 3 chunks" in text
+    assert "acme__forbes" not in text
+
+
+def test_a_mixed_pair_where_no_chunk_borrowed_is_not_named(tmp_path):
+    mixed = {"acme__dbpedia": {**MIXED["acme__dbpedia"], "chunks": MIXED["acme__dbpedia"]["chunks"][:1]}}
+    text = run_baseline._added_source_text(
+        "acme", "app", run_baseline._matching_pairs(write_metrics(tmp_path, mixed), "acme")
+    )
+    assert text == "Adds the source acme (from the app)."
+
+
+def test_a_pair_every_chunk_borrowed_lists_each_donor_and_old_metrics_still_work(tmp_path):
+    all_borrowed = {"acme__dbpedia": {**MIXED["acme__dbpedia"], "mode": "borrowed", "borrowed_from": "mixed"}}
+    all_borrowed["acme__dbpedia"]["chunks"] = MIXED["acme__dbpedia"]["chunks"][1:]
+    pairs = run_baseline._matching_pairs(write_metrics(tmp_path / "a", all_borrowed), "acme")
+    assert (
+        "acme__dbpedia: borrowed from dbpedia__forbes, forbes__fullcontact."
+        in run_baseline._added_source_text("acme", "app", pairs)
+    )
+    old = {
+        "acme__dbpedia": {
+            "mode": "borrowed",
+            "borrowed_from": "dbpedia__forbes",
+            "cutoff": 0.5,
+            "prior": 0.5,
+            "training_pairs": [0, None],
+        }
+    }
+    pairs = run_baseline._matching_pairs(write_metrics(tmp_path / "b", old), "acme")
+    assert "chunks" not in pairs["acme__dbpedia"]
+    assert "acme__dbpedia: borrowed from dbpedia__forbes." in run_baseline._added_source_text(
+        "acme", "terminal", pairs
+    )
+
+
+def test_a_pair_jev_decided_is_never_called_borrowed(tmp_path):
+    jev = {
+        "acme__dbpedia": {
+            "mode": "jev",
+            "cutoff": 0.5,
+            "prior": None,
+            "borrowed_from": "dbpedia__forbes",
+            "training_pairs": None,
+            "splink_mode": "borrowed",
+            "splink_cutoff": 0.5,
+            "chunks": [{"chunk": "000", "mode": "borrowed", "borrowed_from": "dbpedia__forbes"}],
+        },
+        "acme__forbes": {"mode": "jev", "cutoff": 0.5, "splink_mode": "trained", "splink_cutoff": 0.001},
+    }
+    pairs = run_baseline._matching_pairs(write_metrics(tmp_path, jev), "acme")
+    assert pairs["acme__dbpedia"]["mode"] == "jev" and pairs["acme__dbpedia"]["splink_mode"] == "borrowed"
+    assert pairs["acme__forbes"]["splink_cutoff"] == 0.001
+    text = run_baseline._added_source_text("acme", "app", pairs)
+    assert (
+        text
+        == "Adds the source acme (from the app); acme__dbpedia: links decided by Jev, acme__forbes: links decided by Jev."
+    )
+    assert "borrowed" not in text
+
+
+def test_old_metrics_without_splink_fields_get_no_such_keys(tmp_path):
+    old = {"acme__dbpedia": {"mode": "borrowed", "borrowed_from": "dbpedia__forbes", "cutoff": 0.5}}
+    pairs = run_baseline._matching_pairs(write_metrics(tmp_path, old), "acme")
+    assert not {"splink_mode", "splink_cutoff", "chunks"} & set(pairs["acme__dbpedia"])

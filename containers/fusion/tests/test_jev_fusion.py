@@ -2,6 +2,7 @@
 
 import json
 import logging
+import os
 import shutil
 import socket
 import threading
@@ -400,7 +401,7 @@ def decisions_of(out):
     return [json.loads(line) for line in (out / "fusion_decisions.jsonl").read_text().splitlines()]
 
 
-def test_split_none_with_a_tuned_from_run_writes_a_run_the_api_reads(jev_run):
+def test_split_none_with_a_tuned_from_run_writes_the_api_run_files(jev_run):
     out, _ = jev_run
     for name in (
         "fused.csv",
@@ -561,119 +562,98 @@ def test_logs_never_hold_the_key(tmp_path, caplog):
     assert KEY not in caplog.text and KEY not in (out / "run.log").read_text()
 
 
-# ---- a merged upload: matching's metrics.json can say "mixed" for a pair
-
-
-def write_metrics(folder: Path, pairs: dict) -> Path:
-    folder.mkdir(parents=True, exist_ok=True)
-    (folder / "metrics.json").write_text(json.dumps(pairs))
-    (folder / "membership.csv").write_text("record_id,source,cluster_id\n")
-    return folder / "membership.csv"
-
-
-MIXED = {
-    "acme__dbpedia": {
-        "mode": "mixed",
-        "borrowed_from": "dbpedia__forbes",
-        "cutoff": "mixed",
-        "prior": "mixed",
-        "training_pairs": [10, None],
-        "chunks": [
-            {"chunk": "000", "mode": "trained", "borrowed_from": None, "cutoff": 0.001, "prior": 0.1},
-            {
-                "chunk": "001",
-                "mode": "borrowed",
-                "borrowed_from": "dbpedia__forbes",
-                "cutoff": 0.5,
-                "prior": 0.5,
-            },
-            {
-                "chunk": "002",
-                "mode": "borrowed",
-                "borrowed_from": "forbes__fullcontact",
-                "cutoff": 0.5,
-                "prior": 0.5,
-            },
-        ],
-    },
-    "acme__forbes": {
-        "mode": "trained",
-        "borrowed_from": None,
-        "cutoff": 0.001,
-        "prior": 0.01,
-        "training_pairs": [5, 5],
-    },
-}
-
-
-def test_a_mixed_pair_where_some_chunks_borrowed_is_named_in_the_description(tmp_path):
-    pairs = run_baseline._matching_pairs(write_metrics(tmp_path, MIXED), "acme")
-    assert pairs["acme__dbpedia"]["mode"] == "mixed" and pairs["acme__dbpedia"]["cutoff"] == "mixed"
-    assert [c["mode"] for c in pairs["acme__dbpedia"]["chunks"]] == ["trained", "borrowed", "borrowed"]
-    assert "chunks" in pairs["acme__dbpedia"] and "cutoff" not in pairs["acme__dbpedia"]["chunks"][0]
-    text = run_baseline._added_source_text("acme", "app", pairs)
-    assert "acme__dbpedia: borrowed from dbpedia__forbes, forbes__fullcontact in 2 of 3 chunks" in text
-    assert "acme__forbes" not in text
-
-
-def test_a_mixed_pair_where_no_chunk_borrowed_is_not_named(tmp_path):
-    mixed = {"acme__dbpedia": {**MIXED["acme__dbpedia"], "chunks": MIXED["acme__dbpedia"]["chunks"][:1]}}
-    text = run_baseline._added_source_text(
-        "acme", "app", run_baseline._matching_pairs(write_metrics(tmp_path, mixed), "acme")
-    )
-    assert text == "Adds the source acme (from the app)."
-
-
-def test_a_pair_every_chunk_borrowed_lists_each_donor_and_old_metrics_still_work(tmp_path):
-    all_borrowed = {"acme__dbpedia": {**MIXED["acme__dbpedia"], "mode": "borrowed", "borrowed_from": "mixed"}}
-    all_borrowed["acme__dbpedia"]["chunks"] = MIXED["acme__dbpedia"]["chunks"][1:]
-    pairs = run_baseline._matching_pairs(write_metrics(tmp_path / "a", all_borrowed), "acme")
+def test_the_question_text_quotes_the_value_as_json_not_python():
+    cands = frame([row("c1", "name", "a", "forbes", 'Acme "Best" Co')])
+    (q,) = plan_questions(cands, choices())
+    text = build_request(MODEL, cands, [q])["questions"]["name"]["instructions"]
+    assert text == 'Is "Acme \\"Best\\" Co" the company\'s legal name?'
+    simple = frame([row("c1", "name", "a", "forbes", "Acme Corp")])
     assert (
-        "acme__dbpedia: borrowed from dbpedia__forbes, forbes__fullcontact."
-        in run_baseline._added_source_text("acme", "app", pairs)
-    )
-    old = {
-        "acme__dbpedia": {
-            "mode": "borrowed",
-            "borrowed_from": "dbpedia__forbes",
-            "cutoff": 0.5,
-            "prior": 0.5,
-            "training_pairs": [0, None],
-        }
-    }
-    pairs = run_baseline._matching_pairs(write_metrics(tmp_path / "b", old), "acme")
-    assert "chunks" not in pairs["acme__dbpedia"]
-    assert "acme__dbpedia: borrowed from dbpedia__forbes." in run_baseline._added_source_text(
-        "acme", "terminal", pairs
+        'Is "Acme Corp" the company'
+        in build_request(MODEL, simple, plan_questions(simple, choices()))["questions"]["name"][
+            "instructions"
+        ]
     )
 
 
-def test_a_pair_jev_decided_is_never_called_borrowed(tmp_path):
-    jev = {
-        "acme__dbpedia": {
-            "mode": "jev",
-            "cutoff": 0.5,
-            "prior": None,
-            "borrowed_from": "dbpedia__forbes",
-            "training_pairs": None,
-            "splink_mode": "borrowed",
-            "splink_cutoff": 0.5,
-            "chunks": [{"chunk": "000", "mode": "borrowed", "borrowed_from": "dbpedia__forbes"}],
-        },
-        "acme__forbes": {"mode": "jev", "cutoff": 0.5, "splink_mode": "trained", "splink_cutoff": 0.001},
-    }
-    pairs = run_baseline._matching_pairs(write_metrics(tmp_path, jev), "acme")
-    assert pairs["acme__dbpedia"]["mode"] == "jev" and pairs["acme__dbpedia"]["splink_mode"] == "borrowed"
-    assert pairs["acme__forbes"]["splink_cutoff"] == 0.001
-    text = run_baseline._added_source_text("acme", "app", pairs)
+def test_a_cache_that_cannot_be_written_exits_5_with_few_calls_and_no_run_folder(tmp_path, capsys):
+    locked = tmp_path / "locked"
+    locked.mkdir()
+    locked.chmod(0o500)
+    if os.access(locked, os.W_OK):
+        locked.chmod(0o700)
+        pytest.skip("this user can write to a read-only folder")
+    fake = FakeJev()
+    try:
+        argv = jev_args(tmp_path, "--jev-workers", "3")
+        argv[argv.index("--jev-cache") + 1] = str(locked / "sub" / "cache.jsonl")
+        with pytest.raises(SystemExit) as stop:
+            run_baseline.cli(argv, jev_transport=fake)
+    finally:
+        locked.chmod(0o700)
+    err = capsys.readouterr().err
+    assert stop.value.code == 5 and "cannot write the Jev cache" in err and KEY not in err
+    assert fake.calls <= 3 and not (tmp_path / "runs" / "20261129-1200_jev_none_pipeline").exists()
+
+
+def test_a_cache_file_that_cannot_be_read_exits_5_and_leaves_no_run_folder(tmp_path, capsys):
+    cache = tmp_path / "jev" / "cache.jsonl"
+    cache.parent.mkdir()
+    cache.write_text("")
+    cache.chmod(0)
+    try:
+        if os.access(cache, os.R_OK):
+            pytest.skip("this user can read any file")
+        with pytest.raises(SystemExit) as stop:
+            run_baseline.cli(jev_args(tmp_path), jev_transport=FakeJev())
+    finally:
+        cache.chmod(0o600)
+    assert stop.value.code == 5 and "cannot read the Jev cache" in capsys.readouterr().err
+    assert not (tmp_path / "runs" / "20261129-1200_jev_none_pipeline").exists()
+
+
+BENCH = REPO / "data" / "raw" / "madi"
+
+
+def gold_args(tmp_path, run_id, *extra):
+    return [
+        *("--method", "jev", "--split", "validation", "--clusters", "gold", "--bench", str(BENCH)),
+        *(
+            "--normalized-dir",
+            str(REPO / "data" / "normalized"),
+            "--from-run",
+            str(FIXTURES / "validation_run"),
+        ),
+        *("--out-root", str(tmp_path / "runs"), "--run-id", run_id, "--n-boot", "20"),
+        *("--jev-cache", str(tmp_path / "jev" / "cache.jsonl"), *extra),
+    ]
+
+
+def test_a_gold_trial_run_says_how_many_graded_companies_got_a_jev_pick(tmp_path):
+    if not (BENCH / "use cases").is_dir():
+        pytest.fail(f"benchmark inputs not found at {BENCH}")
+    fake = FakeJev()
+    out = run_baseline.main(
+        gold_args(tmp_path, "20261129-1200_jev_validation_gold", "--limit", "5"), jev_transport=fake
+    )
+    info = json.loads((out / "run.json").read_text())
+    jev = info["jev"]
+    assert fake.calls == jev["clusters_sent"] == 5
+    assert jev["graded_clusters_answered"] == 5 and jev["graded_clusters"] > 5
     assert (
-        text
-        == "Adds the source acme (from the app); acme__dbpedia: links decided by Jev, acme__forbes: links decided by Jev."
+        f"Only 5 of {jev['graded_clusters']} graded companies were sent to Jev (--limit)"
+        in info["description"]
     )
-    assert "borrowed" not in text
+    assert "mix Jev picks and tuned picks" in info["description"]
+    assert json.loads((out / "metrics.json").read_text())["jev"] == jev
+    assert info["threshold"] is None
 
 
-def test_old_metrics_without_splink_fields_get_no_such_keys(tmp_path):
-    old = {"acme__dbpedia": {"mode": "borrowed", "borrowed_from": "dbpedia__forbes", "cutoff": 0.5}}
-    pairs = run_baseline._matching_pairs(write_metrics(tmp_path, old), "acme")
-    assert not {"splink_mode", "splink_cutoff", "chunks"} & set(pairs["acme__dbpedia"])
+def test_a_gold_run_that_asked_about_every_graded_company_needs_no_such_warning(tmp_path):
+    fake = FakeJev()
+    out = run_baseline.main(
+        gold_args(tmp_path, "20261129-1201_jev_validation_gold", "--limit", "100000"), jev_transport=fake
+    )
+    info = json.loads((out / "run.json").read_text())
+    assert info["jev"]["graded_clusters_answered"] == info["jev"]["graded_clusters"] > 5
+    assert "mix Jev picks" not in info["description"]

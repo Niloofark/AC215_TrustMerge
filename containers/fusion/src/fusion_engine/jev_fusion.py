@@ -6,10 +6,11 @@ The tuned rules still make the pick inside the option Jev prefers, so a fused va
 
 from __future__ import annotations
 
+import json
 import logging
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Any, Literal
 
 import pandas as pd
 
@@ -47,7 +48,7 @@ Key = tuple[str, str]
 class Question:
     attribute: str
     kind: Literal["choice", "noul"]
-    options: list[list]  # candidate row labels of each option, in option order
+    options: list[list[int]]  # candidate row labels of each option, in option order
     values: list[str]  # the value shown for each option
 
 
@@ -88,7 +89,7 @@ def plan_questions(rows: pd.DataFrame, choices: dict[str, RuleChoice]) -> list[Q
             if value is not None:
                 questions.append(Question(attribute, "noul", [ordered], [value]))
             continue
-        options: list[list] = []
+        options: list[list[int]] = []
         for i in ordered:
             for option in options:
                 if values_agree(attribute, sub.at[i, "value"], sub.at[option[0], "value"]):
@@ -105,7 +106,7 @@ def plan_questions(rows: pd.DataFrame, choices: dict[str, RuleChoice]) -> list[Q
     return questions
 
 
-def _records(rows: pd.DataFrame) -> list[dict]:
+def _records(rows: pd.DataFrame) -> list[dict[str, str]]:
     """One dict per source record: source, source date and its values. No record id."""
     records = []
     for record_id, group in rows.groupby("record_id", sort=False):
@@ -121,7 +122,7 @@ def _records(rows: pd.DataFrame) -> list[dict]:
     return [record for _, record in sorted(records, key=lambda t: t[0])]
 
 
-def _question_body(q: Question) -> dict:
+def _question_body(q: Question) -> dict[str, Any]:
     text = ATTRIBUTE_TEXT[q.attribute]
     if q.kind == "choice":
         criteria = {option_key(k): value for k, value in enumerate(q.values)}
@@ -133,12 +134,12 @@ def _question_body(q: Question) -> dict:
     if q.attribute == "keypeople":
         instructions = f"Are all of these people key people of the company: {q.values[0]}?"
     else:
-        instructions = f"Is {q.values[0]!r} the company's {text}?"
+        instructions = f"Is {json.dumps(q.values[0], ensure_ascii=False)} the company's {text}?"
     criteria = {"true": "Yes, this value is correct", "false": "No, it is wrong or out of date"}
     return {"type": "noul", "instructions": instructions, "criteria": criteria}
 
 
-def build_request(model: str, rows: pd.DataFrame, questions: list[Question]) -> dict:
+def build_request(model: str, rows: pd.DataFrame, questions: list[Question]) -> dict[str, Any]:
     return {
         "model": model,
         "state": {"task": TASK, "records": _records(rows)},
@@ -172,10 +173,13 @@ def _pick(attribute: str, rows: pd.DataFrame, option: list, choice: RuleChoice) 
 
 
 def read_answers(
-    questions: list[Question], answers: dict[str, dict], rows: pd.DataFrame, choices: dict[str, RuleChoice]
-) -> tuple[dict, dict[str, str | None]]:
+    questions: list[Question],
+    answers: dict[str, dict[str, Any]],
+    rows: pd.DataFrame,
+    choices: dict[str, RuleChoice],
+) -> tuple[dict[int, float], dict[str, str | None]]:
     """Per row label the score Jev gave it, and per attribute the picked value (None: no usable answer)."""
-    scores: dict = {}
+    scores: dict[int, float] = {}
     picks: dict[str, str | None] = {}
     for q in questions:
         answer = answers.get(q.attribute)
@@ -239,7 +243,7 @@ def score_with_jev(
             new += 1
     log.info("jev: %d clusters to read (%d not yet answered), model %s", len(plans), new, client.model)
     answers = client.decide_many([p[3] for p in plans], workers=workers)
-    score_map: dict = {}
+    score_map: dict[int, float] = {}
     picks: dict[Key, str | None] = {}
     for (cid, rows, questions, _), answer in zip(plans, answers, strict=True):
         got, chosen = read_answers(questions, answer.answers, rows, choices)
@@ -255,6 +259,7 @@ def apply_picks(
     decisions: dict[Key, FusionDecision], cands: pd.DataFrame, result: JevResult, model_version: str
 ) -> None:
     """Set each decision's value, confidence and scores from Jev's answers, in place. `cands` has its `score` column."""
+    # The scores, confidence and reason below repeat calibrated.apply_scores on purpose; keep them in step.
     weak = cands["weak"].astype(bool) if "weak" in cands.columns else pd.Series(False, index=cands.index)
     groups = {k: g for k, g in cands.assign(_weak=weak).groupby(["cluster_id", "attribute"])}
     label = "jev:" + model_version.split("/")[-1]

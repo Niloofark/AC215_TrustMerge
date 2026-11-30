@@ -5,6 +5,7 @@ import hashlib
 import json
 import logging
 import multiprocessing
+import os
 import socket
 import sys
 import threading
@@ -299,6 +300,90 @@ def test_estimate_over_the_cap_stops_before_any_call(tmp_path):
     with pytest.raises(JevBudgetExceeded, match="nothing was sent"):
         make(tmp_path, fake, max_usd=0.01).decide_many([big])
     assert fake.n == 0
+
+
+# ---- a cache that cannot be written: stop, because every call costs money
+
+
+def readonly_dir(tmp_path):
+    folder = tmp_path / "locked"
+    folder.mkdir()
+    folder.chmod(0o500)
+    if os.access(folder, os.W_OK):  # running as root: a read-only folder is not read-only
+        folder.chmod(0o700)
+        pytest.skip("this user can write to a read-only folder")
+    return folder
+
+
+def test_a_cache_that_cannot_be_written_stops_before_the_first_call(tmp_path):
+    folder = readonly_dir(tmp_path)
+    fake = FakeTransport()
+    try:
+        client = JevClient(folder / "sub" / "cache.jsonl", api_key=KEY, transport=fake)
+        with pytest.raises(JevError, match="cannot write the Jev cache") as err:
+            client.decide_many([request_n(i) for i in range(40)], workers=4)
+    finally:
+        folder.chmod(0o700)
+    assert err.value.exit_code == 5 and fake.n == 0 and client.spent_usd == 0.0
+
+
+def test_a_cache_that_fails_to_save_stops_the_run_after_at_most_one_call_per_worker(tmp_path, monkeypatch):
+    def full_disk(fd):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(jev_client.os, "fsync", full_disk)
+    fake = FakeTransport()
+    with pytest.raises(JevError, match="No space left on device") as err:
+        make(tmp_path, fake).decide_many([request_n(i) for i in range(40)], workers=3)
+    assert err.value.exit_code == 5 and 1 <= fake.n <= 3
+
+
+def test_any_error_in_a_worker_stops_the_other_calls(tmp_path, monkeypatch):
+    def broken(self, entry):
+        raise RuntimeError("something else broke")
+
+    monkeypatch.setattr(JevClient, "_append", broken)
+    fake = FakeTransport()
+    with pytest.raises(RuntimeError, match="something else broke"):
+        make(tmp_path, fake).decide_many([request_n(i) for i in range(40)], workers=3)
+    assert 1 <= fake.n <= 3
+
+
+def test_a_cache_file_that_cannot_be_read_is_a_jev_error(tmp_path):
+    path = tmp_path / "cache.jsonl"
+    path.write_text("")
+    path.chmod(0)
+    try:
+        if os.access(path, os.R_OK):
+            pytest.skip("this user can read any file")
+        with pytest.raises(JevError, match="cannot read the Jev cache"):
+            make(tmp_path)
+    finally:
+        path.chmod(0o600)
+
+
+# ---- an http:// base URL sends the key in the clear
+
+
+@pytest.mark.parametrize(
+    ("base", "warns"),
+    [
+        ("http://fake-jev:8080/api/alpha", True),
+        ("http://203.0.113.5/api", True),
+        ("https://openrouter.ai/api/alpha", False),
+        ("http://127.0.0.1:9/api", False),
+        ("http://localhost:9/api", False),
+        ("http://[::1]:9/api", False),
+    ],
+)
+def test_an_http_base_url_for_another_machine_warns_on_stderr_and_in_the_log(
+    tmp_path, capsys, caplog, base, warns
+):
+    caplog.set_level(logging.WARNING)
+    JevClient(tmp_path / "c.jsonl", api_key=KEY, base_url=base)
+    err = capsys.readouterr().err
+    assert ("unencrypted" in err) is warns and ("unencrypted" in caplog.text) is warns
+    assert KEY not in err + caplog.text
 
 
 # ---- the key

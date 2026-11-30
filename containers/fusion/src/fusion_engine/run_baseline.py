@@ -445,8 +445,8 @@ def main(argv: list[str] | None = None, *, jev_transport: Transport | None = Non
     elif args.method == "jev":
         graded = sorted(set(anchor_to_cluster.values()))
         order = graded + sorted(set(membership["cluster_id"].astype(str)) - set(graded))
-        client = JevClient(args.jev_cache, max_usd=args.jev_max_usd, transport=jev_transport)
         try:
+            client = JevClient(args.jev_cache, max_usd=args.jev_max_usd, transport=jev_transport)
             result = score_with_jev(cands, choices, client, order, args.limit, args.jev_workers)
         except JevError:
             shutil.rmtree(out, ignore_errors=True)  # leave no half-written run behind
@@ -454,6 +454,10 @@ def main(argv: list[str] | None = None, *, jev_transport: Transport | None = Non
         cands["score"] = result.scores
         apply_picks(decisions, cands, result, client.expected_model)
         jev_info = {**client.summary(result.answers), "limit": args.limit, "clusters_sent": len(result.sent)}
+        if has_gold:  # with --limit only some graded companies get a Jev pick, and the metrics mix the two
+            jev_info.update(
+                graded_clusters=len(graded), graded_clusters_answered=len(set(graded) & result.sent)
+            )
         log.info("jev: %s", jev_info)
     for_app(cands).to_csv(out / "candidates.csv", index=False)
     membership[["record_id", "source", "cluster_id"]].to_csv(out / "membership.csv", index=False)
@@ -644,6 +648,11 @@ def main(argv: list[str] | None = None, *, jev_transport: Transport | None = Non
     if jev_info:
         run_info["model_version"] = jev_info["model"]
         run_info["jev"] = jev_info
+        if jev_info.get("graded_clusters_answered", 0) < jev_info.get("graded_clusters", 0):
+            run_info["description"] += (
+                f" Only {jev_info['graded_clusters_answered']} of {jev_info['graded_clusters']} graded companies were"
+                " sent to Jev (--limit), so the accuracy figures mix Jev picks and tuned picks."
+            )
     if args.added_source:
         run_info.update(
             added_source=args.added_source,

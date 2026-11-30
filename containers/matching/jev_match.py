@@ -16,6 +16,7 @@ import logging
 import os
 import sys
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 
@@ -31,6 +32,7 @@ TASK = (
     "Is each candidate the same real-world company as the record? Records come from different data sources."
 )
 PAIR_COLUMNS = ["record_id_l", "record_id_r", "match_probability"]
+TARGET_ATTRIBUTES = ("name", "founded", "country", "city", "industry", "assets", "revenue", "keypeople")
 NOT_SOURCES = {"schema_mapping.csv"}
 
 Pair = tuple[str, str]  # (upload record id, candidate record id)
@@ -50,8 +52,8 @@ def load_records(normalized_dir: Path) -> dict[str, pd.DataFrame]:
 
 
 def record_view(row: dict[str, str]) -> dict[str, str]:
-    """What Jev sees of a record: every value except the id and the source, blanks left out."""
-    return {k: v for k, v in row.items() if k not in ("record_id", "source") and str(v).strip()}
+    """What Jev sees of a record: its target attributes only, blanks left out. Any other column stays here."""
+    return {k: v for k, v in row.items() if k in TARGET_ATTRIBUTES and str(v).strip()}
 
 
 def pick_candidates(
@@ -94,7 +96,7 @@ def build_requests(
     added: str,
     candidates: dict[str, list[str]],
     max_questions: int = MAX_QUESTIONS,
-) -> list[tuple[dict, list[Pair]]]:
+) -> list[tuple[dict[str, Any], list[Pair]]]:
     """One request per upload record, split in requests of at most `max_questions` questions. Each comes with its pairs."""
     view = {
         rid: record_view(row)
