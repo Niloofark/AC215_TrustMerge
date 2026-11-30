@@ -25,6 +25,20 @@ The first call can take 10 to 15 s while Cloud Run starts instances (both servic
 - The pipeline runs on Agent Platform, with screenshots: [docs/evidence/ms3-pipelines](docs/evidence/ms3-pipelines/README.md).
 - How the services are deployed and redeployed: [Deploy the API to Cloud Run](#deploy-the-api-to-cloud-run).
 
+## Milestone 4 deliverables
+
+### Changes since Milestone 3
+
+- Matching saves each pair's trained Splink model (locally in `data/matching-models`, on Vertex AI in
+  `gs://trustmerge-models/matching`) and reuses it while its inputs are unchanged, logs new models to W&B, and trains
+  the pairs that need it at once on a 16-CPU, 32 GB pipeline step. A run with the models saved loads the three
+  benchmark pairs instead of training them: [matching models write-up](docs/evidence/ms4-matching-saved-models/README.md).
+- CI and testing: every pull request is linted (Ruff in every Python part, ESLint for the frontend), built and tested
+  in GitHub Actions, with a 50% coverage floor in every Python part, a Playwright system test of the app as Compose
+  runs it, and the test counts and coverage on each run's summary page. Testing strategy, coverage per part and how to
+  run the tests: [docs/testing.md](docs/testing.md); what MS4 adds to the MS3 tests:
+  [Test suite: MS3 and MS4](#test-suite-ms3-and-ms4).
+
 ## Milestone 3 deliverables
 
 The [Milestone 3 page](https://harvard-iacs.github.io/2026-AC215/milestone3/) asks for the model integrated into a running system: training, deployment, an API, and monitoring. It is due on 12 November as the `milestone3` branch. Each requirement, its status on 12 November, and where to find it:
@@ -930,7 +944,7 @@ CI ([Tests workflow](.github/workflows/tests.yml)) runs every part, `e2e` includ
 
 | | What | Tests |
 |---|---|---|
-| **MS3** (existing) | Unit and integration tests in every part, run in CI on each PR: ingestion (normalization, schema mapping, versioning), matching (Splink training, borrowed models, links and clusters), fusion (rules, confidence model, prediction service, output formats), evaluation (grading against the gold), ml-workflow (pipelines compile), API (every route on the sample run, Ruff, coverage), frontend (Vitest unit and component tests, type check, build). CI: `tests.yml` on every PR and push to `main`, `dev-shells.yml` on ARM when the container setup changes | 572 pytest (+3 that need a full MaDI-Bench clone), 165 Vitest |
+| **MS3** (existing) | Unit and integration tests in every part, run in CI on each PR: ingestion (normalization, schema mapping, versioning), matching (Splink training, borrowed and saved models, links and clusters), fusion (rules, confidence model, prediction service, output formats), evaluation (grading against the gold), ml-workflow (pipelines compile), API (every route on the sample run, Ruff, coverage), frontend (Vitest unit and component tests, type check, build). CI: `tests.yml` on every PR and push to `main`, `dev-shells.yml` on ARM when the container setup changes | 601 pytest (+3 that need a full MaDI-Bench clone), 165 Vitest |
 | **MS4** (added) | Ruff lint and format checks in all Python parts, not only the API; a 50% coverage floor in every Python part (measured 62–99%); ESLint for the frontend; a system test (Playwright on the app as Compose runs it: health through `/api/`, accepting a value, downloading the CSV with provenance), with its own CI job; test counts and coverage on each CI run's summary page, with the JUnit and coverage reports uploaded; test documentation in [docs/testing.md](docs/testing.md) | 3 Playwright system tests |
 
 Details per part, the coverage numbers and a manual test script are in [docs/testing.md](docs/testing.md).

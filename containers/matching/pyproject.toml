@@ -13,6 +13,8 @@ dependencies = [
     "duckdb>=1.1",
     # Connected components for clustering (already installed with PyDI)
     "networkx>=3.0,<4.0",
+    # Logs each newly saved Splink model as an artifact (cli.py --wandb), as fusion-train does
+    "wandb>=0.21,<1.0",
 ]
 
 [dependency-groups]
@@ -49,8 +51,10 @@ select = ["E", "F", "I", "B", "UP", "RUF"]
 ignore = ["E501"]
 
 [tool.ruff.lint.per-file-ignores]
-# F811: the test imports test_run's fixtures, and pytest passes them back in as same-named arguments.
+# F811: these tests import test_run's fixtures, and pytest passes them back in as same-named arguments.
 "tests/test_borrowed.py" = ["F811"]
+"tests/test_model_store.py" = ["F811"]
+"tests/test_workers.py" = ["F811"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["cli", "conftest"]

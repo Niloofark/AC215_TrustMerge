@@ -26,12 +26,16 @@ services:
   # data/normalized and the target schema, writes data/matching (membership.csv, pairs.csv,
   # metrics.json, models/, manifest.json), then exits (nonzero on failure). It peaks at about
   # 8 GiB of memory (half a minute natively), so give Docker Desktop 12 GB or more.
+  # Trained Splink models are saved in data/matching-models and reused while the sources, schema and settings
+  # are unchanged (a few seconds instead of retraining). To train again, delete the folder or run
+  #   docker compose run --rm matching cli.py all --model-store /data/matching-models --retrain
+  # (arguments replace the whole command below, so give all of it).
   matching:
     build: ./containers/matching
     image: trustmerge-matching
     container_name: trustmerge-matching
     profiles: ["matching"]
-    command: ["cli.py", "all"]
+    command: ["cli.py", "all", "--model-store", "/data/matching-models"]
     environment:
       GIT_SHA: ${GIT_SHA:-}
     volumes:
