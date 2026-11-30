@@ -400,7 +400,6 @@ class TestRefusals:
         ("report", "spec"),
         [
             (report_without("jev"), {"fusion_method": "jev"}),
-            (report_without("jev_matching"), {"matching_method": "jev"}),
             (report_without("calibrated"), {"fusion_method": "calibrated"}),
             (
                 {**WORKER_REPORT, "jev": {"available": False, "reason": "Jev is turned off on the worker."}},
