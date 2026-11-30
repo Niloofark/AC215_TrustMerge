@@ -63,7 +63,7 @@ promise "accept a value only when we are 95% sure that at most 5% of accepted va
 - The three screens, in order: Sources, Review uncertain cases, Export.
 - Demo on the sample run: open the queue, least confident first. Accept one value, edit one, mark one unresolved.
   The counts change. Download the CSV with provenance and see the three statuses.
-- The API has 12 endpoints. The frontend's types are generated from the API's OpenAPI file, and a test fails when
+- The API has 13 endpoints. The frontend's types are generated from the API's OpenAPI file, and a test fails when
   they are out of date.
 - nginx adds the API key on the server, so the browser never holds it.
 

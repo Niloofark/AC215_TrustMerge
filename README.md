@@ -43,7 +43,7 @@ The [Milestone 4 page](https://harvard-iacs.github.io/2026-AC215/milestone4/) as
 | Coverage of at least 50% for the API and backend code, in CI | Done in PR #44: every Python part fails below 50% (measured 62% to 99%). The worker is added when it lands (in progress) | [docs/testing.md](docs/testing.md#what-each-parts-tests-cover) |
 | Test documentation: the tools, and how to run the tests by hand | Done | [docs/testing.md](docs/testing.md) |
 | README with the components, setup and usage | This section and the sections below it | |
-| Presentation, with every member able to explain every part | Outline written: eight slides, a presenter for each, and a table of likely questions | [docs/ms4-presentation.md](docs/ms4-presentation.md) |
+| Presentation, with every member able to explain every part | Outline written: seven slides, a presenter for each, and a table of likely questions | [docs/ms4-presentation.md](docs/ms4-presentation.md) |
 | The `milestone4` branch and its full commit hash on Canvas | At the release step, 1 December before 22:00 ET | |
 
 ### Run the app
@@ -122,6 +122,7 @@ The screenshots of the new job screens need a running job flow, so part J adds t
 - **Jev is off until it is approved.** Live calls need an approved key, data rule and budget, and the endpoint is an alpha service. Until then Jev is tested only against a fake service.
 - **Jobs stay off in the cloud.** The deployed Cloud Run API keeps `TM_JOBS_ENABLED` off, so uploads from the public app are not run there. Upload runs on Vertex AI still start from the terminal ([The upload pipeline](#the-upload-pipeline)).
 - **Test-set results are proposed for MS5.** The team guide lists the first test-set accuracy-coverage results under MS4. We propose to move them to MS5, because the test set runs once, at the end ([decision 29](docs/decisions.md)). Niloofar decides.
+- **If the `milestone4` CI trigger does not land in time,** `milestone4` is cut from a commit whose `main` CI run is green, and that run is the CI evidence.
 
 ### Changes since Milestone 3
 

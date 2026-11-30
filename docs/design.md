@@ -27,7 +27,7 @@ Two status words are used below.
 | Piece | Status |
 |---|---|
 | Review app: Sources, Review and Export screens | Built |
-| API: 12 endpoints (runs, review queue, decisions, records, exports, CSV preview, health, metrics) | Built |
+| API: 13 endpoints (runs, review queue, decisions, records, exports, CSV preview, health, metrics) | Built |
 | Ingestion, matching, fusion and evaluation containers, run from Docker Compose | Built |
 | Calibrated confidence model, Cloud Run deployment, Vertex AI pipelines (MS3) | Built |
 | CI, lint, unit, integration and system tests, a 50% coverage floor (PR #44) | Built |
@@ -509,7 +509,7 @@ container with its own dependencies, tests and README.
 ├── data/              Inputs and outputs, mounted at /data in every container: raw/, normalized/, matching/, runs/, reviews/
 ├── docs/              This document, the decision log, testing, shared_formats/ (the contracts between containers), evidence/
 ├── notebooks/         Fusion error analysis
-├── scripts/           Bash commands: app.sh, pipeline.sh, check.sh, openapi.sh, data.sh, deploy.sh
+├── scripts/           Scripts: app.sh, pipeline.sh, check.sh, openapi.sh, data.sh, deploy.sh, owner-setup.sh, test_summary.py
 ├── .github/workflows/ CI: tests.yml, dev-shells.yml, pr-reviewer.yml
 └── docker-compose.yml One file that wires the containers together
 ```
