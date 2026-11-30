@@ -25,6 +25,15 @@ The first call can take 10 to 15 s while Cloud Run starts instances (both servic
 - The pipeline runs on Agent Platform, with screenshots: [docs/evidence/ms3-pipelines](docs/evidence/ms3-pipelines/README.md).
 - How the services are deployed and redeployed: [Deploy the API to Cloud Run](#deploy-the-api-to-cloud-run).
 
+## Milestone 4 deliverables
+
+### Changes since Milestone 3
+
+- Matching saves each pair's trained Splink model (locally in `data/matching-models`, on Vertex AI in
+  `gs://trustmerge-models/matching`) and reuses it while its inputs are unchanged, logs new models to W&B, and trains
+  the pairs that need it at once on a 16-CPU, 32 GB pipeline step. A run with the models saved loads the three
+  benchmark pairs instead of training them: [matching models write-up](docs/evidence/ms4-matching-saved-models/README.md).
+
 ## Milestone 3 deliverables
 
 The [Milestone 3 page](https://harvard-iacs.github.io/2026-AC215/milestone3/) asks for the model integrated into a running system: training, deployment, an API, and monitoring. It is due on 12 November as the `milestone3` branch. Each requirement, its status on 12 November, and where to find it:

@@ -281,3 +281,32 @@ def test_started_from_is_app_or_terminal():
     with pytest.raises(SystemExit):
         cli.main(["--local_commands", "--template", "t.yaml", "--run_id", RID, "--source_name", "acme",
                   "--started_from", "somewhere"])
+
+
+def test_matching_saves_its_models_in_the_models_bucket_and_logs_them_to_wandb(tmp_path, monkeypatch):
+    # The same store in both pipelines, so an upload run loads the benchmark pairs' models the training run saved
+    for pipeline, values in [(cli.training_pipeline(TAG, STAMP), {}),
+                             (cli.upload_pipeline(TAG), {"run_id": RID, "source_name": "acme",
+                                                         "started_from": "terminal"})]:
+        spec = compiled(tmp_path, monkeypatch, pipeline, "p")
+        args = {name: a for name, _, a in cli.resolved_steps(spec, values)}["Matching"]
+        assert args[args.index("--model-store") + 1] == "/gcs/trustmerge-models/matching"
+        assert "--wandb" in args
+        (task,) = [t for t in spec["root"]["dag"]["tasks"].values() if t["taskInfo"]["name"] == "Matching"]
+        executor = spec["components"][task["componentRef"]["name"]]["executorLabel"]
+        env = {e["name"]: e["value"] for e in spec["deploymentSpec"]["executors"][executor]["container"]["env"]}
+        assert env["WANDB_API_KEY_SECRET"] == cli.WANDB_SECRET
+        assert {"WANDB_ENTITY", "WANDB_PROJECT"} <= set(env) and "WANDB_API_KEY" not in env
+
+
+def test_matching_gets_16_cpus_and_32_gb_and_trains_its_pairs_at_once(tmp_path, monkeypatch):
+    for pipeline, values in [(cli.training_pipeline(TAG, STAMP), {}),
+                             (cli.upload_pipeline(TAG), {"run_id": RID, "source_name": "acme",
+                                                         "started_from": "terminal"})]:
+        spec = compiled(tmp_path, monkeypatch, pipeline, "p")
+        args = {name: a for name, _, a in cli.resolved_steps(spec, values)}["Matching"]
+        assert args[args.index("--workers") + 1] == "0"
+        (task,) = [t for t in spec["root"]["dag"]["tasks"].values() if t["taskInfo"]["name"] == "Matching"]
+        executor = spec["components"][task["componentRef"]["name"]]["executorLabel"]
+        resources = spec["deploymentSpec"]["executors"][executor]["container"]["resources"]
+        assert (resources["resourceCpuLimit"], resources["resourceMemoryLimit"]) == ("16", "32G")

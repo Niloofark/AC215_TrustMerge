@@ -57,6 +57,12 @@ LABELS = f"{BENCH_INPUT}/entitymatching"
 # Per-run work folders, and the model folders the training job writes
 WORK = "/gcs/trustmerge-data/pipeline"
 MODELS = "/gcs/trustmerge-models"
+# Matching's saved Splink models, one folder per pair of sources and key: a pair whose sources, schema and settings
+# are unchanged is scored with its saved model instead of trained again (containers/matching, --model-store)
+MATCHING_MODELS = f"{MODELS}/matching"
+# Matching's step: DuckDB uses every core for the u values (about 4x faster on 4 cores than on 1), and --workers 0
+# trains the pairs at once, each large one peaking at about 8 GiB (12 GiB for the benchmark's three together)
+MATCHING_CPU, MATCHING_MEMORY = "16", "32G"
 # Every container step runs under `timeout`: KFP on Agent Platform has no time limit per task
 TIME_LIMIT = "3600"
 # W&B: the job gets the secret's name, never the key (fusion reads it when the run starts)
@@ -134,7 +140,8 @@ def steps(tag: str) -> types.SimpleNamespace:
         return dsl.ContainerSpec(
             image=image("matching", tag), command=[],
             args=["timeout", TIME_LIMIT, "python", "cli.py", "--normalized-dir", normalized_dir, "--schema", SCHEMA,
-                  "--labels-dir", LABELS, "--out-dir", out_dir])
+                  "--labels-dir", LABELS, "--out-dir", out_dir, "--model-store", MATCHING_MODELS, "--wandb",
+                  "--workers", "0"])
 
     @dsl.container_component
     def fusion_tuned(normalized_dir: str, matching_dir: str, out_root: str, run_id: str):
@@ -171,6 +178,13 @@ def configure(task, name: str, tag: str, cpu: str = "4", memory: str = "16G"):
             .set_env_variable("GIT_SHA", tag).set_caching_options(False))
 
 
+def with_wandb(task):
+    """W&B settings for a step that logs to it itself (matching): the secret's name, never the key, which the step
+    reads from Secret Manager as tm-train when it starts."""
+    return (task.set_env_variable("WANDB_ENTITY", WANDB_ENTITY).set_env_variable("WANDB_PROJECT", WANDB_PROJECT)
+            .set_env_variable("WANDB_API_KEY_SECRET", WANDB_SECRET))
+
+
 def new_stamp(now: datetime | None = None) -> str:
     """A training run's stamp, to the second, so two runs started in the same minute don't collide."""
     return f"{(now or datetime.now(UTC)):%Y%m%d-%H%M%S}"
@@ -199,8 +213,9 @@ def training_tasks(tag: str, stamp: str, only: str | None = None) -> None:
         "Ingestion": lambda: configure(
             s.ingestion(data_dir=f"{BENCH_INPUT}/data", mapping=BENCH_MAPPING, output_dir=p["normalized"]),
             "Ingestion", tag, cpu="2", memory="8G"),
-        "Matching": lambda: configure(
-            s.matching(normalized_dir=p["normalized"], out_dir=p["matching"]), "Matching", tag),
+        "Matching": lambda: with_wandb(configure(
+            s.matching(normalized_dir=p["normalized"], out_dir=p["matching"]), "Matching", tag,
+            cpu=MATCHING_CPU, memory=MATCHING_MEMORY)),
         "Fusion": lambda: configure(
             s.fusion_tuned(normalized_dir=p["normalized"], matching_dir=p["matching"], out_root=p["runs"],
                            run_id=p["run_id"]), "Fusion", tag),
@@ -270,8 +285,8 @@ def upload_pipeline(tag: str):
         ingestion = configure(
             s.ingestion(data_dir=f"{work}/input/data", mapping=f"{work}/input/schema_mapping.csv",
                         output_dir=f"{work}/normalized"), "Ingestion", tag, cpu="2", memory="8G")
-        matching = configure(s.matching(normalized_dir=f"{work}/normalized", out_dir=f"{work}/matching"),
-                             "Matching", tag).after(ingestion)
+        matching = with_wandb(configure(s.matching(normalized_dir=f"{work}/normalized", out_dir=f"{work}/matching"),
+                                        "Matching", tag, cpu=MATCHING_CPU, memory=MATCHING_MEMORY)).after(ingestion)
         configure(s.fusion_calibrated(normalized_dir=f"{work}/normalized", matching_dir=f"{work}/matching",
                                       run_id=run_id, source_name=source_name, started_from=started_from),
                   "Fusion", tag).after(matching)
