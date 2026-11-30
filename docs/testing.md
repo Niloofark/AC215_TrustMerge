@@ -111,7 +111,8 @@ A one-off command works without opening the shell, e.g. `containers/fusion/docke
 
 1. starts the app with `scripts/app.sh up` (the API on :9000, the review app on :3000), adding
    `containers/frontend/e2e/compose.e2e.yml`, which gives the API an empty in-memory review log, so every run starts
-   with nothing reviewed and `data/reviews` is never touched;
+   with an empty review log at app start (the API system tests add one decision before Playwright runs) and
+   `data/reviews` is never touched;
 2. waits until `http://localhost:3000/api/health` answers;
 3. runs the API's system tests (`pytest tests/system` in the API's dev shell, with `TM_SYSTEM_API_URL` set to the
    running API, so they fail rather than skip when it does not answer);
@@ -124,7 +125,10 @@ time). It uses the same containers as `scripts/app.sh up`, so it stops an app yo
 `containers/api/system-report.xml`, `containers/frontend/test-results/` and `containers/frontend/playwright-report/`.
 The API's system tests also run against an API you started yourself, e.g.
 `containers/api/docker-shell.sh bash -c "TM_SYSTEM_API_URL=http://trustmerge-api:9000 pytest tests/system"` after
-`docker network connect trustmerge-dev trustmerge-api` (decisions then go to `data/reviews`).
+`docker network connect trustmerge-dev trustmerge-api`. Against your own app this appends a real decision: an
+`edit` to `System Test Co` by reviewer `system-test` in `data/reviews/p1_sample.jsonl`. The log is append-only, so to
+undo it either record a later decision for that cell in the review app (accept or mark unresolved; the latest one
+counts) or stop the app and delete the lines with `"reviewer": "system-test"` from that file.
 
 To run the Playwright tests against an app you started yourself, e.g. while writing a test, from
 `containers/frontend` on a computer with Node 22 (the review decisions then go to `data/reviews`):

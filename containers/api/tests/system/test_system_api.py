@@ -50,8 +50,9 @@ def test_the_review_queue_is_least_confident_first(api: httpx.Client) -> None:
     page = api.get(f"/api/runs/{RUN}/cells", params={"limit": 20}).raise_for_status().json()
     assert page["total"] > 0
     assert 0 < len(page["items"]) <= 20
-    confidences = [cell["confidence"] for cell in page["items"] if cell["confidence"] is not None]
-    assert confidences == sorted(confidences)
+    # The API sorts a cell without a confidence (no source value) first, as if it were -1, then by confidence.
+    keys = [-1.0 if cell["confidence"] is None else cell["confidence"] for cell in page["items"]]
+    assert keys == sorted(keys)
 
 
 def test_a_decision_is_saved_counted_and_exported(api: httpx.Client) -> None:
@@ -89,5 +90,5 @@ def test_a_decision_is_saved_counted_and_exported(api: httpx.Client) -> None:
 
 def test_an_invalid_decision_is_refused(api: httpx.Client) -> None:
     response = api.post(f"/api/runs/{RUN}/decisions", json={"cell_id": "no-such-cell", "action": "accept"})
-    assert response.status_code in (404, 422)
+    assert response.status_code == 404
     assert api.get("/api/runs/no-such-run").status_code == 404

@@ -1,5 +1,6 @@
 # Added to docker-compose.yml by `scripts/check.sh e2e` (through COMPOSE_FILE): the API writes reviewer decisions to
-# an empty in-memory folder, so the system test starts with nothing reviewed and leaves data/reviews untouched.
+# an empty in-memory folder: the review log is empty at app start (the API system tests then add one decision before
+# Playwright runs), and data/reviews is left untouched.
 services:
   api:
     environment:

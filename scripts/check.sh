@@ -46,9 +46,9 @@ check_nginx_config() {
 
 # System tests: the real app (scripts/app.sh up: the API and nginx serving the built frontend), first called over HTTP
 # by the API's system tests (pytest), then driven by a browser (Playwright).
-# The API writes decisions to an empty in-memory folder (containers/frontend/e2e/compose.e2e.yml), so the test starts
-# with nothing reviewed and data/reviews is untouched. Playwright runs in its own image, the version package.json
-# pins, on the app's Compose network. The app is stopped whether or not the tests pass. Reports go to
+# The API writes decisions to an empty in-memory folder (containers/frontend/e2e/compose.e2e.yml): an empty review log
+# at app start, and data/reviews is untouched. Playwright runs in its own image, the version package.json pins, on the
+# app's Compose network. The app is stopped whether or not the tests pass. Reports go to
 # containers/api/system-report.xml and containers/frontend/test-results/ (JUnit), and containers/frontend/playwright-report/
 # (HTML, with traces on failure).
 # Stops an already running `scripts/app.sh up` at the end, since both use the same containers.
@@ -72,7 +72,9 @@ check_e2e() {
         # API system tests first (containers/api/tests/system, the course tutorial's pattern): pytest in the API's dev
         # shell calls the running API over HTTP. The shell is on the dev network, so the API joins it for this.
         docker network create trustmerge-dev >/dev/null 2>&1 || true
-        docker network connect trustmerge-dev trustmerge-api >&2 || status=$?
+        if ! docker inspect -f '{{json .NetworkSettings.Networks}}' trustmerge-api | grep -q '"trustmerge-dev"'; then
+            docker network connect trustmerge-dev trustmerge-api >&2 || status=$?
+        fi
         if [ "$status" -eq 0 ]; then
             containers/api/docker-shell.sh bash -c "TM_SYSTEM_API_URL=http://trustmerge-api:9000 \
                 pytest -q tests/system --junitxml=system-report.xml" >&2 || status=$?

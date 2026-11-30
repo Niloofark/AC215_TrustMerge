@@ -3,7 +3,8 @@ import { expect, test } from "@playwright/test";
 
 // The reviewer's main flow on the sample run bundled with the API (39 companies of MaDI-Bench P1): open the
 // review queue, accept a value, see the counts change, then download the CSV with provenance.
-// `scripts/check.sh e2e` gives the API an empty review log, so each run starts with nothing reviewed.
+// `scripts/check.sh e2e` gives the API a review log that is empty at app start; the API system tests add one
+// decision before these tests run, so they compare counts before and after rather than expect zero.
 const RUN = "p1_sample";
 
 function reviewedCount(text: string): number {
