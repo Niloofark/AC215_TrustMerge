@@ -13,7 +13,7 @@ browser.
 |---|---|---|
 | Unit | One function or component on hand-made inputs: name cleaning, fusion rules, agreement and confidence, the review queue, URL and threshold helpers, React components with a mocked API | `containers/*/tests/`, `containers/ingestion/test_*.py`, `containers/frontend/src/**/*.test.ts(x)` |
 | Integration | A part end to end on small fixtures: each CLI writes its output files and they match the shared formats ([docs/shared_formats](shared_formats/)); the FastAPI app answers through its HTTP routes (`TestClient`) on the bundled sample run; pipelines compile to the YAML Agent Platform runs | the same test folders |
-| System | The application as Compose runs it: nginx serving the built frontend in front of the API container. At the API level, pytest calls the running API over HTTP, the pattern of the course's CI tutorial (Lecture 21, `dlops-io/cheese-app-ci-cd`, `tests/system`); Playwright extends it to the reviewer's main flow in Chromium | `containers/api/tests/system/` (pytest), `containers/frontend/e2e/` (Playwright) |
+| System | The application as Compose runs it: nginx serving the built frontend in front of the API container, with Redis and a worker running beside them. At the API level, pytest calls the running API over HTTP, the pattern of the course's CI tutorial (Lecture 21, `dlops-io/cheese-app-ci-cd`, `tests/system`); Playwright extends it to the reviewer's main flow in Chromium | `containers/api/tests/system/` (pytest), `containers/frontend/e2e/` (Playwright) |
 
 Every part is also linted, and the Python parts measure line coverage, with a floor of 50%. Tests use no network
 and no cloud account: Gemini, Vertex AI, Secret Manager and W&B calls are replaced by fakes, and the data is either
@@ -46,7 +46,8 @@ excluded).
 | fusion | 121 (+2 skipped) | 66.7% | Rule baselines and the tuned rules, value agreement, candidates and clusters, features and the calibrated confidence model, error reports, industry mapping, the prediction service (`fusion-serve`), W&B tracking with fakes, shared output formats. The 2 skipped tests need a full MaDI-Bench clone: they check the vendored scorer is byte-identical and scores like the original |
 | evaluation | 24 (+1 skipped) | 62.4% | Grading fusion runs and matching output against the committed gold, refusing a run fused on another split, the CLI. The skipped test needs a full MaDI-Bench clone |
 | ml-workflow | 24 | 77.4% | The Kubeflow pipelines compile to the shape Agent Platform runs, upload-run IDs and inputs, the training job definition, the local rerun commands |
-| api | 256 | 98.8% | Every route through FastAPI's `TestClient`: runs, summary, review queue, decisions and the append-only review log, CSV export with provenance, the decision log, uploads, the API key, logging and metrics, key-people agreement, the P1 importer; `openapi.json` matches the API |
+| api | 359 (+5 skipped) | 99.0% | Every route through FastAPI's `TestClient`: runs, summary, review queue, decisions and the append-only review log, CSV export with provenance, the decision log, uploads, the API key, logging and metrics, key-people agreement, the P1 importer; the job contract (the stub job routes, their error order, `/api/capabilities` against a real `redis-server`, the shared job formats); `openapi.json` matches the API. The 5 skipped are the system tests, which need a running app |
+| worker | 104 | 99.7% | The settings and their limits, the job and chunk formats against their JSON Schemas, the capabilities report (Jev fusion, Jev matching, the calibrated model, the chunk size), the RQ worker against a real `redis-server` (queue order, JSON-only jobs, a short registration time), the three stub jobs, and `tm-worker smoke` on fake stage commands. Coverage is `tm_worker` only |
 | frontend | 165 | not measured | API client, routes and thresholds, queue and review helpers, keyboard shortcuts, the cell review card, provenance panel, review and export pages, the source catalog, the nginx configuration template |
 | e2e (system), API | 5 | n/a | Over HTTP to the API container: health, the sample run is listed, the review queue is least confident first, a decision is saved, counted, logged and exported, invalid requests are refused (skipped in `scripts/check.sh api`) |
 | e2e (system), browser | 3 | n/a | `/api/health` answers through the app's `/api/` path; accepting a value on `p1_sample` saves it, the reviewed count goes up by one and the next value opens; the export page downloads the CSV with provenance, which includes the accepted value |
@@ -56,7 +57,7 @@ here. The vendored files are excluded from Ruff, because they must stay byte-ide
 
 ## Checks for the job worker
 
-MS4 part F adds a worker (the process that runs a queued job) and two checks for it. This section says what they do.
+MS4 part F adds a worker (the process that runs a queued job) and two checks for it. This section says what they do. In CI, `worker` is the **Worker (pytest)** job, and `worker-image` runs in the system test job on the image that job has just built.
 
 | Check | What it does |
 |---|---|
@@ -68,16 +69,24 @@ scripts/check.sh worker
 scripts/check.sh worker-image
 ```
 
-The worker's tests will cover: the settings and their limits, the job and chunk formats against their JSON Schemas,
-building the mapping with no Gemini call, splitting an upload into chunks, a job's stages in order, two chunks
-finishing together queueing the merge step once, a failed chunk failing the job, a stage that outlives its timeout
-being killed, a half-written run refusing to publish, a lost worker being marked failed, and the job records
-surviving a Redis restart. System tests of the whole job flow in Compose (part J) and a Jev pass against a fake
-service (part JJ) are also in progress. Neither is described further here until it merges.
+What the worker's tests cover now:
+
+- the settings and their limits, and the job and chunk formats against their JSON Schemas;
+- the capabilities report the worker writes to Redis: Jev fusion, Jev matching (which also needs a working matcher command), the calibrated model and the chunk size;
+- the RQ worker on a real `redis-server`: it listens to `tm-high` before `tm-default`, queues JSON and never a pickle, and registers with a short time to live;
+- the three stub jobs: each fails its job with `not_implemented` in one Redis call, the first failure wins, and a second delivery changes nothing;
+- `tm-worker smoke` on fake stage commands: the stage order, no credentials passed to a stage, a failing, missing or hanging stage, and a work folder that is not empty.
+
+Part B adds the tests of the real job steps: building the mapping with no Gemini call, splitting an upload into chunks,
+a job's stages in order, two chunks finishing together queueing the merge step once, a failed chunk failing the job, a
+stage that outlives its timeout being killed, a half-written run refusing to publish, a lost worker being marked
+failed, and the job records surviving a Redis restart. System tests of the whole job flow in Compose (part J) and a Jev
+pass against a fake service (part JJ) are also in progress. Neither is described further here until it merges.
 
 ## How CI reports results
 
-The [Tests workflow](../.github/workflows/tests.yml) runs on every pull request and on every push to `main`. It has one
+The [Tests workflow](../.github/workflows/tests.yml) runs on every pull request, on every push to `main` or `milestone4`,
+and by hand (Actions, Run workflow). It has one
 job per part, each running `scripts/check.sh <part>`, plus the system test job **System test (Compose + Playwright)**.
 A failing lint, test, coverage floor or build fails its job, and so the PR's checks.
 
@@ -88,7 +97,7 @@ A failing lint, test, coverage floor or build fails its job, and so the PR's che
   `coverage.xml` (Cobertura). The system test uploads `system-report.xml` (API) and `e2e-report.xml` (browser), and on failure `playwright-report`, the HTML
   report with each failed test's trace, screenshot and network calls (open it with `npx playwright show-report`).
 - **Logs.** The coverage table with missing lines (`--cov-report=term-missing`) is in each Python job's log. When the
-  system test fails, the API and frontend container logs are printed too.
+  system test fails, the API, frontend, worker and Redis container logs are printed too.
 
 The [Dev shells workflow](../.github/workflows/dev-shells.yml) runs the same `scripts/check.sh` parts on ARM runners
 when the container setup changes, and builds every Compose image.
@@ -111,11 +120,11 @@ Each Python part writes `report.xml` and `coverage.xml` to `containers/<part>/`,
 To iterate on one part, open its shell (`containers/<part>/docker-shell.sh`) and run the steps one by one:
 
 ```bash
-# Python parts (ingestion, matching, fusion, evaluation, ml-workflow, api)
+# Python parts (ingestion, matching, fusion, evaluation, ml-workflow, api, worker)
 uv lock --check
 ruff check .                 # ruff check --fix . fixes what it can
 ruff format --check .        # ruff format . rewrites the files
-pytest -q --cov=. --cov-report=term-missing      # --cov=fusion_engine / trustmerge_eval / trustmerge_api in those parts
+pytest -q --cov=. --cov-report=term-missing      # --cov=fusion_engine / trustmerge_eval / trustmerge_api / tm_worker in those parts
 pytest -q tests/test_run.py -k borrowed          # one file or one test
 
 # frontend
@@ -130,20 +139,43 @@ A one-off command works without opening the shell, e.g. `containers/fusion/docke
 
 `scripts/check.sh e2e`:
 
-1. starts the app with `scripts/app.sh up` (the API on :9000, the review app on :3000), adding
+1. takes a machine-wide lock (`flock` on `${XDG_RUNTIME_DIR:-$HOME}/.trustmerge-e2e.lock`), so two e2e runs on one
+   machine start one after the other. Do not wrap the command in `flock` on that same file: it takes the lock itself;
+2. starts its own Compose project, `<COMPOSE_PROJECT_NAME>-e2e` (`trustmerge-e2e` by default), on free host ports and
+   with its own volumes, with `scripts/app.sh up` (the API, the review app, Redis and a worker). It adds
    `containers/frontend/e2e/compose.e2e.yml`, which gives the API an empty in-memory review log, so every run starts
    with an empty review log at app start (the API system tests add one decision before Playwright runs) and
-   `data/reviews` is never touched;
-2. waits until `http://localhost:3000/api/health` answers;
-3. runs the API's system tests (`pytest tests/system` in the API's dev shell, with `TM_SYSTEM_API_URL` set to the
+   `data/reviews` is never touched. It also gives the API and the worker one shared `/e2e` volume and gives the worker
+   the small benchmark copy and its test hooks;
+3. waits until `/api/health` answers on the app's port;
+4. checks the jobs setting. It logs `e2e: jobs_enabled=<value>`, where the value comes from `TM_JOBS_ENABLED` (default
+   `true`; `true`, `1`, `yes` and `on` mean true), and fails unless `/api/capabilities` reports the same value. With
+   jobs on, it then waits up to a minute for `jobs_available` (a worker has registered with the queue) and proves that
+   the API and the worker share a writable `/e2e`: each writes a file that the other reads. With jobs off, these two
+   steps are skipped. Compose also reads `TM_JOBS_ENABLED` from `.env`, so check that file if the check fails;
+5. runs the API's system tests (`pytest -q tests/system` in the API's dev shell, with `TM_SYSTEM_API_URL` set to the
    running API, so they fail rather than skip when it does not answer);
-4. runs `npx playwright test` in the `mcr.microsoft.com/playwright` image of the version `package.json` pins, on the
-   app's Compose network (base URL `http://frontend`);
-5. stops the app with `scripts/app.sh down`, whether or not the tests passed.
+6. runs `npx playwright test` in the `mcr.microsoft.com/playwright` image of the version `package.json` pins, on the
+   project's Compose network (base URL `http://frontend`);
+7. removes that project's containers, network and volumes (`docker compose down -v`, only that project), whether or not
+   the tests passed. If a step failed, it first prints the logs of the API, frontend, worker and Redis.
+
+These variables change what it does:
+
+| Variable | Meaning |
+|---|---|
+| `COMPOSE_PROJECT_NAME` | The project is `<this>-e2e` |
+| `TM_JOBS_ENABLED` | `true` (default) or `false`: what the app must report (step 4) |
+| `TM_E2E_NO_BUILD=1` | Start the images that are already built (CI builds them first) |
+| `TM_E2E_SYSTEM_ARGS` | What pytest runs in the API system tests (default `tests/system`) |
+| `TM_E2E_ONLY` | Only the Playwright tests that match these words (file names or `--grep` options) |
+| `TM_E2E_EXTRA_COMPOSE` | More Compose override files, separated by spaces |
 
 It is not part of the default `scripts/check.sh` run, because it builds and starts the app (a few minutes the first
-time). It uses the same containers as `scripts/app.sh up`, so it stops an app you already had running. Reports land in
-`containers/api/system-report.xml`, `containers/frontend/test-results/` and `containers/frontend/playwright-report/`.
+time: the worker image alone took 226 s to build cold, see the [worker README](../containers/worker/README.md#the-image-size-and-build-time)).
+It has its own project name and ports, so it does not stop an app you already had running with `scripts/app.sh up`.
+Reports land in `containers/api/system-report.xml`, `containers/frontend/test-results/`
+and `containers/frontend/playwright-report/`.
 The API's system tests also run against an API you started yourself, e.g.
 `containers/api/docker-shell.sh bash -c "TM_SYSTEM_API_URL=http://trustmerge-api:9000 pytest tests/system"` after
 `docker network connect trustmerge-dev trustmerge-api`. Against your own app this appends a real decision: an
