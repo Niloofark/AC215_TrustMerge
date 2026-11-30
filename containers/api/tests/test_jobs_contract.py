@@ -1,9 +1,6 @@
-"""The job contract: OpenAPI lists the six routes, the stubs answer as specified, the models hold limits."""
+"""The job contract: OpenAPI lists the six routes, and the models, settings and shared formats hold."""
 
 import json
-import shutil
-import socket
-import subprocess
 import time
 from dataclasses import replace
 from pathlib import Path
@@ -13,10 +10,9 @@ import jsonschema
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
-from redis import Redis
-from redis.exceptions import RedisError
 from rq import Worker
 
+from conftest import free_port
 from trustmerge_api.config import Settings, load_settings
 from trustmerge_api.jobs import models
 from trustmerge_api.jobs.models import (
@@ -37,63 +33,6 @@ SPEC = (
 )
 CSV = ("upload.csv", b"Id,Name\n1,Acme\n", "text/csv")
 HEADERS = {"Idempotency-Key": "key-0123456789"}
-
-
-def free_port() -> int:
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return sock.getsockname()[1]
-
-
-@pytest.fixture(scope="module")
-def redis_url(tmp_path_factory):
-    """A real redis-server of this test run, on a free port."""
-    binary = shutil.which("redis-server")
-    if binary is None:
-        pytest.fail(
-            "redis-server is not installed: run these tests in the API dev container (scripts/check.sh api)"
-        )
-    port = free_port()
-    proc = subprocess.Popen(
-        [
-            binary,
-            "--port",
-            str(port),
-            "--bind",
-            "127.0.0.1",
-            "--dir",
-            str(tmp_path_factory.mktemp("redis")),
-            "--save",
-            "",
-            "--appendonly",
-            "no",
-        ],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
-    url = f"redis://127.0.0.1:{port}/0"
-    try:
-        for _ in range(100):
-            try:
-                if Redis.from_url(url).ping():
-                    break
-            except (OSError, RedisError):
-                time.sleep(0.1)
-        else:
-            pytest.fail("redis-server did not start")
-        yield url
-    finally:
-        proc.terminate()
-        proc.wait(timeout=10)
-
-
-@pytest.fixture
-def redis(redis_url) -> Redis:
-    conn = Redis.from_url(redis_url)
-    conn.flushall()
-    yield conn
-    conn.flushall()
-    conn.close()
 
 
 # (method, path, success status, error statuses documented for it): the table in the plan's "HTTP routes".
@@ -209,7 +148,7 @@ class TestOpenApi:
         assert jobs_on.app.openapi() == jobs_off.app.openapi()
 
 
-class TestStubsWhenJobsAreOff:
+class TestJobsOff:
     def test_every_job_route_but_capabilities_answers_503_jobs_disabled(self, jobs_off):
         for name, reply in call_each_job_route(jobs_off).items():
             assert reply.status_code == 503, name
@@ -221,14 +160,7 @@ class TestStubsWhenJobsAreOff:
         assert jobs_off.post("/api/jobs/single", json={"entry": {"name": "A"}}).status_code == 503
 
 
-class TestStubsWhenJobsAreOn:
-    def test_every_job_route_but_capabilities_answers_501_not_implemented(self, jobs_on):
-        for name, reply in call_each_job_route(jobs_on).items():
-            assert reply.status_code == 501, name
-            assert reply.json() == {
-                "detail": {"code": "not_implemented", "message": "Job routes are being built (MS4 phase B)."}
-            }
-
+class TestKeyCheckWhenJobsAreOn:
     @pytest.mark.parametrize("key", [None, "short", "has spaces in it", "x" * 129, "ok-but-bad-char-!"])
     def test_a_missing_or_malformed_key_is_400_on_the_three_post_routes(self, jobs_on, key):
         headers = {"Idempotency-Key": key} if key else {}
@@ -241,9 +173,11 @@ class TestStubsWhenJobsAreOn:
             assert reply.status_code == 400
             assert ErrorResponse.model_validate(reply.json()).detail.code == "idempotency_key_required"
 
-    def test_the_get_routes_need_no_key(self, jobs_on):
-        assert jobs_on.get("/api/jobs").status_code == 501
-        assert jobs_on.get("/api/jobs/0123456789abcdef").status_code == 501
+    def test_the_get_routes_need_no_key(self, settings, redis, redis_url):
+        client = TestClient(create_app(replace(settings, jobs_enabled=True, redis_url=redis_url)))
+        assert client.get("/api/jobs").json() == {"items": [], "total": 0}
+        missing = client.get("/api/jobs/0123456789abcdef")
+        assert (missing.status_code, missing.json()["detail"]["code"]) == (404, "job_not_found")
 
 
 class TestCapabilities:
@@ -270,6 +204,8 @@ class TestCapabilities:
     def test_the_limits_are_always_stated(self, settings):
         caps = self.caps(settings, jobs_enabled=False)
         assert (caps.max_upload_bytes, caps.max_rows, caps.max_columns) == (26_214_400, 20_000, 50)
+        assert caps.jev_max_rows == 2_000
+        assert self.caps(settings, jev_max_rows=300).jev_max_rows == 300
         assert caps.max_upload_bytes == MAX_UPLOAD_BYTES
         assert self.caps(settings, max_rows=500, max_columns=7).max_rows == 500
 
@@ -294,6 +230,7 @@ class TestCapabilities:
             json.dumps(
                 {
                     "jev": {"available": False, "reason": "Jev is turned off."},
+                    "jev_matching": {"available": False, "reason": "Jev matching is turned off."},
                     "calibrated": {"available": True, "reason": None},
                     "chunk_rows": 2000,
                     "worker_version": "0.1.0",
@@ -311,7 +248,10 @@ class TestCapabilities:
         assert caps.chunk_rows == 2000
         assert caps.matching.splink.available and caps.fusion.tuned.available
         assert caps.fusion.calibrated.available
-        assert (caps.matching.jev.available, caps.matching.jev.reason) == (False, "Jev is turned off.")
+        assert (caps.matching.jev.available, caps.matching.jev.reason) == (
+            False,
+            "Jev matching is turned off.",
+        )
         assert (caps.fusion.jev.available, caps.fusion.jev.reason) == (False, "Jev is turned off.")
 
     def test_a_method_the_worker_did_not_report_is_unavailable(self, settings, redis, redis_url):
@@ -324,6 +264,31 @@ class TestCapabilities:
         assert caps.jobs_available
         assert caps.matching.splink.available
         assert not caps.matching.jev.available and not caps.fusion.calibrated.available
+
+    def test_jev_matching_follows_its_own_report_not_the_fusion_one(self, settings, redis, redis_url):
+        report = {
+            "jev": {"available": True},
+            "jev_matching": {"available": False, "reason": "No merge stage."},
+        }
+        redis.set("tm:capabilities", json.dumps(report))
+        worker = Worker(["tm-high"], connection=redis, name="test-worker")
+        worker.register_birth()
+        try:
+            caps = self.caps(settings, jobs_enabled=True, redis_url=redis_url)
+        finally:
+            worker.register_death()
+        assert caps.fusion.jev.available
+        assert (caps.matching.jev.available, caps.matching.jev.reason) == (False, "No merge stage.")
+
+    def test_a_worker_with_no_jev_matching_report_shows_it_as_unavailable(self, settings, redis, redis_url):
+        redis.set("tm:capabilities", json.dumps({"jev": {"available": True}}))
+        worker = Worker(["tm-high"], connection=redis, name="test-worker")
+        worker.register_birth()
+        try:
+            caps = self.caps(settings, jobs_enabled=True, redis_url=redis_url)
+        finally:
+            worker.register_death()
+        assert caps.fusion.jev.available and not caps.matching.jev.available
 
     @pytest.mark.parametrize("junk", ["not json", "[1, 2]", '{"chunk_rows": "many", "jev": 3}'])
     def test_a_garbled_worker_report_is_ignored(self, settings, redis, redis_url, junk):
@@ -410,13 +375,15 @@ class TestRequestInvalid:
 
 
 class TestApiKey:
-    def test_job_routes_and_capabilities_need_the_key(self, settings):
-        client = TestClient(create_app(replace(settings, api_key=KEY, jobs_enabled=True)))
+    def test_job_routes_and_capabilities_need_the_key(self, settings, redis, redis_url):
+        client = TestClient(
+            create_app(replace(settings, api_key=KEY, jobs_enabled=True, redis_url=redis_url))
+        )
         for name, reply in call_each_job_route(client).items():
             assert reply.status_code == 401, name
         assert client.get("/api/capabilities").status_code == 401
         assert client.get("/api/capabilities", headers={"X-API-Key": KEY}).status_code == 200
-        assert client.get("/api/jobs", headers={"X-API-Key": KEY}).status_code == 501
+        assert client.get("/api/jobs/0123456789abcdef", headers={"X-API-Key": KEY}).status_code == 404
 
 
 class TestModels:
@@ -481,6 +448,7 @@ class TestSettings:
         "TM_APP_RUNS_DIR",
         "TM_MAX_ROWS",
         "TM_MAX_COLUMNS",
+        "TM_JEV_MAX_ROWS",
         "TM_BASELINE_SOURCES",
     )
 
@@ -494,7 +462,7 @@ class TestSettings:
         assert s.jobs_enabled is False
         assert s.redis_url == "redis://localhost:6379/0"
         assert (str(s.jobs_dir), str(s.app_runs_dir)) == ("/data/jobs", "/data/app_runs")
-        assert (s.max_rows, s.max_columns) == (20_000, 50)
+        assert (s.max_rows, s.max_columns, s.jev_max_rows) == (20_000, 50, 2_000)
         assert s.baseline_sources == ("forbes", "dbpedia", "fullcontact")
 
     def test_are_read_from_the_environment(self, monkeypatch):
@@ -504,15 +472,16 @@ class TestSettings:
         monkeypatch.setenv("TM_APP_RUNS_DIR", "/tmp/app_runs")
         monkeypatch.setenv("TM_MAX_ROWS", "500")
         monkeypatch.setenv("TM_MAX_COLUMNS", "9")
+        monkeypatch.setenv("TM_JEV_MAX_ROWS", "300")
         monkeypatch.setenv("TM_BASELINE_SOURCES", " a, b ,,c")
         s = load_settings()
         assert s.jobs_enabled is True
         assert s.redis_url == "redis://redis:6379/0"
         assert (str(s.jobs_dir), str(s.app_runs_dir)) == ("/tmp/jobs", "/tmp/app_runs")
-        assert (s.max_rows, s.max_columns) == (500, 9)
+        assert (s.max_rows, s.max_columns, s.jev_max_rows) == (500, 9, 300)
         assert s.baseline_sources == ("a", "b", "c")
 
-    @pytest.mark.parametrize("name", ["TM_MAX_ROWS", "TM_MAX_COLUMNS"])
+    @pytest.mark.parametrize("name", ["TM_MAX_ROWS", "TM_MAX_COLUMNS", "TM_JEV_MAX_ROWS"])
     @pytest.mark.parametrize("value", ["0", "-1", "ten", "1.5"])
     def test_a_limit_must_be_a_positive_whole_number(self, monkeypatch, name, value):
         monkeypatch.setenv(name, value)

@@ -22,6 +22,7 @@ TM_JOBS_DIR           folder with one sub-folder per job (default /data/jobs)
 TM_APP_RUNS_DIR       folder the worker publishes finished app runs to (default /data/app_runs)
 TM_MAX_ROWS           most rows in an uploaded CSV (default 20000)
 TM_MAX_COLUMNS        most columns in an uploaded CSV (default 50)
+TM_JEV_MAX_ROWS       most rows in a job that uses Jev (default 2000)
 TM_BASELINE_SOURCES   comma-separated benchmark source names a new source can't take
                       (default forbes,dbpedia,fullcontact)
 """
@@ -71,6 +72,7 @@ class Settings:
     app_runs_dir: Path = Path("/data/app_runs")
     max_rows: int = 20_000
     max_columns: int = 50
+    jev_max_rows: int = 2_000
     baseline_sources: tuple[str, ...] = ("forbes", "dbpedia", "fullcontact")
 
 
@@ -101,6 +103,7 @@ def load_settings() -> Settings:
         app_runs_dir=Path(os.environ.get("TM_APP_RUNS_DIR", "/data/app_runs")),
         max_rows=_positive_int("TM_MAX_ROWS", 20_000),
         max_columns=_positive_int("TM_MAX_COLUMNS", 50),
+        jev_max_rows=_positive_int("TM_JEV_MAX_ROWS", 2_000),
         baseline_sources=tuple(
             s.strip()
             for s in os.environ.get("TM_BASELINE_SOURCES", "forbes,dbpedia,fullcontact").split(",")

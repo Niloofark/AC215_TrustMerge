@@ -346,21 +346,29 @@ def load_run(path: Path, attributes: tuple[TargetAttribute, ...], is_sample: boo
 class RunRepository:
     """Discovers run folders and caches parsed runs until their files change."""
 
-    def __init__(self, runs_dir: Path, sample_dir: Path | None, attributes: tuple[TargetAttribute, ...]):
+    def __init__(
+        self,
+        runs_dir: Path,
+        sample_dir: Path | None,
+        attributes: tuple[TargetAttribute, ...],
+        app_runs_dir: Path | None = None,
+    ):
         self.runs_dir = runs_dir
         self.sample_dir = sample_dir
+        self.app_runs_dir = app_runs_dir
         self.attributes = attributes
         self._cache: dict[str, tuple[tuple, Run]] = {}
         self._lock = threading.Lock()
 
     def _locations(self) -> dict[str, tuple[Path, bool]]:
         found: dict[str, tuple[Path, bool]] = {}
-        for base, is_sample in ((self.sample_dir, True), (self.runs_dir, False)):
+        # Samples, then runs the app's worker published, then the team's runs: a later folder wins.
+        for base, is_sample in ((self.sample_dir, True), (self.app_runs_dir, False), (self.runs_dir, False)):
             if base is None or not base.is_dir():
                 continue
             for child in sorted(base.iterdir()):
                 if child.is_dir() and RUN_ID_PATTERN.match(child.name) and (child / "fused.csv").is_file():
-                    found[child.name] = (child, is_sample)  # real runs override samples
+                    found[child.name] = (child, is_sample)
         return found
 
     def list_ids(self) -> list[str]:

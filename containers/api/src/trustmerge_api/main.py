@@ -16,12 +16,13 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse, Response
 from pydantic import ValidationError
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import __version__
 from .agreement import backing, values_agree
 from .auth import ApiKeyMiddleware, api_key_scheme
 from .config import MAX_UPLOAD_BYTES, Settings, load_settings
-from .jobs.routes import build_jobs_router, request_invalid_handler
+from .jobs.routes import build_jobs_router, job_http_exception_handler, request_invalid_handler
 from .models import (
     AttributeCounts,
     CandidateOut,
@@ -72,7 +73,9 @@ class Services:
     def __init__(self, settings: Settings):
         self.settings = settings
         self.attributes = load_target_schema(settings.schema_path)
-        self.runs = RunRepository(settings.runs_dir, settings.sample_runs_dir, self.attributes)
+        self.runs = RunRepository(
+            settings.runs_dir, settings.sample_runs_dir, self.attributes, settings.app_runs_dir
+        )
         self.reviews = ReviewLog(settings.reviews_dir, settings.review_log_max_bytes)
         self.metrics = RequestMetrics()
 
@@ -496,6 +499,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(api)
     app.include_router(build_jobs_router(services.settings))
     app.add_exception_handler(RequestValidationError, request_invalid_handler)
+    app.add_exception_handler(StarletteHTTPException, job_http_exception_handler)
     return app
 
 
