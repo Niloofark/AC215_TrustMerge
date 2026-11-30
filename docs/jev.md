@@ -1,0 +1,118 @@
+# Jev
+
+Jev is a decision model (`typesafe/jev-1.13`, reached through OpenRouter). It does not write text. We give it a
+state and named questions, and it answers each question with a probability. TrustMerge uses it in two places.
+
+**Live calls are off until Farzin approves the key, the data and the budget.** Until then everything is tested
+against a fake Jev, and no test reads a key or reaches OpenRouter.
+
+## What Jev is asked
+
+- **Fusion** (`fusion-run --method jev`). One request per company. For each attribute Jev answers one question:
+  - a `choice` question when the company's records give two or more different values ("Which value is the
+    company's founding year?");
+  - a `noul` (yes or no) question when they all give the same value ("Is 'Acme Corp' the company's legal name?").
+
+  Jev's probability becomes the confidence of the value. The tuned rules still make the pick inside the option Jev
+  prefers, so a fused value is always a value a source gave. For `keypeople` the value is the tuned rule's value,
+  usually a union of the sources' lists, and Jev only answers whether it is right.
+- **Matching** (`python jev_match.py`). One request per upload record. For each of its candidates (at most 5 per
+  benchmark source) Jev answers a `noul` question: "Is candidate k1 the same company as the record?" Candidates are
+  the pairs whose names share a word. They are ordered by Splink's probability, then shared name words, then
+  record ID. Matching's `merge` stage turns Jev's pairs into links. A question Jev does not answer makes no link.
+
+## What nobody may do with it
+
+- **Nothing is accepted on a Jev score.** A Jev fusion run writes `threshold: null` in `run.json`, so the app
+  accepts nothing by default and every value goes to review. Jev's scores stop below 1.0, because the app's
+  accept-nothing setting is 1.0. A threshold needs validation first (MS5).
+- **The test set stays untouched.** `--method jev` refuses `--split test`.
+- **The matching cutoff is provisional.** Merge links Jev's pairs at or above 0.5 until a cutoff is chosen on
+  validation (MS5).
+
+## The data rule
+
+Only benchmark records and our own sample uploads go to Jev, never a user's private file during MS4.
+
+- Record IDs and cluster IDs are never sent. Forbes and DBpedia IDs contain the company name.
+- The matching request shows no source names. The fusion request shows each record's source name and date.
+- OpenRouter's Jev endpoint (`/api/alpha/decisions`) is alpha, and the model page states no retention policy.
+  Check that the benchmark's licenses allow sending the records to a third party before approving.
+
+## The limits
+
+| Limit | Where it is enforced |
+|---|---|
+| $5 credit limit on the key | OpenRouter. This is the hard stop |
+| $1.00 per app run | Our code. `TM_JEV_MAX_USD_PER_RUN`: matching gets 40%, split evenly across chunks, and fusion gets 60% |
+| `--max-usd` (matching), `--jev-max-usd` (fusion) | One command's spend. Terminal use defaults to $1.00 |
+| 2,000 rows per Jev job | `TM_JEV_MAX_ROWS`, checked by the API before a job starts |
+
+The clients add up `usage.cost` from each reply. Calls already in flight can overshoot a little, so a command stops
+before sending a request when its estimate is over the cap, stops new calls once the cap is reached, and exits 3 if
+its spend ends at or over the cap. Answers already received stay in the cache, so a rerun with a bigger cap pays
+only for what is new.
+
+Cost figures are rough until the smoke call: about 500 input tokens per fusion request.
+
+## Exit codes
+
+Both commands print the reason on stderr and write no output file.
+
+| Code | Meaning |
+|---|---|
+| 0 | Done |
+| 2 | Matching only: a file the command needs is missing |
+| 3 | The budget is used up |
+| 4 | `OPENROUTER_API_KEY` is not set |
+| 5 | The provider failed after 6 retries, or sent a reply we refuse (wrong model, no `usage.cost`) |
+
+## Settings
+
+| Setting | Meaning | Default |
+|---|---|---|
+| `OPENROUTER_API_KEY` | The key. Read from the environment only: never a flag, a file, a cache line or a log line | none |
+| `TM_JEV_BASE_URL` | Base URL. The clients POST to `${TM_JEV_BASE_URL}/decisions` | `https://openrouter.ai/api/alpha` |
+| `TM_JEV_MODEL` | The model we send | `typesafe/jev-1.13` |
+| `TM_JEV_RESPONSE_MODEL` | The only model a reply may name | `typesafe/jev-1.13-20260917` |
+| `TM_JEV_CACHE_DIR` | Folder of the shared fusion cache `fusion-cache.jsonl` | `/data/jev` |
+
+## The cache
+
+Each answer is one line of a JSON Lines file, keyed by the sha256 of the request. A rerun asks only for requests it
+has not answered. A line is written whole, under a file lock, so several jobs can share one file. A half-written
+last line from a crash is skipped. Matching keeps one cache file per chunk, and fusion one shared file.
+
+## Two copies of one client
+
+`containers/fusion/src/fusion_engine/jev_client.py` and `containers/matching/jev_client.py` are the same file, byte
+for byte. It uses only the standard library and imports nothing from its package. A test compares their sha256, so
+change both together.
+
+## Turning on live calls (after approval)
+
+1. Farzin creates the OpenRouter key with a $5 credit limit and puts `OPENROUTER_API_KEY=<key>` in the repo's
+   git-ignored `.env`.
+2. Farzin runs `scripts/jev_smoke.sh` once (under $0.01). It prints the model in the reply, the tokens and the cost.
+   Record them in [`docs/shared_formats/jev/README.md`](shared_formats/jev/README.md) and change its status to
+   verified. If the field names differ, change the clients' parsing before anything else.
+3. For the app, set `TM_JEV_ENABLED=true` in `.env` next to the key. Compose passes both to the worker only, and
+   Jev counts as available only when both are set.
+4. Trial from a terminal before a full run: `fusion-run --method jev --limit 100 ...` sends at most 100 new requests
+   and keeps the tuned value, with confidence 0.0, for the other companies.
+
+The deployed Cloud Run API never gets the key. Jev runs only in the local worker.
+
+## Running it from a terminal
+
+```bash
+# fusion: tuned rules from a validation run, no gold (--split none)
+export OPENROUTER_API_KEY=...        # never on the command line
+fusion-run --method jev --split none --clusters pipeline --from-run /data/runs/<tuned validation run> \
+    --jev-max-usd 0.60 --jev-cache /data/jev/fusion-cache.jsonl
+
+# matching, one chunk (the worker makes the chunk folders)
+python jev_match.py --chunk-dir <job>/chunks/000 --added-source acme --max-usd 0.10 --cache <job>/jev/matching-cache-000.jsonl
+```
+
+`--from-run` supplies the tuned rules only. A Jev run never reads its thresholds, and `threshold` is always `null`.
