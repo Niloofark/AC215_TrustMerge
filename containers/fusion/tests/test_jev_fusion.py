@@ -646,3 +646,34 @@ def test_a_pair_every_chunk_borrowed_lists_each_donor_and_old_metrics_still_work
     assert "acme__dbpedia: borrowed from dbpedia__forbes." in run_baseline._added_source_text(
         "acme", "terminal", pairs
     )
+
+
+def test_a_pair_jev_decided_is_never_called_borrowed(tmp_path):
+    jev = {
+        "acme__dbpedia": {
+            "mode": "jev",
+            "cutoff": 0.5,
+            "prior": None,
+            "borrowed_from": "dbpedia__forbes",
+            "training_pairs": None,
+            "splink_mode": "borrowed",
+            "splink_cutoff": 0.5,
+            "chunks": [{"chunk": "000", "mode": "borrowed", "borrowed_from": "dbpedia__forbes"}],
+        },
+        "acme__forbes": {"mode": "jev", "cutoff": 0.5, "splink_mode": "trained", "splink_cutoff": 0.001},
+    }
+    pairs = run_baseline._matching_pairs(write_metrics(tmp_path, jev), "acme")
+    assert pairs["acme__dbpedia"]["mode"] == "jev" and pairs["acme__dbpedia"]["splink_mode"] == "borrowed"
+    assert pairs["acme__forbes"]["splink_cutoff"] == 0.001
+    text = run_baseline._added_source_text("acme", "app", pairs)
+    assert (
+        text
+        == "Adds the source acme (from the app); acme__dbpedia: links decided by Jev, acme__forbes: links decided by Jev."
+    )
+    assert "borrowed" not in text
+
+
+def test_old_metrics_without_splink_fields_get_no_such_keys(tmp_path):
+    old = {"acme__dbpedia": {"mode": "borrowed", "borrowed_from": "dbpedia__forbes", "cutoff": 0.5}}
+    pairs = run_baseline._matching_pairs(write_metrics(tmp_path, old), "acme")
+    assert not {"splink_mode", "splink_cutoff", "chunks"} & set(pairs["acme__dbpedia"])

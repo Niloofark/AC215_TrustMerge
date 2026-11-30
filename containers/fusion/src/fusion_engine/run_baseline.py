@@ -255,6 +255,7 @@ def _matching_pairs(membership_path: Path, source: str) -> dict[str, dict[str, o
         if source in pair.split("__")
     }
     for pair, entry in pairs.items():
+        entry.update({k: metrics[pair][k] for k in ("splink_mode", "splink_cutoff") if k in metrics[pair]})
         chunks = metrics[pair].get("chunks")
         if isinstance(chunks, list):  # a merged upload: how each chunk scored this pair
             entry["chunks"] = [{k: c.get(k) for k in ("chunk", "mode", "borrowed_from")} for c in chunks]
@@ -275,7 +276,9 @@ def _added_source_columns(normalized_dir: Path, source: str) -> list[dict[str, s
 
 
 def _borrowed_text(m: dict[str, object]) -> str | None:
-    """'borrowed from <donor>' for a pair that borrowed, also when only some chunks of an upload did."""
+    """What to say about a pair: 'links decided by Jev', or 'borrowed from <donor>' (also when only some chunks did)."""
+    if m.get("mode") == "jev":  # Splink's own mode is under splink_mode and is not the one that linked
+        return "links decided by Jev"
     chunks = m.get("chunks") if isinstance(m.get("chunks"), list) else []
     donors = sorted(
         {c["borrowed_from"] for c in chunks if c.get("mode") == "borrowed" and c.get("borrowed_from")}
