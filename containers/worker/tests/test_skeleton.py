@@ -1,4 +1,4 @@
-"""The skeleton: capabilities, the RQ worker and its three stub jobs, and `tm-worker smoke` on fake stages."""
+"""The worker process: capabilities, the RQ worker and its JSON jobs, and `tm-worker smoke` on fake stages."""
 
 from __future__ import annotations
 
@@ -11,7 +11,6 @@ import textwrap
 import zlib
 from pathlib import Path
 
-import jsonschema
 import pytest
 from redis import Redis
 from rq import Queue, Worker
@@ -19,7 +18,7 @@ from rq.serializers import JSONSerializer
 
 from conftest import free_port
 from tm_worker import main as worker_main
-from tm_worker import smoke, tasks
+from tm_worker import smoke
 from tm_worker.settings import load_settings
 
 SHARED = Path(__file__).resolve().parents[3] / "docs" / "shared_formats"
@@ -42,9 +41,10 @@ def job_hash(redis: Redis) -> dict[str, str]:
 
 
 @pytest.fixture
-def worker_env(redis_url, monkeypatch):
+def worker_env(redis_url, monkeypatch, tmp_path):
     """The environment of a worker on the test Redis. The RQ work horse is forked, so it inherits it."""
     monkeypatch.setenv("TM_REDIS_URL", redis_url)
+    monkeypatch.setenv("TM_JOBS_DIR", str(tmp_path / "jobs"))
     return {"TM_REDIS_URL": redis_url, "TM_CHUNK_ROWS": "500", "TM_CALIBRATED_MODEL_DIR": "/nowhere"}
 
 
@@ -74,6 +74,23 @@ class TestCapabilities:
         # A missing matcher turns off Jev matching only, not Jev fusion.
         assert missing["jev"] == {"available": True, "reason": None}
 
+    def test_jev_matching_also_needs_the_matching_tools_merge_stage(self):
+        on = load_settings({"TM_JEV_ENABLED": "true", "TM_MATCHING_CMD": "/m/python /m/cli.py"})
+        key = {"OPENROUTER_API_KEY": "fake-key"}
+        probed = []
+
+        def probe(cmd, env):
+            probed.append(list(cmd))
+            return cmd[-1] != "merge"  # the Jev matcher answers, `cli.py merge` does not
+
+        caps = worker_main.capabilities(on, key, jev_probe=probe)
+        assert caps["jev_matching"] == {
+            "available": False,
+            "reason": "The matching tool in the worker has no merge stage.",
+        }
+        assert caps["jev"] == {"available": True, "reason": None}
+        assert probed[-1] == ["/m/python", "/m/cli.py", "merge"]
+
     def test_jev_matching_is_off_wherever_jev_is_off(self):
         key = {"OPENROUTER_API_KEY": "fake-key"}
         off = worker_main.capabilities(load_settings({}), key, jev_probe=lambda cmd, env: True)
@@ -100,7 +117,7 @@ class TestCapabilities:
         settings = load_settings({"TM_JEV_ENABLED": "true", "TM_JEV_MATCH_CMD": "/x/python /x/jev_match.py"})
         env = {"OPENROUTER_API_KEY": "fake-key"}
         worker_main.capabilities(settings, env, jev_probe=lambda cmd, e: seen.append((cmd, e)) or True)
-        assert seen == [(("/x/python", "/x/jev_match.py"), env)]
+        assert seen[0] == (("/x/python", "/x/jev_match.py"), env)  # then the merge stage is probed too
 
     def test_the_probe_asks_the_command_for_help_with_no_credentials(self, tmp_path):
         seen = tmp_path / "seen.json"
@@ -162,63 +179,6 @@ class TestWaitForRedis:
         assert sleeps == [0.5, 0.5]
 
 
-class TestStubJobs:
-    @pytest.mark.parametrize(
-        ("run", "stage"),
-        [
-            (lambda: tasks.prepare(JOB_ID), "preparing"),
-            (lambda: tasks.match_chunk(JOB_ID, 0), "matching"),
-            (lambda: tasks.reduce(JOB_ID), "merging"),
-        ],
-        ids=["prepare", "match_chunk", "reduce"],
-    )
-    def test_each_step_fails_its_job_with_not_implemented(self, redis, worker_env, run, stage):
-        create_job(redis)
-        run()
-        record = job_hash(redis)
-        assert (record["state"], record["stage"], record["error_code"]) == (
-            "failed",
-            stage,
-            "not_implemented",
-        )
-        assert record["error_message"] == tasks.NOT_IMPLEMENTED_MESSAGE
-        assert record["finished_at"].endswith("Z")
-
-    def test_the_failure_is_written_in_one_redis_call(self, redis, worker_env):
-        class OnlyEval:
-            """Any other command, such as HSETNX then HSET, raises: a reader could see half a failure."""
-
-            def eval(self, *args):
-                return redis.eval(*args)
-
-        create_job(redis)
-        assert tasks.fail_not_implemented(JOB_ID, "prepare", OnlyEval()) is True
-        assert job_hash(redis)["state"] == "failed"
-        assert tasks.fail_not_implemented(JOB_ID, "prepare", OnlyEval()) is False
-
-    def test_what_it_writes_matches_the_job_record_schema(self, redis, worker_env):
-        create_job(redis)
-        tasks.prepare(JOB_ID)
-        jsonschema.validate(job_hash(redis), RECORD_SCHEMA)
-
-    def test_the_first_failure_wins(self, redis, worker_env):
-        create_job(redis, error_code="matching_failed", state="failed", stage="matching")
-        before = job_hash(redis)
-        tasks.reduce(JOB_ID)
-        assert job_hash(redis) == before
-
-    def test_a_job_with_no_record_is_left_alone(self, redis, worker_env):
-        tasks.prepare(JOB_ID)
-        assert redis.exists(f"tm:job:{JOB_ID}") == 0
-
-    def test_a_second_delivery_changes_nothing(self, redis, worker_env):
-        create_job(redis)
-        tasks.prepare(JOB_ID)
-        first = job_hash(redis)
-        tasks.prepare(JOB_ID)
-        assert job_hash(redis) == first
-
-
 class TestWorker:
     def test_the_worker_listens_to_high_then_default_and_runs_a_json_queued_job(
         self, redis, worker_env, monkeypatch
@@ -234,7 +194,8 @@ class TestWorker:
         worker = worker_main.build_worker(redis)
         assert [q.name for q in worker.queues] == ["tm-high", "tm-default"]
         worker.work(burst=True)
-        assert job_hash(redis)["error_code"] == "not_implemented"
+        # The forked work horse ran `prepare`, which found no spec.json in the empty jobs folder.
+        assert job_hash(redis)["error_code"] == "ingestion_failed"
         assert redis.exists(f"rq:job:{JOB_ID}-prepare") == 1
 
     def test_the_worker_registers_with_a_short_ttl(self, redis):
