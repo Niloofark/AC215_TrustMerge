@@ -72,6 +72,7 @@ def test_output_files(run_dir):
     membership = pd.read_csv(run_dir / "membership.csv", dtype=str)
     assert list(membership.columns) == ["record_id", "source", "cluster_id"]
     run_info = json.loads((run_dir / "run.json").read_text())
+    assert run_info["run_id"] == "20261015-1430_tuned_none_pipeline"
     assert {"method", "description", "created_at", "threshold", "tolerance"} <= set(run_info)
     assert "model_version" not in run_info  # only calibrated runs name a model
     metrics = json.loads((run_dir / "metrics.json").read_text())

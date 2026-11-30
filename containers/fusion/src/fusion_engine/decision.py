@@ -20,7 +20,7 @@ from .config import SCHEMA_VERSION
 from .rules import norm_text
 
 Decision = Literal["accept", "review", "unresolved"]
-ConfidenceType = Literal["agreement", "calibrated"]
+ConfidenceType = Literal["agreement", "calibrated", "jev"]
 
 
 @dataclass

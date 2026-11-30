@@ -1,0 +1,38 @@
+{
+  "model": "typesafe/jev-1.13",
+  "state": {
+    "task": "Is each candidate the same real-world company as the record? Records come from different data sources.",
+    "record": {
+      "name": "BYD Auto Company",
+      "country": "China"
+    },
+    "candidates": {
+      "k1": {
+        "name": "BYD Company",
+        "country": "China"
+      },
+      "k2": {
+        "name": "BYD",
+        "country": "China"
+      }
+    }
+  },
+  "questions": {
+    "k1": {
+      "type": "noul",
+      "instructions": "Is candidate k1 the same company as the record?",
+      "criteria": {
+        "true": "The same company",
+        "false": "A different company"
+      }
+    },
+    "k2": {
+      "type": "noul",
+      "instructions": "Is candidate k2 the same company as the record?",
+      "criteria": {
+        "true": "The same company",
+        "false": "A different company"
+      }
+    }
+  }
+}
