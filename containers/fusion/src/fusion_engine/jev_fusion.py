@@ -1,0 +1,289 @@
+"""The `jev` fusion method: Jev answers one question per attribute of each cluster, and its probabilities become scores.
+
+The tuned rules still make the pick inside the option Jev prefers, so a fused value is always a value a source gave
+(keypeople: a union of source lists). Record ids are never sent to Jev.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from typing import Literal
+
+import pandas as pd
+
+from .baseline import RuleChoice
+from .config import ATTRIBUTES, DEFAULT_SOURCE_PRIORITY
+from .decision import FusionDecision, explain
+from .jev_client import JevAnswer, JevClient
+from .rules import Candidate, apply_rule, norm_text, to_list
+from .scoring import values_agree
+from .train import chosen_confidence
+
+log = logging.getLogger(__name__)
+
+JEV_MAX_OPTIONS = 10
+# The app accepts nothing at its null-threshold default of 1.0, so no Jev score may reach it.
+SCORE_CAP = 0.9999
+TASK = "Several data sources describe what should be one company. Each record lists one source's values."
+ATTRIBUTE_TEXT = {
+    "name": "legal name",
+    "founded": "founding year",
+    "country": "headquarters country",
+    "city": "headquarters city",
+    "industry": "GICS industry",
+    "assets": "total assets in US dollars",
+    "revenue": "annual revenue in US dollars",
+    "keypeople": "key people",
+}
+NOT_SENT = "Not sent to Jev (--limit), so the value is the tuned rules' pick."
+NOT_ANSWERED = "Jev gave no usable answer, so the value is the tuned rules' pick."
+
+Key = tuple[str, str]
+
+
+@dataclass
+class Question:
+    attribute: str
+    kind: Literal["choice", "noul"]
+    options: list[list]  # candidate row labels of each option, in option order
+    values: list[str]  # the value shown for each option
+
+
+def option_key(i: int) -> str:
+    return chr(ord("a") + i)
+
+
+def _order(source: str, priority: Sequence[str]) -> int:
+    return list(priority).index(source) if source in priority else len(priority)
+
+
+def _candidates(rows: pd.DataFrame) -> list[Candidate]:
+    return [
+        Candidate(value=str(r.value), source=r.source, record_id=str(r.record_id), weak=bool(r.weak))
+        for r in rows.itertuples()
+    ]
+
+
+def plan_questions(rows: pd.DataFrame, choices: dict[str, RuleChoice]) -> list[Question]:
+    """The questions for one cluster's candidate rows: a choice for 2+ options, a noul for one."""
+    questions = []
+    for attribute in ATTRIBUTES:
+        sub = rows[rows["attribute"] == attribute]
+        if sub.empty:
+            continue
+        choice = choices[attribute]
+        ordered = sorted(
+            sub.index,
+            key=lambda i: (_order(sub.at[i, "source"], choice.priority), str(sub.at[i, "record_id"])),
+        )
+        if attribute == "keypeople":  # one question on the rule's value, whatever the lists say
+            value, _ = apply_rule(choice.rule, _candidates(sub.loc[ordered]), list(choice.priority))
+            if value is not None:
+                questions.append(Question(attribute, "noul", [ordered], [value]))
+            continue
+        options: list[list] = []
+        for i in ordered:
+            for option in options:
+                if values_agree(attribute, sub.at[i, "value"], sub.at[option[0], "value"]):
+                    option.append(i)
+                    break
+            else:
+                options.append([i])
+        if len(options) > JEV_MAX_OPTIONS:  # keep the options most sources back; earlier wins a tie
+            backing = [len({sub.at[i, "source"] for i in option}) for option in options]
+            keep = sorted(sorted(range(len(options)), key=lambda k: (-backing[k], k))[:JEV_MAX_OPTIONS])
+            options = [options[k] for k in keep]
+        kind = "choice" if len(options) > 1 else "noul"
+        questions.append(Question(attribute, kind, options, [str(sub.at[o[0], "value"]) for o in options]))
+    return questions
+
+
+def _records(rows: pd.DataFrame) -> list[dict]:
+    """One dict per source record: source, source date and its values. No record id."""
+    records = []
+    for record_id, group in rows.groupby("record_id", sort=False):
+        first = group.iloc[0]
+        record = {"source": first["source"]}
+        if "source_date" in group and not pd.isna(first["source_date"]):
+            record["source_date"] = str(first["source_date"])
+        values = dict(zip(group["attribute"], group["value"], strict=True))
+        record.update({a: str(values[a]) for a in ATTRIBUTES if a in values})
+        records.append(
+            ((_order(first["source"], DEFAULT_SOURCE_PRIORITY), first["source"], str(record_id)), record)
+        )
+    return [record for _, record in sorted(records, key=lambda t: t[0])]
+
+
+def _question_body(q: Question) -> dict:
+    text = ATTRIBUTE_TEXT[q.attribute]
+    if q.kind == "choice":
+        criteria = {option_key(k): value for k, value in enumerate(q.values)}
+        return {
+            "type": "choice",
+            "instructions": f"Which value is the company's {text}?",
+            "criteria": criteria,
+        }
+    if q.attribute == "keypeople":
+        instructions = f"Are all of these people key people of the company: {q.values[0]}?"
+    else:
+        instructions = f"Is {q.values[0]!r} the company's {text}?"
+    criteria = {"true": "Yes, this value is correct", "false": "No, it is wrong or out of date"}
+    return {"type": "noul", "instructions": instructions, "criteria": criteria}
+
+
+def build_request(model: str, rows: pd.DataFrame, questions: list[Question]) -> dict:
+    return {
+        "model": model,
+        "state": {"task": TASK, "records": _records(rows)},
+        "questions": {q.attribute: _question_body(q) for q in questions},
+    }
+
+
+def _prob(value: object) -> float | None:
+    """A probability from 0 to 1, capped below the app's accept-nothing value; None if it is not one."""
+    if isinstance(value, bool) or not isinstance(value, int | float) or not 0.0 <= value <= 1.0:
+        return None
+    return round(min(float(value), SCORE_CAP), 4)
+
+
+def _is_source_value(attribute: str, value: str, values: list[str]) -> bool:
+    if value in values:
+        return True
+    if attribute == "keypeople":  # a union of the sources' lists
+        known = {norm_text(item) for v in values for item in to_list(v)}
+        return all(norm_text(item) in known for item in to_list(value))
+    return False
+
+
+def _pick(attribute: str, rows: pd.DataFrame, option: list, choice: RuleChoice) -> str:
+    """The tuned rule's value within one option. If the rule would make a value no source gave, the option's first."""
+    sub = rows.loc[option]
+    value, _ = apply_rule(choice.rule, _candidates(sub), list(choice.priority))
+    if value is not None and _is_source_value(attribute, value, [str(v) for v in sub["value"]]):
+        return value
+    return str(sub.iloc[0]["value"])
+
+
+def read_answers(
+    questions: list[Question], answers: dict[str, dict], rows: pd.DataFrame, choices: dict[str, RuleChoice]
+) -> tuple[dict, dict[str, str | None]]:
+    """Per row label the score Jev gave it, and per attribute the picked value (None: no usable answer)."""
+    scores: dict = {}
+    picks: dict[str, str | None] = {}
+    for q in questions:
+        answer = answers.get(q.attribute)
+        answer = answer if isinstance(answer, dict) else {}
+        if q.kind == "noul":
+            p = _prob(answer.get("noul"))
+            scores.update({i: p or 0.0 for i in q.options[0]})
+            picks[q.attribute] = (
+                None if p is None else _pick(q.attribute, rows, q.options[0], choices[q.attribute])
+            )
+            continue
+        given = answer.get("probabilities")
+        given = given if isinstance(given, dict) else {}
+        probs = [_prob(given.get(option_key(k))) for k in range(len(q.options))]
+        for option, p in zip(q.options, probs, strict=True):
+            scores.update({i: p or 0.0 for i in option})
+        keys = [option_key(k) for k in range(len(q.options))]
+        if answer.get("choice") in keys:
+            winner = keys.index(answer["choice"])
+        elif any(p is not None for p in probs):
+            winner = max(range(len(probs)), key=lambda k: (-1.0 if probs[k] is None else probs[k], -k))
+        else:
+            winner = None
+        picks[q.attribute] = (
+            None if winner is None else _pick(q.attribute, rows, q.options[winner], choices[q.attribute])
+        )
+    return scores, picks
+
+
+@dataclass
+class JevResult:
+    scores: pd.Series  # one per candidate row; 0.0 for rows Jev did not score
+    picks: dict[Key, str | None]
+    answers: list[JevAnswer]
+    sent: set[str] = field(default_factory=set)  # clusters Jev answered, new or from the cache
+
+
+def score_with_jev(
+    cands: pd.DataFrame,
+    choices: dict[str, RuleChoice],
+    client: JevClient,
+    cluster_order: list[str],
+    limit: int | None = None,
+    workers: int = 4,
+) -> JevResult:
+    """Ask Jev about each cluster, in `cluster_order`. At most `limit` requests miss the cache; cached ones are read."""
+    by_cluster = {str(cid): g for cid, g in cands.groupby("cluster_id", sort=False)}
+    plans, new = [], 0
+    for cid in cluster_order:
+        rows = by_cluster.get(str(cid))
+        if rows is None:
+            continue
+        questions = plan_questions(rows, choices)
+        if not questions:
+            continue
+        request = build_request(client.model, rows, questions)
+        if client.is_cached(request):
+            plans.append((str(cid), rows, questions, request))
+        elif limit is None or new < limit:
+            plans.append((str(cid), rows, questions, request))
+            new += 1
+    log.info("jev: %d clusters to read (%d not yet answered), model %s", len(plans), new, client.model)
+    answers = client.decide_many([p[3] for p in plans], workers=workers)
+    score_map: dict = {}
+    picks: dict[Key, str | None] = {}
+    for (cid, rows, questions, _), answer in zip(plans, answers, strict=True):
+        got, chosen = read_answers(questions, answer.answers, rows, choices)
+        score_map.update(got)
+        picks.update({(cid, attribute): value for attribute, value in chosen.items()})
+    scores = pd.Series(0.0, index=cands.index, name="score")
+    if score_map:
+        scores.loc[list(score_map)] = list(score_map.values())
+    return JevResult(scores, picks, answers, {p[0] for p in plans})
+
+
+def apply_picks(
+    decisions: dict[Key, FusionDecision], cands: pd.DataFrame, result: JevResult, model_version: str
+) -> None:
+    """Set each decision's value, confidence and scores from Jev's answers, in place. `cands` has its `score` column."""
+    weak = cands["weak"].astype(bool) if "weak" in cands.columns else pd.Series(False, index=cands.index)
+    groups = {k: g for k, g in cands.assign(_weak=weak).groupby(["cluster_id", "attribute"])}
+    label = "jev:" + model_version.split("/")[-1]
+    for key, d in decisions.items():
+        g = groups.get(key)
+        if g is None:
+            continue
+        answered = key[0] in result.sent and result.picks.get(key) is not None
+        if answered:
+            d.chosen_value = result.picks[key]
+            d.method = label
+        agreeing = [
+            s
+            for s, v, w in zip(g["source"], g["value"], g["_weak"], strict=True)
+            if not w and values_agree(d.attribute, v, d.chosen_value)
+        ]
+        d.supporting_sources = sorted(set(agreeing))
+        conf = chosen_confidence(d.attribute, d.chosen_value, g["value"], g["score"], g["_weak"])
+        d.confidence = None if pd.isna(conf) else round(float(conf), 4)
+        d.confidence_type = "jev"
+        d.model_version = model_version
+        best: dict[str, float] = {}
+        for v, s in zip(g["value"], g["score"], strict=True):
+            best[norm_text(v)] = max(best.get(norm_text(v), 0.0), float(s))
+        for view in d.candidates:
+            view.score = best.get(norm_text(view.value))
+        d.reason = explain(
+            d.candidates,
+            d.chosen_value,
+            d.confidence,
+            len(d.supporting_sources),
+            len(set(g["source"])),
+            int(g.loc[g["_weak"], "source"].nunique()),
+            d.attribute,
+        )
+        if not answered and d.chosen_value is not None:
+            d.reason = NOT_SENT if key[0] not in result.sent else NOT_ANSWERED

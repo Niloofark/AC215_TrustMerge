@@ -120,7 +120,7 @@ class JevClient:
         max_usd: float = 1.0,
         api_key: str | None = None,
         transport: Transport | None = None,
-        sleep: Callable[[float], None] = time.sleep,
+        sleep: Callable[[float], None] | None = None,
         timeout_s: float = TIMEOUT_S,
         max_retries: int = MAX_RETRIES,
     ) -> None:
@@ -133,7 +133,7 @@ class JevClient:
         self.max_usd = max_usd
         self._key = (os.environ.get("OPENROUTER_API_KEY", "") if api_key is None else api_key).strip()
         self._transport = transport or urllib_transport
-        self._sleep = sleep
+        self._sleep = sleep or time.sleep
         self.timeout_s = timeout_s
         self.max_retries = max_retries
         self.cache_path = Path(cache_path)

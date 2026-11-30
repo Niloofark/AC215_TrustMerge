@@ -166,16 +166,18 @@ def test_an_answer_from_another_response_model_is_not_reused(tmp_path):
     assert newer.n == 1
 
 
-def _hammer(cache, prefix, n):
-    client = JevClient(cache, api_key=KEY, transport=FakeTransport(pad=150_000), max_usd=1000)
+def _hammer(cache, prefix, n, barrier):
+    client = JevClient(cache, api_key=KEY, transport=FakeTransport(pad=200_000), max_usd=1000)
+    barrier.wait()  # both processes write at the same time
     for i in range(n):
         client.decide(request_n(f"{prefix}{i}"))
 
 
 def test_two_processes_appending_to_one_cache_keep_every_line_whole(tmp_path):
-    cache, n = tmp_path / "cache.jsonl", 15
+    cache, n = tmp_path / "cache.jsonl", 25
     ctx = multiprocessing.get_context("fork")
-    procs = [ctx.Process(target=_hammer, args=(cache, p, n)) for p in "ab"]
+    barrier = ctx.Barrier(2)
+    procs = [ctx.Process(target=_hammer, args=(cache, p, n, barrier)) for p in "ab"]
     for p in procs:
         p.start()
     for p in procs:

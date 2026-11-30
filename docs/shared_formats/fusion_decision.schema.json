@@ -32,7 +32,7 @@
     "supporting_sources": {"type": "array", "items": {"enum": ["forbes", "dbpedia", "fullcontact"]}},
     "method": {"type": "string", "description": "e.g. rule:voting, rule:favour_sources[dbpedia>forbes>fullcontact], model:logreg-v1, jev:jev-1.13-20260917"},
     "confidence": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
-    "confidence_type": {"enum": ["agreement", "calibrated"]},
+    "confidence_type": {"enum": ["agreement", "calibrated", "jev"]},
     "decision": {"enum": ["accept", "review", "unresolved"]},
     "reason": {"type": "string", "description": "One-line, template-based explanation shown to reviewers."},
     "tolerance": {"type": ["number", "null"], "description": "Error tolerance the threshold was chosen for (0.01, 0.02, 0.05)."},

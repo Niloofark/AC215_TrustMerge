@@ -1,0 +1,43 @@
+{
+  "model": "typesafe/jev-1.13",
+  "state": {
+    "task": "Several data sources describe what should be one company. Each record lists one source's values.",
+    "records": [
+      {
+        "source": "forbes",
+        "source_date": "2013-12-31",
+        "name": "Acme Corp"
+      },
+      {
+        "source": "dbpedia",
+        "source_date": "2014-04-30",
+        "name": "Acme Corp",
+        "founded": "1921-01-01"
+      },
+      {
+        "source": "fullcontact",
+        "source_date": "2014-06-01",
+        "name": "Acme Corp",
+        "founded": "1925-01-01"
+      }
+    ]
+  },
+  "questions": {
+    "name": {
+      "type": "noul",
+      "instructions": "Is 'Acme Corp' the company's legal name?",
+      "criteria": {
+        "true": "Yes, this value is correct",
+        "false": "No, it is wrong or out of date"
+      }
+    },
+    "founded": {
+      "type": "choice",
+      "instructions": "Which value is the company's founding year?",
+      "criteria": {
+        "a": "1921-01-01",
+        "b": "1925-01-01"
+      }
+    }
+  }
+}

@@ -1,0 +1,648 @@
+"""`fusion-run --method jev` against a fake Jev only: no live calls, no real key."""
+
+import json
+import logging
+import shutil
+import socket
+import threading
+import time
+from pathlib import Path
+
+import jsonschema
+import pandas as pd
+import pytest
+
+from fusion_engine import run_baseline
+from fusion_engine.baseline import RuleChoice, fuse_all, group_candidates
+from fusion_engine.config import ATTRIBUTES
+from fusion_engine.decision import decide
+from fusion_engine.jev_client import DEFAULT_RESPONSE_MODEL, JevBudgetExceeded, JevClient, request_key
+from fusion_engine.jev_fusion import (
+    NOT_ANSWERED,
+    SCORE_CAP,
+    apply_picks,
+    build_request,
+    plan_questions,
+    read_answers,
+    score_with_jev,
+)
+from fusion_engine.scoring import values_agree
+
+REPO = Path(__file__).resolve().parents[3]
+SHARED = REPO / "docs" / "shared_formats"
+FIXTURES = Path(__file__).parent / "fixtures"
+KEY = "fake-key-not-secret-0123456789"
+MODEL = "typesafe/jev-1.13"
+COLUMNS = [
+    "cluster_id",
+    "attribute",
+    "record_id",
+    "source",
+    "value",
+    "source_date",
+    "match_probability",
+    "raw_value",
+    "industry_mapping",
+    "weak",
+]
+FORBES, DBPEDIA, FULLCONTACT = (
+    "http://www.forbes.com/companies/acme/",
+    "http://dbpedia.org/resource/Acme",
+    "fullcontact_9",
+)
+
+
+class FakeJev:
+    """Answers each question from the request itself: the first option 0.9, the rest share 0.1, a noul 0.8."""
+
+    def __init__(self, choice_p=0.9, noul_p=0.8, cost=0.0001, model=DEFAULT_RESPONSE_MODEL, mutate=None):
+        self.choice_p, self.noul_p, self.cost, self.model, self.mutate = choice_p, noul_p, cost, model, mutate
+        self.requests = []
+        self._lock = threading.Lock()
+
+    def __call__(self, url, body, headers, timeout):
+        request = json.loads(body)
+        with self._lock:
+            self.requests.append(request)
+        answers = {}
+        for name, q in request["questions"].items():
+            if q["type"] == "choice":
+                keys = list(q["criteria"])
+                rest = (1 - self.choice_p) / max(len(keys) - 1, 1)
+                probs = {k: (self.choice_p if i == 0 else rest) for i, k in enumerate(keys)}
+                answers[name] = {"choice": keys[0], "probabilities": probs}
+            else:
+                answers[name] = {"noul": self.noul_p}
+        reply = {
+            "model": self.model,
+            "answers": answers,
+            "usage": {"input_tokens": 50, "output_tokens": 4, "cost": self.cost},
+        }
+        if self.mutate:
+            self.mutate(reply)
+        return 200, {}, json.dumps(reply).encode()
+
+    @property
+    def calls(self) -> int:
+        return len(self.requests)
+
+
+@pytest.fixture(autouse=True)
+def fake_world(monkeypatch):
+    """No outside network, and a fake key in the environment, as the worker would set one."""
+    real_connect, real_getaddrinfo = socket.socket.connect, socket.getaddrinfo
+
+    def connect(self, address, *args, **kwargs):
+        host = address[0] if isinstance(address, tuple) else address
+        if self.family != socket.AF_UNIX and host not in ("127.0.0.1", "::1"):
+            raise AssertionError(f"a test tried to reach {address!r}")
+        return real_connect(self, address, *args, **kwargs)
+
+    def getaddrinfo(host, *args, **kwargs):
+        if host not in ("127.0.0.1", "localhost", "::1"):
+            raise AssertionError(f"a test tried to look up {host!r}")
+        return real_getaddrinfo(host, *args, **kwargs)
+
+    monkeypatch.setattr(socket.socket, "connect", connect)
+    monkeypatch.setattr(socket, "getaddrinfo", getaddrinfo)
+    for name in ("TM_JEV_BASE_URL", "TM_JEV_MODEL", "TM_JEV_RESPONSE_MODEL", "TM_JEV_CACHE_DIR"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("OPENROUTER_API_KEY", KEY)
+
+
+# ---- hand-made candidate frames
+
+
+def row(cid, attribute, record_id, source, value, weak=False, date=None):
+    return {
+        "cluster_id": cid,
+        "attribute": attribute,
+        "record_id": record_id,
+        "source": source,
+        "value": value,
+        "source_date": date,
+        "match_probability": None,
+        "raw_value": value,
+        "industry_mapping": "ambiguous" if weak else "exact",
+        "weak": weak,
+    }
+
+
+def frame(rows) -> pd.DataFrame:
+    return pd.DataFrame(rows, columns=COLUMNS)
+
+
+def choices(**rules) -> dict[str, RuleChoice]:
+    return {a: RuleChoice(rules.get(a, "voting")) for a in ATTRIBUTES}
+
+
+def client_for(tmp_path, transport, **kwargs) -> JevClient:
+    return JevClient(tmp_path / "cache.jsonl", transport=transport, sleep=lambda s: None, **kwargs)
+
+
+def run_on(cands, rules, tmp_path, transport=None, order=None, limit=None, **kwargs):
+    """What run_baseline does after fusing: ask Jev, set the scores, apply the picks."""
+    transport = transport or FakeJev()
+    client = client_for(tmp_path, transport, **kwargs)
+    decisions = fuse_all(group_candidates(cands), rules, "run")
+    order = order or sorted(set(cands["cluster_id"]))
+    result = score_with_jev(cands, rules, client, order, limit)
+    cands["score"] = result.scores
+    apply_picks(decisions, cands, result, client.expected_model)
+    return decisions, result, transport
+
+
+ACME = [
+    row("c1", "name", FORBES, "forbes", "Acme Corp", date="2013-12-31"),
+    row("c1", "name", DBPEDIA, "dbpedia", "Acme Corp", date="2014-04-30"),
+    row("c1", "founded", DBPEDIA, "dbpedia", "1921-01-01", date="2014-04-30"),
+    row("c1", "name", FULLCONTACT, "fullcontact", "Acme Corp", date="2014-06-01"),
+    row("c1", "founded", FULLCONTACT, "fullcontact", "1925-01-01", date="2014-06-01"),
+]
+
+
+# ---- questions and requests
+
+
+def test_request_never_contains_record_or_cluster_ids():
+    cands = frame(ACME)
+    text = json.dumps(build_request(MODEL, cands, plan_questions(cands, choices())))
+    assert "forbes.com/companies" not in text and "dbpedia.org" not in text and "fullcontact_9" not in text
+    assert '"c1"' not in text
+
+
+def test_request_is_identical_whatever_the_row_order():
+    cands = frame(ACME)
+    shuffled = cands.sample(frac=1, random_state=1)
+    one = build_request(MODEL, cands, plan_questions(cands, choices()))
+    two = build_request(MODEL, shuffled, plan_questions(shuffled, choices()))
+    assert request_key(one) == request_key(two)
+
+
+def test_agreeing_values_form_one_option_and_get_a_noul():
+    cands = frame(
+        [
+            row("c1", "founded", "a", "forbes", "1921-01-01"),
+            row("c1", "founded", "b", "dbpedia", "1921-05-01"),
+        ]
+    )
+    (q,) = plan_questions(cands, choices())
+    assert q.kind == "noul" and len(q.options) == 1 and q.values == ["1921-01-01"]
+
+
+def test_different_values_get_a_choice_with_one_option_each():
+    (q,) = plan_questions(
+        frame(
+            [
+                row("c1", "founded", "a", "forbes", "1921-01-01"),
+                row("c1", "founded", "b", "dbpedia", "1925-01-01"),
+            ]
+        ),
+        choices(),
+    )
+    assert q.kind == "choice" and len(q.options) == 2
+
+
+def test_the_example_request_is_what_the_code_builds():
+    cands = frame(ACME)
+    request = build_request(MODEL, cands, plan_questions(cands, choices()))
+    assert request == json.loads((SHARED / "jev" / "decision_request.example.json").read_text())
+    assert sorted(q["type"] for q in request["questions"].values()) == ["choice", "noul"]
+
+
+def test_more_than_ten_options_keeps_the_ten_best_supported():
+    rows = [row("c1", "name", f"r{i}", f"s{i}", f"Company {chr(65 + i)} Ltd") for i in range(11)]
+    rows += [row("c1", "name", "x1", "s20", "Zeta Holdings"), row("c1", "name", "x2", "s21", "Zeta Holdings")]
+    (q,) = plan_questions(frame(rows), choices())
+    assert q.kind == "choice" and len(q.options) == 10 and "Zeta Holdings" in q.values
+    assert sorted(len(option) for option in q.options) == [1] * 9 + [2]  # the earliest singles are kept
+
+
+def test_dropped_options_score_zero(tmp_path):
+    rows = [row("c1", "name", f"r{i}", f"s{i}", f"Company {chr(65 + i)} Ltd") for i in range(11)]
+    rows += [row("c1", "name", "x1", "s20", "Zeta Holdings"), row("c1", "name", "x2", "s21", "Zeta Holdings")]
+    cands = frame(rows)
+    kept = {i for option in plan_questions(cands, choices())[0].options for i in option}
+    _, result, _ = run_on(cands, choices(), tmp_path)
+    assert all(result.scores[i] > 0 for i in kept) and all(
+        result.scores[i] == 0 for i in set(cands.index) - kept
+    )
+
+
+def test_keypeople_asks_one_noul_on_the_rules_value():
+    cands = frame(
+        [
+            row("c1", "keypeople", "a", "forbes", '["Ann Lee"]'),
+            row("c1", "keypeople", "b", "dbpedia", '["Bob Ray"]'),
+        ]
+    )
+    (q,) = plan_questions(cands, choices(keypeople="union"))
+    assert q.kind == "noul" and json.loads(q.values[0]) == ["Ann Lee", "Bob Ray"]
+    assert "key people" in build_request(MODEL, cands, [q])["questions"]["keypeople"]["instructions"]
+
+
+# ---- answers, picks and scores
+
+
+def founded_cands(extra=()):
+    return frame(
+        [
+            row("c1", "founded", "a", "forbes", "1921-01-01"),
+            row("c1", "founded", "b", "dbpedia", "1925-01-01"),
+            row("c1", "founded", "c", "fullcontact", "1925-06-01"),
+            *extra,
+        ]
+    )
+
+
+def test_pick_is_a_value_of_the_winning_option_and_scores_are_its_probabilities():
+    cands = founded_cands()
+    (q,) = plan_questions(cands, choices())
+    answer = {"founded": {"choice": "b", "probabilities": {"a": 0.1, "b": 0.9}}}
+    scores, picks = read_answers([q], answer, cands, choices())
+    assert picks["founded"] in {"1925-01-01", "1925-06-01"}
+    assert [scores[i] for i in q.options[0]] == [0.1] and {scores[i] for i in q.options[1]} == {0.9}
+
+
+def test_a_choice_without_a_valid_key_falls_back_to_the_highest_probability():
+    cands = founded_cands()
+    (q,) = plan_questions(cands, choices())
+    _, picks = read_answers(
+        [q], {"founded": {"choice": "zz", "probabilities": {"a": 0.2, "b": 0.7}}}, cands, choices()
+    )
+    assert picks["founded"] in {"1925-01-01", "1925-06-01"}
+
+
+@pytest.mark.parametrize("rule", ["average", "median"])
+def test_pick_is_a_source_value_even_when_the_rule_would_make_a_new_number(rule):
+    cands = frame([row("c1", "assets", "a", "forbes", "100"), row("c1", "assets", "b", "dbpedia", "101")])
+    (q,) = plan_questions(cands, choices(assets=rule))
+    assert q.kind == "noul"
+    _, picks = read_answers([q], {"assets": {"noul": 0.8}}, cands, choices(assets=rule))
+    assert picks["assets"] in {"100", "101"}
+
+
+def test_scores_never_reach_the_apps_accept_nothing_value(tmp_path):
+    cands = founded_cands([row("c1", "name", "a", "forbes", "Acme Corp")])
+    decisions, result, _ = run_on(cands, choices(), tmp_path, transport=FakeJev(choice_p=1.0, noul_p=1.0))
+    assert result.scores.max() == SCORE_CAP < 1.0
+    assert max(d.confidence for d in decisions.values()) < 1.0
+    assert all(decide(d.confidence, d.chosen_value, 1.0) != "accept" for d in decisions.values())
+
+
+def test_confidence_is_what_the_api_will_show(tmp_path):
+    cands = founded_cands()
+    decisions, _, _ = run_on(cands, choices(), tmp_path)
+    d = decisions[("c1", "founded")]
+    agreeing = [values_agree("founded", v, d.chosen_value) for v in cands["value"]]
+    assert d.confidence == cands.loc[agreeing, "score"].max() == 0.9
+    assert d.confidence_type == "jev" and d.method == "jev:" + DEFAULT_RESPONSE_MODEL.split("/")[-1]
+    assert d.model_version == DEFAULT_RESPONSE_MODEL and all(v.score is not None for v in d.candidates)
+
+
+def test_weak_only_winner_gets_zero_confidence_and_is_never_accepted(tmp_path):
+    cands = frame(
+        [
+            row("c1", "industry", "a", "forbes", "Banks", weak=True),
+            row("c1", "industry", "b", "dbpedia", "Banks", weak=True),
+        ]
+    )
+    decisions, _, _ = run_on(cands, choices(industry="favour_sources"), tmp_path)
+    d = decisions[("c1", "industry")]
+    assert (
+        d.chosen_value == "Banks"
+        and d.confidence == 0.0
+        and decide(d.confidence, d.chosen_value, 0.0001) == "review"
+    )
+
+
+def test_an_answer_that_is_not_usable_keeps_the_tuned_pick_with_confidence_zero(tmp_path):
+    def spoil(reply):
+        reply["answers"]["founded"] = {"choice": "q", "probabilities": {"a": "high"}}
+
+    cands = founded_cands()
+    decisions, result, _ = run_on(cands, choices(), tmp_path, transport=FakeJev(mutate=spoil))
+    d = decisions[("c1", "founded")]
+    assert result.picks[("c1", "founded")] is None and d.confidence == 0.0 and d.reason == NOT_ANSWERED
+    assert d.method.startswith("rule:") and d.chosen_value in set(cands["value"])
+
+
+def test_limit_sends_the_first_clusters_only_and_cached_ones_are_always_read(tmp_path):
+    def two():
+        return frame([row("c1", "name", "a", "forbes", "Acme"), row("c2", "name", "b", "forbes", "Bolt")])
+
+    decisions, result, fake = run_on(two(), choices(), tmp_path, order=["c2", "c1"], limit=1)
+    assert result.sent == {"c2"} and fake.calls == 1
+    assert decisions[("c1", "name")].confidence == 0.0 and "--limit" in decisions[("c1", "name")].reason
+    assert decisions[("c2", "name")].confidence == 0.8
+    _, result, _ = run_on(two(), choices(), tmp_path, transport=fake, order=["c2", "c1"], limit=1)
+    assert result.sent == {"c1", "c2"} and fake.calls == 2  # c2 came from the cache, c1 was sent
+
+
+def test_estimate_over_the_cap_raises_before_sending(tmp_path):
+    fake = FakeJev()
+    with pytest.raises(JevBudgetExceeded, match="nothing was sent"):
+        run_on(frame(ACME), choices(), tmp_path, transport=fake, max_usd=0.0)
+    assert fake.calls == 0
+
+
+# ---- the command
+
+
+COMMON = [
+    "--split",
+    "none",
+    "--clusters",
+    "pipeline",
+    "--normalized-dir",
+    str(FIXTURES / "normalized"),
+    "--membership",
+    str(FIXTURES / "membership.csv"),
+    "--pairs",
+    str(FIXTURES / "pairs.csv"),
+    "--bench",
+    "no-bench",
+    "--n-boot",
+    "20",
+]
+
+
+def jev_args(
+    tmp_path, *extra, run_id="20261129-1200_jev_none_pipeline", from_run=FIXTURES / "validation_run"
+):
+    return [
+        "--method",
+        "jev",
+        *COMMON,
+        "--from-run",
+        str(from_run),
+        "--out-root",
+        str(tmp_path / "runs"),
+        "--run-id",
+        run_id,
+        "--jev-cache",
+        str(tmp_path / "jev" / "cache.jsonl"),
+        *extra,
+    ]
+
+
+def run_jev(tmp_path, fake, *extra, **kwargs) -> Path:
+    return run_baseline.main(jev_args(tmp_path, *extra, **kwargs), jev_transport=fake)
+
+
+@pytest.fixture
+def jev_run(tmp_path):
+    fake = FakeJev()
+    return run_jev(tmp_path, fake), fake
+
+
+def decisions_of(out):
+    return [json.loads(line) for line in (out / "fusion_decisions.jsonl").read_text().splitlines()]
+
+
+def test_split_none_with_a_tuned_from_run_writes_a_run_the_api_reads(jev_run):
+    out, _ = jev_run
+    for name in (
+        "fused.csv",
+        "candidates.csv",
+        "membership.csv",
+        "run.json",
+        "fusion_decisions.jsonl",
+        "tuned_rules.json",
+    ):
+        assert (out / name).is_file()
+    cands = pd.read_csv(out / "candidates.csv")
+    assert {"cluster_id", "attribute", "record_id", "source", "value", "score"} <= set(cands.columns)
+    assert cands["score"].between(0, 1).all() and cands["score"].max() < 1.0
+    assert list(pd.read_csv(out / "fused.csv").columns) == ["_id", *ATTRIBUTES]
+
+
+def test_run_json_has_threshold_null_and_the_jev_block(jev_run):
+    out, fake = jev_run
+    info = json.loads((out / "run.json").read_text())
+    assert "threshold" in info and info["threshold"] is None
+    assert info["model_version"] == DEFAULT_RESPONSE_MODEL and "jev" in info["method"]
+    assert {"model", "requests", "cached", "cost_usd", "latency_p50_s", "latency_p95_s"} <= set(info["jev"])
+    assert info["jev"]["requests"] == fake.calls == 2 and info["jev"]["cached"] == 0
+    metrics = json.loads((out / "metrics.json").read_text())
+    assert metrics["jev"] == info["jev"] and metrics["decision_threshold"]["threshold"] is None
+    manifest = json.loads((out / "manifest.json").read_text())
+    assert manifest["params"]["jev_model"] == MODEL and manifest["params"]["jev_cache_sha256"]
+    assert KEY not in json.dumps([info, metrics, manifest])
+
+
+def test_decisions_match_the_schema_say_jev_and_accept_nothing(jev_run):
+    out, _ = jev_run
+    schema = json.loads((SHARED / "fusion_decision.schema.json").read_text())
+    decisions = decisions_of(out)
+    assert decisions
+    for d in decisions:
+        jsonschema.validate(d, schema)
+        assert d["confidence_type"] == "jev" and d["threshold"] is None
+        assert d["method"] == "jev:jev-1.13-20260917" and d["decision"] in ("review", "unresolved")
+    assert json.loads((out / "metrics.json").read_text())["app_view"]["auto_accepted"] == 0
+
+
+def test_every_fused_value_is_a_value_a_source_gave(jev_run):
+    out, _ = jev_run
+    cands = pd.read_csv(out / "candidates.csv", dtype=str, keep_default_na=False)
+    fused = pd.read_csv(out / "fused.csv", dtype=str, keep_default_na=False)
+    given = cands.groupby(["cluster_id", "attribute"])["fusion_value"].agg(set)
+    checked = 0
+    for r in fused.to_dict("records"):
+        for attribute in ATTRIBUTES:
+            value = r[attribute]
+            if not value:
+                continue
+            if attribute == "keypeople":  # the union of the sources' lists
+                assert set(json.loads(value)) <= {
+                    n for v in given[(r["_id"], attribute)] for n in json.loads(v)
+                }
+            else:
+                assert value in given[(r["_id"], attribute)], (r["_id"], attribute, value)
+            checked += 1
+    assert checked >= 10
+
+
+def test_a_rerun_with_the_same_cache_makes_no_calls(tmp_path):
+    fake = FakeJev()
+    run_jev(tmp_path, fake, run_id="20261129-1200_jev_none_pipeline")
+    calls = fake.calls
+    out = run_jev(tmp_path, fake, run_id="20261129-1201_jev_none_pipeline")
+    assert fake.calls == calls
+    info = json.loads((out / "run.json").read_text())["jev"]
+    assert info["cached"] == info["requests"] and info["spent_usd"] == 0.0
+
+
+def test_limit_makes_a_trial_that_sends_only_that_many_requests(tmp_path):
+    fake = FakeJev()
+    out = run_jev(tmp_path, fake, "--limit", "1")
+    assert fake.calls == 1 and json.loads((out / "run.json").read_text())["jev"]["clusters_sent"] == 1
+    assert {d["confidence"] for d in decisions_of(out) if "--limit" in d["reason"]} == {0.0}
+
+
+def stopped(tmp_path, capsys, fake, *extra) -> tuple[int, str]:
+    with pytest.raises(SystemExit) as stop:
+        run_baseline.cli(jev_args(tmp_path, *extra), jev_transport=fake)
+    assert not (tmp_path / "runs" / "20261129-1200_jev_none_pipeline").exists()  # no half-written run
+    return stop.value.code, capsys.readouterr().err
+
+
+def test_a_missing_key_exits_4_before_any_call(tmp_path, monkeypatch, capsys):
+    monkeypatch.delenv("OPENROUTER_API_KEY")
+    fake = FakeJev()
+    code, err = stopped(tmp_path, capsys, fake)
+    assert code == 4 and "OPENROUTER_API_KEY is not set" in err and fake.calls == 0
+
+
+def test_a_spent_budget_exits_3_and_keeps_the_answers(tmp_path, capsys):
+    fake = FakeJev(cost=2.0)
+    code, err = stopped(tmp_path, capsys, fake, "--jev-max-usd", "0.5", "--jev-workers", "1")
+    assert code == 3 and "cap" in err and KEY not in err and fake.calls == 1
+    assert len((tmp_path / "jev" / "cache.jsonl").read_text().splitlines()) == 1
+
+
+def test_a_provider_that_keeps_failing_exits_5(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(time, "sleep", lambda s: None)
+    code, err = stopped(tmp_path, capsys, lambda *a: (503, {}, b""))
+    assert code == 5 and "did not answer" in err and KEY not in err
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["--method", "jev", "--split", "none", "--clusters", "pipeline"],
+        ["--method", "jev", "--split", "test", "--final", "--from-run", "x"],
+        ["--method", "tuned", "--limit", "5", "--split", "validation"],
+        ["--method", "tuned", "--jev-max-usd", "1", "--split", "validation"],
+        ["--method", "jev", "--model", "m", "--from-run", "x"],
+    ],
+)
+def test_invalid_jev_combinations_are_refused(argv):
+    with pytest.raises(SystemExit) as stop:
+        run_baseline.parse_args(argv)
+    assert stop.value.code == 2
+
+
+def test_a_naive_run_cannot_supply_the_rules(tmp_path):
+    prior = tmp_path / "prior"
+    shutil.copytree(FIXTURES / "validation_run", prior)
+    metrics = json.loads((prior / "metrics.json").read_text())
+    (prior / "metrics.json").write_text(json.dumps({**metrics, "method": "naive"}))
+    with pytest.raises(SystemExit, match="validation run of method tuned, calibrated or jev"):
+        run_jev(tmp_path, FakeJev(), from_run=prior)
+
+
+def test_older_methods_write_what_they_always_did(tmp_path):
+    out = run_baseline.main(
+        [
+            "--method",
+            "tuned",
+            *COMMON,
+            "--from-run",
+            str(FIXTURES / "validation_run"),
+            "--out-root",
+            str(tmp_path),
+            "--run-id",
+            "20261129-1200_tuned_none_pipeline",
+        ]
+    )
+    info = json.loads((out / "run.json").read_text())
+    assert "jev" not in info and info["threshold"] == 0.75 and "model_version" not in info
+    cands = pd.read_csv(out / "candidates.csv")
+    assert "score" not in cands.columns and list(cands.columns)[-1] == "fusion_value"
+    assert {d["confidence_type"] for d in decisions_of(out)} == {"agreement"}
+    assert not (tmp_path / "jev").exists()
+
+
+def test_logs_never_hold_the_key(tmp_path, caplog):
+    caplog.set_level(logging.DEBUG)
+    out = run_jev(tmp_path, FakeJev())
+    assert KEY not in caplog.text and KEY not in (out / "run.log").read_text()
+
+
+# ---- a merged upload: matching's metrics.json can say "mixed" for a pair
+
+
+def write_metrics(folder: Path, pairs: dict) -> Path:
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "metrics.json").write_text(json.dumps(pairs))
+    (folder / "membership.csv").write_text("record_id,source,cluster_id\n")
+    return folder / "membership.csv"
+
+
+MIXED = {
+    "acme__dbpedia": {
+        "mode": "mixed",
+        "borrowed_from": "dbpedia__forbes",
+        "cutoff": "mixed",
+        "prior": "mixed",
+        "training_pairs": [10, None],
+        "chunks": [
+            {"chunk": "000", "mode": "trained", "borrowed_from": None, "cutoff": 0.001, "prior": 0.1},
+            {
+                "chunk": "001",
+                "mode": "borrowed",
+                "borrowed_from": "dbpedia__forbes",
+                "cutoff": 0.5,
+                "prior": 0.5,
+            },
+            {
+                "chunk": "002",
+                "mode": "borrowed",
+                "borrowed_from": "forbes__fullcontact",
+                "cutoff": 0.5,
+                "prior": 0.5,
+            },
+        ],
+    },
+    "acme__forbes": {
+        "mode": "trained",
+        "borrowed_from": None,
+        "cutoff": 0.001,
+        "prior": 0.01,
+        "training_pairs": [5, 5],
+    },
+}
+
+
+def test_a_mixed_pair_where_some_chunks_borrowed_is_named_in_the_description(tmp_path):
+    pairs = run_baseline._matching_pairs(write_metrics(tmp_path, MIXED), "acme")
+    assert pairs["acme__dbpedia"]["mode"] == "mixed" and pairs["acme__dbpedia"]["cutoff"] == "mixed"
+    assert [c["mode"] for c in pairs["acme__dbpedia"]["chunks"]] == ["trained", "borrowed", "borrowed"]
+    assert "chunks" in pairs["acme__dbpedia"] and "cutoff" not in pairs["acme__dbpedia"]["chunks"][0]
+    text = run_baseline._added_source_text("acme", "app", pairs)
+    assert "acme__dbpedia: borrowed from dbpedia__forbes, forbes__fullcontact in 2 of 3 chunks" in text
+    assert "acme__forbes" not in text
+
+
+def test_a_mixed_pair_where_no_chunk_borrowed_is_not_named(tmp_path):
+    mixed = {"acme__dbpedia": {**MIXED["acme__dbpedia"], "chunks": MIXED["acme__dbpedia"]["chunks"][:1]}}
+    text = run_baseline._added_source_text(
+        "acme", "app", run_baseline._matching_pairs(write_metrics(tmp_path, mixed), "acme")
+    )
+    assert text == "Adds the source acme (from the app)."
+
+
+def test_a_pair_every_chunk_borrowed_lists_each_donor_and_old_metrics_still_work(tmp_path):
+    all_borrowed = {"acme__dbpedia": {**MIXED["acme__dbpedia"], "mode": "borrowed", "borrowed_from": "mixed"}}
+    all_borrowed["acme__dbpedia"]["chunks"] = MIXED["acme__dbpedia"]["chunks"][1:]
+    pairs = run_baseline._matching_pairs(write_metrics(tmp_path / "a", all_borrowed), "acme")
+    assert (
+        "acme__dbpedia: borrowed from dbpedia__forbes, forbes__fullcontact."
+        in run_baseline._added_source_text("acme", "app", pairs)
+    )
+    old = {
+        "acme__dbpedia": {
+            "mode": "borrowed",
+            "borrowed_from": "dbpedia__forbes",
+            "cutoff": 0.5,
+            "prior": 0.5,
+            "training_pairs": [0, None],
+        }
+    }
+    pairs = run_baseline._matching_pairs(write_metrics(tmp_path / "b", old), "acme")
+    assert "chunks" not in pairs["acme__dbpedia"]
+    assert "acme__dbpedia: borrowed from dbpedia__forbes." in run_baseline._added_source_text(
+        "acme", "terminal", pairs
+    )
