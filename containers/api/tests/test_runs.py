@@ -1,9 +1,11 @@
 """Tests for run loading: confidence, provenance parsing, and the repository cache."""
 
 import os
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 
 from conftest import (
     CANDIDATES,
@@ -15,6 +17,7 @@ from conftest import (
     WEAK_FUSED,
     write_run,
 )
+from trustmerge_api.main import create_app
 from trustmerge_api.review import evidence_for, options_for
 from trustmerge_api.runs import (
     CONFIDENCE_AGREEMENT,
@@ -151,6 +154,58 @@ class TestRunRepository:
 
     def test_missing_dirs_list_nothing(self, tmp_path: Path):
         assert RunRepository(tmp_path / "nope", None, ATTRS).list_ids() == []
+        assert RunRepository(tmp_path / "nope", None, ATTRS, tmp_path / "also-nope").list_ids() == []
+
+    def test_app_runs_are_listed_and_are_not_samples(self, tmp_path):
+        write_run(
+            tmp_path / "app",
+            "upload-20261130-140509-3f9a1c7e",
+            fused="_id,name\na1,App Co\n",
+            candidates=None,
+        )
+        repo = RunRepository(tmp_path / "team", None, ATTRS, tmp_path / "app")
+        assert repo.list_ids() == ["upload-20261130-140509-3f9a1c7e"]
+        run = repo.get("upload-20261130-140509-3f9a1c7e")
+        assert (run.entities[0].name, run.is_sample) == ("App Co", False)
+
+    def test_a_team_run_with_the_same_id_wins_over_an_app_run(self, tmp_path):
+        write_run(tmp_path / "app", "demo", fused="_id,name\na1,App Co\n", candidates=None)
+        write_run(tmp_path / "team", "demo", fused="_id,name\nt1,Team Co\n", candidates=None)
+        repo = RunRepository(tmp_path / "team", None, ATTRS, tmp_path / "app")
+        assert repo.get("demo").entities[0].name == "Team Co"
+        assert repo.list_ids() == ["demo"]
+
+    def test_an_app_run_wins_over_a_sample_with_the_same_id(self, tmp_path):
+        write_run(tmp_path / "sample", "demo", fused="_id,name\ns1,Sample Co\n", candidates=None)
+        write_run(tmp_path / "app", "demo", fused="_id,name\na1,App Co\n", candidates=None)
+        repo = RunRepository(tmp_path / "team", tmp_path / "sample", ATTRS, tmp_path / "app")
+        run = repo.get("demo")
+        assert (run.entities[0].name, run.is_sample) == ("App Co", False)
+
+    def test_all_three_folders_are_read_and_a_missing_one_is_fine(self, tmp_path):
+        write_run(tmp_path / "sample", "s", fused="_id,name\ns1,S\n", candidates=None)
+        write_run(tmp_path / "app", "a", fused="_id,name\na1,A\n", candidates=None)
+        write_run(tmp_path / "team", "t", fused="_id,name\nt1,T\n", candidates=None)
+        assert RunRepository(tmp_path / "team", tmp_path / "sample", ATTRS, tmp_path / "app").list_ids() == [
+            "s",
+            "a",
+            "t",
+        ]
+        assert RunRepository(
+            tmp_path / "team", tmp_path / "sample", ATTRS, tmp_path / "missing"
+        ).list_ids() == ["s", "t"]
+
+    def test_a_folder_the_worker_is_still_writing_is_not_a_run(self, tmp_path):
+        write_run(tmp_path / "app", ".tmp-upload-1", fused="_id,name\na1,A\n", candidates=None)
+        (tmp_path / "app" / "upload-2").mkdir()  # no fused.csv yet
+        assert RunRepository(tmp_path / "team", None, ATTRS, tmp_path / "app").list_ids() == []
+
+    def test_the_app_lists_and_opens_an_app_run(self, tmp_path, settings):
+        write_run(tmp_path / "app", "upload-1", fused="_id,name\na1,App Co\n", candidates=None)
+        client = TestClient(create_app(replace(settings, app_runs_dir=tmp_path / "app")))
+        listed = {r["run_id"]: r for r in client.get("/api/runs").json()}
+        assert listed["upload-1"]["is_sample"] is False and "tiny" in listed
+        assert client.get("/api/runs/upload-1").json()["n_entities"] == 1
 
 
 class TestSourceCounting:

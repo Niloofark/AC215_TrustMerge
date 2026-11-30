@@ -3,7 +3,9 @@
 React app for reviewing fused company records. It has three screens:
 
 - **Sources** (`/`, step "1. Sources"): pick a pipeline run, see its loaded sources and benchmark
-  accuracy, preview another CSV against the target schema.
+  accuracy, preview another CSV, start a job, and follow recent jobs.
+- **New job** (`/jobs/new`): map a CSV or type one company, then choose the matching and fusion methods.
+- **Job** (`/jobs/:jobId`): follow each pipeline stage, open a finished run, or retry a failed job.
 - **Review** (`/runs/:runId/review`): work through the values whose confidence
   is below the auto-accept threshold. Accept a candidate, edit it, or mark it
   unresolved. Every decision is logged by the API. Single-key shortcuts are off
@@ -22,12 +24,10 @@ reference metadata from the bundled MaDI base input files and
 `data/normalized/schema_mapping.csv`; record counts come from the selected run.
 A source that a run added through the upload pipeline shows its own columns and
 the mapping it ran with, from the run summary. Uploaded CSV previews use the
-API's actual response; the box is titled **Preview another source (CSV)** because a
-preview only shows how the columns would map to the schema: it is not stored
-anywhere, does not add the source to the run and does not start the pipeline. The primary source-page
-action opens the selected run for review; starting the upload pipeline from the
-app is not exposed by the API yet (it runs from the terminal: see the root
-README, "Run the pipelines on Agent Platform"). The run picker labels a run that
+API's actual response. A preview is not stored and does not add a source by itself;
+**Run the pipeline with this file** opens the confirmed mapping before it queues the job.
+The file stays in browser memory during that navigation and must be picked again after a refresh.
+The run picker labels a run that
 added a source (`… · adds <source>`, plus "from the app" when it was started
 there), and the app never opens such a run by default. Run metadata and
 benchmark scores remain under **Run details**.
@@ -192,7 +192,7 @@ are unchanged (the card's Unresolved button now reads **Mark unresolved**).
 
 | Change | Reason in the repo | Code |
 |---|---|---|
-| Sources: **Review this run** replaces **Run matching and reconciliation**. | The API does not expose launching a pipeline (see the overview at the top of this README). | `src/pages/SourcesPage.tsx` |
+| Sources: **Review this run** opens an existing run. A CSV preview can also open **Run the pipeline with this file**, and **One company** starts the same queued flow. | MS4 adds the job API and worker queue. | `src/pages/SourcesPage.tsx`, `src/pages/NewJobPage.tsx` |
 | Sources: a **Run** selector, record counts from the selected run, and a collapsed **Run details and benchmark accuracy** section. The design showed one fixed set of sources with counts from the raw files. | The API serves several runs (`GET /api/runs`), including the bundled sample, so the page has to pick one. No reason is recorded for collapsing the run details. | `src/pages/SourcesPage.tsx` |
 | Sources: a real file choice (button or drag and drop) that the API profiles, titled **Preview another source (CSV)**, replaces the design's canned **Try a raw MaDI file** previews. | The design notes that uploading "needs the TrustMerge API, which this mock-up does not call". | `src/components/SourceUpload.tsx` |
 | Review and Export: decisions are saved through the API instead of browser storage, and there is no **Clear decisions** button. | MS2 asks for back-end interaction, and the plan has a `POST /decisions` log ([plan](../../docs/plan.md), sections 1 and 3). The API's decision log is append-only and has no delete endpoint ([API README](../api/README.md)). | `src/pages/ReviewPage.tsx` |

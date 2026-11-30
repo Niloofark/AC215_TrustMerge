@@ -40,14 +40,17 @@ export function buildQuery(params: Record<string, QueryValue> = {}): string {
 
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  /** The `detail.code` of a job route's error (`job_not_found`, `method_unavailable`, ...), when it has one. */
+  code?: string;
+  constructor(status: number, message: string, code?: string) {
     super(message);
     this.status = status;
+    this.code = code;
     this.name = "ApiError";
   }
 }
 
-/** FastAPI errors carry `detail` as a string or as a list of validation errors. */
+/** FastAPI errors carry `detail` as a string or as a list of validation errors; job routes send `{code, message}`. */
 export function errorMessage(status: number, body: unknown): string {
   const detail = (body as { detail?: unknown } | null)?.detail;
   if (typeof detail === "string") return detail;
@@ -57,13 +60,28 @@ export function errorMessage(status: number, body: unknown): string {
       .filter((msg): msg is string => typeof msg === "string");
     if (messages.length) return messages.join("; ");
   }
+  const object = detail as { message?: unknown; errors?: unknown } | null | undefined;
+  if (typeof object?.message === "string" && object.message) {
+    const fields = Array.isArray(object.errors)
+      ? object.errors.flatMap((item: { loc?: unknown[]; msg?: unknown }) =>
+          typeof item?.msg === "string" ? [`${String(item.loc?.at(-1) ?? "")}: ${item.msg}`] : [],
+        )
+      : [];
+    return fields.length ? `${object.message} ${fields.join("; ")}` : object.message;
+  }
   return `Request failed with status ${status}`;
 }
 
-async function request<T>(url: string, init?: RequestInit): Promise<T> {
+/** The `detail.code` of a job route's error body, if there is one. */
+export function errorCode(body: unknown): string | undefined {
+  const code = ((body as { detail?: unknown } | null)?.detail as { code?: unknown } | null | undefined)?.code;
+  return typeof code === "string" ? code : undefined;
+}
+
+export async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, init);
   const body: unknown = await response.json().catch(() => null);
-  if (!response.ok) throw new ApiError(response.status, errorMessage(response.status, body));
+  if (!response.ok) throw new ApiError(response.status, errorMessage(response.status, body), errorCode(body));
   return body as T;
 }
 

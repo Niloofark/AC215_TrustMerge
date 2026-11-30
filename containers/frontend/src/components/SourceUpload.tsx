@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { api, type SourcePreview } from "../api/client";
 
 /** Preview an uploaded CSV without changing the loaded pipeline run. */
-export function SourceUpload({ onPreview }: { onPreview: (preview: SourcePreview) => void }) {
+export function SourceUpload({ onPreview }: { onPreview: (preview: SourcePreview, file: File) => void }) {
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -15,7 +15,7 @@ export function SourceUpload({ onPreview }: { onPreview: (preview: SourcePreview
     setBusy(true);
     setError(undefined);
     try {
-      onPreview(await api.previewSource(file));
+      onPreview(await api.previewSource(file), file);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {

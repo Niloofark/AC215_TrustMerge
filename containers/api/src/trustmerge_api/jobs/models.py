@@ -158,6 +158,7 @@ class Capabilities(BaseModel):
     max_rows: int  # 20_000
     max_columns: int  # 50
     chunk_rows: int | None  # from the worker; None until a worker has started
+    jev_max_rows: int  # TM_JEV_MAX_ROWS (2_000): the most rows a job that uses Jev may have
     matching: MatchingMethods
     fusion: FusionMethods
 

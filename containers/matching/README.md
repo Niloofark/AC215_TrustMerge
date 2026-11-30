@@ -25,6 +25,7 @@ only the part you change, inside the container, with the code and data live-moun
 | `python cli.py score` | 4: train Splink, score the candidates | `pairs.csv`, `models/`, `score.json` | each pair's category weights; true pairs scored at or above `--cutoff` |
 | `python cli.py cluster` | 5-7: one-to-one links, clusters | `membership.csv`, `metrics.json`, `manifest.json` | links per pair; true pairs in the same cluster, and labelled non-matches that are |
 | `python cli.py` or `python cli.py all` | 1-7 | everything | all of the above |
+| `python jev_match.py` | Jev decides the links of one chunk's upload records (see [docs/jev.md](../../docs/jev.md)); needs `cli.py all` first, and `merge` turns its pairs into links | `jev_pairs.csv`, `jev.json` (in the chunk's `matching/`) | none |
 | `python cli.py merge` | 5-7 on the chunks of one upload (see "Merging the chunks of one upload") | `membership.csv`, `pairs.csv`, `metrics.json`, `merge.json`, `manifest.json` | links per pair; true pairs in the same cluster, if labels are given |
 
 ```bash
@@ -356,6 +357,8 @@ overlapping or missing upload records, a pair naming another chunk's record, Jev
 a missing chunk file, a `--cutoff` below the chunks' and an `--added-source` that is not a source) exits 2.
 CI runs
 all of them as the `Matching (pytest)` job.
+
+`tests/test_jev_match.py` checks `jev_match.py` against a fake Jev only (no live calls, no key): which candidates are asked and in what order, that no record ID or non-target column is sent, the `jev_pairs.csv` format and orientation, the exit codes, and one run of `merge` on its output. See [docs/jev.md](../../docs/jev.md).
 
 ## Known gaps / next steps
 
