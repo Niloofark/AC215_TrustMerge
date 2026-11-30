@@ -1,0 +1,31 @@
+{
+  "source_name": "upload_small",
+  "mappings": [
+    {
+      "source_column": "Company ID",
+      "target_column": "id"
+    },
+    {
+      "source_column": "Company Name",
+      "target_column": "name"
+    },
+    {
+      "source_column": "Country",
+      "target_column": "country"
+    },
+    {
+      "source_column": "Industry",
+      "target_column": "industry"
+    },
+    {
+      "source_column": "Assets (bn USD)",
+      "target_column": "assets"
+    },
+    {
+      "source_column": "Revenue (bn USD)",
+      "target_column": "revenue"
+    }
+  ],
+  "matching_method": "splink",
+  "fusion_method": "tuned"
+}
