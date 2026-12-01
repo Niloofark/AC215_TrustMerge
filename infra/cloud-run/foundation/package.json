@@ -1,6 +1,7 @@
 {
   "name": "trustmerge-cloud-run-foundation",
   "private": true,
+  "type": "commonjs",
   "engines": {
     "node": ">=22"
   },

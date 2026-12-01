@@ -52,6 +52,7 @@ const redis = new gcp.redis.Instance("trustmerge-production", {
     region,
     tier: "STANDARD_HA",
     memorySizeGb: 1,
+    redisVersion: "REDIS_7_2",
     authEnabled: true,
     transitEncryptionMode: "SERVER_AUTHENTICATION",
     authorizedNetwork: network.id,
@@ -100,6 +101,11 @@ const fileShare = new gcp.filestore.Instance("trustmerge-production", {
     fileShares: {
         name: "trustmerge",
         capacityGb: 100,
+        nfsExportOptions: [{
+            ipRanges: ["10.76.0.0/24"],
+            accessMode: "READ_WRITE",
+            squashMode: "NO_ROOT_SQUASH",
+        }],
     },
     networks: [{
         network: network.id,
