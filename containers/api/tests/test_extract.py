@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from trustmerge_api.extract.numbers import plain_number
 from trustmerge_api.extract.service import Limiter, ModelReply, read_company
 
@@ -58,3 +60,29 @@ def test_limiter_window_expires_with_fake_clock():
     assert limiter.acquire() == 60
     now[0] = 61.0
     assert limiter.acquire() is None
+
+
+@pytest.mark.parametrize(
+    ("item", "reason"),
+    [
+        ({"field": "api_key", "value": "x", "quote": "x"}, None),
+        ({"field": "name", "value": 3, "quote": "x"}, "invalid"),
+        ({"field": "name", "value": "x" * 501, "quote": "x"}, "too_long"),
+        ({"field": "name", "value": "Acme", "quote": "x" * 301}, "too_long"),
+        ({"field": "name", "value": "   ", "quote": "x"}, "empty"),
+    ],
+)
+def test_read_company_salvages_bad_items(item, reason):
+    result = read_company("Acme", reply([item]))
+    assert result.fields == []
+    assert (result.dropped[0].reason if result.dropped else None) == reason
+
+
+def test_first_32_duplicate_offsets_and_whitespace_slice():
+    text = "Acme\n\nCorporation"
+    items = [{"field": "name", "value": "Acme Corporation", "quote": "Acme Corporation"}]
+    items += [{"field": "name", "value": "Acme", "quote": "Acme"}]
+    items += [{"field": "country", "value": "No", "quote": "No"}] * 38
+    result = read_company(text, reply(items))
+    assert result.fields[0].quote == text and (result.fields[0].start, result.fields[0].end) == (0, len(text))
+    assert result.dropped[0].reason == "duplicate"

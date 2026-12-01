@@ -8,6 +8,7 @@ import re
 import threading
 import time
 from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -225,7 +226,7 @@ def read_company(text: str, reply: ModelReply) -> ExtractResponse:
 
 
 class Limiter:
-    def __init__(self, per_minute: int, clock=time.monotonic):
+    def __init__(self, per_minute: int, clock: Callable[[], float] = time.monotonic) -> None:
         self.calls: deque[float] = deque()
         self.clock = clock
         self.per_minute = per_minute

@@ -3,7 +3,12 @@ from types import ModuleType, SimpleNamespace
 
 import pytest
 
-from trustmerge_api.extract.service import ExtractCallError, VertexExtractor
+from trustmerge_api.extract.service import (
+    MODEL_OUTPUT_SCHEMA,
+    SYSTEM_PROMPT,
+    ExtractCallError,
+    VertexExtractor,
+)
 
 
 def fake_google(monkeypatch, *, finish="STOP", error=None):
@@ -70,6 +75,12 @@ def test_vertex_call_has_the_contract_shape(settings, monkeypatch):
     assert calls["client"]["http_options"].kwargs["timeout"] == 30_000
     assert calls["generate"]["model"] == "gemini-3.8-flash"
     assert calls["generate"]["contents"][0].kwargs["parts"] == [{"text": "secret text"}]
+    assert calls["generate"]["contents"][0].kwargs["role"] == "user"
+    config = calls["generate"]["config"].kwargs
+    assert config["system_instruction"] == SYSTEM_PROMPT
+    assert config["response_json_schema"] == MODEL_OUTPUT_SCHEMA
+    assert "tools" not in config and "temperature" not in config
+    assert config["thinking_config"].kwargs["thinking_level"] == "LOW"
     assert reply.input_tokens == 1 and reply.output_tokens == 2 and reply.thought_tokens == 3
     assert calls["closed"] is True
 
