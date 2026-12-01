@@ -4,3 +4,4 @@ design/
 # Playwright output
 test-results/
 playwright-report/
+report.xml

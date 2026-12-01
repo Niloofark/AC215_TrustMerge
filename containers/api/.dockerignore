@@ -5,3 +5,8 @@ __pycache__
 .ruff_cache
 .coverage
 htmlcov
+# Test results change between the HTTP and restart checks.
+report.xml
+system-report.xml
+coverage.xml
+test-results/

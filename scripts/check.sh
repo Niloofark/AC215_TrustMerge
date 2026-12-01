@@ -12,9 +12,11 @@ COVERAGE_FLOOR=50
 usage() {
     cat >&2 <<EOF
 Usage: scripts/check.sh [part ...]
+  --list: print the parts included in the default run.
   With no parts, checks all of them: $ALL_PARTS
   Python parts: uv.lock is current, Ruff lint and format checks, then pytest with coverage
             (fails under ${COVERAGE_FLOOR}%; writes report.xml and coverage.xml in containers/<part>/).
+  mcp:     when present, also runs the fake API stdio flow and the Node widget tests in Docker.
   frontend: ESLint, unit tests (writes containers/frontend/report.xml), type check and build, generated API types match openapi.json, and nginx accepts
             the configuration the runtime image renders (it builds that image once and removes it afterwards).
   compose: docker-compose.yml parses with and without the batch profiles, and its container names and host ports
@@ -23,6 +25,7 @@ Usage: scripts/check.sh [part ...]
            runs each stage tool with --help, then `tm-worker smoke` (ingestion, matching and fusion on the small fixtures
            in containers/worker/tests/fixtures). Keeps the image, which Compose reuses.
            TM_WORKER_IMAGE_NO_BUILD=1: use the trustmerge-worker image that is already built.
+  e2e-quick: real HTTP checks and the CSV upload, review and export browser test (review and export with jobs off).
   e2e:     system tests, not run by default (a few minutes): starts a copy of the app (Compose project
            ${COMPOSE_PROJECT_NAME:-trustmerge}-e2e, free host ports, its own volumes) with an empty review log,
            runs the API's system tests (containers/api/tests/system) and the Playwright tests (containers/frontend/e2e)
@@ -40,6 +43,13 @@ EOF
 # CDPATH is cleared so `cd` neither prints nor jumps to a folder from the CDPATH search list.
 ROOT="$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
+
+# The MS4 MCP server can land separately from the CI changes.
+if [ -d containers/mcp ]; then ALL_PARTS="$ALL_PARTS mcp"; fi
+if [ "${1:-}" = --list ] && [ "$#" -eq 1 ]; then
+    echo "$ALL_PARTS"
+    exit 0
+fi
 
 # Build the review app's runtime image and run `nginx -t` in it. The image's start-up script renders
 # containers/frontend/nginx.conf.template with the environment first, so this catches what the unit tests, which only
@@ -114,7 +124,7 @@ check_restarts() {
 # ports, and only one e2e run starts at a time on a machine. The API writes decisions to an empty in-memory folder
 # (compose.e2e.yml), so data/reviews is untouched. Reports: containers/api/system-report.xml, containers/frontend/test-results/.
 check_e2e() {
-    local status=0 version user_args=() project web_port extra
+    local suite="$1" status=0 version user_args=() project web_port extra
     version="$(sed -nE 's/.*"@playwright\/test": "([0-9.]+)".*/\1/p' containers/frontend/package.json)"
     if [ -z "$version" ]; then echo "No pinned @playwright/test version in containers/frontend/package.json" >&2; return 1; fi
     # On Linux, run as you, so the reports belong to you (Docker Desktop on macOS maps ownership itself).
@@ -193,10 +203,14 @@ check_e2e() {
     fi
     # TM_E2E_SYSTEM_ARGS is split into words on purpose (test paths or pytest options, and quotes in it are kept).
     local system_args="${TM_E2E_SYSTEM_ARGS:-}" normalized_args
+    if [ "$suite" = quick ]; then
+        system_args='tests/system/test_system_api.py'
+        if [ "$jobs_on" = true ]; then export TM_E2E_ONLY="--grep @quick"; else export TM_E2E_ONLY=review.spec.ts; fi
+    fi
     if [ -z "$system_args" ]; then system_args='-m "not jev" tests/system'; fi
     # The merge.json check and the restart tests belong to the baseline pass, not to a pass that selects only Jev tests.
     local job_extras=false
-    if [ "$jobs_on" = true ]; then
+    if [ "$jobs_on" = true ] && [ "$suite" = full ]; then
         normalized_args="$(printf '%s' "$system_args" | tr -d "\"'")"
         case " $normalized_args " in *" -m jev "* | *" -m=jev "*) ;; *) job_extras=true ;; esac
     fi
@@ -240,19 +254,24 @@ check_e2e() {
 check() {
     echo "== $1" >&2
     case "$1" in
-        ingestion | matching | fusion | evaluation | ml-workflow | api | worker)
+        ingestion | matching | fusion | evaluation | ml-workflow | api | worker | mcp)
             # Coverage of the part's own code; the scripts-only parts measure their folder (tests are omitted in
             # each pyproject.toml). report.xml (JUnit) and coverage.xml land in containers/<part>/ for CI to upload.
-            local cov=.
+            local cov=. after_pytest=
             case "$1" in
                 api) cov=trustmerge_api ;;
                 worker) cov=tm_worker ;;
+                mcp) cov=trustmerge_mcp; after_pytest=" && python e2e_check.py" ;;
                 fusion) cov=fusion_engine ;;
                 evaluation) cov=trustmerge_eval ;;
             esac
             "containers/$1/docker-shell.sh" bash -c "uv lock --check && ruff check . && ruff format --check . && \
                 pytest -q --cov=$cov --cov-report=term-missing --cov-report=xml --junitxml=report.xml \
-                --cov-fail-under=$COVERAGE_FLOOR" ;;
+                --cov-fail-under=$COVERAGE_FLOOR$after_pytest"
+            if [ "$1" = mcp ]; then
+                docker run --rm --network none -v "$ROOT/containers/mcp:/app:ro" -w /app \
+                    node:22-bookworm-slim node --test tests/widget_harness.test.mjs
+            fi ;;
         frontend)
             # The last step regenerates the API types into a temporary file and compares them.
             # Single quotes on purpose: the variables expand inside the container.
@@ -271,9 +290,11 @@ check() {
             check_nginx_config ;;
         worker-image)
             check_worker_image ;;
+        e2e-quick)
+            ( check_e2e quick ) ;;
         e2e)
             # A subshell, so the project name and ports it exports stay out of any check that runs after it.
-            ( check_e2e ) ;;
+            ( check_e2e full ) ;;
         compose)
             docker compose config -q
             docker compose --profile pipeline config -q
