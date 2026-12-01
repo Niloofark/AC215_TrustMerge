@@ -476,7 +476,7 @@ For information only, the current model (`train-20261111-051511`) would accept 2
 
 ### W&B setup
 
-Put three lines in the repo's `.env` (git-ignored); `docker-shell.sh` passes only these into the container, by name:
+Put three lines in the repo's `.env` (git-ignored); the fusion `docker-shell.sh` passes only these, and `OPENROUTER_API_KEY` for Jev trials, into the container, by name:
 
 ```
 WANDB_API_KEY=<your key>

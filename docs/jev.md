@@ -71,7 +71,7 @@ Both commands print the reason on stderr and write no output file.
 
 | Setting | Meaning | Default |
 |---|---|---|
-| `OPENROUTER_API_KEY` | The key. Read from the environment only: never a flag, a file, a cache line or a log line | none |
+| `OPENROUTER_API_KEY` | The key. The clients read it from the environment only: never a flag, a file, a cache line or a log line. `containers/fusion/docker-shell.sh` sets it in the container from the repo's git-ignored `.env` | none |
 | `TM_JEV_BASE_URL` | Base URL. The clients POST to `${TM_JEV_BASE_URL}/decisions`. An `http://` URL for any host but this machine prints a warning, because the key would travel unencrypted | `https://openrouter.ai/api/alpha` |
 | `TM_JEV_MODEL` | The model we send | `typesafe/jev-1.13` |
 | `TM_JEV_RESPONSE_MODEL` | The only model a reply may name | `typesafe/jev-1.13-20260917` |
@@ -101,12 +101,15 @@ change both together.
 4. Trial from a terminal before a full run: `fusion-run --method jev --limit 100 ...` sends at most 100 new requests
    and keeps the tuned value, with confidence 0.0, for the other companies.
 
-The deployed Cloud Run API never gets the key. Jev runs only in the local worker.
+The deployed Cloud Run API never gets the key. In the app, Jev runs only in the local worker. From a terminal,
+`containers/fusion/docker-shell.sh` passes the key from `.env` into the fusion container for `fusion-run --method jev`
+trials.
 
 ## Running it from a terminal
 
 ```bash
 # fusion: tuned rules from a validation run, no gold (--split none)
+# inside containers/fusion/docker-shell.sh the key comes from .env; otherwise export it
 export OPENROUTER_API_KEY=...        # never on the command line
 fusion-run --method jev --split none --clusters pipeline --from-run /data/runs/<tuned validation run> \
     --jev-max-usd 0.60 --jev-cache /data/jev/fusion-cache.jsonl

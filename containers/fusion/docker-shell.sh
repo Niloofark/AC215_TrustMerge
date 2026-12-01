@@ -44,12 +44,13 @@ RUN_ARGS=(--rm "${PLATFORM_ARGS[@]}" --network "$NETWORK"
     -e GIT_SHA="$GIT_SHA")
 # Read-only in the container: the source data.
 if [ -e "$REPO_DIR/data/raw" ]; then RUN_ARGS+=(-v "$REPO_DIR/data/raw:/repo/data/raw:ro"); fi
-# W&B experiment tracking (fusion-train --wandb): only the WANDB_* settings from the repo's git-ignored .env are
-# passed in, by name, so the key never appears on the command line. A value already set in your shell wins.
+# W&B experiment tracking (fusion-train --wandb) and Jev (fusion-run --method jev): only the WANDB_* settings and
+# OPENROUTER_API_KEY from the repo's git-ignored .env are passed in, by name, so a key never appears on the command
+# line. A value already set in your shell wins.
 if [ -f "$REPO_DIR/.env" ]; then
-    for name in WANDB_API_KEY WANDB_ENTITY WANDB_PROJECT WANDB_MODE; do
+    for name in WANDB_API_KEY WANDB_ENTITY WANDB_PROJECT WANDB_MODE OPENROUTER_API_KEY; do
         if [ -z "${!name}" ]; then
-            value="$(sed -n "s/^[[:space:]]*$name=//p" "$REPO_DIR/.env" | tail -n 1 | tr -d '\r"'"'")"
+            value="$(sed -n "s/^[[:space:]]*\(export[[:space:]][[:space:]]*\)\{0,1\}$name=//p" "$REPO_DIR/.env" | tail -n 1 | tr -d '\r"'"'")"
             if [ -n "$value" ]; then export "$name=$value"; fi
         fi
         if [ -n "${!name}" ]; then RUN_ARGS+=(-e "$name"); fi

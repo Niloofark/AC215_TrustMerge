@@ -216,8 +216,9 @@ The design choices, in short:
   it on. The deployed Cloud Run API keeps jobs off.
 - **No gold labels in a user job.** Matching gets an empty labels folder and fusion runs with `--split none`.
   The benchmark's test set is never touched.
-- **Jev runs only in the worker.** The key for it (`OPENROUTER_API_KEY`) is passed to the worker only, and live calls
-  stay off until the team approves the key, data and budget.
+- **Jev runs only in the worker.** In the app, the key for it (`OPENROUTER_API_KEY`) is passed to the worker only;
+  the fusion dev shell also reads it from `.env` for terminal trials. Live calls stay off until the team approves the
+  key, data and budget.
 
 On Google Cloud (MS3), the API and the review app run as two Cloud Run services, and two pipelines run the same
 containers on Vertex AI. See the README's [Milestone 3 deliverables](../README.md#milestone-3-deliverables).
@@ -343,6 +344,29 @@ What each step passes on:
 | API → browser | The consolidated CSV with provenance and the decision log | CSV, JSON Lines |
 | Browser → API → job folder | An upload with its confirmed column mapping, or one company | multipart form, JSON |
 | Job folder → worker → app runs | Ingestion, chunk matching, merge and fusion output, published as a new run | CSV, JSON |
+
+### How a value's confidence reaches the screen
+
+The confidence is computed in fusion. The API turns it into a status, and the review app only shows it. With the
+calibrated method:
+
+1. Fusion gives every candidate value the model's probability that it is correct, and writes it as the `score`
+   column of `candidates.csv`. It writes the threshold frozen on validation as `threshold` in `run.json`, or `null`
+   when no threshold keeps the 95% upper bound on the error of accepted values within the run's tolerance. The
+   `jev` method writes Jev's probabilities in the same column and always writes `null`, because no Jev threshold is
+   validated yet. The `naive` and `tuned` methods write no `score` column.
+2. The API reads the run (`containers/api/src/trustmerge_api/runs.py`). A value's confidence is the highest `score`
+   among the candidates that state the fused value. A run without a `score` column uses the smoothed share of
+   sources that agree, (agreeing + 1) / (sources + 2), instead. The API says which one it used: `confidence_source`
+   is `model` or `agreement`.
+3. The run's default threshold is the `threshold` in `run.json`. A `null` becomes 1, so nothing is accepted
+   automatically. A run whose `run.json` has no `threshold` uses the API's default, 0.75 (`TM_DEFAULT_THRESHOLD`).
+4. The API gives every value a status (`auto_status` in `review.py`): unresolved when no source has a value,
+   auto-accepted when the confidence is at or above the threshold, and needs review otherwise. The review queue
+   lists the values that need review, least confident first.
+5. The review app starts its threshold slider at the run's default (`default_threshold`). Moving the slider is a
+   what-if: the app sends the new `threshold` to the API, which recounts the statuses and rebuilds the queue and
+   the export. The run on disk never changes.
 
 ## 5. Sequence Diagram
 
