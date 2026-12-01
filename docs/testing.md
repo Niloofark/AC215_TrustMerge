@@ -120,7 +120,7 @@ and `-k restart_phaseN`, so an ordinary run skips them) and restarts part of the
    started and the test waits until its chunk is running.
 4. `docker compose restart worker`, which kills both workers while that chunk sleeps.
 5. *Phase 3.* The new workers' reconcile loop finds the step has no lease and fails the job with `worker_lost` (the old
-   lease runs out, then two reconcile passes; the test allows 2 minutes and it took about a minute), and **Retry** makes a
+   lease expires after at most nine seconds, then two recovery scans run three seconds apart), and **Retry** makes a
    new job that succeeds.
 
 Browser tests (`containers/frontend/e2e/jobs.spec.ts`, Playwright):

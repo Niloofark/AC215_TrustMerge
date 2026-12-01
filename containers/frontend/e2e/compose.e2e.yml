@@ -23,6 +23,8 @@ services:
       TM_TEST_HOOKS: "1"
       TM_TEST_SLOW_SOURCE: slow_me
       TM_TEST_DELAY_S: "15"
+      # Let the restart test observe a real expired lease without waiting for the production timers.
+      TM_TEST_RECOVERY_TTL_S: "9"
       TM_TEST_FAIL_ONCE_SOURCE: fail_once
     volumes:
       - e2e-data:/e2e
