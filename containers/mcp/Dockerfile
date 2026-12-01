@@ -7,8 +7,8 @@ WORKDIR /app
 COPY --chown=app:app pyproject.toml uv.lock .python-version README.md ./
 RUN uv sync --frozen --no-dev --no-install-project
 FROM base AS dev
-RUN uv sync --frozen
 COPY --chown=app:app . .
+RUN uv sync --frozen
 FROM base AS runtime
 COPY --chown=app:app . .
 RUN uv sync --frozen --no-dev
