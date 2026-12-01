@@ -126,6 +126,12 @@ jobs:
         run: |
           python3 scripts/test_summary.py "System test: API over HTTP (pytest)" containers/api/system-report.xml >> "$GITHUB_STEP_SUMMARY"
           python3 scripts/test_summary.py "System test: review app in the browser (Playwright)" containers/frontend/test-results/e2e-report.xml >> "$GITHUB_STEP_SUMMARY"
+          for report in containers/api/test-results/system-restart*.xml; do
+            [ -f "$report" ] || continue
+            phase="${report##*system-restart}"
+            phase="${phase%.xml}"
+            python3 scripts/test_summary.py "System test: restart phase $phase" "$report" >> "$GITHUB_STEP_SUMMARY"
+          done
 
       - name: Upload test report
         if: always()
@@ -134,6 +140,7 @@ jobs:
           name: test-reports-e2e
           path: |
             containers/api/system-report.xml
+            containers/api/test-results/system-restart*.xml
             containers/frontend/test-results/e2e-report.xml
           if-no-files-found: ignore
           retention-days: 14

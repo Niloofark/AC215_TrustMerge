@@ -130,7 +130,7 @@ GitHub.
 ## Slide 7: New in MS4, limits, and what comes next (Farzin, 2 min)
 
 **On the slide:** the job sequence diagram from the
-[design document](design.md#upload-a-csv-follow-the-job-review-the-run-in-progress), marked in progress if it has
+[design document](design.md#upload-a-csv-follow-the-job-review-the-run), marked in progress if it has
 not merged. Then a short list of limits.
 
 **Say:**
@@ -160,7 +160,7 @@ walkthrough. Everyone reads every file in this table once.
 | How does the browser reach the API without holding the key? | `containers/frontend/nginx.conf.template` | Farzin |
 | How are the frontend's types kept in line with the API? | `containers/frontend/openapi.json`, `scripts/openapi.sh` | Farzin |
 | How do we deploy to Cloud Run, and how do the Vertex AI pipelines run the containers? | `scripts/deploy.sh`, `containers/ml-workflow/` | Farzin |
-| (In progress) What does the API do when the same upload request arrives twice? | the job endpoints in [`docs/design.md`](design.md#job-endpoints-in-progress) | Farzin |
+| (In progress) What does the API do when the same upload request arrives twice? | the job endpoints in [`docs/design.md`](design.md#job-endpoints) | Farzin |
 | How does ingestion map columns, and why does a normal run never call Gemini? | `containers/ingestion/cli.py`, `data/normalized/schema_mapping.csv` | Andrew |
 | How does matching keep one record per source in a cluster? | `containers/matching/cli.py` (`keep_one_record_per_source`) | Andrew |
 | What is a saved model, and when is it reused or retrained? | `containers/matching/cli.py` (`--model-store`), [matching README](../containers/matching/README.md) | Andrew |

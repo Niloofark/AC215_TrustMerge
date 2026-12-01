@@ -13,7 +13,7 @@ browser.
 |---|---|---|
 | Unit | One function or component on hand-made inputs: name cleaning, fusion rules, agreement and confidence, the review queue, URL and threshold helpers, React components with a mocked API | `containers/*/tests/`, `containers/ingestion/test_*.py`, `containers/frontend/src/**/*.test.ts(x)` |
 | Integration | A part end to end on small fixtures: each CLI writes its output files and they match the shared formats ([docs/shared_formats](shared_formats/)); the FastAPI app answers through its HTTP routes (`TestClient`) on the bundled sample run; pipelines compile to the YAML Agent Platform runs | the same test folders |
-| System | The application as Compose runs it: nginx serving the built frontend in front of the API container, with Redis and a worker running beside them. At the API level, pytest calls the running API over HTTP, the pattern of the course's CI tutorial (Lecture 21, `dlops-io/cheese-app-ci-cd`, `tests/system`); Playwright extends it to the reviewer's main flow in Chromium | `containers/api/tests/system/` (pytest), `containers/frontend/e2e/` (Playwright) |
+| System | The application as Compose runs it: nginx serving the built frontend in front of the API container, with Redis and two workers running beside them. At the API level, pytest calls the running API over HTTP, the pattern of the course's CI tutorial (Lecture 21, `dlops-io/cheese-app-ci-cd`, `tests/system`); Playwright extends it to the reviewer's main flow and to the job flow in Chromium. The job flow runs real jobs through the real queue, workers and pipeline stages on a small copy of the benchmark | `containers/api/tests/system/` (pytest), `containers/frontend/e2e/` (Playwright) |
 
 Every part is also linted, and the Python parts measure line coverage, with a floor of 50%. Tests use no network
 and no cloud account: Gemini, Vertex AI, Secret Manager and W&B calls are replaced by fakes, and the data is either
@@ -36,21 +36,21 @@ made up in the test or committed to the repo (the MaDI-Bench schema, gold and th
 
 ## What each part's tests cover
 
-Counts and coverage as measured on this branch with `scripts/check.sh` (line coverage of the part's own code, tests
-excluded).
+Counts and coverage as measured on this branch with `scripts/check.sh` on 2026-11-30 (line coverage of the part's own
+code, tests excluded).
 
 | Part | Tests | Coverage | What they cover |
 |---|---:|---:|---|
-| ingestion | 57 | 85.5% | Name and country normalization (`& Co.`, list values), the cached schema mapping and its validation, `sources.json` and `manifest.json` (versioning), the CLI on small sources |
-| matching | 119 | 94.0% | Attribute types and the cleaned columns Splink compares, loading sources, each pair's training (refusals, untrained levels), the borrowed-model fallback for small sources, one-to-one links, clustering that never puts two records of one source together, output files and stale-input checks, saved models (reuse, retraining, damaged files, W&B logging) and training pairs in parallel |
-| fusion | 121 (+2 skipped) | 66.7% | Rule baselines and the tuned rules, value agreement, candidates and clusters, features and the calibrated confidence model, error reports, industry mapping, the prediction service (`fusion-serve`), W&B tracking with fakes, shared output formats. The 2 skipped tests need a full MaDI-Bench clone: they check the vendored scorer is byte-identical and scores like the original |
+| ingestion | 57 | 85.6% | Name and country normalization (`& Co.`, list values), the cached schema mapping and its validation, `sources.json` and `manifest.json` (versioning), the CLI on small sources |
+| matching | 179 | 93.2% | Attribute types and the cleaned columns Splink compares, loading sources, each pair's training (refusals, untrained levels), the borrowed-model fallback for small sources, one-to-one links, clustering that never puts two records of one source together, output files and stale-input checks, saved models (reuse, retraining, damaged files, W&B logging), training pairs in parallel, the `merge` step that combines the matches of several chunks (the same one-to-one and one-record-per-source rules, independent of chunk order), and the Jev matcher on a fake service |
+| fusion | 228 (+2 skipped) | 81.0% | Rule baselines and the tuned rules, value agreement, candidates and clusters, features and the calibrated confidence model, error reports, industry mapping, the prediction service (`fusion-serve`), W&B tracking with fakes, shared output formats, Jev fusion with its fake client and cost cap. The 2 skipped tests need a full MaDI-Bench clone: they check the vendored scorer is byte-identical and scores like the original |
 | evaluation | 24 (+1 skipped) | 62.4% | Grading fusion runs and matching output against the committed gold, refusing a run fused on another split, the CLI. The skipped test needs a full MaDI-Bench clone |
 | ml-workflow | 24 | 77.4% | The Kubeflow pipelines compile to the shape Agent Platform runs, upload-run IDs and inputs, the training job definition, the local rerun commands |
-| api | 359 (+5 skipped) | 99.0% | Every route through FastAPI's `TestClient`: runs, summary, review queue, decisions and the append-only review log, CSV export with provenance, the decision log, uploads, the API key, logging and metrics, key-people agreement, the P1 importer; the job contract (the stub job routes, their error order, `/api/capabilities` against a real `redis-server`, the shared job formats); `openapi.json` matches the API. The 5 skipped are the system tests, which need a running app |
-| worker | 104 | 99.7% | The settings and their limits, the job and chunk formats against their JSON Schemas, the capabilities report (Jev fusion, Jev matching, the calibrated model, the chunk size), the RQ worker against a real `redis-server` (queue order, JSON-only jobs, a short registration time), the three stub jobs, and `tm-worker smoke` on fake stage commands. Coverage is `tm_worker` only |
-| frontend | 165 | not measured | API client, routes and thresholds, queue and review helpers, keyboard shortcuts, the cell review card, provenance panel, review and export pages, the source catalog, the nginx configuration template |
-| e2e (system), API | 5 | n/a | Over HTTP to the API container: health, the sample run is listed, the review queue is least confident first, a decision is saved, counted, logged and exported, invalid requests are refused (skipped in `scripts/check.sh api`) |
-| e2e (system), browser | 3 | n/a | `/api/health` answers through the app's `/api/` path; accepting a value on `p1_sample` saves it, the reviewed count goes up by one and the next value opens; the export page downloads the CSV with provenance, which includes the accepted value |
+| api | 480 (+14 skipped) | 98.3% | Every route through FastAPI's `TestClient`: runs, summary, review queue, decisions and the append-only review log, CSV export with provenance, the decision log, uploads, the API key, logging and metrics, key-people agreement, the P1 importer; the job routes (validation and error order, idempotency, the Redis job store against a real `redis-server`, retry, `/api/capabilities`, the shared job formats, app runs listed next to the benchmark runs); `openapi.json` matches the API. The 14 skipped are the system tests, which need a running app |
+| worker | 326 | 96.7% | The settings and their limits, the job and chunk formats against their JSON Schemas, the capabilities report, the RQ worker against a real `redis-server`, and the real job steps with fake stage commands: no Gemini call, chunk splitting, stage order, fan-in (two chunks finishing together queue the merge once), failures, timeouts that kill a stage and its children, atomic publish, lost workers marked failed, records surviving a Redis kill, `submit-local` and `tm-worker smoke`. Coverage is `tm_worker` only |
+| frontend | 280 | not measured | API client, routes and thresholds, queue and review helpers, keyboard shortcuts, the cell review card, provenance panel, review and export pages, the source catalog, the nginx configuration template, and the job screens: the new-job form and its mapping, the job page and its polling, the stage stepper, the error messages, the Recent jobs list |
+| e2e (system), API | 14 | n/a | Over HTTP to the API container: health, the sample run is listed, the review queue is least confident first, a decision is saved, counted, logged and exported, invalid requests are refused (5 tests); and the job flow on real jobs (5 tests, plus 4 restart tests that `check.sh` runs in 3 phases). All are skipped in `scripts/check.sh api`; the job tests also skip when jobs are off. [Details](#system-tests-of-the-job-flow) |
+| e2e (system), browser | 8 | n/a | `/api/health` answers through the app's `/api/` path; accepting a value on `p1_sample` saves it, the reviewed count goes up by one and the next value opens; the export page downloads the CSV with provenance, which includes the accepted value (3 tests); and the job flow: a CSV and one company turned into runs, a reload during a job, a failed job and Retry, a file over 25 MB (5 tests) |
 
 Fusion and evaluation coverage includes the vendored MaDI-Bench scorer (`_madi/`), which is only partly exercised
 here. The vendored files are excluded from Ruff, because they must stay byte-identical to the pinned clone.
@@ -69,19 +69,76 @@ scripts/check.sh worker
 scripts/check.sh worker-image
 ```
 
-What the worker's tests cover now:
+What the worker's tests cover:
 
 - the settings and their limits, and the job and chunk formats against their JSON Schemas;
 - the capabilities report the worker writes to Redis: Jev fusion, Jev matching (which also needs a working matcher command), the calibrated model and the chunk size;
 - the RQ worker on a real `redis-server`: it listens to `tm-high` before `tm-default`, queues JSON and never a pickle, and registers with a short time to live;
-- the three stub jobs: each fails its job with `not_implemented` in one Redis call, the first failure wins, and a second delivery changes nothing;
-- `tm-worker smoke` on fake stage commands: the stage order, no credentials passed to a stage, a failing, missing or hanging stage, and a work folder that is not empty.
+- the real job steps, with fake stage commands: building the mapping with no Gemini call, splitting an upload into chunks,
+  a job's stages in order, two chunks finishing together queueing the merge step once, a failed chunk failing the job, a
+  stage that outlives its timeout being killed, a half-written run refusing to publish, a lost worker being marked
+  failed, and the job records surviving a Redis restart;
+- `tm-worker smoke` on fake stage commands: the stage order, no credentials passed to a stage, a failing, missing or hanging stage, and a work folder that is not empty. The whole job flow in Compose is covered by the system tests in
+[the next section](#system-tests-of-the-job-flow). A Jev pass against a fake service (part JJ) is in progress and is
+not described here until it merges.
 
-Part B adds the tests of the real job steps: building the mapping with no Gemini call, splitting an upload into chunks,
-a job's stages in order, two chunks finishing together queueing the merge step once, a failed chunk failing the job, a
-stage that outlives its timeout being killed, a half-written run refusing to publish, a lost worker being marked
-failed, and the job records surviving a Redis restart. System tests of the whole job flow in Compose (part J) and a Jev
-pass against a fake service (part JJ) are also in progress. Neither is described further here until it merges.
+## System tests of the job flow
+
+`scripts/check.sh e2e` runs these in a real Compose project with **two workers**, a chunk size of 200 rows
+(`TM_CHUNK_ROWS=200`) and the worker's test hooks on, on a small copy of the benchmark
+(`containers/worker/tests/fixtures/baseline_small`, see its README) so that a job takes seconds, not the minutes of the
+full benchmark. Nothing is faked: the API, Redis, the RQ workers and the three stage tools (ingestion, matching and
+fusion) are the ones the app runs. The two test hooks make a failure and a slow job possible: a job whose source is
+named `slow_me` waits 15 s in each chunk, and one named `fail_once` fails in fusion unless the job is a retry.
+
+**With jobs off** (`TM_JOBS_ENABLED=false`, as on Cloud Run) these tests skip themselves, because `/api/capabilities`
+says `jobs_enabled: false`. **With jobs on** but the queue or a worker down, they fail.
+
+API system tests (`containers/api/tests/system/test_jobs_system.py`, over HTTP):
+
+| Test | What it checks |
+|---|---|
+| `test_capabilities_describe_this_stack` | Two workers are registered, the chunk size is 200, the upload limit is 25 MB, Splink matching and tuned fusion are available |
+| `test_the_same_idempotency_key_gives_one_job` | The same `Idempotency-Key` and request twice: 201, then 200 with the same job, and one job in the list. The key with a different request is 409 `idempotency_conflict`. The job succeeds |
+| `test_a_file_over_25_mb_is_refused` | A file of 25 MB + 1 KB is 413 `file_too_large`, and no job is made |
+| `test_two_jobs_at_once_get_their_own_runs` | Two jobs started together finish with different run IDs, and each run holds its own source and not the other's |
+| `test_a_three_chunk_job_succeeds` | 450 rows run as 3 chunks: `chunks.total` is 3, all three succeed, the job succeeds, the run lists the source with 450 records |
+| `test_restart_phase1_a_job_finishes`, `..._phase2_...`, `..._phase3_...` | The restart test, below |
+
+After the Playwright tests, `check.sh` also checks that the 3-chunk job left a non-empty `matching/merge.json` in its job
+folder (`docker compose exec api`, which shares `/e2e` with the workers). Only a job of several chunks runs matching's
+`merge` step, so the file proves the merge ran. The merge result is the matching step's own:
+[its tests](../containers/matching/README.md).
+
+**The restart test** has four tests in three phases. `check.sh` runs each phase as its own pytest call (`TM_RESTART_PHASE`
+and `-k restart_phaseN`, so an ordinary run skips them) and restarts part of the stack between them:
+
+1. *Phase 1.* A job finishes.
+2. `docker compose restart redis`.
+3. *Phase 2.* The finished job is still in `GET /api/jobs` with the same state and run (Redis keeps its data in an
+   append-only file), and a new job runs to the end, which shows the workers found Redis again. Then a `slow_me` job is
+   started and the test waits until its chunk is running.
+4. `docker compose restart worker`, which kills both workers while that chunk sleeps.
+5. *Phase 3.* The new workers' reconcile loop finds the step has no lease and fails the job with `worker_lost` (the old
+   lease runs out, then two reconcile passes; the test allows 2 minutes and it took about a minute), and **Retry** makes a
+   new job that succeeds.
+
+Browser tests (`containers/frontend/e2e/jobs.spec.ts`, Playwright):
+
+| Test | What it checks |
+|---|---|
+| A CSV upload becomes a run that can be reviewed and exported | Choose a CSV on Sources, press **Run the pipeline with this file**, map the columns, name the source, press **Start the job**, wait for **The run is ready.**, open the run, accept a value, download the CSV with provenance (it has `reviewer_accepted` and the new source). The job is in Recent jobs |
+| One company becomes a run, and an edited value is in the decision log | The **One company** form, then the same job screen, then **Edit** a value in the new run. `GET /api/runs/<run>/decisions` holds the edit |
+| A page reload during a slow job keeps showing the job | A `slow_me` job; reload the job page while it runs; it still shows the job and goes on to finish |
+| A failed job says why in plain words, and Retry succeeds | A `fail_once` job fails while fusing; the page names the stage and says why; **Retry** opens a new job that succeeds |
+| A file over 25 MB shows the API's size message | A 25 MB + 1 KB file on Sources shows the API's "file larger than 25 MB" (a 26 MB file would be refused by nginx's own 26 MB limit first, with its own page) |
+
+`review.spec.ts` and `health.spec.ts` still pass on the sample run.
+
+**The fixtures** are in `containers/frontend/e2e/fixtures/`: `upload_30.csv` and `upload_450.csv`, the first 30 and 450
+rows of the benchmark's `easy/input/data/forbes.csv` with the columns renamed (`Company ID`, `Company Name`, `Country`,
+`Industry`, `Assets (bn USD)`, `Revenue (bn USD)`). `make_uploads.py` in that folder makes them. 450 rows are 3 chunks at
+200 rows. The system tests read the same files, from `containers/frontend/e2e/fixtures/`.
 
 ## How CI reports results
 
@@ -142,22 +199,29 @@ A one-off command works without opening the shell, e.g. `containers/fusion/docke
 1. takes a machine-wide lock (`flock` on `${XDG_RUNTIME_DIR:-$HOME}/.trustmerge-e2e.lock`), so two e2e runs on one
    machine start one after the other. Do not wrap the command in `flock` on that same file: it takes the lock itself;
 2. starts its own Compose project, `<COMPOSE_PROJECT_NAME>-e2e` (`trustmerge-e2e` by default), on free host ports and
-   with its own volumes, with `scripts/app.sh up` (the API, the review app, Redis and a worker). It adds
-   `containers/frontend/e2e/compose.e2e.yml`, which gives the API an empty in-memory review log, so every run starts
-   with an empty review log at app start (the API system tests add one decision before Playwright runs) and
-   `data/reviews` is never touched. It also gives the API and the worker one shared `/e2e` volume and gives the worker
-   the small benchmark copy and its test hooks;
+   with its own volumes, with `scripts/app.sh up` (the API, the review app, Redis and a worker), then
+   `scripts/app.sh workers 2` for a second worker. It adds `containers/frontend/e2e/compose.e2e.yml`, which gives the
+   API an empty in-memory review log, so every run starts with an empty review log at app start (the API system tests
+   add one decision before Playwright runs) and `data/reviews` is never touched. It also gives the API and the workers
+   one shared `/e2e` volume and gives the workers the small benchmark copy, a chunk size of 200 rows and their test
+   hooks;
 3. waits until `/api/health` answers on the app's port;
 4. checks the jobs setting. It logs `e2e: jobs_enabled=<value>`, where the value comes from `TM_JOBS_ENABLED` (default
    `true`; `true`, `1`, `yes` and `on` mean true), and fails unless `/api/capabilities` reports the same value. With
-   jobs on, it then waits up to a minute for `jobs_available` (a worker has registered with the queue) and proves that
-   the API and the worker share a writable `/e2e`: each writes a file that the other reads. With jobs off, these two
-   steps are skipped. Compose also reads `TM_JOBS_ENABLED` from `.env`, so check that file if the check fails;
-5. runs the API's system tests (`pytest -q tests/system` in the API's dev shell, with `TM_SYSTEM_API_URL` set to the
-   running API, so they fail rather than skip when it does not answer);
+   jobs on, it then waits up to a minute for `jobs_available` (a worker has registered with the queue), starts the
+   second worker and waits for `/api/capabilities` to count 2 workers, and proves that the API and a worker share a
+   writable `/e2e`: each writes a file that the other reads. With jobs off, these steps are skipped. Compose also reads `TM_JOBS_ENABLED` from `.env`, so check that file if the check fails;
+5. runs the API's system tests (`pytest -q -m "not jev" tests/system` in the API's dev shell, with `TM_SYSTEM_API_URL`
+   set to the running API, so they fail rather than skip when it does not answer). The `jev` marker is reserved for part
+   JJ; current API system tests do not use it, and Jev tests will have their own pass;
 6. runs `npx playwright test` in the `mcr.microsoft.com/playwright` image of the version `package.json` pins, on the
    project's Compose network (base URL `http://frontend`);
-7. removes that project's containers, network and volumes (`docker compose down -v`, only that project), whether or not
+7. with jobs on, checks that the 3-chunk job left a `matching/merge.json`, then runs the restart test: three pytest
+   calls with a Redis restart and a restart of the workers between them ([System tests of the job
+   flow](#system-tests-of-the-job-flow)). The reports of the three calls are in `containers/api/test-results/` and are
+   included in the CI summary and artifact. These steps are skipped when jobs are off, and when `TM_E2E_SYSTEM_ARGS`
+   selects only Jev tests (`-m jev`, `-m 'jev'` or `-m=jev`);
+8. removes that project's containers, network and volumes (`docker compose down -v`, only that project), whether or not
    the tests passed. If a step failed, it first prints the logs of the API, frontend, worker and Redis.
 
 These variables change what it does:
@@ -167,12 +231,14 @@ These variables change what it does:
 | `COMPOSE_PROJECT_NAME` | The project is `<this>-e2e` |
 | `TM_JOBS_ENABLED` | `true` (default) or `false`: what the app must report (step 4) |
 | `TM_E2E_NO_BUILD=1` | Start the images that are already built (CI builds them first) |
-| `TM_E2E_SYSTEM_ARGS` | What pytest runs in the API system tests (default `tests/system`) |
+| `TM_E2E_SYSTEM_ARGS` | What pytest runs in the API system tests (default `-m "not jev" tests/system`) |
 | `TM_E2E_ONLY` | Only the Playwright tests that match these words (file names or `--grep` options) |
 | `TM_E2E_EXTRA_COMPOSE` | More Compose override files, separated by spaces |
 
 It is not part of the default `scripts/check.sh` run, because it builds and starts the app (a few minutes the first
 time: the worker image alone took 226 s to build cold, see the [worker README](../containers/worker/README.md#the-image-size-and-build-time)).
+With the images built it takes about 10 minutes: the API system tests about 70 s, the Playwright tests under 2
+minutes, and the restart test about 3 minutes.
 It has its own project name and ports, so it does not stop an app you already had running with `scripts/app.sh up`.
 Reports land in `containers/api/system-report.xml`, `containers/frontend/test-results/`
 and `containers/frontend/playwright-report/`.
@@ -215,5 +281,10 @@ COMPOSE_FILE=docker-compose.yml:containers/frontend/e2e/compose.e2e.yml scripts/
 | 9 | Open <http://localhost:3000/runs/p1_sample/export>, press **Download CSV with provenance** | A CSV downloads with `entity_key, cluster_id, member_records` and four columns per attribute (value, `_status`, `_confidence`, `_sources`); the three values show `reviewer_accepted`, `reviewer_edited`, `reviewer_unresolved` |
 | 10 | Press **Download decision log** | A JSON-lines file with one line per decision, with the reviewer's name |
 | 11 | Open <http://localhost:9000/docs> | The API's interactive documentation |
+| 12 | On Sources, choose a CSV under **Preview another source (CSV)**, then press **Run the pipeline with this file** (use `containers/frontend/e2e/fixtures/upload_30.csv`) | The New job page, with the columns mapped from the preview. With jobs off, Sources shows one line that says so and no button |
+| 13 | Pick **Company ID** as the ID column, name the source, press **Start the job** | The job page: the stages tick off (preparing, matching, merging, fusing, publishing), and it says how long it has taken. Reload the page: the job is still there |
+| 14 | When it says **The run is ready.**, press **Open the run** | The Review screen for a run named `upload-<date>-<time>-<job id>`, with the new source in the run |
+| 15 | On **One company**, type a name and press **Start the job** | The same job screen, and a new run with that company |
+| 16 | Start a job with the source name `fail_once` (only when the worker's test hooks are on, as in this stack) | The job fails while fusing, the page says so in plain words, and **Retry** makes a job that succeeds |
 
 Stop the app afterwards with `scripts/app.sh down`; the in-memory review log is discarded with it.
