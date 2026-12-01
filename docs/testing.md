@@ -142,24 +142,25 @@ rows of the benchmark's `easy/input/data/forbes.csv` with the columns renamed (`
 
 ## How CI reports results
 
-The [Tests workflow](../.github/workflows/tests.yml) uses the files changed in a draft PR to pick checks.
-Keep a PR in draft while you want fast feedback. Mark it ready to run the full suite before merging.
+The [Tests workflow](../.github/workflows/tests.yml) picks checks from the files changed in each PR.
+Use draft PRs while you work. Mark the PR ready when you want the full pre-merge run.
 
 | Event or change | Checks |
 |---|---|
-| Draft, frontend style or review screen | Frontend checks and `e2e-quick`: five HTTP checks and one real CSV upload, review and export in Chromium |
-| Draft, API change | API and frontend contract checks, MCP checks if present, and a real system run. Changes to job handling run the full system suite early |
-| Draft, ingestion, matching or fusion | The changed stage, the worker that bundles it, the ML workflow, and the full system suite |
-| Draft, MCP change | MCP Python tests, the stdio flow against a fake API, and the widget tests |
-| Draft, docs text or screenshots only | The selection tests. Shared file formats and unknown code paths get all x64 checks |
-| Ready PR, including any later commit, push to `main` or `milestone4`, or a manual run | All x64 component checks, worker smoke, and the full HTTP, browser and restart suite |
+| Ordinary PR update that changes the app or its pipeline | Affected component checks and `e2e-quick`, which runs five real HTTP checks and one real CSV upload, review and export in Chromium |
+| Ordinary PR update that changes only MCP | MCP Python, fake API stdio, and widget tests |
+| Ordinary PR update that changes only docs or screenshots | Tests for the workflow's file selection. Shared formats and unknown paths get all component checks and a quick system test |
+| Mark a draft PR ready for review | All x64 component checks, worker smoke, and the full system suite on GitHub's merge candidate |
+| Merge or push to `main` | All x64 component checks |
+| Push to `milestone4` or start the Tests workflow by hand | All x64 component checks, worker smoke, and the full system suite |
 
-The system job uses Docker Buildx to cache the
-API, frontend and worker separately. It still builds and loads the three images one at a time to fit the runner's disk.
+The system job uses Docker Buildx to cache the API, frontend, and worker separately. It builds and loads
+the three images one at a time to fit the runner's disk.
 
-Before merging, check the latest ready PR for **Pre-merge tests**. It passes only after every x64 component and
-the full system suite pass. Check that the run is for the current PR head and base. If either moved, update the
-PR and use the new run. GitHub can require **Pre-merge tests** in branch protection on a supported plan.
+Before merging, wait for **Pre-merge tests** from the [Pre-merge workflow](../.github/workflows/pre-merge.yml).
+Check the tested merge commit and its parents in the **Select checks** summary. If the PR or its base changed,
+convert the PR to draft and mark it ready again. If you opened the PR as ready, use the same two steps to start
+the full run. When branch protection is available, require **Pre-merge tests** in GitHub.
 
 If the team accepts local evidence during an Actions outage, run the full checks from a checkout that combines
 the current PR and base. Post the two commit IDs, test output, and independent review on the PR. Run the checks
@@ -188,7 +189,7 @@ From the repo root (any folder works; the scripts find the repo):
 scripts/check.sh                       # every part except e2e, stopping at the first failure
 scripts/check.sh api frontend          # only these parts
 scripts/check.sh mcp                   # if the MCP server is in this checkout
-scripts/check.sh e2e-quick             # the draft PR system test (with jobs off it tests review and export)
+scripts/check.sh e2e-quick             # the quick PR system test (with jobs off it tests review and export)
 scripts/check.sh e2e                   # the full system test (a few minutes; see below)
 ```
 

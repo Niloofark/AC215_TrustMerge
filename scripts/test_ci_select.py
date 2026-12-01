@@ -28,7 +28,7 @@ class SelectionTests(unittest.TestCase):
                     {"api", "frontend"} | (CHECKS.keys() & {"mcp"}),
                 )
 
-    def test_job_changes_run_recovery_even_on_drafts(self):
+    def test_job_changes_keep_the_quick_check_during_development(self):
         for path in (
             "containers/worker/src/state.py",
             "containers/api/src/trustmerge_api/jobs/store.py",
@@ -36,7 +36,7 @@ class SelectionTests(unittest.TestCase):
             "containers/frontend/e2e/jobs.spec.ts",
         ):
             with self.subTest(path=path):
-                self.assertEqual(select([path])["system"], "full")
+                self.assertEqual(select([path])["system"], "quick")
 
     def test_stage_dependencies(self):
         plan = select(["containers/matching/uv.lock"])
@@ -57,33 +57,48 @@ class SelectionTests(unittest.TestCase):
             "scripts/check.sh",
             ".github/actions/build-runtime/action.yml",
         ):
-            self.assertEqual(select([path]), select([], full=True))
-        for event in ("workflow_dispatch", "push"):
-            self.assertEqual(for_event(event, {}), select([], full=True))
+            self.assertEqual(self.parts(select([path])), CHECKS.keys())
+            self.assertEqual(select([path])["system"], "quick")
+
+    def test_main_runs_component_checks_and_release_runs_the_full_suite(self):
+        main = for_event("push", {}, "refs/heads/main")
+        self.assertEqual(self.parts(main), CHECKS.keys())
+        self.assertEqual(main["system"], "none")
+        for name, ref in (
+            ("workflow_dispatch", "refs/heads/my-branch"),
+            ("push", "refs/heads/milestone4"),
+        ):
+            suite = for_event(name, {}, ref)
+            self.assertEqual(self.parts(suite), CHECKS.keys())
+            self.assertEqual(suite["system"], "full")
 
     @patch("ci_select.subprocess.run")
-    def test_ready_and_later_commits_always_run_every_x64_part(self, diff):
+    def test_only_ready_for_review_requests_full_pr_validation(self, diff):
+        ref = "refs/pull/58/merge"
+        ready = for_event("pull_request", {"action": "ready_for_review"}, ref)
+        self.assertEqual(self.parts(ready), CHECKS.keys())
+        self.assertEqual(ready["system"], "full")
+        diff.assert_not_called()
+
         diff.return_value = subprocess.CompletedProcess(
             [], 0, b"containers/frontend/src/styles.css\0"
         )
-        for action in ("opened", "ready_for_review", "synchronize", "reopened"):
-            event = {"action": action, "pull_request": {"draft": False}}
-            plan = for_event("pull_request", event)
-            self.assertEqual(self.parts(plan), CHECKS.keys())
-            self.assertEqual(plan["system"], "full")
-        diff.assert_not_called()
-        draft = for_event("pull_request", {"pull_request": {"draft": True}})
-        self.assertEqual(draft["system"], "quick")
+        for action in ("opened", "synchronize", "reopened", "converted_to_draft"):
+            with self.subTest(action=action):
+                update = for_event("pull_request", {"action": action}, ref)
+                self.assertEqual(self.parts(update), {"frontend"})
+                self.assertEqual(update["system"], "quick")
         self.assertIn("--no-renames", diff.call_args.args[0])
         self.assertIn("HEAD^1", diff.call_args.args[0])
 
     @patch("ci_select.subprocess.run")
-    def test_unavailable_pr_base_runs_everything(self, diff):
+    def test_unavailable_pr_base_runs_all_checks_and_a_quick_system_test(self, diff):
         diff.return_value = subprocess.CompletedProcess([], 128)
-        self.assertEqual(
-            for_event("pull_request", {"pull_request": {"draft": True}}),
-            select([], full=True),
+        suite = for_event(
+            "pull_request", {"action": "synchronize"}, "refs/pull/58/merge"
         )
+        self.assertEqual(self.parts(suite), CHECKS.keys())
+        self.assertEqual(suite["system"], "quick")
 
     def test_all_local_parts_have_a_hosted_check(self):
         script = Path(__file__).with_name("check.sh")
