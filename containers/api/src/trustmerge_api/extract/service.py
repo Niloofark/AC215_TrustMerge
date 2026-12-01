@@ -11,6 +11,7 @@ from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Protocol
+from unicodedata import category
 
 from ..config import Settings
 from .models import (
@@ -69,17 +70,26 @@ MODEL_OUTPUT_SCHEMA = {
     "required": ["items"],
 }
 _AMOUNT_PREFIX = re.compile(
-    r"(?:^|[;:=\n(]|\b(?:revenue|assets|was|were|is|are|of|at|reached|reported|totaled|totalled|about|"
-    r"around|approximately|over|under|to|GDP))\s*$",
+    r"(?:^|[;:=\n(]|\b(?:revenue|assets|was|were|is|are|of|at|had|reached|reported|totaled|totalled|about|"
+    r"around|approximately|over|under|to))\s*$",
     re.IGNORECASE,
 )
 _AMOUNT_SUFFIX = re.compile(
-    r"^\s*(?:$|[.,](?!\d)|[;:!?)]|(?:for|in|during|as of)\s+"
-    r"(?:\d{4}\b|(?:the\s+)?(?:fiscal\s+)?(?:year|quarter)\b|(?:total\s+)?(?:revenue|assets)\b))",
+    r"^\s*(?:$|[.,](?!\d)|[;:!?)]|\(\d{4}\)|and\s+(?:total\s+)?(?:revenue|assets)\b|"
+    r"(?:for|in|during|as of)\s+(?:\d{4}\b|(?:the\s+)?(?:fiscal\s+)?(?:year|quarter)\b|"
+    r"(?:total\s+)?(?:revenue|assets|sales)\b))",
     re.IGNORECASE,
 )
 _DOLLAR_PREFIX = re.compile(r"(?:(?<!\w)US\$|(?<!\w)\$|\bUSD)\s*$", re.IGNORECASE)
 _DOLLAR_SUFFIX = re.compile(r"^\s*(?:USD|U\.?S\.?\s+dollars?|dollars?)\b", re.IGNORECASE)
+_SENTENCE_BREAK = re.compile(r"[.!?](?=\s)|[\r\n]")
+_NEW_AMOUNT_LINE = re.compile(r"^[ \t]*\r?\n\s*(?:total\s+)?(?:revenue|assets)\b", re.IGNORECASE)
+_CURRENCY_HEADING = re.compile(r"^\s*(?:all\s+)?(?:figures|amounts|values)\s+(?:are\s+)?in\s+", re.IGNORECASE)
+_FOREIGN_NOTE = re.compile(
+    r"(?:\bin\s+|\()(?:(?!USD\b)[A-Z]{3}\b|(?i:(?:[a-z]+\s+)?(?:euros?|yen|yuan|rupees?|pounds?|"
+    r"francs?|pesos?|kronor|rand))\b|(?i:canadian|australian|hong kong|singapore|taiwanese)"
+    r"\s+(?i:dollars?)\b)"
+)
 
 
 class ExtractCallError(Exception):
@@ -172,14 +182,22 @@ def _money_number(value: str, text: str, start: int, end: int) -> str | None:
         amount_start, amount_end = start + match.start(), start + match.end()
         # Include source context outside the model's quote so it cannot hide a currency marker.
         source_prefix = text[:amount_start]
+        source_suffix = text[amount_end:]
         before = source_prefix.rstrip()[-24:]
-        after = text[amount_end:].lstrip()[:48]
+        after = "" if _NEW_AMOUNT_LINE.match(source_suffix) else source_suffix.lstrip()[:48]
         # Check a leading dollar sign together with its source prefix, as in US$ or A$.
         if value.startswith("$"):
             before += " $" if source_prefix[-1:].isspace() else "$"
         before = _DOLLAR_PREFIX.sub("", before)
         after = _DOLLAR_SUFFIX.sub("", after)
         if not _AMOUNT_PREFIX.search(before) or not _AMOUNT_SUFFIX.match(after):
+            return None
+        clauses = _SENTENCE_BREAK.split(source_prefix[-QUOTE_MAX:])
+        lead_in = clauses[-1]
+        if len(clauses) > 1 and _CURRENCY_HEADING.match(clauses[-2]):
+            lead_in = clauses[-2] + "\n" + lead_in
+        sentence = lead_in + match.group() + _SENTENCE_BREAK.split(source_suffix[:QUOTE_MAX], maxsplit=1)[0]
+        if _FOREIGN_NOTE.search(sentence) or any(char != "$" and category(char) == "Sc" for char in sentence):
             return None
     return number
 
