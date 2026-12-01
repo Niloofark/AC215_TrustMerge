@@ -28,6 +28,7 @@ function caps(override: Partial<Capabilities> = {}): Capabilities {
     jev_max_rows: 2000,
     matching: { splink: ok, jev: ok },
     fusion: { tuned: ok, calibrated: ok, jev: ok },
+    extract: { available: false, reason: "Reading pasted text is turned off on this server.", model: null, max_chars: 20_000 },
     ...override,
   };
 }

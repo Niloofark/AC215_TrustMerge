@@ -259,6 +259,31 @@ class RecordPage(BaseModel):
     items: list[RecordOut]
 
 
+class EntityValue(BaseModel):
+    attribute: str
+    cell_id: str
+    value: str
+    status: CellStatus
+    confidence: float | None
+    confidence_source: ConfidenceSource
+    support: int
+    n_sources: int
+    conflict: bool
+    candidates: list[CandidateOut]
+
+
+class EntityDetail(BaseModel):
+    run_id: str
+    record_id: str
+    entity_key: str
+    cluster_id: str
+    name: str
+    sources: list[str]
+    record_ids: list[str]
+    threshold: float
+    values: list[EntityValue]
+
+
 class ColumnPreview(BaseModel):
     name: str
     non_empty: int

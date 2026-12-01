@@ -33,6 +33,7 @@ from .models import (
     ApiErrorCode,
     Capabilities,
     ErrorResponse,
+    ExtractAvailability,
     FieldError,
     FusionMethods,
     InputKind,
@@ -61,7 +62,7 @@ from .validate import (
 logger = logging.getLogger("trustmerge.api")
 
 JobIdPath = Annotated[str, PathParam(pattern=JOB_ID, description="A job's id: 16 lowercase hex digits.")]
-JOB_PATHS = ("/api/jobs", "/api/capabilities")
+JOB_PATHS = ("/api/jobs", "/api/capabilities", "/api/extract")
 IdempotencyKeyHeader = Header(
     default=None,
     alias="Idempotency-Key",
@@ -158,6 +159,15 @@ def build_capabilities(settings: Settings, handle: RedisHandle) -> Capabilities:
             tuned=base,
             calibrated=_method(reported.get("calibrated"), why_not),
             jev=_method(reported.get("jev"), why_not),
+        ),
+        extract=ExtractAvailability(
+            available=False,
+            reason=(
+                "Reading pasted text is turned off on this server."
+                if not settings.extract_enabled
+                else "No Google credentials are set up for reading pasted text."
+            ),
+            max_chars=20_000,
         ),
     )
 

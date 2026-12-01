@@ -25,6 +25,13 @@ TM_MAX_COLUMNS        most columns in an uploaded CSV (default 50)
 TM_JEV_MAX_ROWS       most rows in a job that uses Jev (default 2000)
 TM_BASELINE_SOURCES   comma-separated benchmark source names a new source can't take
                       (default forbes,dbpedia,fullcontact)
+TM_EXTRACT_ENABLED    "true" turns on pasted-text reading (default false)
+TM_EXTRACT_MODEL      Vertex model id (default gemini-3.8-flash)
+TM_EXTRACT_PROJECT    Vertex project (default trustmerge)
+TM_EXTRACT_LOCATION   Vertex location (default global)
+TM_EXTRACT_PER_MINUTE calls allowed per API process per minute (default 10)
+TM_EXTRACT_TIMEOUT_S  one Vertex call timeout in seconds (default 30)
+TM_EXTRACT_THINKING   LOW, MEDIUM, HIGH, or empty to omit thinking config (default LOW)
 """
 
 from __future__ import annotations
@@ -74,6 +81,13 @@ class Settings:
     max_columns: int = 50
     jev_max_rows: int = 2_000
     baseline_sources: tuple[str, ...] = ("forbes", "dbpedia", "fullcontact")
+    extract_enabled: bool = False
+    extract_model: str = "gemini-3.8-flash"
+    extract_project: str = "trustmerge"
+    extract_location: str = "global"
+    extract_per_minute: int = 10
+    extract_timeout_s: int = 30
+    extract_thinking: Literal["LOW", "MEDIUM", "HIGH"] | None = "LOW"
 
 
 def load_settings() -> Settings:
@@ -85,6 +99,9 @@ def load_settings() -> Settings:
     max_bytes = os.environ.get("TM_REVIEW_LOG_MAX_BYTES", "").strip()
     if max_bytes and not (max_bytes.isdigit() and int(max_bytes) > 0):
         raise ValueError(f"TM_REVIEW_LOG_MAX_BYTES must be a positive number of bytes, not {max_bytes!r}")
+    extract_thinking = os.environ.get("TM_EXTRACT_THINKING", "LOW").strip().upper()
+    if extract_thinking not in {"", "LOW", "MEDIUM", "HIGH"}:
+        raise ValueError("TM_EXTRACT_THINKING must be LOW, MEDIUM, HIGH, or empty")
     return Settings(
         runs_dir=Path(os.environ.get("TM_RUNS_DIR", "/data/runs")),
         reviews_dir=Path(os.environ.get("TM_REVIEWS_DIR", "/data/reviews")),
@@ -109,4 +126,11 @@ def load_settings() -> Settings:
             for s in os.environ.get("TM_BASELINE_SOURCES", "forbes,dbpedia,fullcontact").split(",")
             if s.strip()
         ),
+        extract_enabled=_flag("TM_EXTRACT_ENABLED", "false"),
+        extract_model=os.environ.get("TM_EXTRACT_MODEL", "gemini-3.8-flash").strip() or "gemini-3.8-flash",
+        extract_project=os.environ.get("TM_EXTRACT_PROJECT", "trustmerge").strip() or "trustmerge",
+        extract_location=os.environ.get("TM_EXTRACT_LOCATION", "global").strip() or "global",
+        extract_per_minute=_positive_int("TM_EXTRACT_PER_MINUTE", 10),
+        extract_timeout_s=_positive_int("TM_EXTRACT_TIMEOUT_S", 30),
+        extract_thinking=extract_thinking or None,
     )

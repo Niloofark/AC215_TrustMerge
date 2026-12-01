@@ -23,6 +23,7 @@ from . import __version__
 from .agreement import backing, values_agree
 from .auth import ApiKeyMiddleware, api_key_scheme
 from .config import MAX_UPLOAD_BYTES, Settings, load_settings
+from .extract.routes import build_extract_router
 from .jobs.routes import build_jobs_router, job_http_exception_handler, request_invalid_handler
 from .models import (
     AttributeCounts,
@@ -34,6 +35,7 @@ from .models import (
     Counts,
     DecisionIn,
     DecisionOut,
+    EntityDetail,
     Health,
     Metrics,
     OptionOut,
@@ -487,6 +489,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             )
         return RecordPage(total=len(entities), offset=offset, limit=limit, items=items)
 
+    @api.get(
+        "/api/runs/{run_id}/entity",
+        response_model=EntityDetail,
+        tags=["records"],
+        responses={404: {"description": "The run or record was not found."}},
+    )
+    def get_entity(
+        run_id: str,
+        record_id: str = Query(min_length=1, max_length=300, description="A source record id."),
+        threshold: float | None = ThresholdQuery,
+        svc: Services = Depends(get_services),
+    ) -> EntityDetail:
+        """Return the entity that contains one source record."""
+        svc.run(run_id)
+        raise HTTPException(status_code=404, detail=f"no record '{record_id}' in run '{run_id}'")
+
     @api.get("/api/runs/{run_id}/export.csv", tags=["export"], response_class=Response)
     def export(
         run_id: str, threshold: float | None = ThresholdQuery, svc: Services = Depends(get_services)
@@ -514,6 +532,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
     app.include_router(api)
+    app.include_router(build_extract_router())
     app.include_router(build_jobs_router(services.settings))
     app.add_exception_handler(RequestValidationError, request_invalid_handler)
     app.add_exception_handler(StarletteHTTPException, job_http_exception_handler)
