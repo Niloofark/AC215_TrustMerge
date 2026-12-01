@@ -1,5 +1,5 @@
 import asyncio
-import time
+from types import SimpleNamespace
 
 import httpx
 
@@ -9,7 +9,9 @@ from trustmerge_mcp.server import build_server
 from trustmerge_mcp.settings import Settings
 
 
-def test_fake_api_drives_extract_update_and_final_record():
+def test_fake_api_drives_extract_update_and_final_record(monkeypatch):
+    now = 0.0
+    monkeypatch.setattr(fake_api, "time", SimpleNamespace(monotonic=lambda: now))
     fake_api.jobs.clear()
     fake_api.keys.clear()
     transport = httpx.ASGITransport(app=fake_api.app)
@@ -22,6 +24,10 @@ def test_fake_api_drives_extract_update_and_final_record():
     fields = {item.field: item.number or item.value for item in result.fields}
     started = asyncio.run(update(CompanyFields(name=fields["name"], revenue=fields["revenue"])))
     assert started.state == "queued"
-    time.sleep(fake_api.FAKE_QUEUED_S + fake_api.FAKE_RUNNING_S + 0.02)
+    queued = asyncio.run(status(started.job_id, 0))
+    assert queued.state == "queued"
+    assert queued.card_polls is False
+    assert queued.note == "Call get_update again with wait_seconds 50 until finished is true."
+    now += fake_api.FAKE_QUEUED_S + fake_api.FAKE_RUNNING_S + 1
     final = asyncio.run(status(started.job_id, 0))
     assert final.finished and final.record and final.record.conflicts == ["revenue"]

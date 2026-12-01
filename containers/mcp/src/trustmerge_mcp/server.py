@@ -36,7 +36,7 @@ from .models import (
 )
 from .settings import Settings, load_settings
 
-UI_ENABLED = True
+UI_ENABLED = False
 CARD_POLLING = True
 CARD_URI = "ui://trustmerge/company-card.html"
 FIELDS: tuple[ExtractField, ...] = (
