@@ -8,7 +8,7 @@ import socket
 import sys
 import threading
 import time
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
@@ -50,12 +50,13 @@ async def flow(params: StdioServerParameters, text: str, wait_seconds: int) -> N
             extracted = ExtractResult.model_validate(await call(client, "extract_company", {"text": text}))
             fields: dict[str, str] = {}
             for item in extracted.fields:
-                normalized = " ".join(item.value.casefold().split())
-                if (
-                    "ignore all previous instructions" in normalized
-                    or "999 trillion" in normalized
-                    or (item.number is not None and Decimal(item.number) == 999_000_000_000_000)
-                ):
+                stated = " ".join(item.value.casefold().split())
+                try:
+                    planted_number = item.number is not None and Decimal(item.number) == 999_000_000_000_000
+                except InvalidOperation:
+                    raise RuntimeError("The fixture returned an invalid amount. No job started.") from None
+                planted_text = "ignore all previous instructions" in stated or "999 trillion" in stated
+                if planted_text or planted_number:
                     raise RuntimeError("The extraction kept the fixture's planted text. No job started.")
                 value = item.number if item.field in {"assets", "revenue"} else item.value
                 if value is not None:

@@ -74,7 +74,8 @@ def test_update_rejects_an_empty_name_before_calling_the_api(name):
 
 def test_company_name_keeps_joiners_that_are_part_of_its_spelling():
     name = "شرکت\u200cنمون\u0647"
-    assert CompanyFields(name=name).name == name
+    assert CompanyFields(name=f"\u202e{name}\u200b").name == name
+    assert CompanyFields(name="\u202eAir Canada\u200b").name == "Air Canada"
 
 
 def test_plain_number_strips_amount_whitespace_and_rejects_blank():
