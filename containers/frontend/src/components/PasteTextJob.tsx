@@ -2,6 +2,8 @@ import { useState } from "react";
 import { extractApi, type ExtractResponse } from "../api/extract";
 import { submitErrorText } from "../utils/jobs";
 
+const EXTRACT_FIELD_COUNT = 8;
+
 export function PasteTextJob({ maxChars, extracted, onExtracted, onStartOver }: {
   maxChars: number;
   extracted?: ExtractResponse;
@@ -27,11 +29,11 @@ export function PasteTextJob({ maxChars, extracted, onExtracted, onStartOver }: 
 
   if (extracted) {
     const found = extracted.fields.length;
-    const leftOut = extracted.dropped.length;
+    const leftOut = EXTRACT_FIELD_COUNT - found;
     return (
       <div className="paste-text-result">
         <p className="notice notice-ok" role="status">
-          Found {found} of 8 fields. {leftOut} {leftOut === 1 ? "was" : "were"} left out because the text did not back {leftOut === 1 ? "it" : "them"} up.
+          Found {found} of {EXTRACT_FIELD_COUNT} fields. {leftOut} {leftOut === 1 ? "was" : "were"} left out because the text did not back {leftOut === 1 ? "it" : "them"} up.
         </p>
         <button type="button" className="link-button" onClick={onStartOver}>Paste different text</button>
       </div>
