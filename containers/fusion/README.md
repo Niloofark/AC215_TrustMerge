@@ -97,6 +97,7 @@ and gives a probability for each answer. What it is asked, the data rule, the li
 are in [docs/jev.md](../../docs/jev.md). **Live calls are off until Farzin approves them;** the tests use a fake Jev.
 
 ```bash
+# inside ./docker-shell.sh the key comes from the repo's .env; otherwise export it
 export OPENROUTER_API_KEY=...      # from the environment only, never a flag
 uv run fusion-run --method jev --split none --clusters pipeline --from-run ../../data/runs/<tuned validation run> \
     --jev-max-usd 0.60 --jev-cache ../../data/jev/fusion-cache.jsonl --limit 100    # drop --limit for the full run

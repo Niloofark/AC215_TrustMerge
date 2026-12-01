@@ -216,8 +216,9 @@ The design choices, in short:
   it on. The deployed Cloud Run API keeps jobs off.
 - **No gold labels in a user job.** Matching gets an empty labels folder and fusion runs with `--split none`.
   The benchmark's test set is never touched.
-- **Jev runs only in the worker.** The key for it (`OPENROUTER_API_KEY`) is passed to the worker only, and live calls
-  stay off until the team approves the key, data and budget.
+- **Jev runs only in the worker.** In the app, the key for it (`OPENROUTER_API_KEY`) is passed to the worker only;
+  the fusion dev shell also reads it from `.env` for terminal trials. Live calls stay off until the team approves the
+  key, data and budget.
 
 On Google Cloud (MS3), the API and the review app run as two Cloud Run services, and two pipelines run the same
 containers on Vertex AI. See the README's [Milestone 3 deliverables](../README.md#milestone-3-deliverables).

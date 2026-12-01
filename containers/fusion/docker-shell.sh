@@ -50,7 +50,7 @@ if [ -e "$REPO_DIR/data/raw" ]; then RUN_ARGS+=(-v "$REPO_DIR/data/raw:/repo/dat
 if [ -f "$REPO_DIR/.env" ]; then
     for name in WANDB_API_KEY WANDB_ENTITY WANDB_PROJECT WANDB_MODE OPENROUTER_API_KEY; do
         if [ -z "${!name}" ]; then
-            value="$(sed -n "s/^[[:space:]]*$name=//p" "$REPO_DIR/.env" | tail -n 1 | tr -d '\r"'"'")"
+            value="$(sed -n "s/^[[:space:]]*\(export[[:space:]][[:space:]]*\)\{0,1\}$name=//p" "$REPO_DIR/.env" | tail -n 1 | tr -d '\r"'"'")"
             if [ -n "$value" ]; then export "$name=$value"; fi
         fi
         if [ -n "${!name}" ]; then RUN_ARGS+=(-e "$name"); fi
