@@ -6,7 +6,7 @@ import pytest
 from mcp.server.fastmcp.exceptions import ToolError
 
 from trustmerge_mcp.models import CompanyFields
-from trustmerge_mcp.server import build_server
+from trustmerge_mcp.server import _plain_number, build_server
 from trustmerge_mcp.settings import Settings
 
 
@@ -47,6 +47,11 @@ def test_update_rejects_bad_numbers_without_a_request():
     with pytest.raises(ToolError, match="not_a_plain_number"):
         asyncio.run(update(CompanyFields(name="Air Canada", assets="$2.1 billion")))
     assert not called
+
+
+def test_plain_number_strips_amount_whitespace_and_rejects_blank():
+    assert _plain_number(" 2,100,000,000 ")
+    assert not _plain_number("   ")
 
 
 def test_failed_replay_retries_and_keeps_the_root_record_id():

@@ -5,7 +5,7 @@ description: Use when the user gives information about a company (pasted web tex
 
 Tell the user that the text goes to Google Gemini on Vertex AI. Call `extract_company`.
 
-Show the card. Without a card, show each field, value, and quote. Wait for confirmation. Apply edits and cleared fields.
+Show the card. Its Confirm button submits the validated fields directly and reports only the job id to chat. Without a card, show each field, value, and quote, wait for chat confirmation, then call `update_company` once. Apply edits and cleared fields. Never do both paths.
 
 Call `update_company` only with confirmed values. For assets and revenue send the plain `number`, not the stated text. Call `get_update` once with `wait_seconds` 50 and follow its note. If the card polls, wait. Otherwise poll until finished.
 

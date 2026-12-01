@@ -16,6 +16,8 @@ Claude Desktop runs `docker run -i --rm --network trustmerge_default -e TM_API_U
 | `TM_API_KEY` | unset |
 | `TM_APP_URL` | `http://localhost:3000` |
 
+The HTTP transport is local-only. In the card, Confirm directly submits the validated fields to TrustMerge and tells chat only the job id. Without a card, Claude waits for a chat confirmation before calling `update_company`. Do not do both. A repeated request uses the same idempotency key; a conflicting reuse is safely refused by the API.
+
 Upload the skill by running `cd containers/mcp/skill && zip -r trustmerge-company-update.zip trustmerge-company-update`, then Customize → Skills → + → Create skill → Upload a skill. For the demo, paste the fixture, press Confirm (and Allow or Send if asked), wait for the card, then press Approve for CRM. With no CRM connected, Claude says so and stops.
 
 MS5 will add GKE, OAuth, and MCP SDK 2.x.

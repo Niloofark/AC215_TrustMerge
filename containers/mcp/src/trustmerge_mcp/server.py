@@ -64,7 +64,7 @@ def _tool_error(problem: ApiProblem | tuple[str, str]) -> NoReturn:
 
 
 def _plain_number(value: str) -> bool:
-    return bool(re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", value.replace(",", "")))
+    return bool(re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", value.strip().replace(",", "")))
 
 
 def _body(fields: CompanyFields, source_name: str) -> dict[str, object]:
