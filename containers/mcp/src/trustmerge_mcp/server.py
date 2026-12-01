@@ -5,6 +5,7 @@ import asyncio
 import hashlib
 import json
 import logging
+import os
 import re
 import sys
 import threading
@@ -97,8 +98,8 @@ def build_server(
         stateless_http=True,
         json_response=True,
         transport_security=TransportSecuritySettings(
-            allowed_hosts=["127.0.0.1:*", "localhost:*"],
-            allowed_origins=["http://127.0.0.1:*", "http://localhost:*"],
+            allowed_hosts=["127.0.0.1:*", "localhost:*", *settings.http_allowed_hosts],
+            allowed_origins=["http://127.0.0.1:*", "http://localhost:*", *settings.http_allowed_origins],
         ),
     )
     timestamps: deque[float] = deque()
@@ -317,7 +318,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--transport", choices=("stdio", "streamable-http"), default="stdio")
     parser.add_argument("--host", default="127.0.0.1")
-    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--port", type=int, default=os.getenv("PORT", "8765"))
     args = parser.parse_args()
     configure_logging()
     server = build_server(load_settings())

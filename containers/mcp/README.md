@@ -16,11 +16,11 @@ Claude Desktop runs `docker run -i --rm --network trustmerge_default -e TM_API_U
 | `TM_API_KEY` | unset |
 | `TM_APP_URL` | `http://localhost:3000` |
 
-The HTTP transport is local-only. In MS4, the tools answer in chat. Claude shows the fields and quotes, then waits for your confirmation before calling `update_company`. A repeated request uses the same idempotency key; a conflicting reuse is safely refused by the API.
+For local use, the HTTP transport binds to loopback by default. In MS4, the tools answer in chat. Claude shows the fields and quotes, then waits for your confirmation before calling `update_company`. A repeated request uses the same idempotency key; a conflicting reuse is safely refused by the API.
 
 Upload the skill by running `cd containers/mcp/skill && zip -r trustmerge-company-update.zip trustmerge-company-update`, then Customize → Skills → + → Create skill → Upload a skill. For the demo, paste the fixture, check the values and confirm in chat. Claude checks the job until the record is ready. After you review the record and conflicts, you can approve the CRM hand-off. With no CRM connected, Claude says so and stops.
 
-The company card stays in the repo for MS5. The card loads its script from unpkg and needs internet. MS5 will also add GKE, OAuth, and MCP SDK 2.x.
+The company card stays in the repo for MS5. The card loads its script from unpkg and needs internet. The planned MS5 work includes GKE, OAuth, and MCP SDK 2.x.
 
 Run the widget harness with `node --test containers/mcp/tests/widget_harness.test.mjs`. It uses Node's built-in test runner and no npm package.
 
@@ -37,3 +37,19 @@ docker compose stop
 ```
 
 The check sends the Air Canada fixture to Gemini. It starts one update if the company and revenue match and the result leaves out the planted text. It waits up to 15 minutes for the record. `docker compose stop` keeps the record for follow-up checks.
+
+## Private Cloud Run staging
+
+Use the course project's deploy credential, with `GOOGLE_APPLICATION_CREDENTIALS` pointing to its key file outside
+this repository. From the root, run `scripts/deploy.sh mcp`. It builds an x64 image and deploys
+`trustmerge-mcp-staging`. The service uses Cloud Run IAM, starts on demand, and has a one-instance limit.
+
+Use the `/mcp` URL printed by the script. An HTTP client needs Cloud Run Invoker access and a Google ID token
+for the service URL. Local Claude Desktop continues to use the stdio setup above. A remote Claude connector
+needs an authentication method that its client can use.
+
+Cloud Run starts the image in Streamable HTTP mode and sets `PORT`. The deploy script allows the service's
+printed hostname through `TM_MCP_ALLOWED_HOSTS`. For other HTTP deployments, this variable takes a
+comma-separated list of allowed hosts. Set `TM_MCP_ALLOWED_ORIGINS` for browser origins that need access.
+
+The staging MCP server can initialize and list its tools. The existing Cloud Run API lacks the extraction and background-job routes. A real MCP update needs an API with Gemini extraction, Redis, a worker, and shared job storage.
