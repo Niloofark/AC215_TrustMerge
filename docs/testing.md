@@ -150,6 +150,7 @@ Use draft PRs while you work. Mark the PR ready when you want the full pre-merge
 |---|---|
 | Ordinary PR update that changes the app or its pipeline | Affected component checks and `e2e-quick`, which runs five real HTTP checks and one real CSV upload, review and export in Chromium |
 | Ordinary PR update that changes only MCP | MCP Python, fake API stdio, and widget tests |
+| Ordinary PR update that changes only the Cloud Run Pulumi stack | Pulumi type checks and mock tests |
 | Ordinary PR update that changes only docs or screenshots | Tests for the workflow's file selection. Shared formats and unknown paths get all component checks and a quick system test |
 | Mark a draft PR ready for review | All x64 component checks, worker smoke, and the full system suite on GitHub's merge candidate |
 | Merge or push to `main` | All x64 component checks |
