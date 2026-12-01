@@ -143,7 +143,10 @@ It is off by default. Local runs keep the existing readable Google service-accou
 The API sends the pasted text to Google Vertex AI. The Compose API user is UID 1000, so a key file it cannot read
 keeps extraction unavailable. The worker never receives this key. `GET /api/capabilities` reports whether extraction
 is available. On Cloud Run, set `TM_EXTRACT_AUTH=adc` to use its service identity through Application Default
-Credentials instead of a key file. `GET /api/runs/{run_id}/entity?record_id=...` returns one entity and its candidates.
+Credentials instead of a key file. In ADC mode, `available: true` means extraction is enabled and configured to ask
+Google for runtime credentials. It does not test credentials or Vertex permissions. A missing identity or permission
+still makes the extraction request fail safely. `GET /api/runs/{run_id}/entity?record_id=...` returns one entity and
+its candidates.
 
 | Variable | Default | Meaning |
 |---|---|---|

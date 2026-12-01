@@ -6,7 +6,7 @@ import time
 import httpx
 import pytest
 
-from trustmerge_mcp.api_client import ApiClient, CloudRunIdentityToken
+from trustmerge_mcp.api_client import ApiClient, ApiProblem, CloudRunIdentityToken
 from trustmerge_mcp.settings import load_settings
 
 
@@ -38,6 +38,50 @@ def test_cloud_run_token_is_separate_from_api_key_and_reused():
     assert fetched == ["https://api.run.app"]
     assert all(request.headers["Authorization"] == f"Bearer {token._token}" for request in requests)
     assert all(request.headers["X-API-Key"] == "api-secret" for request in requests)
+
+
+def test_cloud_run_token_refreshes_at_five_minute_margin(monkeypatch):
+    now = 1_000_000
+    fetched = []
+    monkeypatch.setattr("trustmerge_mcp.api_client.time.time", lambda: now)
+
+    def fetch(audience):
+        fetched.append(audience)
+        return _jwt(now + 600 + len(fetched))
+
+    token = CloudRunIdentityToken("https://api.run.app", fetch)
+
+    async def exercise_margin():
+        nonlocal now
+        first = await token.get()
+        now += 300
+        assert await token.get() == first
+        now += 1
+        assert await token.get() != first
+
+    asyncio.run(exercise_margin())
+    assert fetched == ["https://api.run.app", "https://api.run.app"]
+
+
+def test_cloud_run_token_failure_logs_only_exception_class(caplog):
+    canary = "credential-canary"
+
+    class CredentialFailure(RuntimeError):
+        pass
+
+    def fail(_audience):
+        raise CredentialFailure(canary)
+
+    client = ApiClient(
+        "https://api.run.app",
+        None,
+        httpx.MockTransport(lambda _request: httpx.Response(200)),
+        CloudRunIdentityToken("https://api.run.app", fail),
+    )
+    with pytest.raises(ApiProblem, match="identity token could not be obtained"):
+        asyncio.run(client.request("GET", "/api/health"))
+    assert "error_type=CredentialFailure" in caplog.text
+    assert canary not in caplog.text
 
 
 @pytest.mark.parametrize(

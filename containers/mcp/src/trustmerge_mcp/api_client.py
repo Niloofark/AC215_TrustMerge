@@ -1,11 +1,14 @@
 import asyncio
 import base64
 import json
+import logging
 import time
 from collections.abc import Callable
 from typing import Any
 
 import httpx
+
+logger = logging.getLogger("trustmerge.mcp.api_client")
 
 API_CODES = {
     "extract_disabled",
@@ -31,7 +34,7 @@ class ApiProblem(Exception):
 
 
 class CloudRunIdentityToken:
-    """Fetch and briefly reuse a Google-signed ID token for one Cloud Run audience."""
+    """Fetch and reuse an ID token within FastMCP's single server event-loop lifetime."""
 
     def __init__(self, audience: str, fetch: Callable[[str], str] | None = None) -> None:
         self.audience = audience
@@ -48,6 +51,7 @@ class CloudRunIdentityToken:
                 return self._token
             token = await asyncio.to_thread(self._fetch, self.audience)
             self._token = token
+            # A token already inside the five-minute margin is refreshed on the next request too.
             self._refresh_at = _token_expiry(token) - 300
             return token
 
@@ -93,7 +97,8 @@ class ApiClient:
         if self.identity_token:
             try:
                 headers["Authorization"] = f"Bearer {await self.identity_token.get()}"
-            except Exception:
+            except Exception as exc:
+                logger.warning("cloud_run_identity_token outcome=failed error_type=%s", type(exc).__name__)
                 raise ApiProblem(
                     "api_unreachable", "The TrustMerge API identity token could not be obtained."
                 ) from None
