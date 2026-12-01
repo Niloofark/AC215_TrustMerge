@@ -49,6 +49,24 @@ def test_update_rejects_bad_numbers_without_a_request():
     assert not called
 
 
+def test_failed_replay_retries_and_keeps_the_root_record_id():
+    calls = []
+
+    def handler(request):
+        calls.append(request.url.path)
+        if request.url.path == "/api/jobs/single":
+            return httpx.Response(
+                200, json={"job_id": "0123456789abcdef", "state": "failed", "stage": "done"}
+            )
+        return httpx.Response(201, json={"job_id": "fedcba9876543210", "state": "queued", "stage": "queued"})
+
+    update = _update(build_server(Settings(), httpx.MockTransport(handler)))
+    result = asyncio.run(update(CompanyFields(name="Air Canada")))
+    assert calls == ["/api/jobs/single", "/api/jobs/0123456789abcdef/retry"]
+    assert result.retry_of == "0123456789abcdef"
+    assert result.record_id == "web_text:entry-01234567"
+
+
 def test_rate_limit_is_atomic_for_four_concurrent_updates():
     calls, release, answers = [], threading.Event(), []
 
