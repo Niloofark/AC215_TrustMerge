@@ -39,3 +39,5 @@ Use the team Pulumi state backend. The apply identity needs Project IAM, service
 4. Connect to the exported `mcpUrl` with a Google ID token for the MCP service origin. Run `extract_company` on the Air Canada fixture. Confirm `update_company` and poll with `get_update` until it returns the fused record.
 
 The MCP service can invoke the private API with its own Google identity. The API uses its own service account for Gemini. Only the API and worker can read the Redis connection secrets. Set `reviewAppUrl` when a review app can read from this same backend.
+
+The seed loads the benchmark for Splink matching and tuned fusion. The worker reports which methods are available through `/api/capabilities`. Jev stays off and calibrated fusion requires its model on the share.

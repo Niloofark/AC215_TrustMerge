@@ -64,6 +64,8 @@ async function main() {
     assert.deepEqual(redis.valueSource.secretKeyRef, { secret: foundation.redisUrlSecretName, version: "2" });
     const audience = mcp.template.containers[0].envs.find((env) => env.name === "TM_API_CLOUD_RUN_AUDIENCE");
     assert.equal(audience.value, "https://jobs-api.run.app");
+    const allowedHost = mcp.template.containers[0].envs.find((env) => env.name === "TM_MCP_ALLOWED_HOSTS");
+    assert.equal(new URL(outputs.mcpUrl).host, allowedHost.value);
     assert.deepEqual(registered.get("api-invokers").inputs.members, [
         "serviceAccount:tm-production-mcp@trustmerge.iam.gserviceaccount.com",
     ]);

@@ -5,6 +5,9 @@ const config = new pulumi.Config();
 const project = "trustmerge";
 const region = "us-central1";
 const registry = `${region}-docker.pkg.dev/${project}/trustmerge`;
+const mcpName = "trustmerge-mcp";
+// The course project's numeric ID is part of its deterministic Cloud Run hostname.
+const mcpHost = `${mcpName}-587577989771.${region}.run.app`;
 const foundation = new pulumi.StackReference(config.require("foundationStack"));
 const output = (name: string) => foundation.requireOutput(name).apply((value) => {
     if (typeof value !== "string" || !value) throw new Error(`Missing foundation output ${name}`);
@@ -154,9 +157,6 @@ if (enableRuntime) {
         project, location: region, name: api.name, role: "roles/run.invoker",
         members: [pulumi.interpolate`serviceAccount:${mcpAccount.email}`],
     });
-    const mcpName = "trustmerge-mcp";
-    // Cloud Run keeps the deterministic service hostname stable across revisions.
-    const host = `${mcpName}-587577989771.${region}.run.app`;
     mcp = new gcp.cloudrunv2.Service("mcp", {
         name: mcpName, project, location: region, deletionProtection: true,
         invokerIamDisabled: false,
@@ -171,7 +171,7 @@ if (enableRuntime) {
                     { name: "TM_API_URL", value: api.uri },
                     { name: "TM_API_CLOUD_RUN_AUDIENCE", value: api.uri },
                     { name: "TM_APP_URL", value: config.get("reviewAppUrl") ?? "" },
-                    { name: "TM_MCP_ALLOWED_HOSTS", value: host },
+                    { name: "TM_MCP_ALLOWED_HOSTS", value: mcpHost },
                 ],
             }],
         },
@@ -184,4 +184,4 @@ if (enableRuntime) {
 
 export const seedJob = seed.name;
 export const apiUrl = api?.uri;
-export const mcpUrl = mcp ? `https://trustmerge-mcp-587577989771.${region}.run.app/mcp` : undefined;
+export const mcpUrl = mcp ? `https://${mcpHost}/mcp` : undefined;

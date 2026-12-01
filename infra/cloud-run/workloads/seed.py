@@ -58,6 +58,7 @@ def seed(source: Path, shared: Path, image: str) -> None:
         marker.chmod(0o644)
         marker.replace(shared / SEED_MARKER)
 
+
 if __name__ == "__main__":
     seed(Path("/seed"), Path("/data"), os.environ["TM_SEED_IMAGE"])
     print("Benchmark files and shared job folders are ready.")
