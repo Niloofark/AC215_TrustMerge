@@ -1,7 +1,7 @@
 import json
 
 from trustmerge_api.extract.numbers import plain_number
-from trustmerge_api.extract.service import ModelReply, read_company
+from trustmerge_api.extract.service import Limiter, ModelReply, read_company
 
 TEXT = "Air Canada is Canada's largest airline. Revenue was US$16.1 billion. Michael Rousseau is president."
 
@@ -48,3 +48,13 @@ def test_plain_number_only_accepts_stated_usd_amounts():
     assert plain_number("1,234,567") == "1234567"
     assert plain_number("€3 billion") is None
     assert plain_number("about $2 billion") is None
+
+
+def test_limiter_window_expires_with_fake_clock():
+    now = [0.0]
+    limiter = Limiter(1, clock=lambda: now[0])
+    assert limiter.acquire() is None
+    limiter.slots.release()
+    assert limiter.acquire() == 60
+    now[0] = 61.0
+    assert limiter.acquire() is None
