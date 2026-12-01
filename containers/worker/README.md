@@ -134,7 +134,7 @@ The API reads the same names for the settings it shares ([API settings](../api/R
 | `TM_INGESTION_CMD`, `TM_MATCHING_CMD`, `TM_FUSION_CMD`, `TM_JEV_MATCH_CMD` | the commands in the table above | The stage commands, as one line each |
 | `TM_TEST_HOOKS` | off | `1` turns on the test hooks below. Only the system tests set it |
 | `TM_TEST_SLOW_SOURCE`, `TM_TEST_DELAY_S`, `TM_TEST_FAIL_ONCE_SOURCE` | unset | With hooks on: a source with this name makes every chunk wait first, or fails fusion on the job's first run only |
-| `TM_TEST_RECOVERY_TTL_S` | unset | With hooks on, the lease expires after this many seconds (minimum 6). Lease renewal and recovery scans run every third of that time. |
+| `TM_TEST_RECOVERY_TTL_S` | unset | With hooks on, step leases and publish recovery locks expire after this many seconds. Renewals and recovery scans run every third of that time. The minimum of 6 keeps the interval at 2 seconds or more. |
 
 At start the worker writes what it can do (`jev`, `jev_matching`, `calibrated`, `chunk_rows`, its version) to the Redis
 key `tm:capabilities`, and `GET /api/capabilities` passes it on. Two entries are about Jev:

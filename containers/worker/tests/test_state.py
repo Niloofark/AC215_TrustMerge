@@ -195,6 +195,17 @@ class TestLease:
             assert 0 < world.redis.ttl("tm:job:j1:lease:prepare") <= state.LEASE_TTL_S
         assert world.redis.exists("tm:job:j1:lease:prepare") == 0
 
+    def test_the_test_timing_sets_a_short_redis_lease(self, world, monkeypatch):
+        monkeypatch.setenv("TM_TEST_HOOKS", "1")
+        monkeypatch.setenv("TM_TEST_RECOVERY_TTL_S", "9")
+        waits = []
+        with state.Ctx(load_settings()) as ctx:
+            lease = state.Lease(ctx, "j1", "prepare")
+            monkeypatch.setattr(lease._stop, "wait", lambda seconds: waits.append(seconds) or True)
+            with lease:
+                assert 0 < world.redis.ttl(state.lease_key("j1", "prepare")) <= 9
+        assert waits == [3]
+
     def test_it_is_released_when_the_step_raises(self, world, ctx):
         with pytest.raises(ValueError), state.Lease(ctx, "j1", "reduce"):
             raise ValueError("boom")
