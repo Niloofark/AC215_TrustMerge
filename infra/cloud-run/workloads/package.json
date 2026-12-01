@@ -1,0 +1,15 @@
+{
+  "name": "trustmerge-cloud-run-workloads",
+  "private": true,
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "tsc --outDir node_modules/.cloud-run-test && node test.cjs"
+  },
+  "dependencies": {
+    "@pulumi/gcp": "10.5.0",
+    "@pulumi/pulumi": "3.277.0"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}

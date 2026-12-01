@@ -1,0 +1,3 @@
+name: trustmerge-cloud-run-workloads
+runtime: nodejs
+description: Private TrustMerge API, worker, and MCP workloads on Google Cloud Run.
