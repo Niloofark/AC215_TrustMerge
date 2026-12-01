@@ -1,0 +1,23 @@
+import { describe, expect, it } from "vitest";
+import { entryFromExtract, evidenceFor } from "./extract";
+
+const response = {
+  suggested_id: "web-0123456789",
+  fields: [
+    { field: "name" as const, value: "Acme", quote: "Acme was founded in 2001.", start: 0, end: 4, number: null },
+    { field: "assets" as const, value: "$1.2 billion", number: "1200000000", quote: "Acme has $1.2 billion in assets.", start: 0, end: 36 },
+  ],
+  dropped: [{ field: "country" as const, reason: "empty" as const }],
+  model: "test-model",
+  text_chars: 36,
+};
+
+describe("extract helpers", () => {
+  it("fills the existing entry fields, using plain numbers where the server provides one", () => {
+    expect(entryFromExtract(response)).toMatchObject({ id: "web-0123456789", name: "Acme", assets: "1200000000" });
+  });
+
+  it("keeps the quoted source value separate from editable fields", () => {
+    expect(evidenceFor(response).assets).toEqual({ value: "$1.2 billion", number: "1200000000", quote: "Acme has $1.2 billion in assets." });
+  });
+});

@@ -38,7 +38,7 @@ h1 { font-size: 15px; }
 h2 { font-size: 17px; line-height: 1.3; }
 h3 { font-size: 14px; }
 a { color: var(--pen-ink); }
-button, input, select { font: inherit; }
+button, input, select, textarea { font: inherit; }
 button, a, input, select, summary { -webkit-tap-highlight-color: transparent; }
 :focus-visible { outline: 2px solid var(--pen); outline-offset: 2px; }
 .visually-hidden {
@@ -136,7 +136,7 @@ kbd {
 /* Controls and feedback. */
 .field { position: relative; display: grid; gap: 4px; min-width: 0; font-size: 13px; color: var(--ink-2); }
 .inline-field { display: flex; align-items: center; gap: 8px; }
-input, select {
+input, select, textarea {
   min-height: 32px;
   min-width: 0;
   width: 100%;
@@ -147,8 +147,8 @@ input, select {
   background: var(--surface);
   font-size: 12.5px;
 }
-input:hover, select:hover { border-color: var(--rule-strong); }
-input:disabled, select:disabled { opacity: .5; }
+input:hover, select:hover, textarea:hover { border-color: var(--rule-strong); }
+input:disabled, select:disabled, textarea:disabled { opacity: .5; }
 .button {
   display: inline-flex;
   align-items: center;
@@ -375,6 +375,9 @@ input:disabled, select:disabled { opacity: .5; }
 .job-form-body { display: grid; gap: 14px; max-width: 920px; }
 .file-picker { display: grid; gap: 8px; max-width: 520px; }
 .entry-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 10px 16px; }
+.paste-text-job, .paste-text-result { display: grid; gap: 12px; max-width: 760px; }
+.paste-text-job textarea { width: 100%; min-height: 180px; padding: 8px; resize: vertical; }
+.extract-evidence { color: var(--ink-3); font-size: 12px; overflow-wrap: anywhere; }
 .field > input[type="file"] { padding: 4px 8px; }
 .method-picker { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 12px 20px; }
 .method-picker .jev-notice { grid-column: 1 / -1; }
