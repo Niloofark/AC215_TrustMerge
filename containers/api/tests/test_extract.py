@@ -118,6 +118,8 @@ def test_plain_number_only_accepts_stated_usd_amounts():
         (
             "In 2019, Air Canada bought a stake for €500 million.\n"
             "In May the company won a contract in EUR.\n"
+            "* In 2019, sales hit €5m.\n"
+            "\u2022 In EUR terms, sales grew.\n"
             + "Report section line.\n" * 200
             + "Revenue was US$16.1 billion.",
             "US$16.1 billion",
@@ -168,9 +170,13 @@ def test_money_number_needs_supported_usd_or_unmarked_amount(text, quote, value,
         "(a) In millions",
         "€ in millions",
         "C$ in millions",
+        "(m)",
+        "(k)",
+        "(bn)",
+        "(mn)",
     ],
 )
-def test_distinct_report_heading_can_mark_an_amount_farther_down(heading):
+def test_distant_report_heading_clears_number(heading):
     text = heading + "\n" + "Report section line.\n" * 200 + "Revenue: 5,000"
     result = read_company(text, reply([{"field": "revenue", "value": "5,000", "quote": "Revenue: 5,000"}]))
     assert result.fields[0].number is None

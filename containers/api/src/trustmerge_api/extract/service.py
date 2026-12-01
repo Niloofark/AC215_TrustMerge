@@ -113,9 +113,10 @@ _SCALE_NOTE = re.compile(
 )
 _REPORT_NOTE_START = re.compile(
     r"^(?:\([^()\r\n]+\)$|(?:all\s+)?(?:figures|amounts|values)\b|"
-    r"(?:[a-z]{0,3}\$|USD|dollars?|[^\w\s])\s+in\b)",
+    r"(?:[a-z]{0,3}\$|USD|dollars?)\s+in\b)",
     re.IGNORECASE,
 )
+_SYMBOL_NOTE_TAIL = re.compile(r"^\s+in\b", re.IGNORECASE)
 _NOTE_MARKER = re.compile(r"^\(?[0-9a-z]{1,2}\)\s*", re.IGNORECASE)
 
 
@@ -206,12 +207,21 @@ def _has_other_currency_symbol(text: str) -> bool:
 
 
 def _is_report_note(line: str) -> bool:
-    note = _NOTE_MARKER.sub("", line.strip())
+    note = line.strip()
     if len(note) > QUOTE_MAX:
         return False
-    if _REPORT_NOTE_START.match(note):
-        return _has_amount_note(note) or _has_other_currency_symbol(note)
-    return bool(_FOREIGN_NOTE.match(note) or _SCALE_NOTE.match(note))
+    # A short parenthesis can be the scale itself, as in (m), or a footnote marker.
+    for candidate in {note, _NOTE_MARKER.sub("", note)}:
+        if _FOREIGN_NOTE.match(candidate) or _SCALE_NOTE.match(candidate):
+            return True
+        symbol_heading = (
+            candidate and category(candidate[0]) == "Sc" and _SYMBOL_NOTE_TAIL.match(candidate[1:])
+        )
+        if (_REPORT_NOTE_START.match(candidate) or symbol_heading) and (
+            _has_amount_note(candidate) or _has_other_currency_symbol(candidate)
+        ):
+            return True
+    return False
 
 
 def _money_number(value: str, text: str, start: int, end: int) -> str | None:
