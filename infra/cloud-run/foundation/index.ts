@@ -18,6 +18,7 @@ if (!/^us-central1-[a-f]$/.test(zone)) {
 
 const protect = { protect: true };
 const apis = [
+    "aiplatform",
     "compute",
     "file",
     "redis",
@@ -83,12 +84,12 @@ const redisCaBundle = pulumi.secret(redis.serverCaCerts.apply((certificates) =>
 const redisUrlVersion = new gcp.secretmanager.SecretVersion("trustmerge-production-redis-url", {
     secret: redisUrlSecret.id,
     secretData: redisUrl,
-    deletionPolicy: "DISABLE",
+    deletionPolicy: "ABANDON",
 });
 const redisCaVersion = new gcp.secretmanager.SecretVersion("trustmerge-production-redis-ca", {
     secret: redisCaSecret.id,
     secretData: redisCaBundle,
-    deletionPolicy: "DISABLE",
+    deletionPolicy: "ABANDON",
 });
 
 const fileShare = new gcp.filestore.Instance("trustmerge-production", {

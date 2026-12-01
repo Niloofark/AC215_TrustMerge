@@ -68,6 +68,7 @@ test("creates the production private foundation with safe outputs", async () => 
 
         const apiServices = resources.filter((resource) => resource.type === "gcp:projects/service:Service");
         assert.deepEqual(apiServices.map((resource) => resource.inputs.service).sort(), [
+            "aiplatform.googleapis.com",
             "compute.googleapis.com",
             "file.googleapis.com",
             "redis.googleapis.com",
