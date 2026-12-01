@@ -15,3 +15,5 @@ Claude Desktop runs `docker run -i --rm --network trustmerge_default -e TM_API_U
 Upload the skill by running `cd containers/mcp/skill && zip -r trustmerge-company-update.zip trustmerge-company-update`, then Customize → Skills → + → Create skill → Upload a skill. For the demo, paste the fixture, press Confirm (and Allow or Send if asked), wait for the card, then press Approve for CRM. With no CRM connected, Claude says so and stops.
 
 MS5 will add GKE, OAuth, and MCP SDK 2.x.
+
+Run the widget harness with `node --test containers/mcp/tests/widget_harness.test.mjs`. It uses Node's built-in test runner and no npm package.
