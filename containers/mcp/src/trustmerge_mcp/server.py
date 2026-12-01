@@ -21,7 +21,7 @@ from mcp.server.fastmcp.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
 from pydantic import Field
 
-from .api_client import ApiClient, ApiProblem
+from .api_client import ApiClient, ApiProblem, CloudRunIdentityToken
 from .models import (
     JOB_ID,
     SOURCE_NAME,
@@ -105,8 +105,15 @@ def build_server(
     timestamps: deque[float] = deque()
     lock = threading.Lock()
 
+    api_client = ApiClient(
+        settings.api_url,
+        settings.api_key,
+        transport,
+        CloudRunIdentityToken(settings.api_cloud_run_audience) if settings.api_cloud_run_audience else None,
+    )
+
     def client() -> ApiClient:
-        return ApiClient(settings.api_url, settings.api_key, transport)
+        return api_client
 
     @mcp.resource(
         CARD_URI,
@@ -216,7 +223,7 @@ def build_server(
             retry_of=retry_of,
             source_name=source_name,
             record_id=f"{source_name}:entry-{root[:8]}",
-            job_url=f"{settings.app_url}/jobs/{data['job_id']}",
+            job_url=f"{settings.app_url}/jobs/{data['job_id']}" if settings.app_url else None,
         )
 
     @mcp.tool(
@@ -304,7 +311,7 @@ def build_server(
                 error=error,
                 run_id=job.get("run_id"),
                 record=record,
-                job_url=f"{settings.app_url}/jobs/{job_id}",
+                job_url=f"{settings.app_url}/jobs/{job_id}" if settings.app_url else None,
                 card_polls=card_polls,
                 note=note,
             )
