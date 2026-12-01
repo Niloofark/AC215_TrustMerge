@@ -29,18 +29,18 @@ The first call can take 10 to 15 s while Cloud Run starts instances (both servic
 
 The [Milestone 4 page](https://harvard-iacs.github.io/2026-AC215/milestone4/) asks for the application (frontend and API) in containers, a design document, CI, tests with a coverage report, test documentation, and a team presentation. It is due on 1 December at 22:00 ET: the `milestone4` branch, and its full commit hash on Canvas. Each requirement, its status, and where to find it.
 
-**In progress** means another MS4 part is building it now (the real job steps, parts B and AD, and Jev). Those pieces are described as planned. The job queue, the worker process, the job contract and the stub job routes are done (part F). The release step updates this table before we submit, and anything that did not land is named as cut under [Limitations](#limitations-of-milestone-4).
+**In progress** means another MS4 part is still building it (Jev). The job flow is done: the job queue, the worker with chunked uploads, the job routes and screens, and the matching `merge` step, proved end to end in Compose by `scripts/check.sh e2e`. The release step updates this table before we submit, and anything that did not land is named as cut under [Limitations](#limitations-of-milestone-4).
 
 | Requirement | Status | Where |
 |---|---|---|
-| Design document: UI mockups and user flows, solution architecture, technical architecture, data flow diagram, sequence diagram, API contract summary, code organization | Done. The job queue parts of it are marked in progress | [docs/design.md](docs/design.md) |
-| Frontend and API containerized with the MS2 and MS3 services, started with one command, no manual setup | Done: `scripts/app.sh up` builds and starts the API, the review app, the job queue (Redis) and one worker. The worker takes jobs but only marks them `not_implemented` until the real job steps land (in progress) | [Run the app](#run-the-app), [Run the application](#run-the-application) |
+| Design document: UI mockups and user flows, solution architecture, technical architecture, data flow diagram, sequence diagram, API contract summary, code organization | Done. Only the Jev parts are marked in progress | [docs/design.md](docs/design.md) |
+| Frontend and API containerized with the MS2 and MS3 services, started with one command, no manual setup | Done: `scripts/app.sh up` builds and starts the API, the review app, the job queue (Redis) and one worker; `scripts/app.sh workers N` runs more | [Run the app](#run-the-app), [Run the application](#run-the-application) |
 | Documented local URLs | Done: the app at <http://localhost:3000>, the API's docs at <http://localhost:9000/docs> | [Run the app](#run-the-app) |
-| A screenshot or demo of the frontend calling the API | Done for the review flow: the Sources, Review and Export screens with a real API. Screenshots of the new job screens are added by part J | [Screenshots](#ms4-screenshots), [Application screenshots](#application-screenshots) |
-| Loading, error and empty states in the frontend | Done on the existing pages: "Loading the review queue…", "Could not load … Check that the API is running", "Nothing is waiting for review", "No values match these filters", "No runs available". The job pages get the same three states (in progress) | `containers/frontend/src/pages/`, `containers/frontend/src/components/LoadError.tsx` |
-| CI that builds, lints and tests on every push and pull request | Done: PR #44 is merged (`9e76444`). Every pull request, every push to `main` or `milestone4`, and every manual run is linted, built and tested. The worker has its own job, and the system test job also runs the worker image's three-stage smoke run | [CI](#ci), [`tests.yml`](.github/workflows/tests.yml) |
-| Unit, integration and system tests, with their results reported | Done in PR #44 (5 API system tests over HTTP and 3 Playwright tests, on top of the MS3 unit and integration tests). The worker has its own 104 tests and a check that runs all three stage tools in its image (done). Tests of the whole job flow are in progress | [Tests](#tests), [docs/testing.md](docs/testing.md) |
-| Coverage of at least 50% for the API and backend code, in CI | Done in PR #44, and the worker's in PR #47: every Python part fails below 50% (measured 62% to 99.7%; the worker 99.7%) | [docs/testing.md](docs/testing.md#what-each-parts-tests-cover) |
+| A screenshot or demo of the frontend calling the API | Done: the Sources, Review and Export screens with a real API, and the new job screens (New job, a running job, a failed job, the run a job made) | [Screenshots](#ms4-screenshots), [Application screenshots](#application-screenshots) |
+| Loading, error and empty states in the frontend | Done on the existing pages: "Loading the review queue…", "Could not load … Check that the API is running", "Nothing is waiting for review", "No values match these filters", "No runs available". The job pages have the same three states: "Loading the job…", "Could not load the job: …" and "This job does not exist", and a Recent jobs list says "No jobs yet" | `containers/frontend/src/pages/`, `containers/frontend/src/components/LoadError.tsx` |
+| CI that builds, lints and tests on every push and pull request | Done: PR #44 is merged (`9e76444`). PR updates run affected checks. Mark a draft PR ready to run the full suite before merging. For a PR opened as ready, switch it to draft and back. Pushes to `milestone4` and manual runs also run it | [CI](#ci), [`tests.yml`](.github/workflows/tests.yml) |
+| Unit, integration and system tests, with their results reported | Done: the MS3 unit and integration tests, 14 API system tests over HTTP and 8 Playwright tests (the job flow among them, on real jobs in Compose, with a Redis restart and a worker killed mid-job), and the worker's own 326 tests with a check that runs all three stage tools in its image | [Tests](#tests), [docs/testing.md](docs/testing.md) |
+| Coverage of at least 50% for the API and backend code, in CI | Done in PR #44, and the worker's in PR #47: every Python part fails below 50% (measured 62% to 98%; the worker 97%) | [docs/testing.md](docs/testing.md#what-each-parts-tests-cover) |
 | Test documentation: the tools, and how to run the tests by hand | Done | [docs/testing.md](docs/testing.md) |
 | README with the components, setup and usage | This section and the sections below it | |
 | Presentation, with every member able to explain every part | Outline written: seven slides, a presenter for each, and a table of likely questions | [docs/ms4-presentation.md](docs/ms4-presentation.md) |
@@ -65,26 +65,41 @@ scripts/app.sh down       # stop
 | The public MS3 deployment of the same app | <https://trustmerge-app-587577989771.us-central1.run.app> ([Try it](#try-it)) |
 
 - **First build.** The first `scripts/app.sh up` builds three images (the API, the review app and the worker), which [docs/testing.md](docs/testing.md#the-system-test) puts at a few minutes. The worker image holds three Python environments, one each for ingestion, matching and fusion: it is 2.39 GB, and a cold build with no cache took 226 s on a 6-CPU machine ([worker README](containers/worker/README.md#the-image-size-and-build-time)). The time measured on the final `main` is recorded by the clean-clone test in the release step.
-- **Docker memory.** Reviewing and exporting need little. Matching peaks at about 8 GiB of memory, so give Docker Desktop **12 GB or more** to run the pipeline (`scripts/pipeline.sh run`) or, when the real job steps land, jobs started from the app. Without enough memory, matching is killed and the job fails; review and export still work.
+- **Docker memory.** Reviewing and exporting need little. Matching peaks at about 8 GiB of memory, so give Docker Desktop **12 GB or more** to run the pipeline (`scripts/pipeline.sh run`) or jobs started from the app. Without enough memory, matching is killed and the job fails; review and export still work.
 - **Ports.** The app listens on 127.0.0.1 only, on ports 3000 and 9000 by default. To run a second copy next to the first, give it its own project name and ports, e.g. `COMPOSE_PROJECT_NAME=tm-two TM_API_PORT=9101 TM_WEB_PORT=3101 scripts/app.sh up` (0 picks a free port). The image names are the same in every project, so a build in another worktree retags them ([worker README](containers/worker/README.md#run-it)). Redis has no host port.
 
-### Start a run from the app (in progress)
+### Start a run from the app
 
-MS4 phases B and AD. Today the Sources page previews an uploaded CSV and suggests its column mapping, but starts nothing. The queue, the worker process and the job routes exist, but the job routes answer 501 `not_implemented` (503 `jobs_disabled` when jobs are off) and the worker marks every job it takes as failed with the same code. The job flow adds a queue so the app can run ingestion, matching and fusion on an upload, or on one typed-in company, and open the new run for review. Its design is in [docs/design.md](docs/design.md) (the [job queue](docs/design.md#what-the-job-queue-adds), the [job sequence](docs/design.md#upload-a-csv-follow-the-job-review-the-run-in-progress) and the [job endpoints](docs/design.md#job-endpoints-in-progress)). In short:
+Done (MS4 phases B and AD, proved end to end by `scripts/check.sh e2e`). The Sources page can add a CSV file or one typed-in company to the three benchmark sources, run ingestion, matching and fusion on it in the background, and open the result as a new run in the Review and Export screens.
 
-- A **Redis** container keeps the job records and the queues. A **worker** container takes jobs from it with RQ (Redis Queue) and runs the three stages as separate commands.
-- An upload of up to 25 MB, 20,000 rows and 50 columns is split into chunks of 2,000 rows. Each chunk is matched as its own job. A final step merges the matches and runs fusion once. The finished run lands in `data/app_runs/`, which the API reads next to `data/runs/`.
-- The API setting `TM_JOBS_ENABLED` is off by default. Only the local Compose app turns it on, so the deployed Cloud Run API keeps jobs off.
+1. Run `scripts/app.sh up` and open <http://localhost:3000>.
+2. On Sources, choose a CSV under **Preview another source (CSV)** and press **Run the pipeline with this file**, or press **One company**.
+3. Check the ID column and the column mapping (the preview suggests one), name the new source, and press **Start the job**. Matching and fusion use Splink and the tuned rules by default; the other methods are listed there too, each saying why it is off when it is.
+4. The job page follows the job: queued, preparing the data, matching ("1 of 3 chunks matched"), merging, fusing, publishing, done. The job's ID is in the page address, so a reload finds it again. **Recent jobs** on Sources lists the latest jobs.
+5. When it says **The run is ready**, press **Open the run**. If the job failed, the page says which stage failed and why, in plain words, and **Retry** makes a new job from the same file.
+
+The design is in [docs/design.md](docs/design.md) (the [job queue](docs/design.md#what-the-job-queue-adds), the [job sequence](docs/design.md#upload-a-csv-follow-the-job-review-the-run) and the [job endpoints](docs/design.md#job-endpoints)). In short:
+
+- A **Redis** container keeps the job records and the queues. A **worker** container takes jobs from it with RQ (Redis Queue) and runs the three stages as separate commands ([worker README](containers/worker/README.md)).
+- An upload of up to 25 MB, 20,000 rows and 50 columns is split into chunks of 2,000 rows (`TM_CHUNK_ROWS`, from 200 to 20,000). Each chunk is matched as its own job, so several workers can share one upload. A `merge` step in matching then combines the chunks' matches with matching's own one-to-one and one-record-per-source rules, and fusion runs once. Without it, two chunks could each link one of their records to the same benchmark record. The result does not depend on the order the chunks finish in. Each chunk trains its own Splink model for its upload pairs, so scores from different chunks come from different models: that is the one known difference from a one-chunk run.
+- The finished run is moved into `data/app_runs/` in one step, so the API never sees a half-written run. The API reads `data/app_runs/` next to `data/runs/`.
+- The API setting `TM_JOBS_ENABLED` is off by default. Only the local Compose app turns it on, so the deployed Cloud Run API keeps jobs off, and its Sources page shows one line that says so and no button.
 - A new run is named `upload-<date>-<time>-<first 8 characters of the job ID>`, so the app labels it like the runs from the Vertex AI upload pipeline.
+- No gold labels reach a job: matching gets an empty labels folder and fusion runs with `--split none`. The worker has no Google credentials, so a mapping that lacks a column fails the job instead of calling Gemini.
+- Jobs survive restarts. Redis keeps its data in an append-only file, and a worker that dies mid-job is found by the other workers: the job fails with `worker_lost` within about two minutes, and **Retry** works. The restart test in `scripts/check.sh e2e` runs this.
 
-**Scale the workers** (`scripts/app.sh up` starts one worker by default; the commands below work today, and the jobs the workers take are stubs until part B):
+**Scale the workers** (`scripts/app.sh up` starts one worker by default):
 
 ```bash
 scripts/app.sh workers 2                                       # two workers
 docker compose up -d --no-deps --scale worker=2 worker         # the same, without the script
 ```
 
-Each worker's matching peaks at about 8 GiB, so run N workers only when Docker has at least N × 8 GiB + 2 GiB. On a 16 GB laptop that is one worker. Matching also uses every CPU for part of its work, so N workers are less than N times faster. The measured speed-up goes in `docs/evidence/ms4-throughput/` when the throughput demo has run.
+Each worker's matching peaks at about 8 GiB on the full benchmark, so run N workers only when Docker has at least N × 8 GiB + 2 GiB. On a 16 GB laptop that is one worker. Matching also uses every CPU for part of its work, so N workers are less than N times faster.
+
+**Job times.** On the small benchmark copy that the system tests use (`containers/worker/tests/fixtures/baseline_small`, 1,200 Forbes rows) with one worker, a 30-row upload took about 20 s (preparing 8 s, matching 6 s, merging, fusing and publishing 4 s, from the worker's log) and a 450-row upload, in 3 chunks of 200 rows, took 38 s (from the job's own timestamps; it was the first job in a new stack, so it also trained the benchmark pairs' models). Both were measured on 2026-11-30 on a 6-CPU machine. On the full 10,069-row DBpedia upload, one worker processed six 2,000-row chunks in 4.3 minutes (2,324 rows/min) and used 8,081 MiB at peak. One 20,000-row chunk took 34.5 minutes (292 rows/min) and reached the worker's 10 GiB memory cap (10,240 MiB); four direct API status polls returned 503, but the job succeeded. This is a chunk-size comparison, not a 1-vs-2-worker speed test: only 11 GB was available, below the plan's 20 GB limit for two workers. See the [throughput results](docs/evidence/ms4-throughput/README.md) and the [chunk-size limitation](#limitations-of-milestone-4).
+
+**Without the app.** `docker compose exec worker tm-worker submit-local <csv> <mapping csv>` starts a job from the command line; see the [worker README](containers/worker/README.md#tm-worker-submit-local).
 
 ### Tests
 
@@ -94,30 +109,43 @@ scripts/check.sh api frontend    # only these parts
 scripts/check.sh e2e             # system tests: start the app, call the API over HTTP, drive it in Chromium
 ```
 
-There are 601 pytest tests and 165 Vitest tests from MS3 and earlier, plus 5 API system tests (pytest over HTTP, the course tutorial's pattern) and 3 browser tests (Playwright). Every Python part fails under 50% line coverage. The tools, what each part's tests cover, the coverage per part and a manual click-through script are in [docs/testing.md](docs/testing.md). Two more checks cover the job worker: `worker` (its 104 unit tests, with a real Redis) and `worker-image` (ingestion, matching and fusion run in the worker image). Details of what MS4 adds: [Test suite: MS3 and MS4](#test-suite-ms3-and-ms4).
+There are 1,318 pytest tests (+17 skipped: 3 that need a full MaDI-Bench clone, and the 14 API system tests, which need a running app) and 280 Vitest tests, measured on 2026-11-30, plus the system tests of `scripts/check.sh e2e`: 14 API system tests (pytest over HTTP, the course tutorial's pattern) and 8 browser tests (Playwright). Every Python part fails under 50% line coverage. The tools, what each part's tests cover, the coverage per part and a manual click-through script are in [docs/testing.md](docs/testing.md). Two more checks cover the job worker: `worker` (its 326 unit tests, with a real Redis) and `worker-image` (ingestion, matching and fusion run in the worker image). Details of what MS4 adds: [Test suite: MS3 and MS4](#test-suite-ms3-and-ms4).
 
 ### CI
 
-The [Tests workflow](.github/workflows/tests.yml) runs `scripts/check.sh` for each part and the system test on every pull request, on every push to `main` or `milestone4`, and when someone starts it by hand (Actions, Run workflow). The repository is private, so its runs are at <https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/tests.yml> for team members. Each run's summary page shows the tests passed, failed and skipped, and the line coverage. The JUnit and coverage reports are uploaded as artifacts. The `milestone4` and manual triggers give the submitted commit a run of its own. [docs/testing.md](docs/testing.md#how-ci-reports-results) explains how to read the results.
+The [Tests workflow](.github/workflows/tests.yml) selects affected checks on PR updates. Mark a draft PR ready to run the full [Pre-merge workflow](.github/workflows/pre-merge.yml). Pushes to `main` run the component checks. Pushes to `milestone4` and manual runs also run the full system suite. The repository is private, so its runs are at <https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/tests.yml> for team members. Each run's summary page shows the tests passed, failed and skipped, and the line coverage. The JUnit and coverage reports are uploaded as artifacts. The `milestone4` and manual triggers give the submitted commit a run of its own. [docs/testing.md](docs/testing.md#how-ci-reports-results) explains how to read the results.
 
 ### MS4 screenshots
 
-The existing screenshots of the review flow are still accurate: the UI changed by two lint fixes only (PR #44). They are in [Application screenshots](#application-screenshots).
+The screenshots of the review flow are still accurate: the UI changed only by lint fixes and the job screens. They are in [Application screenshots](#application-screenshots). The screens below are new. They were captured from the running app in Compose, on the small benchmark copy the system tests use, with one worker and a chunk size of 200 rows (so that a 450-row upload runs as 3 chunks). The failed-job screenshot uses a test hook of the worker: the source name `fail_once` makes fusion fail once, which shows a failure without breaking the pipeline.
 
-The screenshots of the new job screens need a running job flow, so part J adds them after the job flow merges. They are **pending** here, and they will go in `docs/screenshots/` with an `ms4-` prefix:
+**The New job page**, with the columns mapped from the CSV preview, the source name and the methods (Jev and the calibrated model are off in this stack, and each says why):
 
-| Screenshot | Shows | Added by |
-|---|---|---|
-| `ms4-new-job.png` | The New job page, with the mapping filled in from a CSV preview | Part J (the job screens are in progress) |
-| `ms4-job-running.png` | The job page mid-run: "k of N chunks matched" | Part J |
-| `ms4-job-failed.png` | A failed job with a plain message and Retry | Part J |
-| `ms4-job-run-review.png` | The Review screen on a run made from an upload | Part J |
+![The New job page with the mapping filled in from a CSV preview](docs/screenshots/ms4-new-job.png)
+
+**A running job**, with matching one chunk done and one running:
+
+![The job page while the chunks are matched: 1 of 3 chunks matched, 1 running](docs/screenshots/ms4-job-running.png)
+
+**A failed job**, with the stage that failed, a plain message and **Retry**:
+
+![A failed job: the job failed while it was fusing the records, with a Retry button](docs/screenshots/ms4-job-failed.png)
+
+**The run the job made**, opened in the Review screen (10,640 values to review: the new source adds its records to the run, and the default threshold of the tuned rules accepts nothing automatically):
+
+![The Review screen on the run made from the 450-row upload](docs/screenshots/ms4-job-run-review.png)
+
+**Jobs off**, as on the deployed Cloud Run app: Sources says so in one line and shows no button to run the pipeline:
+
+![The Sources screen with jobs off: Running the pipeline from the app is off. Background jobs are turned off on this server.](docs/screenshots/ms4-sources-jobs-off.png)
 
 ### Limitations of Milestone 4
 
-- **The real job steps, chunked uploads and Jev are in progress.** The job queue, the worker process, the job contract and the stub job routes are done (part F). Today the app reviews and exports runs that the pipeline already wrote, and previews a CSV without running it. The final README names any piece that did not land.
-- **Upload limits (planned).** 25 MB, 20,000 rows and 50 columns per upload. Each chunk trains its own Splink model for its upload pairs, so scores from different chunks come from different models. The throughput demo will count how many links differ between a one-chunk and a six-chunk run of the same file.
-- **Memory.** Matching peaks at about 8 GiB per process, so a laptop runs one worker.
+- **Jev is in progress.** The job flow, the chunked uploads and the `merge` step are done. Jev is merged as code and tested with fixtures, but its end-to-end test against a fake service is not done, and live calls are off (see below). The final README names any piece that did not land.
+- **Upload limits.** 25 MB, 20,000 rows and 50 columns per upload; a job that uses Jev takes at most 2,000 rows. Each chunk trains its own Splink model for its upload pairs, so scores from different chunks come from different models.
+- **Chunk size can change matches.** In the full-benchmark comparison, both runs produced 24,085 records, but 2,978 records (12.36%) belonged to different clusters between six 2,000-row chunks and one 20,000-row chunk. Chunked and one-chunk outputs are not equivalent; the throughput result is not an accuracy result. The one-chunk run also reached the worker's 10 GiB memory cap, so it may have been slowed by memory pressure.
+- **Memory.** Matching peaks at about 8 GiB per process, so a laptop runs one worker. If Docker has too little memory, matching is killed and the job fails with a message that says so; **Retry** works once memory is freed.
+- **The system tests use a small copy of the benchmark.** A job on the full benchmark needs about 8 GiB per matching process (see [Start a run from the app](#start-a-run-from-the-app)), so `scripts/check.sh e2e` runs on `baseline_small` (1,200 Forbes rows). Its runs show that the pipeline works, not how accurate it is.
 - **No link corrections.** A reviewer can accept, edit or mark a value unresolved. Splitting or moving matched records is not part of MS4.
 - **The 5% promise is not met on the current clusters** (see [The 5% promise](#the-5-promise)): runs made with the current model send every value to review.
 - **Jev is off until it is approved.** Live calls need an approved key, data rule and budget, and the endpoint is an alpha service. Until then Jev is tested only against a fake service.
@@ -139,9 +167,10 @@ The screenshots of the new job screens need a running job flow, so part J adds t
 - Documents: the application [design document](docs/design.md) with the course's seven parts (mockups and user flows,
   solution and technical architecture, data flow, sequence diagrams, API contract, code organization), the decisions
   22 to 30 in the [decision log](docs/decisions.md), and the [presentation outline](docs/ms4-presentation.md).
-- In progress, MS4 phase B: a job queue (Redis and RQ) with a worker, so the app can run the pipeline on an uploaded CSV
-  or one typed-in company, in chunks that several workers can share ([Start a run from the app](#start-a-run-from-the-app-in-progress)).
-  A new `merge` step in matching combines the chunks' matches.
+- MS4 phase B (done): a job queue (Redis and RQ) with a worker, so the app can run the pipeline on an uploaded CSV
+  or one typed-in company, in chunks that several workers can share ([Start a run from the app](#start-a-run-from-the-app)).
+  A new `merge` step in matching combines the chunks' matches. System tests run real jobs in Compose, including a
+  3-chunk job, a Redis restart, and a worker that dies mid-job.
 - In progress, MS4 phase C: Jev as a matching method and a fusion method, run only in the worker. Live calls stay off
   until the team approves the key, the data and the budget.
 
@@ -300,7 +329,7 @@ flowchart LR
     api <-- "append, read" --> reviews
 ```
 
-`scripts/app.sh up` starts the web server and the API with Docker Compose (services `frontend` and `api`), plus the job queue and a worker (services `redis` and `worker`, which this diagram leaves out because no real job runs yet), and publishes the web server and the API only on 127.0.0.1, at ports 3000 and 9000 by default, because the API has no authentication ([Run the application](#run-the-application)). nginx serves the built React app and forwards its `/api/` calls to the API. The API never changes a run, by design rather than through a read-only mount (Compose mounts `data/` writable). It computes each value's confidence from source agreement, or takes a candidate `score` column when a run has one, and appends each reviewer decision to `data/reviews/<run_id>.jsonl`. Exports apply those decisions without rewriting the run; the decision-log download is the raw log, including superseded and stale decisions. The API also serves `p1_sample`, a 39-company sample run built into its image, so the app works from a clean clone. On Cloud Run the same image forwards `/api/` to the deployed API ([The review app](#the-review-app)). Uploading a CSV on the Sources screen only previews its columns and a suggested mapping; it does not start ingestion. The run-folder contract and the scoring rules are in the [API README](containers/api/README.md).
+`scripts/app.sh up` starts the web server and the API with Docker Compose (services `frontend` and `api`), plus the job queue and a worker (services `redis` and `worker`, which this diagram leaves out: the [design document](docs/design.md#4-data-flow-diagram) shows the job path), and publishes the web server and the API only on 127.0.0.1, at ports 3000 and 9000 by default, because the API has no authentication ([Run the application](#run-the-application)). nginx serves the built React app and forwards its `/api/` calls to the API. The API never changes a run, by design rather than through a read-only mount (Compose mounts `data/` writable). It computes each value's confidence from source agreement, or takes a candidate `score` column when a run has one, and appends each reviewer decision to `data/reviews/<run_id>.jsonl`. Exports apply those decisions without rewriting the run; the decision-log download is the raw log, including superseded and stale decisions. The API also serves `p1_sample`, a 39-company sample run built into its image, so the app works from a clean clone. On Cloud Run the same image forwards `/api/` to the deployed API ([The review app](#the-review-app)). Uploading a CSV on the Sources screen only previews its columns and a suggested mapping; it does not start ingestion. The run-folder contract and the scoring rules are in the [API README](containers/api/README.md).
 
 ## Application screenshots
 
@@ -1042,19 +1071,19 @@ Every Python part runs `uv lock --check`, Ruff lint and format checks, and pytes
 | `api` | Lock, Ruff, coverage; tests, including one that `containers/frontend/openapi.json` matches the API |
 | `frontend` | ESLint; unit tests; type check and production build; generated API types match `openapi.json`; `nginx -t` passes on the configuration the runtime image renders (the script builds that image under its own tag and removes it again) |
 | `compose` | `docker-compose.yml` parses with and without the batch profiles |
-| `e2e` | Not run by default. Starts its own Compose project (`<project>-e2e`, free host ports) with an empty review log, then the API's system tests over HTTP (`containers/api/tests/system`), then Playwright in Chromium: `/api/health` through the app, accepting a value on the `p1_sample` run, downloading the CSV with provenance; then removes that project and its volumes |
+| `e2e` | Not run by default. Starts its own Compose project (`<project>-e2e`, free host ports) with two workers, a 200-row chunk size and an empty review log, then the API's system tests over HTTP (`containers/api/tests/system`: the sample run, and real jobs: an idempotent request, a file over 25 MB, two jobs at once, a 3-chunk job), then Playwright in Chromium (the review flow on `p1_sample`; a CSV or one company turned into a run, reviewed and exported; a reload during a job; a failed job and Retry; a file over 25 MB), then checks the 3-chunk job's `merge.json` and runs the restart test (Redis restarted, workers killed mid-job); then removes that project and its volumes |
 
 Two more checks, `worker` and `worker-image`, cover the job worker. [docs/testing.md](docs/testing.md#checks-for-the-job-worker) says what they do.
 
-CI ([Tests workflow](.github/workflows/tests.yml)) runs every part, `e2e` included, on each pull request and push to
-`main`, adds the test counts and coverage to each run's summary page, and uploads the JUnit and coverage reports.
+CI ([Tests workflow](.github/workflows/tests.yml)) runs affected checks on PR updates. Marking a draft PR ready starts the full system suite before merge.
+Each run reports test counts and coverage and uploads its test reports.
 
 ### Test suite: MS3 and MS4
 
 | | What | Tests |
 |---|---|---|
-| **MS3** (existing) | Unit and integration tests in every part, run in CI on each PR: ingestion (normalization, schema mapping, versioning), matching (Splink training, borrowed and saved models, links and clusters), fusion (rules, confidence model, prediction service, output formats), evaluation (grading against the gold), ml-workflow (pipelines compile), API (every route on the sample run, Ruff, coverage), frontend (Vitest unit and component tests, type check, build). CI: `tests.yml` on every PR and push to `main`, `dev-shells.yml` on ARM when the container setup changes | 601 pytest (+3 that need a full MaDI-Bench clone), 165 Vitest |
-| **MS4** (added) | Ruff lint and format checks in all Python parts, not only the API; a 50% coverage floor in every Python part (measured 62–99.7%); ESLint for the frontend; system tests on the app as Compose runs it, with their own CI job: pytest over HTTP to the API (the Lecture 21 tutorial's pattern: health, runs, review queue, a decision, the export) and Playwright in the browser (health through `/api/`, accepting a value, downloading the CSV with provenance); test counts and coverage on each CI run's summary page, with the JUnit and coverage reports uploaded; test documentation in [docs/testing.md](docs/testing.md) | 5 API system tests (pytest), 3 Playwright system tests; 104 worker tests |
+| **MS3** (existing) | Unit and integration tests in every part: ingestion (normalization, schema mapping, versioning), matching (Splink training, borrowed and saved models, links and clusters), fusion (rules, confidence model, prediction service, output formats), evaluation (grading against the gold), ml-workflow (pipelines compile), API (every route on the sample run, Ruff, coverage), frontend (Vitest unit and component tests, type check, build). CI: `tests.yml` on every PR and push to `main` | 601 pytest (+3 that need a full MaDI-Bench clone), 165 Vitest |
+| **MS4** (added) | Ruff lint and format checks in all Python parts, not only the API; a 50% coverage floor in every Python part (measured 62–98%); ESLint for the frontend; system tests on the app as Compose runs it, with their own CI job: pytest over HTTP to the API (the Lecture 21 tutorial's pattern: health, runs, review queue, a decision, the export; and the job flow: idempotency, the size limit, two jobs at once, a 3-chunk job, a Redis restart, a worker lost mid-job and Retry) and Playwright in the browser (health through `/api/`, accepting a value, downloading the CSV with provenance; the job flow from a CSV and from one company, a reload during a job, a failed job and Retry, the size limit); test counts and coverage on each CI run's summary page, with the JUnit and coverage reports uploaded; test documentation in [docs/testing.md](docs/testing.md) | 14 API system tests (pytest; 10 in an ordinary run and 4 restart tests that `check.sh` runs in three phases), 8 Playwright system tests; 326 worker tests |
 
 Details per part, the coverage numbers and a manual test script are in [docs/testing.md](docs/testing.md).
 

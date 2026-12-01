@@ -2,20 +2,45 @@ name: Tests
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened]
   push:
     branches: [main, milestone4]
   workflow_dispatch:
+  workflow_call:
+    outputs:
+      system:
+        description: System suite selected for this run
+        value: ${{ jobs.select.outputs.system }}
 
 permissions:
   contents: read
 
-# One run per PR: a new push cancels the run it replaces. Runs on main are
-# never cancelled, so every merged commit gets a result.
+# PR checks and Pre-merge share a group so a new commit cancels checks of the old merge candidate.
+# A draft toggle starts only Pre-merge, when the PR becomes ready again. Main runs are never cancelled.
 concurrency:
   group: tests-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  select:
+    name: Select checks
+    runs-on: ubuntu-latest
+    outputs:
+      checks: ${{ steps.plan.outputs.checks }}
+      system: ${{ steps.plan.outputs.system }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify the checkout
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git log -1 --format='Tested %H (parents: %P)' >> "$GITHUB_STEP_SUMMARY"
+      - run: python3 -m unittest discover -s scripts -p 'test_ci_select.py'
+      - id: plan
+        run: python3 scripts/ci_select.py
+
   # Each job runs scripts/check.sh for one part: the same checks developers run,
   # inside the part's development container (containers/<part>/docker-shell.sh). docs/testing.md describes them.
   #   Python parts: uv.lock is current, Ruff lint and format checks, then pytest with coverage, which fails under
@@ -29,22 +54,15 @@ jobs:
   # Every job writes its test counts and coverage to the run's summary page and uploads its reports. The job names
   # stay as they were (Ingestion (pytest), ...), since branch protection may require checks by name.
   check:
+    needs: select
+    if: needs.select.outputs.checks != '[]'
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: ${{ matrix.timeout }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { part: ingestion, name: 'Ingestion (pytest)', timeout: 15, coverage: true }
-          - { part: matching, name: 'Matching (pytest)', timeout: 15, coverage: true }
-          - { part: fusion, name: 'Fusion (pytest)', timeout: 15, coverage: true }
-          - { part: evaluation, name: 'Evaluation (pytest)', timeout: 15, coverage: true }
-          - { part: ml-workflow, name: 'ML workflow (pytest)', timeout: 15, coverage: true }
-          - { part: api, name: 'API (pytest, ruff)', timeout: 10, coverage: true }
-          - { part: worker, name: 'Worker (pytest)', timeout: 15, coverage: true }
-          - { part: frontend, name: 'Frontend (vitest, build)', timeout: 10, coverage: false }
-          - { part: compose, name: 'Compose (config)', timeout: 5, coverage: false }
+        include: ${{ fromJSON(needs.select.outputs.checks) }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -84,6 +102,8 @@ jobs:
   # (the course tutorial's pattern), then Playwright's Chromium goes through the reviewer's main flow on the bundled
   # sample run. scripts/check.sh e2e removes its Compose project afterwards.
   e2e:
+    needs: select
+    if: needs.select.outputs.system != 'none'
     name: System test (Compose + Playwright)
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -93,25 +113,27 @@ jobs:
           persist-credentials: false
 
       # The worker image holds three Python environments, more than 14 GB of free runner disk can build at once.
-      # So free disk space, then build one image at a time and drop the cache in between, as dev-shells.yml does.
+      # So free disk space, then build one image at a time and drop the cache in between.
       - name: Free disk space
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
           docker system prune -af
           df -h
 
-      - name: Build the images the app runs
-        run: |
-          for service in api frontend worker; do
-            echo "::group::$service"
-            docker compose build "$service"
-            docker builder prune -af >/dev/null
-            echo "::endgroup::"
-          done
-          df -h
+      - uses: docker/setup-buildx-action@v3
+      - uses: ./.github/actions/build-runtime
+        with:
+          service: api
+      - uses: ./.github/actions/build-runtime
+        with:
+          service: frontend
+      - uses: ./.github/actions/build-runtime
+        with:
+          service: worker
 
       # The three stage tools in the worker image just built, then a smoke run on the small fixtures.
       - name: Worker image (stage tools and smoke run)
+        if: needs.select.outputs.system == 'full'
         env:
           TM_WORKER_IMAGE_NO_BUILD: '1'
         run: scripts/check.sh worker-image
@@ -119,13 +141,21 @@ jobs:
       - name: Check
         env:
           TM_E2E_NO_BUILD: '1'
-        run: scripts/check.sh e2e
+          SUITE: ${{ needs.select.outputs.system }}
+        run: |
+          if [[ "$SUITE" == quick ]]; then scripts/check.sh e2e-quick; else scripts/check.sh e2e; fi
 
       - name: Summary
         if: always()
         run: |
           python3 scripts/test_summary.py "System test: API over HTTP (pytest)" containers/api/system-report.xml >> "$GITHUB_STEP_SUMMARY"
           python3 scripts/test_summary.py "System test: review app in the browser (Playwright)" containers/frontend/test-results/e2e-report.xml >> "$GITHUB_STEP_SUMMARY"
+          for report in containers/api/test-results/system-restart*.xml; do
+            [ -f "$report" ] || continue
+            phase="${report##*system-restart}"
+            phase="${phase%.xml}"
+            python3 scripts/test_summary.py "System test: restart phase $phase" "$report" >> "$GITHUB_STEP_SUMMARY"
+          done
 
       - name: Upload test report
         if: always()
@@ -134,6 +164,7 @@ jobs:
           name: test-reports-e2e
           path: |
             containers/api/system-report.xml
+            containers/api/test-results/system-restart*.xml
             containers/frontend/test-results/e2e-report.xml
           if-no-files-found: ignore
           retention-days: 14
@@ -149,3 +180,29 @@ jobs:
             containers/frontend/test-results/
           if-no-files-found: ignore
           retention-days: 14
+
+  result:
+    name: Selected tests
+    needs: [select, check, e2e]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify the selected jobs
+        env:
+          SELECT: ${{ needs.select.result }}
+          CHECKS: ${{ needs.check.result }}
+          SYSTEM: ${{ needs.e2e.result }}
+          MATRIX: ${{ needs.select.outputs.checks }}
+          SUITE: ${{ needs.select.outputs.system }}
+        run: |
+          [[ "$SELECT" == success ]]
+          if [[ "$MATRIX" == '[]' ]]; then
+            [[ "$CHECKS" == skipped ]]
+          else
+            [[ "$CHECKS" == success ]]
+          fi
+          if [[ "$SUITE" == none ]]; then
+            [[ "$SYSTEM" == skipped ]]
+          else
+            [[ "$SYSTEM" == success ]]
+          fi
