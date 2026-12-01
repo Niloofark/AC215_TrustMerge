@@ -219,8 +219,9 @@ def build_server(
 
     @mcp.tool(
         description=(
-            "Get a TrustMerge update's status. Waits up to wait_seconds for it to finish. When it succeeds, "
-            "returns the fused record with each value, confidence, status, conflict flag and source value."
+            "Get a TrustMerge update's status. Waits up to wait_seconds for it to finish. When it succeeded, "
+            "returns the company's fused record: each value with its confidence, status, conflict flag "
+            "and every source's value."
         ),
         annotations={"readOnlyHint": True},
         meta=_ui_meta(),

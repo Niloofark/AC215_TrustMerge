@@ -1,6 +1,6 @@
 ---
 name: trustmerge-company-update
-description: Use when the user gives information about a company (pasted web text or notes) and wants it checked against TrustMerge's sources and then saved to a CRM. Extracts values with evidence, gets the user's confirmation, runs a TrustMerge update, shows the fused record with confidence and conflicts, and only then writes to CRM with the CRM's own tools.
+description: Use when the user gives information about a company (pasted web text or notes) and wants it checked against TrustMerge's sources and then saved to a CRM. Extracts values with evidence, gets the user's confirmation, runs a TrustMerge update, shows the fused record with confidence and conflicts, and only then writes to the CRM with the CRM's own tools.
 ---
 
 Tell the user that the text goes to Google Gemini on Vertex AI. Call `extract_company`.
