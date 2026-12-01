@@ -35,6 +35,20 @@ pulumi.runtime.setMocks({
         return { id: args.name, state: args.inputs };
     },
     call: (args) => args.inputs,
+}, "trustmerge-cloud-run-foundation", "test");
+
+test("rejects a project or location outside the production target", () => {
+    const valid = { "gcp:project": "trustmerge" };
+    const namespace = "trustmerge-cloud-run-foundation";
+    for (const [key, value, message] of [
+        ["gcp:project", "other-project", /must use the trustmerge project/],
+        [`${namespace}:region`, "us-east1", /must use us-central1/],
+        [`${namespace}:zone`, "us-east1-a", /Choose a us-central1 zone/],
+    ] as const) {
+        pulumi.runtime.setAllConfig({ ...valid, [key]: value });
+        assert.throws(() => require("../index.js"), message);
+    }
+    pulumi.runtime.setAllConfig(valid);
 });
 
 test("creates the production private foundation with safe outputs", async () => {

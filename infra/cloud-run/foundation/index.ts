@@ -102,7 +102,7 @@ const fileShare = new gcp.filestore.Instance("trustmerge-production", {
         name: "trustmerge",
         capacityGb: 100,
         nfsExportOptions: [{
-            ipRanges: ["10.76.0.0/24"],
+            ipRanges: [subnet.ipCidrRange],
             accessMode: "READ_WRITE",
             squashMode: "NO_ROOT_SQUASH",
         }],
