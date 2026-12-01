@@ -4,7 +4,7 @@ import json
 import os
 import subprocess
 from pathlib import Path, PurePosixPath
-from typing import TypedDict
+from typing import Literal, TypedDict
 
 # Part, Actions check name, timeout in minutes. Keep the existing check names.
 CHECKS = {
@@ -24,18 +24,8 @@ if (Path(__file__).resolve().parents[1] / "containers" / "mcp").is_dir():
 
 CONTAINERS = CHECKS.keys() - {"compose"}
 STAGES = {"ingestion", "matching", "fusion"}
-SETUP = {
-    "Dockerfile",
-    "docker-shell.sh",
-    "docker-entrypoint.sh",
-    ".dockerignore",
-    "Dockerfile.dockerignore",
-    "pyproject.toml",
-    "uv.lock",
-    ".python-version",
-    "package.json",
-    "package-lock.json",
-}
+APP_CONTAINERS = STAGES | {"api", "worker", "frontend"}
+SystemSuite = Literal["none", "quick", "full"]
 
 
 class Check(TypedDict):
@@ -47,35 +37,15 @@ class Check(TypedDict):
 
 class Plan(TypedDict):
     checks: list[Check]
-    system: str
+    system: SystemSuite
 
 
-def needs_recovery_suite(part: str, path: PurePosixPath) -> bool:
-    relative = path.relative_to(PurePosixPath("containers") / part)
-    if part == "frontend":
-        job_files = ("job", "status", "upload", "routes", "client", "app.")
-        return relative.parts[0] != "src" or any(
-            word in path.name.lower() for word in job_files
-        )
-    if part == "api":
-        return (
-            "jobs" in relative.parts
-            or path.name.startswith("test_jobs")
-            or path.name in {"main.py", "settings.py"}
-            or relative.parts[0] in SETUP
-            or relative.parts[:2] == ("tests", "system")
-        )
-    return part in STAGES or part == "worker"
-
-
-def select(paths: list[str], *, full: bool = False) -> Plan:
+def select(paths: list[str]) -> Plan:
     parts: set[str] = set()
-    system = "none"
     for path in paths:
         p = PurePosixPath(path)
         if path.startswith("docs/shared_formats/"):
             parts.update(CHECKS)
-            system = "full"
         elif path.startswith(("docs/screenshots/", "docs/evidence/")) or (
             p.suffix == ".md" and (len(p.parts) == 1 or p.parts[0] == "docs")
         ):
@@ -96,17 +66,13 @@ def select(paths: list[str], *, full: bool = False) -> Plan:
                 if "mcp" in CHECKS:
                     affected.add("mcp")
             parts.update(affected)
-            if needs_recovery_suite(part, p):
-                system = "full"
-            elif part in {"api", "frontend"} and system == "none":
-                system = "quick"
         else:
             # Shared scripts, Compose, data, new components and unrecognized files.
             parts.update(CHECKS)
-            system = "full"
-    if full:
-        parts.update(CHECKS)
-        system = "full"
+    return plan(parts, "quick" if parts & APP_CONTAINERS else "none")
+
+
+def plan(parts: set[str], system: SystemSuite) -> Plan:
     matrix: list[Check] = [
         {
             "part": part,
@@ -123,38 +89,39 @@ def select(paths: list[str], *, full: bool = False) -> Plan:
     }
 
 
-class PullRequestState(TypedDict):
-    draft: bool
-
-
 class WorkflowEvent(TypedDict, total=False):
-    pull_request: PullRequestState
+    action: str
 
 
-def for_event(name: str, event: WorkflowEvent) -> Plan:
-    if name != "pull_request" or not event["pull_request"]["draft"]:
-        return select([], full=True)
-    # A draft checkout is a merge commit. Its first parent is the base for this test run.
+def for_event(name: str, event: WorkflowEvent, ref: str) -> Plan:
+    if name == "workflow_dispatch" or ref == "refs/heads/milestone4":
+        return plan(set(CHECKS), "full")
+    if name == "push":
+        return plan(set(CHECKS), "none")
+    if event.get("action") == "ready_for_review":
+        return plan(set(CHECKS), "full")
+    # A PR checkout is a merge commit. Its first parent is the base for this run.
     diff = subprocess.run(
         ["git", "diff", "--name-only", "--no-renames", "-z", "HEAD^1", "HEAD", "--"],
         capture_output=True,
         check=False,
     )
     if diff.returncode:
-        # If the base is unavailable, check every part.
-        return select([], full=True)
+        # If the base is unavailable, check every part and run the quick system test.
+        return plan(set(CHECKS), "quick")
     return select([os.fsdecode(p) for p in diff.stdout.split(b"\0") if p])
 
 
 if __name__ == "__main__":
-    plan = for_event(
+    selection = for_event(
         os.environ["GITHUB_EVENT_NAME"],
         json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text()),
+        os.environ["GITHUB_REF"],
     )
     with open(os.environ["GITHUB_OUTPUT"], "a") as out:
-        for key, value in plan.items():
+        for key, value in selection.items():
             print(
                 f"{key}={value if isinstance(value, str) else json.dumps(value)}",
                 file=out,
             )
-    print(json.dumps(plan, indent=2))
+    print(json.dumps(selection, indent=2))

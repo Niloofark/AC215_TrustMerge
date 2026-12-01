@@ -2,16 +2,21 @@ name: Tests
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    types: [opened, synchronize, reopened]
   push:
     branches: [main, milestone4]
   workflow_dispatch:
+  workflow_call:
+    outputs:
+      system:
+        description: System suite selected for this run
+        value: ${{ jobs.select.outputs.system }}
 
 permissions:
   contents: read
 
-# One run per PR: a new push cancels the run it replaces. Runs on main are
-# never cancelled, so every merged commit gets a result.
+# PR checks and Pre-merge share a group so a new commit cancels checks of the old merge candidate.
+# A draft toggle starts only Pre-merge, when the PR becomes ready again. Main runs are never cancelled.
 concurrency:
   group: tests-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -28,6 +33,10 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
+      - name: Verify the checkout
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git log -1 --format='Tested %H (parents: %P)' >> "$GITHUB_STEP_SUMMARY"
       - run: python3 -m unittest discover -s scripts -p 'test_ci_select.py'
       - id: plan
         run: python3 scripts/ci_select.py
@@ -172,17 +181,28 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  pre-merge:
-    name: Pre-merge tests
+  result:
+    name: Selected tests
     needs: [select, check, e2e]
-    if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
+    if: always()
     runs-on: ubuntu-latest
     steps:
-      - name: Verify all selected jobs passed for this commit
+      - name: Verify the selected jobs
         env:
           SELECT: ${{ needs.select.result }}
           CHECKS: ${{ needs.check.result }}
           SYSTEM: ${{ needs.e2e.result }}
+          MATRIX: ${{ needs.select.outputs.checks }}
           SUITE: ${{ needs.select.outputs.system }}
         run: |
-          [[ "$SELECT" == success && "$SUITE" == full && "$CHECKS" == success && "$SYSTEM" == success ]]
+          [[ "$SELECT" == success ]]
+          if [[ "$MATRIX" == '[]' ]]; then
+            [[ "$CHECKS" == skipped ]]
+          else
+            [[ "$CHECKS" == success ]]
+          fi
+          if [[ "$SUITE" == none ]]; then
+            [[ "$SYSTEM" == skipped ]]
+          else
+            [[ "$SYSTEM" == success ]]
+          fi
