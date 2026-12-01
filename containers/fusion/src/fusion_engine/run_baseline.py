@@ -443,7 +443,10 @@ def main(argv: list[str] | None = None, *, jev_transport: Transport | None = Non
     if model is not None:
         apply_scores(decisions, cands, model_meta.get("model_version", "calibrated"))
     elif args.method == "jev":
-        graded = sorted(set(anchor_to_cluster.values()))
+        graded_anchors = set(gold["anchor_id"]) if gold is not None else set()
+        graded = sorted(
+            {cluster for anchor, cluster in anchor_to_cluster.items() if anchor in graded_anchors}
+        )
         order = graded + sorted(set(membership["cluster_id"].astype(str)) - set(graded))
         try:
             client = JevClient(args.jev_cache, max_usd=args.jev_max_usd, transport=jev_transport)
