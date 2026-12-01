@@ -1,3 +1,5 @@
+import logging
+import threading
 from dataclasses import replace
 
 from fastapi.testclient import TestClient
@@ -46,3 +48,61 @@ def test_api_key_runs_before_extract_body_checks(settings):
     client = TestClient(create_app(replace(settings, api_key="key"), extractor=FakeExtractor()))
     response = client.post("/api/extract", content="x" * 262_145, headers={"Content-Type": "text/plain"})
     assert response.status_code == 401
+
+
+def test_extract_credentials_edge_cases(settings, monkeypatch, tmp_path):
+    client = TestClient(create_app(replace(settings, extract_enabled=True)))
+    for content in ("{", "[]", "null", '{"type":"user"}'):
+        path = tmp_path / "key.json"
+        path.write_text(content)
+        monkeypatch.setenv("GOOGLE_APPLICATION_CREDENTIALS", str(path))
+        assert client.get("/api/capabilities").json()["extract"]["available"] is False
+    path.write_text('{"type":"service_account"}')
+    assert client.get("/api/capabilities").json()["extract"]["available"] is True
+
+
+def test_bad_model_envelope_is_safe_and_logs_no_text(settings, caplog):
+    class Bad:
+        def generate(self, text):
+            return ModelReply("[]", "fake")
+
+    caplog.set_level(logging.INFO)
+    client = TestClient(create_app(replace(settings, extract_enabled=True), extractor=Bad()))
+    response = client.post("/api/extract", json={"text": "canary secret"})
+    assert (response.status_code, response.json()["detail"]["code"]) == (502, "extract_failed")
+    assert "canary secret" not in caplog.text
+
+
+def test_limiter_rejects_third_thread_and_releases_after_failure(settings):
+    entered = threading.Barrier(3)
+    release = threading.Event()
+
+    class Blocking:
+        def generate(self, text):
+            entered.wait(timeout=2)
+            release.wait(timeout=2)
+            if text == "bad":
+                raise RuntimeError("canary")
+            return ModelReply('{"items":[]}', "fake")
+
+    client = TestClient(create_app(replace(settings, extract_enabled=True), extractor=Blocking()))
+    replies = []
+
+    def call(text):
+        replies.append(client.post("/api/extract", json={"text": text}))
+
+    first = threading.Thread(target=call, args=("one",))
+    second = threading.Thread(target=call, args=("two",))
+    first.start()
+    second.start()
+    entered.wait(timeout=2)
+    third = client.post("/api/extract", json={"text": "three"})
+    assert (third.status_code, third.json()["detail"]["code"], third.headers["Retry-After"]) == (
+        429,
+        "extract_rate_limited",
+        "5",
+    )
+    release.set()
+    first.join()
+    second.join()
+    assert [reply.status_code for reply in replies] == [200, 200]
