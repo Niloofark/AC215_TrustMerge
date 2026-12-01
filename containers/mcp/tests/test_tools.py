@@ -20,19 +20,23 @@ def _update(server):
 
 def test_update_uses_stable_idempotency_key_and_plain_numbers():
     keys = []
+    bodies = []
 
     def handler(request):
         keys.append(request.headers["Idempotency-Key"])
+        bodies.append(request.content)
         return _job(request)
 
     server = build_server(Settings(), httpx.MockTransport(handler))
     update = _update(server)
-    fields = CompanyFields(name="Air Canada", assets="2,100,000,000")
+    fields = CompanyFields(name="Air Canada", assets=" 2,100,000,000 ", revenue=" ")
     first = asyncio.run(update(fields))
     asyncio.run(update(fields))
     assert first.record_id == "web_text:entry-01234567"
     assert keys[0] == keys[1]
     assert keys[0].startswith("mcp-") and len(keys[0]) == 52
+    assert b'"assets":"2,100,000,000"' in bodies[0]
+    assert b'"revenue"' not in bodies[0]
 
 
 def test_update_rejects_bad_numbers_without_a_request():
@@ -90,7 +94,7 @@ def test_failed_replay_stops_after_three_retry_attempts():
 @pytest.mark.parametrize(
     ("status_code", "detail", "expected"),
     [
-        (404, "not found", "record_not_found: This job's record has its own ID"),
+        (404, "not found", "record_not_found: The fused record for this job was not found"),
         (403, "private", "api_error: The TrustMerge API answered HTTP 403"),
         (500, {"code": ["private"], "message": "private"}, "api_error: The TrustMerge API answered HTTP 500"),
     ],

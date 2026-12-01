@@ -49,6 +49,7 @@ FIELDS: tuple[ExtractField, ...] = (
     "revenue",
     "keypeople",
 )
+# Give early feedback for the usual names. The API checks the configured list.
 TAKEN_SOURCES = {"forbes", "dbpedia", "fullcontact", "schema_mapping"}
 
 
@@ -166,7 +167,7 @@ def build_server(
         if not re.fullmatch(SOURCE_NAME, source_name) or len(source_name) > 40:
             _tool_error(("request_invalid", "The source name is not valid."))
         for item in (fields.assets, fields.revenue):
-            if item is not None and not _plain_number(item):
+            if item and item.strip() and not _plain_number(item):
                 _tool_error(
                     (
                         "not_a_plain_number",
@@ -267,7 +268,10 @@ def build_server(
                 except ApiProblem as exc:
                     if exc.status_code == 404:
                         _tool_error(
-                            ("record_not_found", "This job's record has its own ID; open it in the app.")
+                            (
+                                "record_not_found",
+                                "The fused record for this job was not found. Open it in the app.",
+                            )
                         )
                     _tool_error(exc)
                 entity_data = entity.json()
