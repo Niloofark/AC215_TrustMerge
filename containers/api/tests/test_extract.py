@@ -56,6 +56,24 @@ def test_plain_number_only_accepts_stated_usd_amounts():
     assert plain_number(precise + " USD") == precise
 
 
+@pytest.mark.parametrize(
+    ("text", "quote", "value", "expected"),
+    [
+        ("Revenue was €5 billion.", "5 billion", "5 billion", None),
+        ("Revenue was CAD 5 billion.", "CAD 5 billion", "5 billion", None),
+        ("Revenue was 5 billion AUD.", "5 billion", "5 billion", None),
+        ("Revenue was US$5 billion.", "US$5 billion", "US$5 billion", "5000000000"),
+        ("Revenue was 5\n billion.", "5 billion", "5 billion", "5000000000"),
+        ("Revenue was 15 billion.", "5 billion", "5 billion", None),
+        ("Revenue was $2.5 billion.", "5 billion", "5 billion", None),
+        ("Revenue was $5 billion.", "$5", "$5", None),
+    ],
+)
+def test_money_number_needs_supported_usd_or_unmarked_amount(text, quote, value, expected):
+    result = read_company(text, reply([{"field": "revenue", "value": value, "quote": quote}]))
+    assert result.fields[0].number == expected
+
+
 def test_limiter_window_expires_with_fake_clock():
     now = [0.0]
     limiter = Limiter(1, clock=lambda: now[0])

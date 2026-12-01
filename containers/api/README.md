@@ -258,6 +258,8 @@ Full schema at `/docs` (Swagger) and `/openapi.json`. The frontend builds its ty
 | POST | `/api/runs/{run_id}/decisions` | `{cell_id, action: accept/edit/unresolved, value, reviewer, note}`. Accept takes the fused value or a value some source gives (for a mapped industry, the value fusion compared); anything else must be an edit |
 | GET | `/api/runs/{run_id}/decisions` | Decision log |
 | GET | `/api/runs/{run_id}/records` | Consolidated records with the status of every value |
+| GET | `/api/runs/{run_id}/entity` | One entity by `record_id`, with each candidate and conflict state |
+| POST | `/api/extract` | Read pasted company text into quoted, reviewable form values |
 | GET | `/api/runs/{run_id}/export.csv` | Consolidated CSV with status, confidence, and source records per value. Confidence is blank when a reviewer chose a value other than the fused one. Text that a spreadsheet would run as a formula gets a leading `'` |
 | GET | `/api/runs/{run_id}/decisions.jsonl` | Decision log download (`<run_id>_reviews.jsonl`, in the review format above) |
 

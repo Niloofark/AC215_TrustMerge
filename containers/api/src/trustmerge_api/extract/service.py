@@ -68,6 +68,14 @@ MODEL_OUTPUT_SCHEMA = {
     },
     "required": ["items"],
 }
+_FOREIGN_CURRENCY = (
+    r"[€£¥₹₽₩]|\b(?:CAD|EUR|GBP|JPY|CNY|AUD|NZD|HKD|SGD|CHF|INR|MXN)\b|\b(?:C|CA|A|AU|NZ|HK|S)\$"
+)
+_PREFIX = re.compile(rf"(?:{_FOREIGN_CURRENCY})\s*$|\d[.,]?$|[-\u2212]\s*$", re.IGNORECASE)
+_SUFFIX = re.compile(
+    rf"^\s*(?:{_FOREIGN_CURRENCY}|(?:thousand|million|billion|trillion|k|mn?|bn?|tn?)\b|%)|^[.,]?\d",
+    re.IGNORECASE,
+)
 
 
 class ExtractCallError(Exception):
@@ -148,6 +156,22 @@ def _normalized(value: str) -> str:
     return " ".join(value.split())
 
 
+def _money_number(value: str, text: str, start: int, end: int) -> str | None:
+    """Parse only a whole, USD-or-unmarked amount supported by its nearby source text."""
+    number = plain_number(value)
+    if number is None:
+        return None
+    matches = re.finditer(_pattern(value.split()), text[start:end], re.IGNORECASE)
+    for match in matches:
+        amount_start, amount_end = start + match.start(), start + match.end()
+        # Include source context outside the model's quote so it cannot hide a currency marker.
+        before = text[max(0, amount_start - 12) : amount_start]
+        after = text[amount_end : amount_end + 12]
+        if _PREFIX.search(before) or _SUFFIX.search(after):
+            return None
+    return number
+
+
 def _quote_slice(text: str, quote: str) -> tuple[int, int] | None:
     words = quote.split()
     if not words:
@@ -214,7 +238,7 @@ def read_company(text: str, reply: ModelReply) -> ExtractResponse:
             ExtractedValue(
                 field=field,
                 value=value,
-                number=plain_number(value) if field in {"assets", "revenue"} else None,
+                number=_money_number(value, text, start, end) if field in {"assets", "revenue"} else None,
                 quote=quote,
                 start=start,
                 end=end,
