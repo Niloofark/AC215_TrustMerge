@@ -151,16 +151,13 @@ Keep a PR in draft while you want fast feedback. Mark it ready to run the full s
 | Draft, API change | API and frontend contract checks, plus a real system run. Changes to job handling run the full system suite early |
 | Draft, ingestion, matching or fusion | The changed stage, the worker that bundles it, the ML workflow, and the full system suite |
 | Draft, docs text or screenshots only | The selection tests. Shared file formats and unknown code paths get all x64 checks |
-| Ready PR, including any later commit, or push to `main` | All x64 component checks, worker smoke, and the full HTTP, browser and restart suite |
-| Push to `milestone4` or a manual run | All x64, ARM and Compose image checks |
+| Ready PR, including any later commit, push to `main` or `milestone4`, or a manual run | All x64 component checks, worker smoke, and the full HTTP, browser and restart suite |
 
-The [Dev shells workflow](../.github/workflows/dev-shells.yml) builds the affected ARM shells and checks the
-affected Compose images when container setup changes. Shared CI or Compose changes select all of them.
-The worker also builds when a stage's dependency file changes. The system job uses Docker Buildx to cache the
+The system job uses Docker Buildx to cache the
 API, frontend and worker separately. It still builds and loads the three images one at a time to fit the runner's disk.
 
-Wait for **Pre-merge tests** on the latest ready PR commit before merging. It checks the results of the full x64
-suite and all selected ARM and Compose jobs. GitHub can enforce this check when branch protection is enabled.
+Wait for **Pre-merge tests** on the latest ready PR commit before merging. It checks the results of every x64 component
+and the full system suite. GitHub can enforce this check when branch protection is enabled.
 
 - **Job summary.** After the check, every job adds a short section to the run's summary page (Actions → the run →
   Summary): tests passed, failed and skipped, and for the Python parts the line coverage. It runs even when the

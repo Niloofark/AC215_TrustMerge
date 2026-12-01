@@ -519,7 +519,7 @@ container with its own dependencies, tests and README.
 ├── docs/              This document, the decision log, testing, shared_formats/ (the contracts between containers), evidence/
 ├── notebooks/         Fusion error analysis
 ├── scripts/           Scripts: app.sh, pipeline.sh, check.sh, openapi.sh, data.sh, deploy.sh, owner-setup.sh, test_summary.py
-├── .github/workflows/ CI: tests.yml, dev-shells.yml, pr-reviewer.yml
+├── .github/workflows/ CI: tests.yml, pr-reviewer.yml
 └── docker-compose.yml One file that wires the containers together
 ```
 

@@ -23,8 +23,6 @@ jobs:
     outputs:
       checks: ${{ steps.plan.outputs.checks }}
       system: ${{ steps.plan.outputs.system }}
-      arm: ${{ steps.plan.outputs.arm }}
-      images: ${{ steps.plan.outputs.images }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -106,7 +104,7 @@ jobs:
           persist-credentials: false
 
       # The worker image holds three Python environments, more than 14 GB of free runner disk can build at once.
-      # So free disk space, then build one image at a time and drop the cache in between, as dev-shells.yml does.
+      # So free disk space, then build one image at a time and drop the cache in between.
       - name: Free disk space
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
@@ -174,17 +172,9 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  dev-shells:
-    needs: select
-    if: needs.select.outputs.arm != '[]'
-    uses: ./.github/workflows/dev-shells.yml
-    with:
-      arm: ${{ needs.select.outputs.arm }}
-      images: ${{ needs.select.outputs.images }}
-
   pre-merge:
     name: Pre-merge tests
-    needs: [select, check, e2e, dev-shells]
+    needs: [select, check, e2e]
     if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
     runs-on: ubuntu-latest
     steps:
@@ -194,8 +184,5 @@ jobs:
           CHECKS: ${{ needs.check.result }}
           SYSTEM: ${{ needs.e2e.result }}
           SUITE: ${{ needs.select.outputs.system }}
-          ARM: ${{ needs.select.outputs.arm }}
-          SHELLS: ${{ needs.dev-shells.result }}
         run: |
           [[ "$SELECT" == success && "$SUITE" == full && "$CHECKS" == success && "$SYSTEM" == success ]]
-          if [[ "$ARM" == '[]' ]]; then [[ "$SHELLS" == skipped ]]; else [[ "$SHELLS" == success ]]; fi

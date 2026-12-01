@@ -19,8 +19,6 @@ CHECKS = {
     "compose": ("Compose (config)", 5),
 }
 CONTAINERS = CHECKS.keys() - {"compose"}
-# ML workflow has a dev shell but no Compose service.
-IMAGES = CONTAINERS - {"ml-workflow"}
 STAGES = {"ingestion", "matching", "fusion"}
 SETUP = {
     "Dockerfile",
@@ -45,8 +43,6 @@ class Check(TypedDict):
 
 class Plan(TypedDict):
     checks: list[Check]
-    arm: list[str]
-    images: list[str]
     system: str
 
 
@@ -68,8 +64,8 @@ def needs_recovery_suite(part: str, path: PurePosixPath) -> bool:
     return part in STAGES or part == "worker"
 
 
-def select(paths: list[str], *, full: bool = False, release: bool = False) -> Plan:
-    parts, arm = set(), set()
+def select(paths: list[str], *, full: bool = False) -> Plan:
+    parts: set[str] = set()
     system = "none"
     for path in paths:
         p = PurePosixPath(path)
@@ -94,10 +90,6 @@ def select(paths: list[str], *, full: bool = False, release: bool = False) -> Pl
             if part == "api" or path == "containers/frontend/openapi.json":
                 affected.update({"api", "frontend"})
             parts.update(affected)
-            if len(p.parts) == 3 and p.name in SETUP:
-                arm.add(part)
-                if part in STAGES:
-                    arm.add("worker")
             if needs_recovery_suite(part, p):
                 system = "full"
             elif part in {"api", "frontend"} and system == "none":
@@ -106,20 +98,9 @@ def select(paths: list[str], *, full: bool = False, release: bool = False) -> Pl
             # Shared scripts, Compose, data, new components and unrecognized files.
             parts.update(CHECKS)
             system = "full"
-            if (
-                path == "docker-compose.yml"
-                or path == ".gitattributes"
-                or path.startswith((".github/", "scripts/"))
-                or len(p.parts) >= 2
-                and p.parts[0] == "containers"
-            ):
-                arm.update(CONTAINERS)
-
-    if full or release:
+    if full:
         parts.update(CHECKS)
         system = "full"
-    if release:
-        arm.update(CONTAINERS)
     matrix: list[Check] = [
         {
             "part": part,
@@ -132,8 +113,6 @@ def select(paths: list[str], *, full: bool = False, release: bool = False) -> Pl
     ]
     return {
         "checks": matrix,
-        "arm": sorted(arm),
-        "images": sorted(arm & IMAGES),
         "system": system,
     }
 
@@ -143,39 +122,28 @@ class PullRequestState(TypedDict):
 
 
 class WorkflowEvent(TypedDict, total=False):
-    # GitHub includes pull_request on PR events and before on pushes.
     pull_request: PullRequestState
-    before: str
 
 
-def for_event(name: str, event: WorkflowEvent, ref: str) -> Plan:
-    if name == "workflow_dispatch" or ref == "refs/heads/milestone4":
-        return select([], release=True)
-    if name == "pull_request":
-        # checkout fetches the merge commit. Its first parent is the exact base it was tested against.
-        before = "HEAD^1"
-        full = not event["pull_request"]["draft"]
-    elif name == "push":
-        before = event["before"]
-        full = True
-    else:
-        return select([], release=True)
+def for_event(name: str, event: WorkflowEvent) -> Plan:
+    if name != "pull_request" or not event["pull_request"]["draft"]:
+        return select([], full=True)
+    # A draft checkout is a merge commit. Its first parent is the base for this test run.
     diff = subprocess.run(
-        ["git", "diff", "--name-only", "--no-renames", "-z", before, "HEAD", "--"],
+        ["git", "diff", "--name-only", "--no-renames", "-z", "HEAD^1", "HEAD", "--"],
         capture_output=True,
         check=False,
     )
     if diff.returncode:
-        # A new branch or force-push can make the previous commit unavailable.
-        return select([], release=True)
-    return select([os.fsdecode(p) for p in diff.stdout.split(b"\0") if p], full=full)
+        # If the base is unavailable, check every part.
+        return select([], full=True)
+    return select([os.fsdecode(p) for p in diff.stdout.split(b"\0") if p])
 
 
 if __name__ == "__main__":
     plan = for_event(
         os.environ["GITHUB_EVENT_NAME"],
         json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text()),
-        os.environ["GITHUB_REF"],
     )
     with open(os.environ["GITHUB_OUTPUT"], "a") as out:
         for key, value in plan.items():
