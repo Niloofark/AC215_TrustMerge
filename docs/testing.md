@@ -118,7 +118,8 @@ and `-k restart_phaseN`, so an ordinary run skips them) and restarts part of the
 3. *Phase 2.* The finished job is still in `GET /api/jobs` with the same state and run (Redis keeps its data in an
    append-only file), and a new job runs to the end, which shows the workers found Redis again. Then a `slow_me` job is
    started and the test waits until its chunk is running.
-4. `docker compose restart worker`, which kills both workers while that chunk sleeps.
+4. `docker compose restart --timeout 1 worker`. Compose gives both workers one second to stop before killing
+   them while the chunk sleeps.
 5. *Phase 3.* The new workers' reconcile loop finds the step has no lease and fails the job with `worker_lost` (the old
    lease expires after at most nine seconds, then two recovery scans run three seconds apart), and **Retry** makes a
    new job that succeeds.
