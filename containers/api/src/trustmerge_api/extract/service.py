@@ -82,13 +82,21 @@ _AMOUNT_SUFFIX = re.compile(
 )
 _DOLLAR_PREFIX = re.compile(r"(?:(?<!\w)US\$|(?<!\w)\$|\bUSD)\s*$", re.IGNORECASE)
 _DOLLAR_SUFFIX = re.compile(r"^\s*(?:USD|U\.?S\.?\s+dollars?|dollars?)\b", re.IGNORECASE)
-_SENTENCE_BREAK = re.compile(r"[.!?](?=\s)|[\r\n]")
+_SENTENCE_BREAK = re.compile(r"[.!?]\s+|[\r\n]+")
 _NEW_AMOUNT_LINE = re.compile(r"^[ \t]*\r?\n\s*(?:total\s+)?(?:revenue|assets)\b", re.IGNORECASE)
-_CURRENCY_HEADING = re.compile(r"^\s*(?:all\s+)?(?:figures|amounts|values)\s+(?:are\s+)?in\s+", re.IGNORECASE)
+_CURRENCY_HEADING = re.compile(
+    r"^\s*\(?\s*(?:(?:all\s+)?(?:figures|amounts|values)\s+(?:are\s+)?)?in\s+",
+    re.IGNORECASE,
+)
 _FOREIGN_NOTE = re.compile(
     r"(?:\bin\s+|\()(?:(?!USD\b)[A-Z]{3}\b|(?i:(?:[a-z]+\s+)?(?:euros?|yen|yuan|rupees?|pounds?|"
     r"francs?|pesos?|kronor|rand))\b|(?i:canadian|australian|hong kong|singapore|taiwanese)"
     r"\s+(?i:dollars?)\b)"
+)
+_SCALE_NOTE = re.compile(
+    r"\b(?:in|of)\s+(?:(?:USD|US\$|\$)\s*)?(?:thousands|millions|billions|trillions)\b|"
+    r"\(\s*(?:US\$|\$|USD)?\s*(?:k|m|mn|bn|tn|000s?)\s*\)",
+    re.IGNORECASE,
 )
 
 
@@ -193,11 +201,12 @@ def _money_number(value: str, text: str, start: int, end: int) -> str | None:
         if not _AMOUNT_PREFIX.search(before) or not _AMOUNT_SUFFIX.match(after):
             return None
         clauses = _SENTENCE_BREAK.split(source_prefix[-QUOTE_MAX:])
-        lead_in = clauses[-1]
-        if len(clauses) > 1 and _CURRENCY_HEADING.match(clauses[-2]):
-            lead_in = clauses[-2] + "\n" + lead_in
-        sentence = lead_in + match.group() + _SENTENCE_BREAK.split(source_suffix[:QUOTE_MAX], maxsplit=1)[0]
-        if _FOREIGN_NOTE.search(sentence) or any(char != "$" and category(char) == "Sc" for char in sentence):
+        heading = next((clause for clause in reversed(clauses[:-1]) if _CURRENCY_HEADING.match(clause)), "")
+        tail = _SENTENCE_BREAK.split(source_suffix[:QUOTE_MAX], maxsplit=1)[0]
+        context = " ".join((heading, clauses[-1], match.group(), tail))
+        if _FOREIGN_NOTE.search(context) or _SCALE_NOTE.search(context):
+            return None
+        if any(char != "$" and category(char) == "Sc" for char in context):
             return None
     return number
 
