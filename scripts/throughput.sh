@@ -12,7 +12,7 @@ Usage: scripts/throughput.sh --file <csv> --mapping <json> [options]   (-h for t
   --mapping <json>     its job spec: {"source_name": ..., "mappings": [{"source_column": ..., "target_column": ...}]}
   --workers "1 2"      worker counts to measure, one job each (default "1")
   --chunk-rows <n>     TM_CHUNK_ROWS for those jobs (default 2000)
-    --compare            then run the same file as one chunk (TM_CHUNK_ROWS=20000), and count records in different clusters
+  --compare            then run the same file as one chunk (TM_CHUNK_ROWS=20000), and count records in different clusters
                        from the first measured job
   --warmup-rows <n>    rows of the file for the untimed first job that trains the benchmark pairs' models (default 200)
   --extra-compose <f>  one more Compose override file (for a trial run on the small benchmark copy, see docs/testing.md)

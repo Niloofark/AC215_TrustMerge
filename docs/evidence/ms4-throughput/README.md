@@ -7,13 +7,15 @@ Measured on 2026-11-30 with `scripts/throughput.sh`, using the full 10,069-row D
 | 1 | 2,000 | 6 | 10,069 | 4.3 min | 2,324 | 8,081 MiB | 0 | succeeded |
 | 1 | 20,000 | 1 | 10,069 | 34.5 min | 292 | 10,240 MiB | 4 | succeeded |
 
+The `api_poll_failures` values were backfilled from the saved terminal output by counting HTTP 503 errors: zero for the first job and four for the second. The original script did not record this count, so these rows are not raw output from the current script.
+
 The two-worker run was skipped. The plan requires at least 20 GB available before starting two workers, and this machine had 11 GB. These results compare chunk sizes on one worker. They do not measure worker scaling.
 
 The one-chunk run reached the worker's 10 GiB memory cap (`memory.peak` was 10,240 MiB). It may have been slowed by memory pressure. The run did not capture cgroup memory events, so the cause of the 503 responses is not confirmed. Four direct API status polls returned HTTP 503; the job still succeeded.
 
 Both jobs produced 24,085 matching records. Comparing their membership files found 2,978 records in different clusters (12.36%); no records appeared in only one run. Chunking changes the matching result, so these runs are not accuracy-equivalent.
 
-Raw results: [results.tsv](results.tsv) and [compare.txt](compare.txt). Mapping: [dbpedia_hard_mapping.json](dbpedia_hard_mapping.json).
+Captured results: [results.tsv](results.tsv) and [compare.txt](compare.txt). Mapping: [dbpedia_hard_mapping.json](dbpedia_hard_mapping.json).
 
 Reproduce the run from the repository root:
 
