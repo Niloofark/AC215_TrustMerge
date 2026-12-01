@@ -1,0 +1,10 @@
+name: trustmerge-cloud-run-foundation
+runtime: nodejs
+description: Private network, Memorystore, and Filestore foundation for TrustMerge production Cloud Run services.
+config:
+  gcp:project:
+    value: trustmerge
+  trustmerge-cloud-run-foundation:region:
+    value: us-central1
+  trustmerge-cloud-run-foundation:zone:
+    value: us-central1-a
