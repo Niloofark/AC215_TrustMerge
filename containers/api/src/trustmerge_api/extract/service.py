@@ -147,10 +147,13 @@ def _normalized(value: str) -> str:
 
 
 def _quote_slice(text: str, quote: str) -> tuple[int, int] | None:
+    words = quote.split()
+    if not words:
+        return None
     start = text.find(quote)
     if start >= 0:
         return start, start + len(quote)
-    match = re.search(_pattern(quote.split()), text)
+    match = re.search(_pattern(words), text)
     return (match.start(), match.end()) if match else None
 
 

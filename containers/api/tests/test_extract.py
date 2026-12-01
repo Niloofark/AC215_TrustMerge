@@ -1,4 +1,5 @@
 import json
+from time import perf_counter
 
 import pytest
 
@@ -50,6 +51,9 @@ def test_plain_number_only_accepts_stated_usd_amounts():
     assert plain_number("1,234,567") == "1234567"
     assert plain_number("€3 billion") is None
     assert plain_number("about $2 billion") is None
+    assert plain_number("999 trillion dollars") is None
+    precise = "123456789012345678901234567890.123"
+    assert plain_number(precise + " USD") == precise
 
 
 def test_limiter_window_expires_with_fake_clock():
@@ -67,6 +71,8 @@ def test_limiter_window_expires_with_fake_clock():
     [
         ({"field": "api_key", "value": "x", "quote": "x"}, None),
         ({"field": "name", "value": 3, "quote": "x"}, "invalid"),
+        ({"field": "name", "value": "Acme", "quote": []}, "invalid"),
+        ({"field": "name", "value": None, "quote": "x"}, "invalid"),
         ({"field": "name", "value": "x" * 501, "quote": "x"}, "too_long"),
         ({"field": "name", "value": "Acme", "quote": "x" * 301}, "too_long"),
         ({"field": "name", "value": "   ", "quote": "x"}, "empty"),
@@ -85,4 +91,47 @@ def test_first_32_duplicate_offsets_and_whitespace_slice():
     items += [{"field": "country", "value": "No", "quote": "No"}] * 38
     result = read_company(text, reply(items))
     assert result.fields[0].quote == text and (result.fields[0].start, result.fields[0].end) == (0, len(text))
-    assert result.dropped[0].reason == "duplicate"
+    assert len(result.dropped) == 31 and result.dropped[0].reason == "duplicate"
+    assert result.suggested_id == read_company(text, reply([])).suggested_id
+
+
+def test_loose_quote_expansion_still_has_a_length_limit():
+    text = "Acme" + " " * 286 + "Corporation"
+    assert len(text) == 301
+    result = read_company(text, reply([{"field": "name", "value": "Acme", "quote": "Acme Corporation"}]))
+    assert result.fields == []
+    assert result.dropped[0].reason == "too_long"
+
+
+@pytest.mark.parametrize("quote", [".*", "(a+)+$", "[", "("])
+def test_loose_quote_treats_model_punctuation_as_literal(quote):
+    start = perf_counter()
+    result = read_company("a" * 19_999 + "!", reply([{"field": "name", "value": "Acme", "quote": quote}]))
+    assert perf_counter() - start < 1
+    assert result.dropped[0].reason == "quote_not_found"
+
+
+def test_loose_literal_quote_uses_source_offsets():
+    text = "Ratio (a+)+$  5"
+    result = read_company(text, reply([{"field": "industry", "value": "(a+)+$ 5", "quote": "(a+)+$ 5"}]))
+    field = result.fields[0]
+    assert (field.start, field.end, field.quote) == (6, len(text), "(a+)+$  5")
+
+
+@pytest.mark.parametrize("name", ["Al", "A", ".*", "(a+)+$", "[", "Jane Doe", "AxBx Smith"])
+def test_keypeople_requires_literal_whole_names(name):
+    result = read_company(
+        "Also met A.B. Smith.", reply([{"field": "keypeople", "value": name, "quote": "Also met"}])
+    )
+    assert result.dropped[0].reason == "name_not_in_text"
+
+
+def test_keypeople_checks_the_whole_text_and_keeps_name_commas():
+    text = "Michael Rousseau succeeded Calin Rovinescu. Also met Powel Crosley, Jr. and A.B. Smith."
+    names = "Michael Rousseau; Calin Rovinescu; Powel Crosley, Jr.; A.B. Smith"
+    result = read_company(
+        text, reply([{"field": "keypeople", "value": names, "quote": "Michael Rousseau succeeded"}])
+    )
+    assert result.fields[0].value == names
+    empty = read_company(text, reply([{"field": "keypeople", "value": names, "quote": " "}]))
+    assert empty.dropped[0].reason == "quote_not_found"

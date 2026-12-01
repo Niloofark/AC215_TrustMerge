@@ -1,4 +1,5 @@
 import sys
+from dataclasses import replace
 from types import ModuleType, SimpleNamespace
 
 import pytest
@@ -72,17 +73,25 @@ def test_vertex_call_has_the_contract_shape(settings, monkeypatch):
     reply = VertexExtractor(settings).generate("secret text")
     assert calls["client"]["vertexai"] is True
     assert calls["client"]["location"] == "global"
+    assert calls["client"]["project"] == "trustmerge"
     assert calls["client"]["http_options"].kwargs["timeout"] == 30_000
     assert calls["generate"]["model"] == "gemini-3.8-flash"
     assert calls["generate"]["contents"][0].kwargs["parts"] == [{"text": "secret text"}]
     assert calls["generate"]["contents"][0].kwargs["role"] == "user"
     config = calls["generate"]["config"].kwargs
     assert config["system_instruction"] == SYSTEM_PROMPT
+    assert "secret text" not in config["system_instruction"]
     assert config["response_json_schema"] == MODEL_OUTPUT_SCHEMA
     assert "tools" not in config and "temperature" not in config
     assert config["thinking_config"].kwargs["thinking_level"] == "LOW"
     assert reply.input_tokens == 1 and reply.output_tokens == 2 and reply.thought_tokens == 3
     assert calls["closed"] is True
+
+
+def test_vertex_omits_thinking_when_setting_is_empty(settings, monkeypatch):
+    calls = fake_google(monkeypatch)
+    VertexExtractor(replace(settings, extract_thinking=None)).generate("secret text")
+    assert calls["generate"]["config"].kwargs["thinking_config"] is None
 
 
 @pytest.mark.parametrize("finish,error", [("MAX_TOKENS", None), ("STOP", RuntimeError("canary"))])

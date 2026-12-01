@@ -1,11 +1,11 @@
 """Safe conversion of stated USD amounts into plain numbers."""
 
 import re
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, localcontext
 
 _NUMBER = re.compile(
     r"^(?:US\$|USD|\$)?\s*(\d{1,3}(?:,\d{3})*|\d+)(?:\.(\d+))?\s*"
-    r"(thousand|k|million|m|mn|billion|bn|b|trillion|tn|t)?\s*(?:USD|dollars)?$",
+    r"(thousand|k|million|m|mn|billion|bn|b|trillion|tn|t)?\s*(?:USD)?$",
     re.IGNORECASE,
 )
 _MULTIPLIER = {
@@ -28,9 +28,15 @@ def plain_number(value: str) -> str | None:
     match = _NUMBER.fullmatch(value.strip())
     if not match:
         return None
+    amount = match.group(1).replace(",", "")
+    if fraction := match.group(2):
+        amount += f".{fraction}"
     try:
-        number = Decimal(match.group(1).replace(",", "") + (f".{match.group(2)}" if match.group(2) else ""))
+        number = Decimal(amount)
     except InvalidOperation:
         return None
-    result = number * _MULTIPLIER[match.group(3).lower() if match.group(3) else None]
-    return format(result.normalize(), "f").rstrip("0").rstrip(".") if result % 1 else str(int(result))
+    unit = match.group(3)
+    with localcontext() as context:
+        context.prec = len(amount) + 13
+        plain = format(number * _MULTIPLIER[unit.lower() if unit else None], "f")
+    return plain.rstrip("0").rstrip(".") if "." in plain else plain
