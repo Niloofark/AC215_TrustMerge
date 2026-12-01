@@ -1,0 +1,79 @@
+import asyncio
+import threading
+
+import httpx
+import pytest
+from mcp.server.fastmcp.exceptions import ToolError
+
+from trustmerge_mcp.models import CompanyFields
+from trustmerge_mcp.server import build_server
+from trustmerge_mcp.settings import Settings
+
+
+def _job(request: httpx.Request) -> httpx.Response:
+    return httpx.Response(201, json={"job_id": "0123456789abcdef", "state": "queued", "stage": "queued"})
+
+
+def _update(server):
+    return server._tool_manager._tools["update_company"].fn
+
+
+def test_update_uses_stable_idempotency_key_and_plain_numbers():
+    keys = []
+
+    def handler(request):
+        keys.append(request.headers["Idempotency-Key"])
+        return _job(request)
+
+    server = build_server(Settings(), httpx.MockTransport(handler))
+    update = _update(server)
+    fields = CompanyFields(name="Air Canada", assets="2,100,000,000")
+    first = asyncio.run(update(fields))
+    asyncio.run(update(fields))
+    assert first.record_id == "web_text:entry-01234567"
+    assert keys[0] == keys[1]
+    assert keys[0].startswith("mcp-") and len(keys[0]) == 52
+
+
+def test_update_rejects_bad_numbers_without_a_request():
+    called = False
+
+    def handler(request):
+        nonlocal called
+        called = True
+        return _job(request)
+
+    update = _update(build_server(Settings(), httpx.MockTransport(handler)))
+    with pytest.raises(ToolError, match="not_a_plain_number"):
+        asyncio.run(update(CompanyFields(name="Air Canada", assets="$2.1 billion")))
+    assert not called
+
+
+def test_rate_limit_is_atomic_for_four_concurrent_updates():
+    calls, release, answers = [], threading.Event(), []
+
+    def handler(request):
+        calls.append(request)
+        release.wait(timeout=1)
+        return _job(request)
+
+    update = _update(build_server(Settings(), httpx.MockTransport(handler), clock=lambda: 0.0))
+
+    def one(index):
+        try:
+            answers.append(asyncio.run(update(CompanyFields(name=f"Air Canada {index}"))))
+        except ToolError as error:
+            answers.append(error)
+
+    threads = [threading.Thread(target=one, args=(index,)) for index in range(4)]
+    for thread in threads:
+        thread.start()
+    for _ in range(100):
+        if len(calls) == 3:
+            break
+        threading.Event().wait(0.01)
+    release.set()
+    for thread in threads:
+        thread.join(timeout=1)
+    assert len(calls) == 3
+    assert sum(isinstance(answer, ToolError) for answer in answers) == 1
