@@ -12,7 +12,7 @@ import time
 from collections import deque
 from collections.abc import Callable
 from importlib import resources
-from typing import Annotated
+from typing import Annotated, NoReturn
 
 import httpx
 from mcp.server.fastmcp import FastMCP
@@ -58,7 +58,7 @@ def configure_logging() -> None:
     logging.getLogger("trustmerge_mcp").setLevel(logging.INFO)
 
 
-def _tool_error(problem: ApiProblem | tuple[str, str]) -> None:
+def _tool_error(problem: ApiProblem | tuple[str, str]) -> NoReturn:
     code, message = (problem.code, problem.message) if isinstance(problem, ApiProblem) else problem
     raise ToolError(f"{code}: {message}")
 
@@ -81,7 +81,7 @@ def _key(body: dict[str, object]) -> str:
     return "mcp-" + hashlib.sha256(raw).hexdigest()[:48]
 
 
-def _ui_meta() -> dict | None:
+def _ui_meta() -> dict[str, object] | None:
     return {"ui": {"resourceUri": CARD_URI}, "ui/resourceUri": CARD_URI} if UI_ENABLED else None
 
 

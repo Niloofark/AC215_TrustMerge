@@ -26,7 +26,9 @@ class ApiProblem(Exception):
 
 
 class ApiClient:
-    def __init__(self, base_url: str, api_key: str | None, transport: httpx.AsyncBaseTransport | None = None):
+    def __init__(
+        self, base_url: str, api_key: str | None, transport: httpx.AsyncBaseTransport | None = None
+    ) -> None:
         self.base_url = base_url
         self.headers = {"X-API-Key": api_key} if api_key else {}
         self.transport = transport

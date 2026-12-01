@@ -41,7 +41,7 @@ test("finished polling renders values, status, conflicts, and candidates", async
 });
 
 test("resolved send errors leave copyable fallback for every action", async () => {
-  const { card, all, app } = await boot({ send: async () => ({ isError: true }), poll: async () => ({ isError: true }) });
+  const sent = []; const { card, all, app } = await boot({ send: async (value) => { sent.push(value); return { isError: true }; }, poll: async () => ({ isError: true }) });
   const extract = { kind: "extract", fields: [{ field: "name", value: "Air Canada", quote: "Air Canada" }] };
   await app.handlers.toolresult({ data: { structuredContent: extract } });
   await settle();
@@ -50,4 +50,5 @@ test("resolved send errors leave copyable fallback for every action", async () =
   await settle();
   await all.find((x) => x.id === "approve").onclick();
   assert.match(text(card), /Copy and paste it into the chat/);
+  assert.equal(sent.some((item) => JSON.stringify(item).includes("Air Canada")), false);
 });
