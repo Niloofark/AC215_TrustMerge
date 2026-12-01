@@ -24,4 +24,16 @@ MS5 will add GKE, OAuth, and MCP SDK 2.x.
 
 Run the widget harness with `node --test containers/mcp/tests/widget_harness.test.mjs`. It uses Node's built-in test runner and no npm package.
 
-From `containers/mcp`, run `uv run python e2e_check.py` to test stdio with the fake API. For the live MS4 check, first start the test stack with extraction and jobs enabled. Then run `uv run python e2e_check.py --live --network tm-ms4-mcp_default`. The live check sends the Air Canada fixture to Gemini. It starts one update if the company and revenue match the fixture, then waits up to 15 minutes for the record. If the test API uses a key, set `TM_API_KEY` in the environment before running the check.
+From `containers/mcp`, run `uv run python e2e_check.py` to test stdio with the fake API.
+
+Run the live MS4 check from the repo root once the extraction API is in your checkout. Use the stack lock and image tag override from the MS4 test plan. Set `GOOGLE_APPLICATION_CREDENTIALS` to the test service account's key file. If the API uses a key, set `TM_API_KEY` too.
+
+```bash
+export COMPOSE_PROJECT_NAME=tm-ms4-mcp TM_API_PORT=9108 TM_WEB_PORT=3108
+TM_EXTRACT_ENABLED=true TM_EXTRACT_KEY_FILE="$GOOGLE_APPLICATION_CREDENTIALS" TM_JOBS_ENABLED=true scripts/app.sh up
+docker build --target runtime -t trustmerge-mcp containers/mcp
+(cd containers/mcp && uv run python e2e_check.py --live --network tm-ms4-mcp_default)
+docker compose stop
+```
+
+The check sends the Air Canada fixture to Gemini. It starts one update if the company and revenue match and the result leaves out the planted text. It waits up to 15 minutes for the record. `docker compose stop` keeps the record for the card and Desktop checks.

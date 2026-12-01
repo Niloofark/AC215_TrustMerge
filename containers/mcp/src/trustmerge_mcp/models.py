@@ -1,15 +1,25 @@
+import re
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints
 
 ExtractField = Literal["name", "founded", "country", "city", "industry", "assets", "revenue", "keypeople"]
 JOB_ID = r"^[0-9a-f]{16}$"
 SOURCE_NAME = r"^[a-z0-9]+(?:_[a-z0-9]+)*$"
+_INVISIBLE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]")
+
+
+def _clean_name(value: object) -> object:
+    return _INVISIBLE.sub("", value) if isinstance(value, str) else value
 
 
 class CompanyFields(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+    name: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, min_length=1, max_length=500),
+        BeforeValidator(_clean_name),
+    ]
     founded: str | None = Field(default=None, max_length=100)
     country: str | None = Field(default=None, max_length=200)
     city: str | None = Field(default=None, max_length=200)

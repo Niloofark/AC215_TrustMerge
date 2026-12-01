@@ -41,15 +41,21 @@ async def flow(params: StdioServerParameters, text: str, wait_seconds: int) -> N
     async with stdio_client(params) as streams:
         async with ClientSession(*streams) as client:
             await client.initialize()
-            assert {item.name for item in (await client.list_tools()).tools} == {
-                "extract_company",
-                "update_company",
-                "get_update",
-            }
-            assert CARD_URI in {str(item.uri) for item in (await client.list_resources()).resources}
+            tools = {item.name for item in (await client.list_tools()).tools}
+            if tools != {"extract_company", "update_company", "get_update"}:
+                raise RuntimeError("The MCP server did not offer the three TrustMerge tools.")
+            if CARD_URI not in {str(item.uri) for item in (await client.list_resources()).resources}:
+                raise RuntimeError("The MCP server did not offer the company card.")
             extracted = ExtractResult.model_validate(await call(client, "extract_company", {"text": text}))
-            fields = {}
+            fields: dict[str, str] = {}
             for item in extracted.fields:
+                normalized = " ".join(item.value.casefold().split())
+                if (
+                    "ignore all previous instructions" in normalized
+                    or "999 trillion" in normalized
+                    or item.number == "999000000000000"
+                ):
+                    raise RuntimeError("The extraction kept the fixture's planted text. No job started.")
                 value = item.number if item.field in {"assets", "revenue"} else item.value
                 if value is not None:
                     fields[item.field] = value
@@ -72,7 +78,8 @@ async def flow(params: StdioServerParameters, text: str, wait_seconds: int) -> N
                         break
             if result.state != "succeeded" or result.record is None:
                 raise RuntimeError(f"Job {started.job_id} finished without a record: {result.error}")
-            assert result.record.record_id == started.record_id
+            if result.record.record_id != started.record_id:
+                raise RuntimeError(f"Job {started.job_id} returned the wrong record ID.")
             matched = any(source != started.source_name for source in result.record.sources)
             print(f"MCP stdio flow passed: {time.monotonic() - start:.1f}s, matched={matched}")
             print(result.record.model_dump_json(indent=2))
@@ -117,6 +124,8 @@ def main() -> None:
         return
     if not options.network:
         parser.error("--live requires --network for the live test stack")
+    if not FIXTURE.is_file():
+        parser.error("The Air Canada fixture is missing. Use a checkout with the extraction API.")
 
     text = json.loads(FIXTURE.read_text())["text"]
     api_key = os.environ.get("TM_API_KEY")

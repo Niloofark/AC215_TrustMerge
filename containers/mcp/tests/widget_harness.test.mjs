@@ -48,6 +48,10 @@ class Element {
   replaceChildren(...nodes) {
     this.children = nodes;
   }
+
+  setAttribute(name, value) {
+    this[name] = value;
+  }
 }
 
 async function boot({ send = async () => ({}), tool = async () => ({ isError: true }) } = {}) {

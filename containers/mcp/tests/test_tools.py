@@ -4,7 +4,7 @@ import threading
 import httpx
 import pytest
 from mcp.server.fastmcp.exceptions import ToolError
-from pydantic import ValidationError
+from mcp.shared.memory import create_connected_server_and_client_session
 
 from trustmerge_mcp.models import CompanyFields
 from trustmerge_mcp.server import _plain_number, build_server
@@ -54,10 +54,22 @@ def test_update_rejects_bad_numbers_without_a_request():
     assert not called
 
 
-def test_update_requires_a_nonempty_company_name():
-    with pytest.raises(ValidationError):
-        CompanyFields(name="   ")
-    assert CompanyFields(name=" Air Canada ").name == "Air Canada"
+@pytest.mark.parametrize("name", ["   ", " \u200b\ufeff "])
+def test_update_rejects_an_empty_name_before_calling_the_api(name):
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        return _job(request)
+
+    async def call():
+        server = build_server(Settings(), httpx.MockTransport(handler))
+        async with create_connected_server_and_client_session(server) as client:
+            reply = await client.call_tool("update_company", {"fields": {"name": name}})
+        assert reply.isError
+        assert not requests
+
+    asyncio.run(call())
 
 
 def test_plain_number_strips_amount_whitespace_and_rejects_blank():

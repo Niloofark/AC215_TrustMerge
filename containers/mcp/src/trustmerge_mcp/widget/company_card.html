@@ -41,7 +41,7 @@ function reset(...nodes) {
 function message(text, copyable) {
   if (!feedback) {
     feedback = document.createElement("div");
-    feedback.role = "status";
+    feedback.setAttribute("role", "status");
     card.append(feedback);
   }
   feedback.replaceChildren(element("p", text));
