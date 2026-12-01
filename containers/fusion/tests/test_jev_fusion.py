@@ -616,6 +616,8 @@ BENCH = REPO / "data" / "raw" / "madi"
 
 
 def gold_args(tmp_path, run_id, *extra, membership=None):
+    if not (BENCH / "use cases").is_dir():
+        pytest.fail(f"benchmark inputs not found at {BENCH}")
     clusters = ["--clusters", "gold"]
     if membership is not None:
         clusters = ["--clusters", "pipeline", "--membership", str(membership)]
@@ -657,8 +659,6 @@ def test_pipeline_trial_asks_about_graded_clusters_first(tmp_path):
 
 
 def test_a_gold_trial_run_says_how_many_graded_companies_got_a_jev_pick(tmp_path):
-    if not (BENCH / "use cases").is_dir():
-        pytest.fail(f"benchmark inputs not found at {BENCH}")
     fake = FakeJev()
     out = run_baseline.main(
         gold_args(tmp_path, "20261129-1200_jev_validation_gold", "--limit", "5"), jev_transport=fake
