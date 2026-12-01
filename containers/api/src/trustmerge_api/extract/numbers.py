@@ -1,4 +1,4 @@
-"""Safe conversion of stated USD amounts into plain numbers."""
+"""Convert USD or unmarked amounts. The caller checks the currency in the source."""
 
 import re
 from decimal import Decimal, InvalidOperation, localcontext
