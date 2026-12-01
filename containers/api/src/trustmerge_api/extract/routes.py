@@ -1,15 +1,37 @@
-"""Pasted-text extraction route. The implementation arrives after the contract commit."""
+"""Pasted-text extraction route."""
+
+import json
+import logging
+import time
+from pathlib import Path
 
 from fastapi import APIRouter, Security
 from fastapi.responses import JSONResponse
 
 from ..auth import api_key_scheme
+from ..config import Settings
 from ..jobs.models import ApiError, ErrorResponse
 from .models import ExtractRequest, ExtractResponse
+from .service import Extractor, Limiter, VertexExtractor, read_company
+
+logger = logging.getLogger("trustmerge.api.extract")
 
 
-def build_extract_router() -> APIRouter:
+def extract_available(settings: Settings) -> bool:
+    if not settings.extract_enabled:
+        return False
+    path = Path(__import__("os").environ.get("GOOGLE_APPLICATION_CREDENTIALS", ""))
+    try:
+        return path.is_file() and json.loads(path.read_text()).get("type") == "service_account"
+    except (OSError, ValueError):
+        return False
+
+
+def build_extract_router(
+    settings: Settings, extractor: Extractor | None = None, clock=time.monotonic
+) -> APIRouter:
     router = APIRouter(dependencies=[Security(api_key_scheme)])
+    limiter = Limiter(settings.extract_per_minute, clock)
 
     @router.post(
         "/api/extract",
@@ -25,11 +47,54 @@ def build_extract_router() -> APIRouter:
     )
     def extract(body: ExtractRequest) -> JSONResponse:
         """Read one pasted company description into a form, with supporting quotes."""
-        error = ErrorResponse(
-            detail=ApiError(
-                code="extract_disabled", message="Reading pasted text is turned off on this server."
+        started = time.monotonic()
+        if not settings.extract_enabled:
+            return _error(503, "extract_disabled", "Reading pasted text is turned off on this server.")
+        if not extract_available(settings) and extractor is None:
+            return _error(
+                503,
+                "extract_unavailable",
+                "Reading pasted text needs Google credentials, and none are set up on this server.",
             )
+        retry_after = limiter.acquire()
+        if retry_after is not None:
+            return _error(
+                429,
+                "extract_rate_limited",
+                "Too many requests to read text. Try again in a minute.",
+                retry_after,
+            )
+        try:
+            answer = read_company(
+                body.text,
+                extractor.generate(body.text) if extractor else VertexExtractor(settings).generate(body.text),
+            )
+        except Exception as exc:
+            logger.warning(
+                "extract outcome=extract_failed chars=%d ms=%d error_type=%s",
+                len(body.text),
+                int((time.monotonic() - started) * 1000),
+                type(exc).__name__,
+            )
+            return _error(
+                502, "extract_failed", "The text could not be read. Try again, or fill in the form by hand."
+            )
+        finally:
+            limiter.slots.release()
+        logger.info(
+            "extract outcome=ok chars=%d kept=%d dropped=%d model=%s ms=%d",
+            len(body.text),
+            len(answer.fields),
+            len(answer.dropped),
+            answer.model,
+            int((time.monotonic() - started) * 1000),
         )
-        return JSONResponse(status_code=503, content=error.model_dump(mode="json", exclude_none=True))
+        return JSONResponse(content=answer.model_dump(mode="json"))
 
     return router
+
+
+def _error(status: int, code: str, message: str, retry_after: int | None = None) -> JSONResponse:
+    body = ErrorResponse(detail=ApiError(code=code, message=message))
+    headers = {"Retry-After": str(retry_after)} if retry_after is not None else None
+    return JSONResponse(status_code=status, content=body.model_dump(mode="json"), headers=headers)

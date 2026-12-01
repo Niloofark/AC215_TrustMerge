@@ -8,6 +8,7 @@ from __future__ import annotations
 import csv
 import io
 import logging
+import time
 from collections import Counter
 from typing import Literal
 
@@ -97,7 +98,7 @@ class Services:
         return self.settings.default_threshold if run.threshold is None else run.threshold
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(settings: Settings | None = None, extractor=None, clock=time.monotonic) -> FastAPI:
     services = Services(settings or load_settings())
     if services.settings.log_format == "json":
         configure_json_logging()
@@ -502,8 +503,42 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         svc: Services = Depends(get_services),
     ) -> EntityDetail:
         """Return the entity that contains one source record."""
-        svc.run(run_id)
-        raise HTTPException(status_code=404, detail=f"no record '{record_id}' in run '{run_id}'")
+        run = svc.run(run_id)
+        entity = next((item for item in run.entities if record_id in item.record_ids), None)
+        if entity is None:
+            raise HTTPException(status_code=404, detail=f"no record '{record_id}' in run '{run_id}'")
+        t = svc.threshold(threshold, run)
+        decisions = live_decisions(svc, run)
+        values = []
+        for attribute in run.attributes:
+            cell = entity.cells[attribute]
+            status, value = final_state(cell, t, decisions.get(cell.cell_id))
+            options = options_for(cell)
+            values.append(
+                {
+                    "attribute": attribute,
+                    "cell_id": cell.cell_id,
+                    "value": value,
+                    "status": status,
+                    "confidence": value_confidence(cell, status, value),
+                    "confidence_source": cell.confidence_source,
+                    "support": cell.support,
+                    "n_sources": cell.n_sources,
+                    "conflict": len(options) >= 2,
+                    "candidates": [CandidateOut(**candidate.__dict__) for candidate in cell.candidates],
+                }
+            )
+        return EntityDetail(
+            run_id=run_id,
+            record_id=record_id,
+            entity_key=entity.entity_key,
+            cluster_id=entity.cluster_id,
+            name=entity.name,
+            sources=entity.sources,
+            record_ids=entity.record_ids,
+            threshold=t,
+            values=values,
+        )
 
     @api.get("/api/runs/{run_id}/export.csv", tags=["export"], response_class=Response)
     def export(
@@ -532,7 +567,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
 
     app.include_router(api)
-    app.include_router(build_extract_router())
+    app.include_router(build_extract_router(services.settings, extractor, clock))
     app.include_router(build_jobs_router(services.settings))
     app.add_exception_handler(RequestValidationError, request_invalid_handler)
     app.add_exception_handler(StarletteHTTPException, job_http_exception_handler)

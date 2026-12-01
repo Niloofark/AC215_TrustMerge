@@ -26,6 +26,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from ..auth import api_key_scheme
 from ..config import MAX_UPLOAD_BYTES, Settings
+from ..extract.routes import extract_available
 from .models import (
     IDEMPOTENCY_KEY,
     JOB_ID,
@@ -161,12 +162,15 @@ def build_capabilities(settings: Settings, handle: RedisHandle) -> Capabilities:
             jev=_method(reported.get("jev"), why_not),
         ),
         extract=ExtractAvailability(
-            available=False,
-            reason=(
+            available=extract_available(settings),
+            reason=None
+            if extract_available(settings)
+            else (
                 "Reading pasted text is turned off on this server."
                 if not settings.extract_enabled
                 else "No Google credentials are set up for reading pasted text."
             ),
+            model=settings.extract_model if extract_available(settings) else None,
             max_chars=20_000,
         ),
     )

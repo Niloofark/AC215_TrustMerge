@@ -65,6 +65,17 @@ describes the shared checks.
 
 ## Jobs (MS4)
 
+## Pasted text (MS4)
+
+`POST /api/extract` reads one pasted company description and returns suggested form values with quotes from that text.
+It is off by default. Turn it on only with a readable Google service-account file:
+
+`TM_EXTRACT_ENABLED=true TM_EXTRACT_KEY_FILE="$GOOGLE_APPLICATION_CREDENTIALS" scripts/app.sh up`
+
+The API sends the pasted text to Google Vertex AI. The Compose API user is UID 1000, so a key file it cannot read
+keeps extraction unavailable. The worker never receives this key. `GET /api/capabilities` reports whether extraction
+is available. `GET /api/runs/{run_id}/entity?record_id=...` returns one entity and its candidates.
+
 The job routes let a person add a source, or one company, to the benchmark from the app. A queue (Redis) holds the
 work and the [worker](../worker/README.md) runs it. The API checks and stores the request, then puts one `prepare`
 job on the queue. It never runs the pipeline itself.
