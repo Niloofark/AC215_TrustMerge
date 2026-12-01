@@ -155,6 +155,27 @@ def test_money_number_needs_supported_usd_or_unmarked_amount(text, quote, value,
     assert result.fields[0].number == expected
 
 
+@pytest.mark.parametrize(
+    "heading",
+    [
+        "(€)",
+        "(£)",
+        "(in €)",
+        "(Amounts in €)",
+        "Figures in €",
+        "Amounts in ¥ millions",
+        "(1)\tIn thousands",
+        "(a) In millions",
+        "€ in millions",
+        "C$ in millions",
+    ],
+)
+def test_distinct_report_heading_can_mark_an_amount_farther_down(heading):
+    text = heading + "\n" + "Report section line.\n" * 200 + "Revenue: 5,000"
+    result = read_company(text, reply([{"field": "revenue", "value": "5,000", "quote": "Revenue: 5,000"}]))
+    assert result.fields[0].number is None
+
+
 def test_limiter_window_expires_with_fake_clock():
     now = [0.0]
     limiter = Limiter(1, clock=lambda: now[0])

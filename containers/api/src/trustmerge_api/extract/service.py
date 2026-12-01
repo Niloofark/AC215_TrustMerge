@@ -112,9 +112,11 @@ _SCALE_NOTE = re.compile(
     re.IGNORECASE,
 )
 _REPORT_NOTE_START = re.compile(
-    r"^(?:\([^()\r\n]+\)$|(?:all\s+)?(?:figures|amounts|values)\b|(?:US\$|\$|USD|dollars?)\s+in\b)",
+    r"^(?:\([^()\r\n]+\)$|(?:all\s+)?(?:figures|amounts|values)\b|"
+    r"(?:[a-z]{0,3}\$|USD|dollars?|[^\w\s])\s+in\b)",
     re.IGNORECASE,
 )
+_NOTE_MARKER = re.compile(r"^\(?[0-9a-z]{1,2}\)\s*", re.IGNORECASE)
 
 
 class ExtractCallError(Exception):
@@ -199,12 +201,16 @@ def _has_amount_note(text: str) -> bool:
     return bool(_FOREIGN_NOTE.search(text) or _SCALE_NOTE.search(text))
 
 
+def _has_other_currency_symbol(text: str) -> bool:
+    return any(char != "$" and category(char) == "Sc" for char in text)
+
+
 def _is_report_note(line: str) -> bool:
-    note = line.strip()
+    note = _NOTE_MARKER.sub("", line.strip())
     if len(note) > QUOTE_MAX:
         return False
     if _REPORT_NOTE_START.match(note):
-        return _has_amount_note(note)
+        return _has_amount_note(note) or _has_other_currency_symbol(note)
     return bool(_FOREIGN_NOTE.match(note) or _SCALE_NOTE.match(note))
 
 
@@ -234,7 +240,7 @@ def _money_number(value: str, text: str, start: int, end: int) -> str | None:
             return None
         # Report labels can sit on separate lines before or after the quoted amount.
         context = source_prefix[-QUOTE_MAX:] + match.group() + source_suffix[:QUOTE_MAX]
-        if _has_amount_note(context) or any(char != "$" and category(char) == "Sc" for char in context):
+        if _has_amount_note(context) or _has_other_currency_symbol(context):
             return None
     return number
 
