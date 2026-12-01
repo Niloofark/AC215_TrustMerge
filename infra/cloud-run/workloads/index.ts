@@ -30,11 +30,11 @@ function serviceAccount(name: string) {
     return new gcp.serviceaccount.Account(name, { project, accountId: name });
 }
 
-function imageFor(part: string): string {
-    const image = config.require(`${part}Image`);
+function imageFor(part: string, key = `${part}Image`): string {
+    const image = config.require(key);
     const prefix = `${registry}/${part}@sha256:`;
     if (!image.startsWith(prefix) || !/^[0-9a-f]{64}$/.test(image.slice(prefix.length))) {
-        throw new Error(`Set ${part}Image to the published Artifact Registry image digest.`);
+        throw new Error(`Set ${key} to the published Artifact Registry image digest.`);
     }
     return image;
 }
@@ -66,6 +66,8 @@ let api: gcp.cloudrunv2.Service | undefined;
 let mcp: gcp.cloudrunv2.Service | undefined;
 
 if (enableRuntime) {
+    const workerSeedImage = imageFor("seed", "workerSeedImage");
+    const benchmarkRoot = `/data/benchmarks/${workerSeedImage.split("@sha256:")[1]}`;
     const members = config.requireObject<string[]>("mcpInvokers");
     if (!Array.isArray(members) || !members.length
         || members.some((member) => typeof member !== "string" || !/^(user|group|serviceAccount):[^\s]+$/.test(member))) {
@@ -139,8 +141,8 @@ if (enableRuntime) {
             containers: [{
                 image: imageFor("worker"),
                 args: ["bash", "-ec", [
-                    'if [[ ! -r /data/.trustmerge-benchmark-image ]]',
-                    '  || [[ "$(cat /data/.trustmerge-benchmark-image)" != "$TM_SEED_IMAGE" ]]; then',
+                    'if [[ ! -r "$TM_BENCHMARK_ROOT/.trustmerge-benchmark-image" ]]',
+                    '  || [[ "$(cat "$TM_BENCHMARK_ROOT/.trustmerge-benchmark-image")" != "$TM_SEED_IMAGE" ]]; then',
                     '  echo "Run the benchmark seed job for this image before starting the worker." >&2',
                     "  exit 1",
                     "fi",
@@ -148,7 +150,14 @@ if (enableRuntime) {
                 ].join("\n")],
                 resources: { limits: { cpu: "4", memory: "10Gi" } },
                 volumeMounts: [dataMount, caMount],
-                envs: [...sharedEnv, { name: "TM_JEV_ENABLED", value: "false" }, { name: "TM_SEED_IMAGE", value: seedImage }],
+                envs: [
+                    ...sharedEnv,
+                    { name: "TM_JEV_ENABLED", value: "false" },
+                    { name: "TM_SEED_IMAGE", value: workerSeedImage },
+                    { name: "TM_BENCHMARK_ROOT", value: benchmarkRoot },
+                    { name: "TM_BENCH", value: `${benchmarkRoot}/raw/madi` },
+                    { name: "TM_BASELINE_MAPPING", value: `${benchmarkRoot}/normalized/schema_mapping.csv` },
+                ],
             }],
         },
     }, { dependsOn: secretAccess });
@@ -184,4 +193,10 @@ if (enableRuntime) {
 
 export const seedJob = seed.name;
 export const apiUrl = api?.uri;
-export const mcpUrl = mcp ? `https://${mcpHost}/mcp` : undefined;
+export const mcpUrl = mcp?.urls.apply((urls) => {
+    const expected = `https://${mcpHost}`;
+    if (!urls.some((url) => new URL(url).origin === expected)) {
+        throw new Error(`Cloud Run did not publish the configured MCP hostname ${mcpHost}.`);
+    }
+    return `${expected}/mcp`;
+});

@@ -25,6 +25,7 @@ pulumi.runtime.setMocks({
         }
         if (resource.type === "gcp:cloudrunv2/service:Service") {
             state.uri = "https://" + resource.name + ".run.app";
+            state.urls = [state.uri, "https://trustmerge-mcp-587577989771.us-central1.run.app"];
         }
         registered.set(resource.name, resource);
         return { id: resource.name, state };
@@ -38,6 +39,7 @@ const config = {
         part + "Image", `us-central1-docker.pkg.dev/trustmerge/trustmerge/${part}@sha256:${"a".repeat(64)}`,
     ])),
     enableRuntime: "true",
+    workerSeedImage: `us-central1-docker.pkg.dev/trustmerge/trustmerge/seed@sha256:${"b".repeat(64)}`,
     mcpInvokers: '["group:test@example.edu"]',
 };
 pulumi.runtime.setAllConfig(Object.fromEntries(
@@ -66,6 +68,8 @@ async function main() {
     assert.equal(audience.value, "https://jobs-api.run.app");
     const allowedHost = mcp.template.containers[0].envs.find((env) => env.name === "TM_MCP_ALLOWED_HOSTS");
     assert.equal(new URL(outputs.mcpUrl).host, allowedHost.value);
+    const workerBenchmark = worker.template.containers[0].envs.find((env) => env.name === "TM_BENCHMARK_ROOT");
+    assert.equal(workerBenchmark.value, "/data/benchmarks/" + "b".repeat(64));
     assert.deepEqual(registered.get("api-invokers").inputs.members, [
         "serviceAccount:tm-production-mcp@trustmerge.iam.gserviceaccount.com",
     ]);

@@ -3,6 +3,7 @@
 import filecmp
 import json
 import os
+import re
 import shutil
 import tempfile
 from pathlib import Path
@@ -13,6 +14,13 @@ BENCHMARK = Path("raw/madi/use cases/companies/base")
 SEED_MARKER = ".trustmerge-benchmark-image"
 
 
+def benchmark_path(shared: Path, image: str) -> Path:
+    digest = image.rpartition("@sha256:")[2]
+    if not re.fullmatch(r"[a-f0-9]{64}", digest):
+        raise ValueError("The benchmark seed image must be pinned by digest.")
+    return shared / "benchmarks" / digest
+
+
 def seed(source: Path, shared: Path, image: str) -> None:
     schema_path = source / BENCHMARK / "input/schemamatching/target_schema.json"
     schema = json.loads(schema_path.read_text(encoding="utf-8"))
@@ -21,6 +29,8 @@ def seed(source: Path, shared: Path, image: str) -> None:
         if taxonomy and not (source / BENCHMARK / taxonomy).is_file():
             raise ValueError(f"Missing benchmark taxonomy: {taxonomy}")
     benchmark_files = sorted(path for path in source.rglob("*") if path.is_file())
+    target_root = benchmark_path(shared, image)
+    target_root.mkdir(parents=True, exist_ok=True)
 
     # Set ownership on the managed directories themselves. Retrying also
     # repairs a directory created by an interrupted seed.
@@ -34,7 +44,7 @@ def seed(source: Path, shared: Path, image: str) -> None:
             os.chown(directory, APP_UID, APP_GID)
 
     for path in benchmark_files:
-        target = shared / path.relative_to(source)
+        target = target_root / path.relative_to(source)
         target.parent.mkdir(parents=True, exist_ok=True)
         # A hard link publishes a complete file without replacing an existing
         # one. Both names are on the same NFS mount and the temporary name is
@@ -52,11 +62,11 @@ def seed(source: Path, shared: Path, image: str) -> None:
                     raise ValueError(f"Existing benchmark file differs: {target.relative_to(shared)}") from None
 
     # A worker may start only after this image finishes seeding the share.
-    with tempfile.TemporaryDirectory(dir=shared) as scratch:
+    with tempfile.TemporaryDirectory(dir=target_root) as scratch:
         marker = Path(scratch) / SEED_MARKER
         marker.write_text(image + "\n", encoding="utf-8")
         marker.chmod(0o644)
-        marker.replace(shared / SEED_MARKER)
+        marker.replace(target_root / SEED_MARKER)
 
 
 if __name__ == "__main__":

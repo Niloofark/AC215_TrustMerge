@@ -34,10 +34,12 @@ done
 Use the team Pulumi state backend. The apply identity needs Project IAM, service-account, Secret Manager IAM and Cloud Run deploy permissions for this project.
 
 1. Apply the foundation stack. Check that the Vertex AI API is enabled in the course project. In this folder run `npm ci` and `npm test`. Select a new production stack and set `foundationStack` to the full foundation stack name and `seedImage` to the published benchmark image digest.
-2. Run `pulumi preview`, then apply the seed job. Run `gcloud run jobs execute trustmerge-seed-benchmark --project trustmerge --region us-central1 --wait` and verify it completes. It creates the shared job folders and copies the benchmark inputs. Reruns keep existing files if they match the seed image. The worker checks that this seed image completed before it starts.
-3. Set `apiImage`, `workerImage`, and `mcpImage` to the published images. Set `mcpInvokers` to a JSON array of Google IAM members, such as `["user:teammate@example.edu"]`. Set `enableRuntime` to `true` and preview and apply the stack.
+2. Run `pulumi preview`, then apply the seed job. Run `gcloud run jobs execute trustmerge-seed-benchmark --project trustmerge --region us-central1 --wait` and verify it completes. It creates the shared job folders and copies the inputs into a directory named for the seed image digest. Reruns keep matching files and fail on different contents within that digest's directory.
+3. Set `workerSeedImage` to the seed image digest that completed. Set `apiImage`, `workerImage`, and `mcpImage` to the published images. Set `mcpInvokers` to a JSON array of Google IAM members, such as `["user:teammate@example.edu"]`. Set `enableRuntime` to `true` and preview and apply the stack.
 4. Connect to the exported `mcpUrl` with a Google ID token for the MCP service origin. Run `extract_company` on the Air Canada fixture. Confirm `update_company` and poll with `get_update` until it returns the fused record.
 
 The MCP service can invoke the private API with its own Google identity. The API uses its own service account for Gemini. Only the API and worker can read the Redis connection secrets. Set `reviewAppUrl` when a review app can read from this same backend.
 
 The seed loads the benchmark for Splink matching and tuned fusion. The worker reports which methods are available through `/api/capabilities`. Jev stays off and calibrated fusion requires its model on the share.
+
+To update the benchmark, apply the new `seedImage` and run the seed job. Then update `workerSeedImage` and apply again. The running worker uses the previous benchmark until the second apply.
