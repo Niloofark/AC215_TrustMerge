@@ -2,8 +2,10 @@ import { useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api, type SourcePreview } from "../api/client";
 import { jobsApi, type Capabilities } from "../api/jobs";
+import type { ExtractResponse } from "../api/extract";
 import { LoadError } from "../components/LoadError";
 import { MethodPicker } from "../components/MethodPicker";
+import { PasteTextJob } from "../components/PasteTextJob";
 import { formatCount } from "../utils/format";
 import { useApi } from "../utils/hooks";
 import {
@@ -31,6 +33,7 @@ import {
   type EntryFields,
   type Methods,
 } from "../utils/jobs";
+import { entryFromExtract, evidenceFor, isPlainNumber, type ExtractEvidence } from "../utils/extract";
 
 type ChosenFile = { file?: File; preview?: SourcePreview };
 
@@ -38,10 +41,14 @@ type ChosenFile = { file?: File; preview?: SourcePreview };
 export function NewJobPage() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const kind = params.get("kind") === "company" ? "company" : "file";
+  const requestedKind = params.get("kind");
   const capabilities = useApi(jobsApi.capabilities, []);
   const [chosen, setChosen] = useState<ChosenFile>(() => takePendingFile() ?? {});
+  const [extracted, setExtracted] = useState<ExtractResponse>();
   const caps = capabilities.data;
+  const textAvailable = !!caps?.jobs_available && !!caps.extract.available;
+  const textRequestedUnavailable = requestedKind === "text" && !!caps?.jobs_available && !caps.extract.available;
+  const kind = requestedKind === "company" ? "company" : requestedKind === "text" && textAvailable ? "text" : "file";
 
   return (
     <section className="new-job panel" aria-labelledby="new-job-title">
@@ -58,8 +65,9 @@ export function NewJobPage() {
         )}
         {caps?.jobs_available && (
           <>
+            {textRequestedUnavailable && <p className="notice notice-warn" role="status">{caps.extract.reason ?? "Reading pasted text is not available on this server."}</p>}
             <div className="tabs" role="tablist" aria-label="What to run">
-              {(["file", "company"] as const).map((value) => (
+              {(["file", "company", ...(textAvailable ? ["text"] as const : [])] as const).map((value) => (
                 <button
                   key={value}
                   type="button"
@@ -70,13 +78,22 @@ export function NewJobPage() {
                   className={`tab${kind === value ? " is-selected" : ""}`}
                   onClick={() => navigate(newJobPath(value), { replace: true })}
                 >
-                  {value === "file" ? "CSV file" : "One company"}
+                  {value === "file" ? "CSV file" : value === "company" ? "One company" : "Paste text"}
                 </button>
               ))}
             </div>
             <div id="job-form" role="tabpanel" aria-labelledby={`tab-${kind}`} className="job-form">
               {kind === "company" ? (
                 <CompanyJob caps={caps} />
+              ) : kind === "text" ? (
+                extracted ? (
+                  <>
+                    <PasteTextJob maxChars={caps.extract.max_chars} extracted={extracted} onExtracted={setExtracted} onStartOver={() => setExtracted(undefined)} />
+                    <CompanyJob key={extracted.suggested_id} caps={caps} initial={entryFromExtract(extracted)} evidence={evidenceFor(extracted)} defaultSourceName="web_text" />
+                  </>
+                ) : (
+                  <PasteTextJob maxChars={caps.extract.max_chars} onExtracted={setExtracted} onStartOver={() => setExtracted(undefined)} />
+                )
               ) : chosen.file && chosen.preview ? (
                 <FileJob
                   key={`${chosen.file.name}:${chosen.file.size}:${chosen.file.lastModified}`}
@@ -290,15 +307,21 @@ function FileJob({
   );
 }
 
-function CompanyJob({ caps }: { caps: Capabilities }) {
+function CompanyJob({ caps, initial = emptyEntry(), evidence, defaultSourceName: initialSourceName = "single_entry" }: {
+  caps: Capabilities;
+  initial?: EntryFields;
+  evidence?: ExtractEvidence;
+  defaultSourceName?: string;
+}) {
   const navigate = useNavigate();
-  const [fields, setFields] = useState<EntryFields>(emptyEntry);
-  const [sourceName, setSourceName] = useState("single_entry");
+  const [fields, setFields] = useState<EntryFields>(initial);
+  const [sourceName, setSourceName] = useState(initialSourceName);
   const [methods, setMethods] = useState<Methods>(DEFAULT_METHODS);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
   const requestKey = useRequestKey();
-  const problem = entryProblem(fields, sourceName, methods, caps);
+  const invalidPastedAmount = evidence && (["assets", "revenue"] as const).find((key) => fields[key].trim() && !isPlainNumber(fields[key].trim()));
+  const problem = invalidPastedAmount ? `${ATTRIBUTE_LABEL[invalidPastedAmount]} must be a plain number.` : entryProblem(fields, sourceName, methods, caps);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -322,8 +345,12 @@ function CompanyJob({ caps }: { caps: Capabilities }) {
     <form className="job-form-body" onSubmit={(event) => void submit(event)} aria-label="Run the pipeline with one company">
       <p className="hint">Type one company. It goes through the same pipeline as a file, with the three benchmark sources, and opens as a new run.</p>
       <div className="entry-grid">
-        {ENTRY_FIELDS.map((field) => (
-          <label key={field.key} className="field">
+        {ENTRY_FIELDS.map((field) => {
+          const fieldEvidence = evidence?.[field.key];
+          const amount = field.key === "assets" || field.key === "revenue";
+          const entered = fields[field.key].trim();
+          const edited = entered !== initial[field.key].trim();
+          return <label key={field.key} className="field">
             <span>{field.label}{field.required ? " (required)" : ""}</span>
             <input
               value={fields[field.key]}
@@ -331,9 +358,23 @@ function CompanyJob({ caps }: { caps: Capabilities }) {
               maxLength={field.maxLength}
               onChange={(event) => setFields((current) => ({ ...current, [field.key]: event.target.value }))}
             />
+            {fieldEvidence && (
+              <span className="extract-evidence">
+                From the text: “{fieldEvidence.quote}”
+                {edited && " Edited"}
+              </span>
+            )}
+            {amount && evidence && entered && !isPlainNumber(entered) && (
+              <span className="notice notice-warn">This value is not a plain number. Edit it before starting the job.</span>
+            )}
+            {amount && fieldEvidence?.number && !edited && <span className="hint">Read as {fieldEvidence.number}</span>}
+            {amount && fieldEvidence && !fieldEvidence.number && !entered && (
+              <span className="notice notice-warn">Enter a plain number if you can verify the amount.</span>
+            )}
+            {field.key === "keypeople" && evidence && <span className="hint">Separate names with ;</span>}
             {field.hint && <span className="hint">{field.hint}</span>}
           </label>
-        ))}
+        })}
       </div>
       <SourceNameField value={sourceName} onChange={setSourceName} />
       <MethodPicker capabilities={caps} value={methods} onChange={(next) => setMethods(normalizeMethods(next))} disabled={busy} />

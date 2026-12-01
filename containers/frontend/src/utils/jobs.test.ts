@@ -91,6 +91,7 @@ describe("paths and states", () => {
     expect(jobPath("3f9a1c7e5b2d4a60")).toBe("/jobs/3f9a1c7e5b2d4a60");
     expect(newJobPath()).toBe("/jobs/new");
     expect(newJobPath("company")).toBe("/jobs/new?kind=company");
+    expect(newJobPath("text")).toBe("/jobs/new?kind=text");
   });
 
   it("calls a job final only when it succeeded or failed", () => {

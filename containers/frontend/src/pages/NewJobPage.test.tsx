@@ -156,6 +156,20 @@ describe("NewJobPage, One company tab", () => {
   });
 });
 
+describe("NewJobPage, Paste text tab", () => {
+  it("shows the tab only when both jobs and text reading are available", () => {
+    const available = render(undefined, { caps: caps({ extract: { available: true, reason: null, model: "test", max_chars: 20_000 } }) }, "?kind=text");
+    expect(available).toContain('aria-selected="true" aria-controls="job-form" class="tab is-selected">Paste text');
+    expect(available).toContain("The text you paste is sent to Google's Gemini model on Vertex AI to read it.");
+    const unavailable = render(undefined, { caps: caps() }, "?kind=text");
+    expect(unavailable).not.toContain(">Paste text</button>");
+    expect(unavailable).toContain("Reading pasted text is turned off on this server.");
+    expect(unavailable).not.toContain('textarea');
+    expect(unavailable).toContain('aria-selected="true" aria-controls="job-form" class="tab is-selected">CSV file');
+    expect(unavailable).toContain('aria-selected="false" aria-controls="job-form" class="tab">One company');
+  });
+});
+
 describe("MethodPicker", () => {
   const value: Methods = { matching: "splink", fusion: "tuned" };
   const picker = (capabilities: Capabilities | undefined, methods: Methods = value) =>
