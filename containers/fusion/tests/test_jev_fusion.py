@@ -615,9 +615,13 @@ def test_a_cache_file_that_cannot_be_read_exits_5_and_leaves_no_run_folder(tmp_p
 BENCH = REPO / "data" / "raw" / "madi"
 
 
-def gold_args(tmp_path, run_id, *extra):
+def gold_args(tmp_path, run_id, *extra, membership=None):
+    clusters = ["--clusters", "gold"]
+    if membership is not None:
+        clusters = ["--clusters", "pipeline", "--membership", str(membership)]
     return [
-        *("--method", "jev", "--split", "validation", "--clusters", "gold", "--bench", str(BENCH)),
+        *("--method", "jev", "--split", "validation", "--bench", str(BENCH)),
+        *clusters,
         *(
             "--normalized-dir",
             str(REPO / "data" / "normalized"),
@@ -627,6 +631,29 @@ def gold_args(tmp_path, run_id, *extra):
         *("--out-root", str(tmp_path / "runs"), "--run-id", run_id, "--n-boot", "20"),
         *("--jev-cache", str(tmp_path / "jev" / "cache.jsonl"), *extra),
     ]
+
+
+def test_pipeline_trial_asks_about_graded_clusters_first(tmp_path):
+    membership = tmp_path / "membership.csv"
+    membership.write_text(
+        "record_id,source,cluster_id\n"
+        "http://www.forbes.com/companies/icbc/,forbes,c00000\n"
+        "http://www.forbes.com/companies/deutsche-telekom/,forbes,c00001\n"
+        "http://www.forbes.com/companies/industrial-alliance-insurance/,forbes,c00002\n"
+    )
+    fake = FakeJev()
+    out = run_baseline.main(
+        gold_args(tmp_path, "jev-validation-pipeline", "--limit", "1", membership=membership),
+        jev_transport=fake,
+    )
+    jev = json.loads((out / "metrics.json").read_text())["jev"]
+    assert jev["graded_clusters"] == 2
+    assert fake.calls == jev["clusters_sent"] == 1
+    assert jev["graded_clusters_sent"] == jev["graded_clusters_answered"] == 1
+    answered_clusters = {
+        d["cluster_id"] for d in decisions_of(out) if d["confidence_type"] == "jev" and d["confidence"] > 0
+    }
+    assert answered_clusters == {"c00001"}
 
 
 def test_a_gold_trial_run_says_how_many_graded_companies_got_a_jev_pick(tmp_path):
