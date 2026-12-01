@@ -149,12 +149,12 @@ describe("Paste text job flow", () => {
     expect(host.textContent).toContain(`Could not read the text: ${message}`);
   });
 
-  it("blocks a non-plain pasted amount until it is cleared or fixed", async () => {
+  it("leaves an unsupported amount blank and blocks edits with an invalid number", async () => {
     const extracted = {
       suggested_id: "web-0123456789",
       fields: [
         { field: "name", value: "Acme", quote: "Acme", start: 0, end: 4 },
-        { field: "assets", value: "$2.1 billion", number: null, quote: "Acme has $2.1 billion in assets.", start: 5, end: 36 },
+        { field: "assets", value: "500", number: null, quote: "Acme has CAD 500 in assets.", start: 0, end: 27 },
       ],
       dropped: [],
       model: "test",
@@ -168,11 +168,15 @@ describe("Paste text job flow", () => {
     vi.stubGlobal("fetch", fetchMock);
     const text = host.querySelector("textarea");
     if (!(text instanceof HTMLTextAreaElement)) throw new Error("No pasted-text box");
-    await change(text, "Acme has $2.1 billion in assets.");
+    await change(text, "Acme has CAD 500 in assets.");
     await click(button("Read the text"));
 
-    expect(field("Assets").value).toBe("$2.1 billion");
-    expect(host.textContent).toContain("From the text: “Acme has $2.1 billion in assets.”");
+    expect(field("Assets").value).toBe("");
+    expect(host.textContent).toContain("From the text: “Acme has CAD 500 in assets.”");
+    expect(host.textContent).toContain("Enter a plain number if you can verify the amount.");
+    expect(button("Start the job").disabled).toBe(false);
+
+    await change(field("Assets"), "CAD 500");
     expect(host.textContent).toContain("This value is not a plain number. Edit it before starting the job.");
     expect(button("Start the job").disabled).toBe(true);
     await click(button("Start the job"));

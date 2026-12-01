@@ -21,6 +21,17 @@ describe("extract helpers", () => {
     expect(evidenceFor(response).assets).toEqual({ value: "$1.2 billion", number: "1200000000", quote: "Acme has $1.2 billion in assets." });
   });
 
+  it("does not fill a plain-looking amount without a supported number", () => {
+    const result = {
+      ...response,
+      fields: [...response.fields, {
+        field: "revenue" as const, value: "500", number: null, quote: "Revenue was CAD 500.", start: 0, end: 20,
+      }],
+    };
+    expect(entryFromExtract(result).revenue).toBe("");
+    expect(evidenceFor(result).revenue).toEqual({ value: "500", quote: "Revenue was CAD 500.", number: null });
+  });
+
   it("accepts only a plain number after display commas are removed", () => {
     expect(isPlainNumber("2,100,000,000")).toBe(true);
     expect(isPlainNumber("12.5")).toBe(true);

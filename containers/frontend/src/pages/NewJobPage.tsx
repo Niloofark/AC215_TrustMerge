@@ -347,6 +347,8 @@ function CompanyJob({ caps, initial = emptyEntry(), evidence, defaultSourceName:
       <div className="entry-grid">
         {ENTRY_FIELDS.map((field) => {
           const fieldEvidence = evidence?.[field.key];
+          const amount = field.key === "assets" || field.key === "revenue";
+          const entered = fields[field.key].trim();
           return <label key={field.key} className="field">
             <span>{field.label}{field.required ? " (required)" : ""}</span>
             <input
@@ -358,11 +360,15 @@ function CompanyJob({ caps, initial = emptyEntry(), evidence, defaultSourceName:
             {fieldEvidence && (
               <span className="extract-evidence">
                 From the text: “{fieldEvidence.quote}”
-                {fields[field.key] !== fieldEvidence.value && fields[field.key] !== fieldEvidence.number && " Edited"}
+                {fields[field.key] !== initial[field.key] && " Edited"}
               </span>
             )}
-            {(field.key === "assets" || field.key === "revenue") && evidence && (
-              fields[field.key].trim() && !isPlainNumber(fields[field.key].trim()) ? <span className="notice notice-warn">This value is not a plain number. Edit it before starting the job.</span> : fieldEvidence?.number ? <span className="hint">Read as {fieldEvidence.number}</span> : null
+            {amount && evidence && entered && !isPlainNumber(entered) && (
+              <span className="notice notice-warn">This value is not a plain number. Edit it before starting the job.</span>
+            )}
+            {amount && fieldEvidence?.number && <span className="hint">Read as {fieldEvidence.number}</span>}
+            {amount && fieldEvidence && !fieldEvidence.number && !entered && (
+              <span className="notice notice-warn">Enter a plain number if you can verify the amount.</span>
             )}
             {field.key === "keypeople" && evidence && <span className="hint">Separate names with ;</span>}
             {field.hint && <span className="hint">{field.hint}</span>}

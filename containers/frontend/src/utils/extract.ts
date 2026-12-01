@@ -12,7 +12,10 @@ export function isPlainNumber(value: string): boolean {
 export function entryFromExtract(response: ExtractResponse): EntryFields {
   const entry = emptyEntry();
   entry.id = response.suggested_id;
-  for (const value of response.fields) entry[value.field] = (value.field === "assets" || value.field === "revenue") && value.number ? value.number : value.value;
+  for (const value of response.fields) {
+    const money = value.field === "assets" || value.field === "revenue";
+    entry[value.field] = money ? (value.number ?? "") : value.value;
+  }
   return entry;
 }
 
