@@ -137,8 +137,17 @@ services:
       TM_REDIS_URL: redis://redis:6379/0
       TM_JOBS_DIR: /data/jobs
       TM_APP_RUNS_DIR: /data/app_runs
+      TM_EXTRACT_ENABLED: ${TM_EXTRACT_ENABLED:-false}
+      TM_EXTRACT_PROJECT: ${TM_EXTRACT_PROJECT:-trustmerge}
+      TM_EXTRACT_MODEL: ${TM_EXTRACT_MODEL:-gemini-3.8-flash}
+      TM_EXTRACT_LOCATION: ${TM_EXTRACT_LOCATION:-global}
+      TM_EXTRACT_PER_MINUTE: ${TM_EXTRACT_PER_MINUTE:-10}
+      TM_EXTRACT_TIMEOUT_S: ${TM_EXTRACT_TIMEOUT_S:-30}
+      TM_EXTRACT_THINKING: ${TM_EXTRACT_THINKING-LOW}
+      GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/tm_extract_key
     volumes:
       - ./data:/data
+    secrets: [tm_extract_key]
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:9000/api/health"]
       interval: 10s
@@ -179,3 +188,7 @@ services:
 
 volumes:
   redis-data:
+
+secrets:
+  tm_extract_key:
+    file: ${TM_EXTRACT_KEY_FILE:-./containers/api/extract-key-placeholder.json}

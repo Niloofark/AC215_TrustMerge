@@ -57,6 +57,11 @@ ApiErrorCode = Literal[
     "jobs_disabled",
     "queue_unavailable",
     "method_unavailable",
+    "text_too_long",
+    "extract_disabled",
+    "extract_unavailable",
+    "extract_rate_limited",
+    "extract_failed",
 ]
 
 
@@ -149,6 +154,13 @@ class FusionMethods(BaseModel):
     jev: MethodAvailability
 
 
+class ExtractAvailability(BaseModel):
+    available: bool
+    reason: str | None = None
+    model: str | None = None
+    max_chars: int
+
+
 class Capabilities(BaseModel):
     jobs_enabled: bool  # TM_JOBS_ENABLED on the API
     queue_reachable: bool  # Redis answered PING within 1 s
@@ -161,6 +173,7 @@ class Capabilities(BaseModel):
     jev_max_rows: int  # TM_JEV_MAX_ROWS (2_000): the most rows a job that uses Jev may have
     matching: MatchingMethods
     fusion: FusionMethods
+    extract: ExtractAvailability
 
 
 class FieldError(BaseModel):

@@ -14,6 +14,7 @@ from rq import Worker
 
 from conftest import free_port
 from trustmerge_api.config import Settings, load_settings
+from trustmerge_api.extract.models import ExtractRequest, ExtractResponse
 from trustmerge_api.jobs import models
 from trustmerge_api.jobs.models import (
     ApiError,
@@ -146,6 +147,35 @@ class TestOpenApi:
 
     def test_does_not_depend_on_the_settings(self, jobs_on, jobs_off):
         assert jobs_on.app.openapi() == jobs_off.app.openapi()
+
+    def test_documents_extract_and_entity_contracts(self, spec):
+        extract = spec["paths"]["/api/extract"]["post"]
+        assert ref(extract["requestBody"]["content"]["application/json"]["schema"]) == "ExtractRequest"
+        assert ref(extract["responses"]["200"]["content"]["application/json"]["schema"]) == "ExtractResponse"
+        assert set(extract["responses"]) >= {"200", "413", "422", "429", "502", "503"}
+        entity = spec["paths"]["/api/runs/{run_id}/entity"]["get"]
+        assert ref(entity["responses"]["200"]["content"]["application/json"]["schema"]) == "EntityDetail"
+        assert {p["name"] for p in entity["parameters"]} == {"run_id", "record_id", "threshold"}
+
+
+class TestExtractContract:
+    def test_models_and_errors_are_frozen(self):
+        assert ExtractRequest.model_fields["text"].annotation is str
+        assert ExtractResponse.model_fields["suggested_id"].annotation is str
+        expected = {
+            "text_too_long",
+            "extract_disabled",
+            "extract_unavailable",
+            "extract_rate_limited",
+            "extract_failed",
+        }
+        assert expected <= set(models.ApiErrorCode.__args__)
+
+    def test_capabilities_include_extract(self, settings):
+        caps = TestCapabilities().caps(settings)
+        assert caps.extract.model is None
+        assert caps.extract.max_chars == 20_000
+        assert caps.extract.reason == "Reading pasted text is turned off on this server."
 
 
 class TestJobsOff:

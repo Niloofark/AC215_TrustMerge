@@ -131,6 +131,29 @@ The upload size limit is fixed at 25 MiB (`MAX_UPLOAD_BYTES`); the review app's 
 The job tests start a real `redis-server` (installed in the dev image) on a free port, so `scripts/check.sh api` needs
 nothing else.
 
+## Pasted text (MS4)
+
+`POST /api/extract` reads one pasted company description and returns suggested form values with quotes from that text.
+For assets and revenue, the API checks nearby currency and scale text and common standalone report notes. If the
+amount is unclear, it keeps the quote and leaves `number` empty. A person can verify the amount and enter it.
+It is off by default. Turn it on only with a readable Google service-account file:
+
+`TM_EXTRACT_ENABLED=true TM_EXTRACT_KEY_FILE="$GOOGLE_APPLICATION_CREDENTIALS" scripts/app.sh up`
+
+The API sends the pasted text to Google Vertex AI. The Compose API user is UID 1000, so a key file it cannot read
+keeps extraction unavailable. The worker never receives this key. `GET /api/capabilities` reports whether extraction
+is available. `GET /api/runs/{run_id}/entity?record_id=...` returns one entity and its candidates.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `TM_EXTRACT_ENABLED` | `false` | Turns pasted-text reading on |
+| `TM_EXTRACT_MODEL` | `gemini-3.8-flash` | Vertex model id |
+| `TM_EXTRACT_PROJECT` | `trustmerge` | Vertex project |
+| `TM_EXTRACT_LOCATION` | `global` | Vertex location |
+| `TM_EXTRACT_PER_MINUTE` | `10` | Calls allowed per API process per minute |
+| `TM_EXTRACT_TIMEOUT_S` | `30` | One Vertex call timeout in seconds |
+| `TM_EXTRACT_THINKING` | `LOW` | `LOW`, `MEDIUM`, `HIGH`, or empty to omit thinking |
+
 ## Run folder contract
 
 This is the interface between the pipeline and the app. The fusion step writes one folder per
@@ -237,6 +260,8 @@ Full schema at `/docs` (Swagger) and `/openapi.json`. The frontend builds its ty
 | POST | `/api/runs/{run_id}/decisions` | `{cell_id, action: accept/edit/unresolved, value, reviewer, note}`. Accept takes the fused value or a value some source gives (for a mapped industry, the value fusion compared); anything else must be an edit |
 | GET | `/api/runs/{run_id}/decisions` | Decision log |
 | GET | `/api/runs/{run_id}/records` | Consolidated records with the status of every value |
+| GET | `/api/runs/{run_id}/entity` | One entity by `record_id`, with each candidate and conflict state |
+| POST | `/api/extract` | Read pasted company text into quoted, reviewable form values |
 | GET | `/api/runs/{run_id}/export.csv` | Consolidated CSV with status, confidence, and source records per value. Confidence is blank when a reviewer chose a value other than the fused one. Text that a spreadsheet would run as a formula gets a leading `'` |
 | GET | `/api/runs/{run_id}/decisions.jsonl` | Decision log download (`<run_id>_reviews.jsonl`, in the review format above) |
 
