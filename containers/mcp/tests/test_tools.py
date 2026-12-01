@@ -67,6 +67,42 @@ def test_failed_replay_retries_and_keeps_the_root_record_id():
     assert result.record_id == "web_text:entry-01234567"
 
 
+def test_failed_replay_stops_after_three_retry_attempts():
+    calls = []
+
+    def handler(request):
+        calls.append(request.url.path)
+        job_id = f"{len(calls):016x}"
+        return httpx.Response(200, json={"job_id": job_id, "state": "failed", "stage": "done"})
+
+    update = _update(build_server(Settings(), httpx.MockTransport(handler)))
+    result = asyncio.run(update(CompanyFields(name="Air Canada")))
+    assert len(calls) == 4
+    assert result.job_id == "0000000000000004"
+    assert result.retry_of == "0000000000000003"
+
+
+def test_entity_plain_404_becomes_record_not_found():
+    job = {
+        "job_id": "0123456789abcdef",
+        "input_kind": "single",
+        "source_name": "web_text",
+        "state": "succeeded",
+        "stage": "done",
+        "run_id": "run",
+        "retry_of": None,
+    }
+
+    def handler(request):
+        if request.url.path == "/api/jobs/0123456789abcdef":
+            return httpx.Response(200, json=job)
+        return httpx.Response(404, json={"detail": "not found"})
+
+    status = build_server(Settings(), httpx.MockTransport(handler))._tool_manager._tools["get_update"].fn
+    with pytest.raises(ToolError, match="record_not_found: This job's record has its own ID"):
+        asyncio.run(status("0123456789abcdef", 0))
+
+
 def test_rate_limit_is_atomic_for_four_concurrent_updates():
     calls, release, answers = [], threading.Event(), []
 
