@@ -122,6 +122,11 @@ describe("Paste text job flow", () => {
     expect(host.textContent).toContain("Read as 450000000");
     expect(host.textContent).toContain("Separate names with ;");
 
+    await change(field("Assets"), "2100000000 ");
+    expect(host.textContent).not.toContain("Edited");
+    expect(host.textContent).toContain("Read as 2100000000");
+    await change(field("Revenue"), "");
+    expect(host.textContent).not.toContain("Read as 450000000");
     await change(field("Company name (required)"), "Acme Holdings");
     await change(field("Country"), "");
     expect(host.textContent).toContain("Edited");

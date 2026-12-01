@@ -349,6 +349,7 @@ function CompanyJob({ caps, initial = emptyEntry(), evidence, defaultSourceName:
           const fieldEvidence = evidence?.[field.key];
           const amount = field.key === "assets" || field.key === "revenue";
           const entered = fields[field.key].trim();
+          const edited = entered !== initial[field.key].trim();
           return <label key={field.key} className="field">
             <span>{field.label}{field.required ? " (required)" : ""}</span>
             <input
@@ -360,13 +361,13 @@ function CompanyJob({ caps, initial = emptyEntry(), evidence, defaultSourceName:
             {fieldEvidence && (
               <span className="extract-evidence">
                 From the text: “{fieldEvidence.quote}”
-                {fields[field.key] !== initial[field.key] && " Edited"}
+                {edited && " Edited"}
               </span>
             )}
             {amount && evidence && entered && !isPlainNumber(entered) && (
               <span className="notice notice-warn">This value is not a plain number. Edit it before starting the job.</span>
             )}
-            {amount && fieldEvidence?.number && <span className="hint">Read as {fieldEvidence.number}</span>}
+            {amount && fieldEvidence?.number && !edited && <span className="hint">Read as {fieldEvidence.number}</span>}
             {amount && fieldEvidence && !fieldEvidence.number && !entered && (
               <span className="notice notice-warn">Enter a plain number if you can verify the amount.</span>
             )}
