@@ -83,15 +83,33 @@ _AMOUNT_SUFFIX = re.compile(
 _DOLLAR_PREFIX = re.compile(r"(?:(?<!\w)US\$|(?<!\w)\$|\bUSD)\s*$", re.IGNORECASE)
 _DOLLAR_SUFFIX = re.compile(r"^\s*(?:USD|U\.?S\.?\s+dollars?|dollars?)\b", re.IGNORECASE)
 _NEW_AMOUNT_LINE = re.compile(r"^[ \t]*\r?\n\s*(?:total\s+)?(?:revenue|assets)\b", re.IGNORECASE)
+# SIX ISO 4217 List One (2026-09-17), excluding USD. This avoids treating tickers as currency codes.
+_OTHER_CURRENCY_CODES = "|".join(
+    """
+    AED AFN ALL AMD AOA ARS AUD AWG AZN BAM BBD BDT BHD BIF BMD BND BOB BOV BRL BSD BTN BWP BYN
+    BZD CAD CDF CHE CHF CHW CLF CLP CNY COP COU CRC CUP CVE CZK DJF DKK DOP DZD EGP ERN ETB EUR
+    FJD FKP GBP GEL GHS GIP GMD GNF GTQ GYD HKD HNL HTG HUF IDR ILS INR IQD IRR ISK JMD JOD JPY
+    KES KGS KHR KMF KPW KRW KWD KYD KZT LAK LBP LKR LRD LSL LYD MAD MDL MGA MKD MMK MNT MOP MRU
+    MUR MVR MWK MXN MXV MYR MZN NAD NGN NIO NOK NPR NZD OMR PAB PEN PGK PHP PKR PLN PYG QAR RON
+    RSD RUB RWF SAR SBD SCR SDG SEK SGD SHP SLE SOS SRD SSP STN SVC SYP SZL THB TJS TMT TND TOP
+    TRY TTD TWD TZS UAH UGX USN UYI UYU UYW UZS VED VES VND VUV WST XAD XAF XAG XAU XBA XBB XBC
+    XBD XCD XCG XDR XOF XPD XPF XPT XSU XTS XUA XXX YER ZAR ZMW ZWG
+    """.split()
+)
 _FOREIGN_NOTE = re.compile(
-    r"(?:(?i:\bin)\s+|\()(?:(?!USD\b)[A-Z]{3}\b|(?i:(?:[a-z]+\s+)?(?:euros?|yen|yuan|rupees?|pounds?|"
+    rf"(?:(?i:\bin)\s+|\()(?:(?:{_OTHER_CURRENCY_CODES})\b|"
+    r"(?i:(?:[a-z]+\s+)?(?:euros?|yen|yuan|rupees?|pounds?|"
     r"francs?|pesos?|kronor|rand))\b|(?i:canadian|australian|hong kong|singapore|taiwanese)"
     r"\s+(?i:dollars?)\b)"
 )
 _SCALE_WORD = r"(?:thousands?|millions?|billions?|trillions?|k|m|mn|bn|tn|000s?)"
 _SCALE_NOTE = re.compile(
-    rf"\b(?:in|of)\s+(?:(?:USD|US\$|\$)\s*)?\b{_SCALE_WORD}\b|"
+    rf"\bin\s+(?:(?:USD|US\$|\$)\s*)?\b{_SCALE_WORD}\b|"
     rf"\([^)\r\n]*\b{_SCALE_WORD}\b[^)\r\n]*\)|['\u2019]000s?\b",
+    re.IGNORECASE,
+)
+_REPORT_NOTE_START = re.compile(
+    r"^\s*(?:\(|(?:all\s+)?(?:figures|amounts|values)\b|(?:US\$|\$|USD|dollars?)\s+in\b|in\s+)",
     re.IGNORECASE,
 )
 
@@ -174,6 +192,12 @@ def _normalized(value: str) -> str:
     return " ".join(value.split())
 
 
+def _has_amount_note(text: str) -> bool:
+    return bool(_FOREIGN_NOTE.search(text) or _SCALE_NOTE.search(text)) or any(
+        char != "$" and category(char) == "Sc" for char in text
+    )
+
+
 def _money_number(value: str, text: str, start: int, end: int) -> str | None:
     """Keep a number only when the source shows its boundaries and currency clearly."""
     number = plain_number(value)
@@ -181,6 +205,12 @@ def _money_number(value: str, text: str, start: int, end: int) -> str | None:
         return None
     matches = list(re.finditer(_pattern(value.split()), text[start:end], re.IGNORECASE))
     if not matches:
+        return None
+    if any(
+        _has_amount_note(line)
+        for line in text.splitlines()
+        if len(line) <= QUOTE_MAX and _REPORT_NOTE_START.match(line)
+    ):
         return None
     for match in matches:
         amount_start, amount_end = start + match.start(), start + match.end()
@@ -198,9 +228,7 @@ def _money_number(value: str, text: str, start: int, end: int) -> str | None:
             return None
         # Report labels can sit on separate lines before or after the quoted amount.
         context = source_prefix[-QUOTE_MAX:] + match.group() + source_suffix[:QUOTE_MAX]
-        if _FOREIGN_NOTE.search(context) or _SCALE_NOTE.search(context):
-            return None
-        if any(char != "$" and category(char) == "Sc" for char in context):
+        if _has_amount_note(context):
             return None
     return number
 
