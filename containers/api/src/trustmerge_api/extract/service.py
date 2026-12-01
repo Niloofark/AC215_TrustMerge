@@ -96,20 +96,23 @@ _OTHER_CURRENCY_CODES = "|".join(
     XBD XCD XCG XDR XOF XPD XPF XPT XSU XTS XUA XXX YER ZAR ZMW ZWG
     """.split()
 )
+_FOREIGN_CODE = rf"(?:{_OTHER_CURRENCY_CODES})\b"
+_FOREIGN_NAME = (
+    r"(?i:(?:[a-z]+\s+)?(?:euros?|yen|yuan|rupees?|pounds?|francs?|pesos?|kronor|rand)|"
+    r"(?:canadian|australian|hong kong|singapore|taiwanese)\s+dollars?)\b"
+)
 _FOREIGN_NOTE = re.compile(
-    rf"(?:(?i:\bin)\s+|\()(?:(?:{_OTHER_CURRENCY_CODES})\b|"
-    r"(?i:(?:[a-z]+\s+)?(?:euros?|yen|yuan|rupees?|pounds?|"
-    r"francs?|pesos?|kronor|rand))\b|(?i:canadian|australian|hong kong|singapore|taiwanese)"
-    r"\s+(?i:dollars?)\b)"
+    rf"(?i:\bin)\s+(?:{_FOREIGN_CODE}|{_FOREIGN_NAME})|"
+    rf"\(\s*(?:{_FOREIGN_NAME}|{_FOREIGN_CODE}(?=\s*[),\d]))"
 )
 _SCALE_WORD = r"(?:thousands?|millions?|billions?|trillions?|k|m|mn|bn|tn|000s?)"
 _SCALE_NOTE = re.compile(
     rf"\bin\s+(?:(?:USD|US\$|\$)\s*)?\b{_SCALE_WORD}\b|"
-    rf"\([^)\r\n]*\b{_SCALE_WORD}\b[^)\r\n]*\)|['\u2019]000s?\b",
+    rf"(?<!\d)\([^)\r\n]*\b{_SCALE_WORD}\b[^)\r\n]*\)|['\u2019]000s?\b",
     re.IGNORECASE,
 )
 _REPORT_NOTE_START = re.compile(
-    r"^\s*(?:\(|(?:all\s+)?(?:figures|amounts|values)\b|(?:US\$|\$|USD|dollars?)\s+in\b|in\s+)",
+    r"^(?:\([^()\r\n]+\)$|(?:all\s+)?(?:figures|amounts|values)\b|(?:US\$|\$|USD|dollars?)\s+in\b)",
     re.IGNORECASE,
 )
 
@@ -193,9 +196,16 @@ def _normalized(value: str) -> str:
 
 
 def _has_amount_note(text: str) -> bool:
-    return bool(_FOREIGN_NOTE.search(text) or _SCALE_NOTE.search(text)) or any(
-        char != "$" and category(char) == "Sc" for char in text
-    )
+    return bool(_FOREIGN_NOTE.search(text) or _SCALE_NOTE.search(text))
+
+
+def _is_report_note(line: str) -> bool:
+    note = line.strip()
+    if len(note) > QUOTE_MAX:
+        return False
+    if _REPORT_NOTE_START.match(note):
+        return _has_amount_note(note)
+    return bool(_FOREIGN_NOTE.match(note) or _SCALE_NOTE.match(note))
 
 
 def _money_number(value: str, text: str, start: int, end: int) -> str | None:
@@ -206,11 +216,7 @@ def _money_number(value: str, text: str, start: int, end: int) -> str | None:
     matches = list(re.finditer(_pattern(value.split()), text[start:end], re.IGNORECASE))
     if not matches:
         return None
-    if any(
-        _has_amount_note(line)
-        for line in text.splitlines()
-        if len(line) <= QUOTE_MAX and _REPORT_NOTE_START.match(line)
-    ):
+    if any(_is_report_note(line) for line in text.splitlines()):
         return None
     for match in matches:
         amount_start, amount_end = start + match.start(), start + match.end()
@@ -228,7 +234,7 @@ def _money_number(value: str, text: str, start: int, end: int) -> str | None:
             return None
         # Report labels can sit on separate lines before or after the quoted amount.
         context = source_prefix[-QUOTE_MAX:] + match.group() + source_suffix[:QUOTE_MAX]
-        if _has_amount_note(context):
+        if _has_amount_note(context) or any(char != "$" and category(char) == "Sc" for char in context):
             return None
     return number
 

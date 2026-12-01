@@ -134,8 +134,8 @@ nothing else.
 ## Pasted text (MS4)
 
 `POST /api/extract` reads one pasted company description and returns suggested form values with quotes from that text.
-For assets and revenue, the API checks the amount and nearby currency or scale notes. If the amount is unclear,
-the response still shows its source quote and leaves `number` empty. A person can verify the amount and enter it.
+For assets and revenue, the API checks nearby currency and scale text and common standalone report notes. If the
+amount is unclear, it keeps the quote and leaves `number` empty. A person can verify the amount and enter it.
 It is off by default. Turn it on only with a readable Google service-account file:
 
 `TM_EXTRACT_ENABLED=true TM_EXTRACT_KEY_FILE="$GOOGLE_APPLICATION_CREDENTIALS" scripts/app.sh up`

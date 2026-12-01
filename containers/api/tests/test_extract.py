@@ -112,7 +112,18 @@ def test_plain_number_only_accepts_stated_usd_amounts():
             "US$16.1 billion",
             "16100000000",
         ),
-        ("Revenue was $5 billion. The CEO sits in the USA.", "$5 billion", "$5 billion", "5000000000"),
+        ("Revenue was $5 billion. It operates in USA and Canada.", "$5 billion", "$5 billion", "5000000000"),
+        ("Revenue was $5 billion. Employees join a 401(k) plan.", "$5 billion", "$5 billion", "5000000000"),
+        ("Revenue was $5 billion. (ALL RIGHTS RESERVED)", "$5 billion", "$5 billion", "5000000000"),
+        (
+            "In 2019, Air Canada bought a stake for €500 million.\n"
+            "In May the company won a contract in EUR.\n"
+            + "Report section line.\n" * 200
+            + "Revenue was US$16.1 billion.",
+            "US$16.1 billion",
+            "US$16.1 billion",
+            "16100000000",
+        ),
         (
             "Revenue was $5 billion. Michael Rousseau (CEO) leads it.",
             "$5 billion",
