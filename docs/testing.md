@@ -160,7 +160,9 @@ the three images one at a time to fit the runner's disk.
 Before merging, wait for **Pre-merge tests** from the [Pre-merge workflow](../.github/workflows/pre-merge.yml).
 Check the tested merge commit and its parents in the **Select checks** summary. If the PR or its base changed,
 convert the PR to draft and mark it ready again. If you opened the PR as ready, use the same two steps to start
-the full run. When branch protection is available, require **Pre-merge tests** in GitHub.
+the full run. If the ordinary Tests run is still in progress when you mark the PR ready, Pre-merge cancels it
+and runs all its checks. Use the new **Pre-merge tests** result. When branch protection is available, require
+**Pre-merge tests** in GitHub.
 
 If the team accepts local evidence during an Actions outage, run the full checks from a checkout that combines
 the current PR and base. Post the two commit IDs, test output, and independent review on the PR. Run the checks
