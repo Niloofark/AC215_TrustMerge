@@ -6,7 +6,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstra
 ExtractField = Literal["name", "founded", "country", "city", "industry", "assets", "revenue", "keypeople"]
 JOB_ID = r"^[0-9a-f]{16}$"
 SOURCE_NAME = r"^[a-z0-9]+(?:_[a-z0-9]+)*$"
-_INVISIBLE = re.compile(r"[\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\ufeff]")
+_INVISIBLE = re.compile(r"[\u061c\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]")
 _JOINERS = re.compile(r"[\u200c\u200d]")
 
 

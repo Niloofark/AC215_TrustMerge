@@ -76,6 +76,7 @@ def test_company_name_keeps_joiners_that_are_part_of_its_spelling():
     name = "شرکت\u200cنمون\u0647"
     assert CompanyFields(name=f"\u202e{name}\u200b").name == name
     assert CompanyFields(name="\u202eAir Canada\u200b").name == "Air Canada"
+    assert CompanyFields(name="\u061c\u2067Air Canada\u2069").name == "Air Canada"
 
 
 def test_plain_number_strips_amount_whitespace_and_rejects_blank():

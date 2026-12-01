@@ -126,7 +126,7 @@ test("Confirm sends structured fields once and copies only the job ID after chat
   });
   show(extract);
   const confirm = control("confirm");
-  control("field-name").value = "  Air\u200B Canada  ";
+  control("field-name").value = "  \u061C\u2067Air\u200B Canada\u2069  ";
   const inFlight = confirm.onclick();
   await confirm.onclick();
   assert.deepEqual(toolCalls, [{ name: "update_company", arguments: { fields: { name: "Air Canada" } } }]);

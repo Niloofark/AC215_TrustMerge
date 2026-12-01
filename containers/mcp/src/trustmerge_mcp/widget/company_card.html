@@ -11,7 +11,7 @@ import { App } from "https://unpkg.com/@modelcontextprotocol/ext-apps@2.0.4/dist
 
 const app = new App({ name: "TrustMerge company card", version: "1" });
 const card = document.querySelector("#card");
-const invisible = /[\u200B\u200E\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g;
+const invisible = /[\u061C\u200B\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/g;
 const joiners = /[\u200C\u200D]/g;
 const jobIdPattern = /^[0-9a-f]{16}$/;
 const runIdPattern = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
