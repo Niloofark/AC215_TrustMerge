@@ -187,6 +187,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/runs/{run_id}/entity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Entity
+         * @description Return the entity that contains one source record.
+         */
+        get: operations["get_entity_api_runs__run_id__entity_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/runs/{run_id}/export.csv": {
         parameters: {
             query?: never;
@@ -215,6 +235,26 @@ export interface paths {
         get: operations["export_decisions_api_runs__run_id__decisions_jsonl_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/extract": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Extract
+         * @description Read one pasted company description into a form, with supporting quotes.
+         */
+        post: operations["extract_api_extract_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -351,7 +391,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "idempotency_key_required" | "job_not_found" | "idempotency_conflict" | "source_name_taken" | "job_not_failed" | "file_too_large" | "too_many_rows" | "too_many_columns" | "request_invalid" | "spec_invalid" | "csv_unreadable" | "csv_empty" | "mapping_unknown_column" | "mapping_duplicate_column" | "mapping_duplicate_target" | "mapping_missing_id" | "mapping_no_attribute" | "id_empty" | "id_duplicate" | "method_combination_unsupported" | "jobs_disabled" | "queue_unavailable" | "method_unavailable";
+            code: "idempotency_key_required" | "job_not_found" | "idempotency_conflict" | "source_name_taken" | "job_not_failed" | "file_too_large" | "too_many_rows" | "too_many_columns" | "request_invalid" | "spec_invalid" | "csv_unreadable" | "csv_empty" | "mapping_unknown_column" | "mapping_duplicate_column" | "mapping_duplicate_target" | "mapping_missing_id" | "mapping_no_attribute" | "id_empty" | "id_duplicate" | "method_combination_unsupported" | "jobs_disabled" | "queue_unavailable" | "method_unavailable" | "text_too_long" | "extract_disabled" | "extract_unavailable" | "extract_rate_limited" | "extract_failed";
             /** Message */
             message: string;
             /** Errors */
@@ -431,6 +471,7 @@ export interface components {
             jev_max_rows: number;
             matching: components["schemas"]["MatchingMethods"];
             fusion: components["schemas"]["FusionMethods"];
+            extract: components["schemas"]["ExtractAvailability"];
         };
         /** CellDetail */
         CellDetail: {
@@ -645,9 +686,119 @@ export interface components {
             /** Created At */
             created_at: string;
         };
+        /** DroppedValue */
+        DroppedValue: {
+            /**
+             * Field
+             * @enum {string}
+             */
+            field: "name" | "founded" | "country" | "city" | "industry" | "assets" | "revenue" | "keypeople";
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "quote_not_found" | "value_not_in_quote" | "name_not_in_text" | "too_long" | "empty" | "duplicate" | "invalid";
+        };
+        /** EntityDetail */
+        EntityDetail: {
+            /** Run Id */
+            run_id: string;
+            /** Record Id */
+            record_id: string;
+            /** Entity Key */
+            entity_key: string;
+            /** Cluster Id */
+            cluster_id: string;
+            /** Name */
+            name: string;
+            /** Sources */
+            sources: string[];
+            /** Record Ids */
+            record_ids: string[];
+            /** Threshold */
+            threshold: number;
+            /** Values */
+            values: components["schemas"]["EntityValue"][];
+        };
+        /** EntityValue */
+        EntityValue: {
+            /** Attribute */
+            attribute: string;
+            /** Cell Id */
+            cell_id: string;
+            /** Value */
+            value: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "auto_accepted" | "needs_review" | "unresolved" | "reviewer_accepted" | "reviewer_edited" | "reviewer_unresolved";
+            /** Confidence */
+            confidence: number | null;
+            /**
+             * Confidence Source
+             * @enum {string}
+             */
+            confidence_source: "model" | "agreement";
+            /** Support */
+            support: number;
+            /** N Sources */
+            n_sources: number;
+            /** Conflict */
+            conflict: boolean;
+            /** Candidates */
+            candidates: components["schemas"]["CandidateOut"][];
+        };
         /** ErrorResponse */
         ErrorResponse: {
             detail: components["schemas"]["ApiError"];
+        };
+        /** ExtractAvailability */
+        ExtractAvailability: {
+            /** Available */
+            available: boolean;
+            /** Reason */
+            reason?: string | null;
+            /** Model */
+            model?: string | null;
+            /** Max Chars */
+            max_chars: number;
+        };
+        /** ExtractRequest */
+        ExtractRequest: {
+            /** Text */
+            text: string;
+        };
+        /** ExtractResponse */
+        ExtractResponse: {
+            /** Suggested Id */
+            suggested_id: string;
+            /** Fields */
+            fields: components["schemas"]["ExtractedValue"][];
+            /** Dropped */
+            dropped: components["schemas"]["DroppedValue"][];
+            /** Model */
+            model: string;
+            /** Text Chars */
+            text_chars: number;
+        };
+        /** ExtractedValue */
+        ExtractedValue: {
+            /**
+             * Field
+             * @enum {string}
+             */
+            field: "name" | "founded" | "country" | "city" | "industry" | "assets" | "revenue" | "keypeople";
+            /** Value */
+            value: string;
+            /** Number */
+            number?: string | null;
+            /** Quote */
+            quote: string;
+            /** Start */
+            start: number;
+            /** End */
+            end: number;
         };
         /** FieldError */
         FieldError: {
@@ -1468,6 +1619,49 @@ export interface operations {
             };
         };
     };
+    get_entity_api_runs__run_id__entity_get: {
+        parameters: {
+            query: {
+                /** @description A source record id. */
+                record_id: string;
+                /** @description Auto-accept threshold. */
+                threshold?: number | null;
+            };
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntityDetail"];
+                };
+            };
+            /** @description The run or record was not found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     export_api_runs__run_id__export_csv_get: {
         parameters: {
             query?: {
@@ -1527,6 +1721,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    extract_api_extract_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExtractRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtractResponse"];
+                };
+            };
+            /** @description The pasted text is too long. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The request is not valid. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too many text-reading requests are running. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The text could not be read. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Reading pasted text is unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };
