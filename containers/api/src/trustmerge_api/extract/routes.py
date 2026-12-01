@@ -2,7 +2,9 @@
 
 import json
 import logging
+import os
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 from fastapi import APIRouter, Security
@@ -31,12 +33,18 @@ class ExtractBodyMiddleware:
             await self.app(scope, receive, send)
             return
         headers = Headers(scope=scope)
-        length = headers.get("content-length")
+        lengths = headers.getlist("content-length")
         content_type = headers.get("content-type", "").split(";", 1)[0].strip().lower()
-        if length is None or not length.isdigit() or content_type != "application/json":
+        if (
+            len(lengths) != 1
+            or not lengths[0].isascii()
+            or not lengths[0].isdecimal()
+            or content_type != "application/json"
+        ):
             await _error(422, "request_invalid", "The request is not valid.")(scope, receive, send)
             return
-        if int(length) > MAX_EXTRACT_BODY_BYTES:
+        length = lengths[0].lstrip("0") or "0"
+        if len(length) > len(str(MAX_EXTRACT_BODY_BYTES)) or int(length) > MAX_EXTRACT_BODY_BYTES:
             await _error(
                 413, "text_too_long", "The text has more than 20,000 characters. Paste a shorter part."
             )(scope, receive, send)
@@ -47,15 +55,18 @@ class ExtractBodyMiddleware:
 def extract_available(settings: Settings) -> bool:
     if not settings.extract_enabled:
         return False
-    path = Path(__import__("os").environ.get("GOOGLE_APPLICATION_CREDENTIALS", ""))
+    path = Path(os.environ.get("GOOGLE_APPLICATION_CREDENTIALS", ""))
     try:
-        return path.is_file() and json.loads(path.read_text()).get("type") == "service_account"
-    except (AttributeError, OSError, ValueError):
+        if not path.is_file():
+            return False
+        credential = json.loads(path.read_text())
+        return isinstance(credential, dict) and credential.get("type") == "service_account"
+    except (OSError, ValueError):
         return False
 
 
 def build_extract_router(
-    settings: Settings, extractor: Extractor | None = None, clock=time.monotonic
+    settings: Settings, extractor: Extractor | None = None, clock: Callable[[], float] = time.monotonic
 ) -> APIRouter:
     router = APIRouter(dependencies=[Security(api_key_scheme)])
     limiter = Limiter(settings.extract_per_minute, clock)
@@ -96,6 +107,7 @@ def build_extract_router(
                 extractor.generate(body.text) if extractor else VertexExtractor(settings).generate(body.text)
             )
             answer = read_company(body.text, model_reply)
+            response = JSONResponse(content=answer.model_dump(mode="json"))
         except Exception as exc:
             logger.warning(
                 "extract outcome=extract_failed chars=%d ms=%d error_type=%s",
@@ -120,7 +132,7 @@ def build_extract_router(
             model_reply.output_tokens,
             model_reply.thought_tokens,
         )
-        return JSONResponse(content=answer.model_dump(mode="json"))
+        return response
 
     return router
 
