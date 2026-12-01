@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>TrustMerge company card</title>
+</head>
+<body>
+<main id="card"></main>
+<script type="module">
+import { App } from "https://unpkg.com/@modelcontextprotocol/ext-apps@2.0.4/dist/src/app-with-deps.js";
+
+const app = new App({ name: "TrustMerge company card", version: "1" });
+const card = document.querySelector("#card");
+const invisible = /[\u061C\u200B\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/g;
+const joiners = /[\u200C\u200D]/g;
+const jobIdPattern = /^[0-9a-f]{16}$/;
+const runIdPattern = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
+const fields = [
+  { key: "name", label: "Name", maxLength: 500 },
+  { key: "founded", label: "Founded", maxLength: 100 },
+  { key: "country", label: "Country", maxLength: 200 },
+  { key: "city", label: "City", maxLength: 200 },
+  { key: "industry", label: "Industry", maxLength: 200 },
+  { key: "assets", label: "Assets", maxLength: 100 },
+  { key: "revenue", label: "Revenue", maxLength: 100 },
+  { key: "keypeople", label: "Key people", maxLength: 2000 },
+];
+
+function element(tag, value) {
+  const node = document.createElement(tag);
+  node.textContent = value ?? "";
+  return node;
+}
+
+let feedback;
+
+function reset(...nodes) {
+  feedback = undefined;
+  card.replaceChildren(...nodes);
+}
+
+function message(text, copyable) {
+  if (!feedback) {
+    feedback = document.createElement("div");
+    feedback.setAttribute("role", "status");
+    card.append(feedback);
+  }
+  feedback.replaceChildren(element("p", text));
+  if (copyable) feedback.append(element("pre", copyable));
+}
+
+function button(id, label) {
+  const node = element("button", label);
+  node.id = id;
+  node.type = "button";
+  return node;
+}
+
+async function sendChatMessage(text) {
+  const clean = text.replace(invisible, "");
+  if (clean.length > 8000) {
+    message("This message is too long to send.");
+    return;
+  }
+  try {
+    const reply = await app.sendMessage({ role: "user", content: [{ type: "text", text: clean }] });
+    if (!reply?.isError) return;
+  } catch {
+    // The host may refuse or disconnect before it accepts a message.
+  }
+  message("Claude did not send this message. Copy and paste it into the chat.", clean);
+}
+
+async function confirmUpdate(inputs, confirm, cancel) {
+  if (confirm.disabled) return;
+  const confirmed = {};
+  for (const [key, input] of inputs) {
+    const value = input.value.replace(invisible, "").trim();
+    if (value) confirmed[key] = value;
+  }
+  if (!confirmed.name?.replace(joiners, "").trim()) {
+    message("Enter a company name.");
+    return;
+  }
+  confirm.disabled = true;
+  cancel.disabled = true;
+  message("Starting the TrustMerge job…");
+  let answer;
+  try {
+    answer = await app.callServerTool({ name: "update_company", arguments: { fields: confirmed } });
+  } catch {
+    message("TrustMerge could not confirm that the job started. Check the jobs list.");
+    return;
+  }
+  if (answer?.isError) {
+    confirm.disabled = false;
+    cancel.disabled = false;
+    const error = answer.content?.find((item) => item.type === "text")?.text;
+    message(error || "TrustMerge could not start this update. Check the fields or try again later.");
+    return;
+  }
+  const jobId = answer?.structuredContent?.job_id;
+  if (typeof jobId !== "string" || !jobIdPattern.test(jobId)) {
+    message("TrustMerge could not confirm the job ID. Check the jobs list.");
+    return;
+  }
+  message("TrustMerge started the job.");
+  await sendChatMessage("TrustMerge started update " + jobId + ". Check its status.");
+}
+
+function showExtract(data) {
+  reset();
+  const found = new Map(data.fields.map((field) => [field.field, field]));
+  const inputs = new Map();
+  for (const field of fields) {
+    const row = document.createElement("section");
+    const label = element("label", field.label);
+    const input = document.createElement("input");
+    const proposed = found.get(field.key);
+    input.id = "field-" + field.key;
+    input.maxLength = field.maxLength;
+    const amount = field.key === "assets" || field.key === "revenue";
+    input.value = (amount ? proposed?.number : proposed?.value) ?? "";
+    label.htmlFor = input.id;
+    inputs.set(field.key, input);
+    row.append(label, input, element("p", proposed ? "From the text: “" + proposed.quote + "”" : "Not in the text"));
+    // The API sends null when an amount has no supported plain number.
+    if (amount && proposed && !proposed.number) {
+      row.append(element("p", "Enter a plain number if you can verify the amount."));
+    }
+    card.append(row);
+  }
+  const confirm = button("confirm", "Confirm");
+  const cancel = button("cancel", "Cancel");
+  confirm.onclick = () => confirmUpdate(inputs, confirm, cancel);
+  cancel.onclick = () => sendChatMessage("Do not update TrustMerge with these values.");
+  card.append(confirm, cancel);
+}
+
+function showFinished(data) {
+  reset();
+  if (data.error) {
+    card.append(element("pre", data.error.code + ": " + data.error.message));
+    return;
+  }
+  if (data.state === "failed") {
+    message("The update failed. Check the job in TrustMerge.");
+    return;
+  }
+  if (!data.record) {
+    message("The fused record is missing. Check the job in TrustMerge.");
+    return;
+  }
+  card.append(element("h2", data.record.name));
+  const table = document.createElement("table");
+  const header = document.createElement("tr");
+  for (const label of ["Field", "Value", "Status", "Confidence", "Sources"]) {
+    header.append(element("th", label));
+  }
+  table.append(header);
+  for (const value of data.record.values) {
+    const row = document.createElement("tr");
+    const status = value.conflict ? value.status + " · Conflict" : value.status;
+    const score = value.confidence === null ? "Not scored" : Math.round(value.confidence * 100) + "%";
+    const sources = document.createElement("td");
+    for (const candidate of value.candidates) {
+      sources.append(element("p", candidate.source + ": " + candidate.value));
+    }
+    row.append(
+      element("th", value.attribute),
+      element("td", value.value),
+      element("td", status),
+      element("td", score),
+      sources,
+    );
+    table.append(row);
+  }
+  card.append(table);
+  if (data.record.conflicts.length) {
+    card.append(element("p", "Conflicts: " + data.record.conflicts.join(", ")));
+  }
+
+  const approve = button("approve", "Approve for CRM");
+  approve.onclick = () => {
+    if (!jobIdPattern.test(data.job_id) || !runIdPattern.test(data.run_id ?? "")) {
+      message("The job or run ID is missing. Check the job in TrustMerge.");
+      return;
+    }
+    return sendChatMessage(
+      "Approved. Write this TrustMerge record (job " + data.job_id + ", run " + data.run_id +
+      ") to the CRM with the CRM's own tools.",
+    );
+  };
+  card.append(approve);
+}
+
+function showStage(data) {
+  reset(element("p", data.stage));
+}
+
+async function showUpdate(data) {
+  if (data.finished) {
+    showFinished(data);
+    return;
+  }
+  showStage(data);
+  if (!data.card_polls) {
+    message("Claude checks again in the chat.");
+    return;
+  }
+  const jobId = data.job_id;
+  if (!jobIdPattern.test(jobId)) {
+    message("The job ID is missing. Check the jobs list in TrustMerge.");
+    return;
+  }
+  const deadline = Date.now() + 20 * 60 * 1000;
+  try {
+    while (Date.now() < deadline) {
+      const answer = await app.callServerTool({
+        name: "get_update",
+        arguments: { job_id: jobId, wait_seconds: 25 },
+      });
+      const next = answer?.structuredContent;
+      if (answer?.isError || !next) break;
+      if (next.finished) {
+        showFinished(next);
+        return;
+      }
+      showStage(next);
+    }
+  } catch {
+    // Status can still be checked in chat when the host refuses polling.
+  }
+  card.append(element("pre", "Ask Claude: Check TrustMerge update " + jobId + "."));
+}
+
+app.addEventListener("toolresult", (event) => {
+  const data = event.data.structuredContent;
+  if (data?.kind === "extract") showExtract(data);
+  if (data?.kind === "update") {
+    showUpdate(data).catch(() => message("TrustMerge could not show this update."));
+  }
+});
+
+await app.connect();
+</script>
+</body>
+</html>

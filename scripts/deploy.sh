@@ -1,5 +1,5 @@
 #!/bin/bash
-# Deploy the API and the review app to Cloud Run and check them (see "Deploy the API to Cloud Run" and "The review app"
+# Deploy the API, review app, and MCP staging server to Cloud Run (see "Deploy the API to Cloud Run" and "The review app"
 # in the README).
 # Runs from any folder.
 # Needs Docker and a service-account key in GOOGLE_APPLICATION_CREDENTIALS: gcloud runs in Google's container
@@ -11,6 +11,7 @@ PROJECT="${TM_GCP_PROJECT:-trustmerge}"
 REGION="${TM_GCP_REGION:-us-central1}"
 SERVICE="${TM_SERVICE:-trustmerge-api}"
 APP_SERVICE="${TM_APP_SERVICE:-trustmerge-app}"
+MCP_SERVICE=trustmerge-mcp-staging
 REPOSITORY="${TM_REGISTRY_REPO:-trustmerge}"
 RUNS_BUCKET="${TM_RUNS_BUCKET:-trustmerge-data}"
 RUNTIME_SA="${TM_RUNTIME_SA:-tm-run@${PROJECT}.iam.gserviceaccount.com}"
@@ -43,6 +44,8 @@ Usage: scripts/deploy.sh <command>   (-h for this help)
                            same pinned version), so the browser never holds it. Access works as for api.
                            It then fetches /, /api/health and /api/runs from the deployed app, and fails
                            if any answer is wrong; with --public, they have to answer without credentials
+  mcp                      build and deploy the MCP server to a private Cloud Run staging service.
+                           Uses the existing TrustMerge API and web app. Requires Cloud Run Invoker for clients.
   url [app]                print the API's URL, or with app the review app's
   smoke                    check the deployed API: /api/health without the key answers 200, /api/runs without
                            it answers 401, and /api/runs and /api/metrics with the secret's latest key
@@ -389,6 +392,37 @@ case "$command" in
         # A call that needs the key: it only answers 200 when nginx adds the right one.
         check_get "$app_url" /api/runs '^\[' "$public"
         echo "the review app is at $app_url" ;;
+    mcp)
+        if [ "$#" -gt 0 ]; then usage; exit 2; fi
+        require_key
+        require_api_key_secret
+        api_url="$(service_url)"
+        app_url="$(service_url "$APP_SERVICE")"
+        if [[ "$api_url" != https://* || "$app_url" != https://* ]]; then
+            echo "Deploy the TrustMerge API and web app before MCP staging." >&2
+            exit 1
+        fi
+        project_number="$(gcloud_run gcloud projects describe "$PROJECT" --format='value(projectNumber)')"
+        if [[ ! "$project_number" =~ ^[0-9]+$ ]]; then
+            echo "Could not read the project number for the MCP service hostname." >&2
+            exit 1
+        fi
+        mcp_host="$MCP_SERVICE-$project_number.$REGION.run.app"
+        image="$REGION-docker.pkg.dev/$PROJECT/$REPOSITORY/mcp:$(image_tag containers/mcp)"
+        docker build --platform linux/amd64 --target runtime -t "$image" containers/mcp
+        registry_login
+        docker push "$image"
+        docker logout "$REGISTRY_URL" >/dev/null
+        trap - EXIT
+        # IAM authenticates callers before their MCP requests reach the container.
+        gcloud_run gcloud run deploy "$MCP_SERVICE" \
+            --region "$REGION" --image "$image" --port 8080 \
+            --service-account "$APP_SA" --no-allow-unauthenticated --invoker-iam-check \
+            --cpu 1 --memory 512Mi --min-instances 0 --max-instances 1 \
+            --args=--transport,streamable-http,--host,0.0.0.0 \
+            --set-env-vars "TM_MCP_ALLOWED_HOSTS=$mcp_host,TM_API_URL=$api_url,TM_APP_URL=$app_url" \
+            --set-secrets "TM_API_KEY=$API_KEY_SECRET:$api_key_version"
+        echo "MCP staging endpoint: https://$mcp_host/mcp" ;;
     pipeline-smoke)
         if [ "$#" -gt 0 ]; then usage; exit 2; fi
         # The deployed API image: already in the registry, and its entrypoint runs the step's command
