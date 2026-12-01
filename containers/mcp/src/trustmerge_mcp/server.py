@@ -16,6 +16,7 @@ from importlib import resources
 import httpx
 from mcp.server.fastmcp import FastMCP
 from mcp.server.fastmcp.exceptions import ToolError
+from mcp.server.transport_security import TransportSecuritySettings
 
 from .api_client import ApiClient, ApiProblem
 from .models import (
@@ -87,7 +88,16 @@ def build_server(
     transport: httpx.AsyncBaseTransport | None = None,
     clock: Callable[[], float] = time.monotonic,
 ) -> FastMCP:
-    mcp = FastMCP("TrustMerge", log_level="INFO")
+    mcp = FastMCP(
+        "TrustMerge",
+        log_level="INFO",
+        stateless_http=True,
+        json_response=True,
+        transport_security=TransportSecuritySettings(
+            allowed_hosts=["127.0.0.1:*", "localhost:*"],
+            allowed_origins=["http://127.0.0.1:*", "http://localhost:*"],
+        ),
+    )
     timestamps: deque[float] = deque()
     lock = threading.Lock()
 
@@ -283,6 +293,8 @@ def main() -> None:
     args = parser.parse_args()
     configure_logging()
     server = build_server(load_settings())
+    server.settings.host = args.host
+    server.settings.port = args.port
     if args.transport == "stdio":
         server.run(transport="stdio")
     else:
