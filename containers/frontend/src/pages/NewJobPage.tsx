@@ -33,7 +33,7 @@ import {
   type EntryFields,
   type Methods,
 } from "../utils/jobs";
-import { entryFromExtract, evidenceFor, type ExtractEvidence } from "../utils/extract";
+import { entryFromExtract, evidenceFor, isPlainNumber, type ExtractEvidence } from "../utils/extract";
 
 type ChosenFile = { file?: File; preview?: SourcePreview };
 
@@ -320,7 +320,8 @@ function CompanyJob({ caps, initial = emptyEntry(), evidence, defaultSourceName:
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
   const requestKey = useRequestKey();
-  const problem = entryProblem(fields, sourceName, methods, caps);
+  const invalidPastedAmount = evidence && (["assets", "revenue"] as const).find((key) => fields[key].trim() && !isPlainNumber(fields[key].trim()));
+  const problem = invalidPastedAmount ? `${ATTRIBUTE_LABEL[invalidPastedAmount]} must be a plain number.` : entryProblem(fields, sourceName, methods, caps);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -360,8 +361,8 @@ function CompanyJob({ caps, initial = emptyEntry(), evidence, defaultSourceName:
                 {fields[field.key] !== fieldEvidence.value && fields[field.key] !== fieldEvidence.number && " Edited"}
               </span>
             )}
-            {(field.key === "assets" || field.key === "revenue") && fieldEvidence && (
-              fieldEvidence.number ? <span className="hint">Read as {fieldEvidence.number}</span> : <span className="notice notice-warn">This value is not a plain number. Edit it before starting the job.</span>
+            {(field.key === "assets" || field.key === "revenue") && evidence && (
+              fields[field.key].trim() && !isPlainNumber(fields[field.key].trim()) ? <span className="notice notice-warn">This value is not a plain number. Edit it before starting the job.</span> : fieldEvidence?.number ? <span className="hint">Read as {fieldEvidence.number}</span> : null
             )}
             {field.key === "keypeople" && evidence && <span className="hint">Separate names with ;</span>}
             {field.hint && <span className="hint">{field.hint}</span>}

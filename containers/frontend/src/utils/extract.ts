@@ -3,6 +3,11 @@ import { emptyEntry, type EntryFields } from "./jobs";
 
 export type ExtractEvidence = Partial<Record<keyof EntryFields, { value: string; quote: string; number?: string | null }>>;
 
+/** Ingestion accepts digits, optional decimal point, and display commas only. */
+export function isPlainNumber(value: string): boolean {
+  return /^[0-9]+(?:\.[0-9]+)?$/.test(value.replaceAll(",", ""));
+}
+
 /** Turn the server's supported suggestions into the existing one-company form fields. */
 export function entryFromExtract(response: ExtractResponse): EntryFields {
   const entry = emptyEntry();

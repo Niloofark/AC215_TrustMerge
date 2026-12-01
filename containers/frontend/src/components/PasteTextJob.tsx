@@ -2,6 +2,7 @@ import { useState } from "react";
 import { extractApi, type ExtractResponse } from "../api/extract";
 import { submitErrorText } from "../utils/jobs";
 
+// Matches ExtractField's eight supported values in the generated API schema.
 const EXTRACT_FIELD_COUNT = 8;
 
 export function PasteTextJob({ maxChars, extracted, onExtracted, onStartOver }: {
@@ -33,7 +34,7 @@ export function PasteTextJob({ maxChars, extracted, onExtracted, onStartOver }: 
     return (
       <div className="paste-text-result">
         <p className="notice notice-ok" role="status">
-          Found {found} of {EXTRACT_FIELD_COUNT} fields. {leftOut} {leftOut === 1 ? "was" : "were"} left out because the text did not back {leftOut === 1 ? "it" : "them"} up.
+          Found {found} of {EXTRACT_FIELD_COUNT} fields. {leftOut} {leftOut === 1 ? "was" : "were"} not found or not supported by the text.
         </p>
         <button type="button" className="link-button" onClick={onStartOver}>Paste different text</button>
       </div>

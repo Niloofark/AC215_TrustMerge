@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { entryFromExtract, evidenceFor } from "./extract";
+import { entryFromExtract, evidenceFor, isPlainNumber } from "./extract";
 
 const response = {
   suggested_id: "web-0123456789",
@@ -19,5 +19,12 @@ describe("extract helpers", () => {
 
   it("keeps the quoted source value separate from editable fields", () => {
     expect(evidenceFor(response).assets).toEqual({ value: "$1.2 billion", number: "1200000000", quote: "Acme has $1.2 billion in assets." });
+  });
+
+  it("accepts only a plain number after display commas are removed", () => {
+    expect(isPlainNumber("2,100,000,000")).toBe(true);
+    expect(isPlainNumber("12.5")).toBe(true);
+    expect(isPlainNumber("$2.1 billion")).toBe(false);
+    expect(isPlainNumber("")).toBe(false);
   });
 });

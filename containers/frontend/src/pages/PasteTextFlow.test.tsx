@@ -148,4 +148,44 @@ describe("Paste text job flow", () => {
     await click(button("Read the text"));
     expect(host.textContent).toContain(`Could not read the text: ${message}`);
   });
+
+  it("blocks a non-plain pasted amount until it is cleared or fixed", async () => {
+    const extracted = {
+      suggested_id: "web-0123456789",
+      fields: [
+        { field: "name", value: "Acme", quote: "Acme", start: 0, end: 4 },
+        { field: "assets", value: "$2.1 billion", number: null, quote: "Acme has $2.1 billion in assets.", start: 5, end: 36 },
+      ],
+      dropped: [],
+      model: "test",
+      text_chars: 36,
+    };
+    const fetchMock = vi.fn<typeof fetch>(async (url) => {
+      if (url === "/api/extract") return new Response(JSON.stringify(extracted), { status: 200 });
+      if (url === "/api/jobs/single") return new Response(JSON.stringify({ job_id: "3f9a1c7e5b2d4a60" }), { status: 201 });
+      throw new Error(`Unexpected request: ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const text = host.querySelector("textarea");
+    if (!(text instanceof HTMLTextAreaElement)) throw new Error("No pasted-text box");
+    await change(text, "Acme has $2.1 billion in assets.");
+    await click(button("Read the text"));
+
+    expect(field("Assets").value).toBe("$2.1 billion");
+    expect(host.textContent).toContain("From the text: “Acme has $2.1 billion in assets.”");
+    expect(host.textContent).toContain("This value is not a plain number. Edit it before starting the job.");
+    expect(button("Start the job").disabled).toBe(true);
+    await click(button("Start the job"));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    await change(field("Assets"), "");
+    expect(host.textContent).not.toContain("This value is not a plain number. Edit it before starting the job.");
+    expect(button("Start the job").disabled).toBe(false);
+
+    await change(field("Assets"), "2,100,000,000");
+    expect(host.textContent).not.toContain("This value is not a plain number. Edit it before starting the job.");
+    await click(button("Start the job"));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(fetchMock.mock.calls[1][1]?.body as string).entry.assets).toBe("2,100,000,000");
+  });
 });
