@@ -192,12 +192,13 @@ check_e2e() {
         fi
     fi
     # TM_E2E_SYSTEM_ARGS is split into words on purpose (test paths or pytest options, and quotes in it are kept).
-    local system_args="${TM_E2E_SYSTEM_ARGS:-}"
+    local system_args="${TM_E2E_SYSTEM_ARGS:-}" normalized_args
     if [ -z "$system_args" ]; then system_args='-m "not jev" tests/system'; fi
     # The merge.json check and the restart tests belong to the baseline pass, not to a pass that selects only Jev tests.
     local job_extras=false
     if [ "$jobs_on" = true ]; then
-        case " $system_args " in *" -m jev "*) ;; *) job_extras=true ;; esac
+        normalized_args="$(printf '%s' "$system_args" | tr -d "\"'")"
+        case " $normalized_args " in *" -m jev "* | *" -m=jev "*) ;; *) job_extras=true ;; esac
     fi
     if [ "$status" -eq 0 ]; then
         # API system tests first (containers/api/tests/system, the course tutorial's pattern): pytest in the API's dev

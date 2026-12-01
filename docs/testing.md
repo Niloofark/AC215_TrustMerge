@@ -212,14 +212,15 @@ A one-off command works without opening the shell, e.g. `containers/fusion/docke
    second worker and waits for `/api/capabilities` to count 2 workers, and proves that the API and a worker share a
    writable `/e2e`: each writes a file that the other reads. With jobs off, these steps are skipped. Compose also reads `TM_JOBS_ENABLED` from `.env`, so check that file if the check fails;
 5. runs the API's system tests (`pytest -q -m "not jev" tests/system` in the API's dev shell, with `TM_SYSTEM_API_URL`
-   set to the running API, so they fail rather than skip when it does not answer). `jev` marks the Jev tests (part JJ),
-   which have their own pass;
+   set to the running API, so they fail rather than skip when it does not answer). The `jev` marker is reserved for part
+   JJ; current API system tests do not use it, and Jev tests will have their own pass;
 6. runs `npx playwright test` in the `mcr.microsoft.com/playwright` image of the version `package.json` pins, on the
    project's Compose network (base URL `http://frontend`);
 7. with jobs on, checks that the 3-chunk job left a `matching/merge.json`, then runs the restart test: three pytest
    calls with a Redis restart and a restart of the workers between them ([System tests of the job
-   flow](#system-tests-of-the-job-flow)). The reports of the three calls are in `containers/api/test-results/`. These
-   steps are skipped when jobs are off, and when `TM_E2E_SYSTEM_ARGS` selects only Jev tests (`-m jev`);
+   flow](#system-tests-of-the-job-flow)). The reports of the three calls are in `containers/api/test-results/` and are
+   included in the CI summary and artifact. These steps are skipped when jobs are off, and when `TM_E2E_SYSTEM_ARGS`
+   selects only Jev tests (`-m jev`, `-m 'jev'` or `-m=jev`);
 8. removes that project's containers, network and volumes (`docker compose down -v`, only that project), whether or not
    the tests passed. If a step failed, it first prints the logs of the API, frontend, worker and Redis.
 

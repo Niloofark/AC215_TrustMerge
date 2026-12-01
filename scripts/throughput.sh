@@ -12,14 +12,15 @@ Usage: scripts/throughput.sh --file <csv> --mapping <json> [options]   (-h for t
   --mapping <json>     its job spec: {"source_name": ..., "mappings": [{"source_column": ..., "target_column": ...}]}
   --workers "1 2"      worker counts to measure, one job each (default "1")
   --chunk-rows <n>     TM_CHUNK_ROWS for those jobs (default 2000)
-  --compare            then run the same file as one chunk (TM_CHUNK_ROWS=20000), and count the links that differ
+    --compare            then run the same file as one chunk (TM_CHUNK_ROWS=20000), and count records in different clusters
                        from the first measured job
   --warmup-rows <n>    rows of the file for the untimed first job that trains the benchmark pairs' models (default 200)
   --extra-compose <f>  one more Compose override file (for a trial run on the small benchmark copy, see docs/testing.md)
   --project <name>     Compose project (default tm-throughput); --api-port and --web-port set its host ports
   --out <dir>          where the results go (default docs/evidence/ms4-throughput)
 A job's time is from its creation to its end, read from the job record. Peak memory is the container's cgroup
-memory.peak, read after the job, from containers that are new for each worker count.
+memory.peak, read after the job, from containers that are new for each worker count. Job polling stops after 60 minutes;
+failed polls are retried and counted in results.tsv.
 EOF2
 }
 
@@ -93,15 +94,39 @@ submit() {
 
 # Wait for a job to finish; print its final record as JSON. Says how it goes every 30 s.
 wait_job() {
-    local job="$1" record state waited=0
-    while true; do
-        record="$(curl -fsS "$API/api/jobs/$job")"
-        state="$(python3 -c 'import json,sys; j=json.loads(sys.stdin.read()); print(j["state"], j["stage"], j["chunks"]["succeeded"], j["chunks"]["total"])' <<<"$record")"
-        case "$state" in succeeded* | failed*) echo "$record"; return 0 ;; esac
-        waited=$((waited + 5))
-        if [ $((waited % 30)) -eq 0 ]; then say "job $job: $state (state stage chunks-done chunks-total), ${waited}s"; fi
+    local job="$1" record response code state started=$SECONDS waited=0 poll_failures=0 last_reported=0
+    while [ "$waited" -lt 3600 ]; do
+        response="$(curl -sS --connect-timeout 5 --max-time 10 -w '\n%{http_code}' "$API/api/jobs/$job" 2>/dev/null || true)"
+        code="${response##*$'\n'}"
+        record="${response%$'\n'*}"
+        if [[ ! "$code" =~ ^2[0-9]{2}$ ]]; then
+            poll_failures=$((poll_failures + 1))
+            waited=$((SECONDS - started))
+            if [ "$((waited - last_reported))" -ge 30 ]; then
+                say "job $job: API poll failed with HTTP ${code:-000}; failed polls=$poll_failures, ${waited}s"
+                last_reported="$waited"
+            fi
+            sleep 5
+            continue
+        fi
+        if ! state="$(python3 -c 'import json,sys; j=json.loads(sys.stdin.read()); print(j["state"], j["stage"], j["chunks"]["succeeded"], j["chunks"]["total"])' <<<"$record" 2>/dev/null)"; then
+            echo "throughput: job $job returned an invalid status response" >&2
+            return 1
+        fi
+        case "$state" in
+            succeeded* | failed*)
+                printf '%s\n' "$record" | python3 -c 'import json,sys; j=json.load(sys.stdin); j["api_poll_failures"]=int(sys.argv[1]); print(json.dumps(j))' "$poll_failures"
+                return 0 ;;
+        esac
+        waited=$((SECONDS - started))
+        if [ "$((waited - last_reported))" -ge 30 ]; then
+            say "job $job: $state (state stage chunks-done chunks-total), failed polls=$poll_failures, ${waited}s"
+            last_reported="$waited"
+        fi
         sleep 5
     done
+    say "job $job did not finish within 3600s; failed polls=$poll_failures"
+    return 1
 }
 
 # The largest memory.peak (bytes) among the running workers.
@@ -140,7 +165,7 @@ JOB_IDS+=("$warm")
 python3 -c 'import json,sys; j=json.loads(sys.stdin.read()); sys.exit(0 if j["state"]=="succeeded" else "warm-up failed: %s" % j.get("error"))' <<<"$(wait_job "$warm")"
 
 RESULTS="$OUT/results.tsv"
-printf 'workers\tchunk_rows\tchunks\trows\tminutes\trows_per_min\tpeak_worker_mib\tjob_id\tstate\n' >"$RESULTS"
+printf 'workers\tchunk_rows\tchunks\trows\tminutes\trows_per_min\tpeak_worker_mib\tjob_id\tapi_poll_failures\tstate\n' >"$RESULTS"
 
 measure() {  # <workers> <chunk rows>
     local n="$1" rows="$2" job record
@@ -156,7 +181,7 @@ job, n, rows, peak, job_id = json.loads(sys.argv[1]), sys.argv[2], sys.argv[3], 
 t = lambda s: datetime.fromisoformat(s.replace("Z", "+00:00"))
 minutes = ((t(job["finished_at"]) - t(job["created_at"])).total_seconds() / 60) if job["finished_at"] else float("nan")
 per_min = job["n_rows"] / minutes if minutes == minutes and minutes > 0 else float("nan")
-print("\t".join([n, rows, str(job["chunks"]["total"]), str(job["n_rows"]), f"{minutes:.1f}", f"{per_min:.0f}", f"{peak / 1048576:.0f}", job_id, job["state"]]))
+print("\t".join([n, rows, str(job["chunks"]["total"]), str(job["n_rows"]), f"{minutes:.1f}", f"{per_min:.0f}", f"{peak / 1048576:.0f}", job_id, str(job["api_poll_failures"]), job["state"]]))
 EOF
     tail -n 1 "$RESULTS" >&2
 }

@@ -1,3 +1,3 @@
-workers	chunk_rows	chunks	rows	minutes	rows_per_min	peak_worker_mib	job_id	state
-1	2000	6	10069	4.3	2324	8081	f0beec63bf105c32	succeeded
-1	20000	1	10069	34.5	292	10240	471d30abe8b75a43	succeeded
+workers	chunk_rows	chunks	rows	minutes	rows_per_min	peak_worker_mib	job_id	api_poll_failures	state
+1	2000	6	10069	4.3	2324	8081	f0beec63bf105c32	0	succeeded
+1	20000	1	10069	34.5	292	10240	471d30abe8b75a43	4	succeeded
