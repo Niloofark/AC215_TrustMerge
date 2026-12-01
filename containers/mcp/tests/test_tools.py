@@ -30,13 +30,19 @@ def test_update_uses_stable_idempotency_key_and_plain_numbers():
 
     server = build_server(Settings(), httpx.MockTransport(handler))
     update = _update(server)
-    fields = CompanyFields(name="Air Canada", assets=" 2,100,000,000 ", revenue=" ")
+    fields = CompanyFields(
+        name="Air Canada",
+        city="\u2067Montreal\u2069",
+        assets=" 2,100,000,000 ",
+        revenue=" ",
+    )
     first = asyncio.run(update(fields))
     asyncio.run(update(fields))
     assert first.record_id == "web_text:entry-01234567"
     assert keys[0] == keys[1]
     assert keys[0].startswith("mcp-") and len(keys[0]) == 52
     assert b'"assets":"2,100,000,000"' in bodies[0]
+    assert b'"city":"Montreal"' in bodies[0]
     assert b'"revenue"' not in bodies[0]
 
 

@@ -1,7 +1,7 @@
 import re
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationInfo, field_validator
 
 ExtractField = Literal["name", "founded", "country", "city", "industry", "assets", "revenue", "keypeople"]
 JOB_ID = r"^[0-9a-f]{16}$"
@@ -10,20 +10,9 @@ _INVISIBLE = re.compile(r"[\u061c\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2
 _JOINERS = re.compile(r"[\u200c\u200d]")
 
 
-def _check_visible_name(value: str) -> str:
-    cleaned = _INVISIBLE.sub("", value).strip()
-    if not _JOINERS.sub("", cleaned).strip():
-        raise ValueError("Enter a company name.")
-    return cleaned
-
-
 class CompanyFields(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    name: Annotated[
-        str,
-        StringConstraints(strip_whitespace=True, min_length=1, max_length=500),
-        AfterValidator(_check_visible_name),
-    ]
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
     founded: str | None = Field(default=None, max_length=100)
     country: str | None = Field(default=None, max_length=200)
     city: str | None = Field(default=None, max_length=200)
@@ -31,6 +20,16 @@ class CompanyFields(BaseModel):
     assets: str | None = Field(default=None, max_length=100)
     revenue: str | None = Field(default=None, max_length=100)
     keypeople: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("*")
+    @classmethod
+    def clean_company_value(cls, value: str | None, info: ValidationInfo) -> str | None:
+        if value is None:
+            return None
+        cleaned = _INVISIBLE.sub("", value).strip()
+        if info.field_name == "name" and not _JOINERS.sub("", cleaned).strip():
+            raise ValueError("Enter a company name.")
+        return cleaned
 
 
 class FoundValue(BaseModel):
