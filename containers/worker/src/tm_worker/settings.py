@@ -58,6 +58,7 @@ class Settings:
     test_slow_source: str | None = None
     test_delay_s: float = 0.0
     test_fail_once_source: str | None = None
+    test_recovery_ttl_s: int | None = None
 
     @property
     def bench_input(self) -> Path:
@@ -140,4 +141,5 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         test_slow_source=_text(env, "TM_TEST_SLOW_SOURCE", "") or None if hooks else None,
         test_delay_s=_float(env, "TM_TEST_DELAY_S", 0.0, above_zero=False) if hooks else 0.0,
         test_fail_once_source=_text(env, "TM_TEST_FAIL_ONCE_SOURCE", "") or None if hooks else None,
+        test_recovery_ttl_s=(_int(env, "TM_TEST_RECOVERY_TTL_S", 0, 6) or None) if hooks else None,
     )

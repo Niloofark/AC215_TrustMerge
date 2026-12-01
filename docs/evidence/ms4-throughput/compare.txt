@@ -1,0 +1,5 @@
+records in the chunked run: 24085
+records in the one-chunk run: 24085
+records in one run only: 0
+records whose cluster differs: 2978
+share of records whose cluster differs: 12.36%

@@ -1,0 +1,43 @@
+{
+  "source_name": "dbpedia_hard",
+  "mappings": [
+    {
+      "source_column": "id",
+      "target_column": "id"
+    },
+    {
+      "source_column": "nm",
+      "target_column": "name"
+    },
+    {
+      "source_column": "ey",
+      "target_column": "founded"
+    },
+    {
+      "source_column": "cn",
+      "target_column": "country"
+    },
+    {
+      "source_column": "hq",
+      "target_column": "city"
+    },
+    {
+      "source_column": "sg",
+      "target_column": "industry"
+    },
+    {
+      "source_column": "kpn",
+      "target_column": "keypeople"
+    },
+    {
+      "source_column": "ta",
+      "target_column": "assets"
+    },
+    {
+      "source_column": "ai",
+      "target_column": "revenue"
+    }
+  ],
+  "matching_method": "splink",
+  "fusion_method": "tuned"
+}

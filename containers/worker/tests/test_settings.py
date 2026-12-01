@@ -174,3 +174,12 @@ def test_the_redis_url_stays_out_of_the_repr():
 def test_the_process_environment_is_the_default(monkeypatch):
     monkeypatch.setenv("TM_CHUNK_ROWS", "300")
     assert load_settings().chunk_rows == 300
+
+
+def test_recovery_timing_override_requires_test_hooks():
+    config = {"TM_TEST_RECOVERY_TTL_S": "9"}
+    assert load_settings(config).test_recovery_ttl_s is None
+    assert load_settings({"TM_TEST_HOOKS": "1"}).test_recovery_ttl_s is None
+    assert load_settings({**config, "TM_TEST_HOOKS": "1"}).test_recovery_ttl_s == 9
+    with pytest.raises(ValueError, match="TM_TEST_RECOVERY_TTL_S"):
+        load_settings({"TM_TEST_HOOKS": "1", "TM_TEST_RECOVERY_TTL_S": "1"})
