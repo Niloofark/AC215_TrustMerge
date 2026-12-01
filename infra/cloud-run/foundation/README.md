@@ -33,7 +33,7 @@ The defaults are deliberate. `Pulumi.yaml` sets `gcp:project` to `trustmerge`, r
 
 Use a Google Cloud identity that can enable the listed APIs and create VPC networks and subnets, Memorystore instances, Filestore instances, and Secret Manager secrets in `trustmerge`. It must also be allowed to read the Pulumi state backend. Confirm quota for Redis and Filestore before `pulumi up`.
 
-Review the preview before running `pulumi up`. Resource protection guards the production network, data and secrets against deletion.
+Review the preview before running `pulumi up`. After the first apply, check that a second preview shows no changes. Resource protection guards the production network, data and secrets against deletion.
 
 The only outputs are safe connection details: VPC/subnet names and IDs, Redis host and port, secret names and versions, and NFS address and share name. Pulumi does not export the Redis AUTH string, Redis URL, or CA contents.
 

@@ -108,7 +108,7 @@ const fileShare = new gcp.filestore.Instance("trustmerge-production", {
         }],
     },
     networks: [{
-        network: network.id,
+        network: network.name,
         modes: ["MODE_IPV4"],
         connectMode: "DIRECT_PEERING",
     }],

@@ -79,6 +79,7 @@ test("creates the production private foundation with safe outputs", async () => 
         });
         assert.deepEqual(filestore?.inputs.performanceConfig, { fixedIops: { maxIops: 2000 } });
         assert.equal(filestore?.inputs.tier, "ZONAL");
+        assert.equal(filestore?.inputs.networks[0].network, "trustmerge-production");
 
         const apiServices = resources.filter((resource) => resource.type === "gcp:projects/service:Service");
         assert.deepEqual(apiServices.map((resource) => resource.inputs.service).sort(), [

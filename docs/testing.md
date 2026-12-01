@@ -156,6 +156,8 @@ Use draft PRs while you work. Mark the PR ready when you want the full pre-merge
 | Merge or push to `main` | All x64 component checks |
 | Push to `milestone4` or start the Tests workflow by hand | All x64 component checks, worker smoke, and the full system suite |
 
+The separate Pulumi workflow runs infrastructure tests on changes to the stack. Marking a PR ready starts the app pre-merge suite.
+
 The system job uses Docker Buildx to cache the API, frontend, and worker separately. It builds and loads
 the three images one at a time to fit the runner's disk.
 
