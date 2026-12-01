@@ -23,3 +23,5 @@ Upload the skill by running `cd containers/mcp/skill && zip -r trustmerge-compan
 MS5 will add GKE, OAuth, and MCP SDK 2.x.
 
 Run the widget harness with `node --test containers/mcp/tests/widget_harness.test.mjs`. It uses Node's built-in test runner and no npm package.
+
+From `containers/mcp`, run `uv run python e2e_check.py` to test stdio with the fake API. For the live MS4 check, first start the test stack with extraction and jobs enabled. Then run `uv run python e2e_check.py --live --network tm-ms4-mcp_default`. The live check sends the Air Canada fixture to Gemini. It starts one update if the company and revenue match the fixture, then waits up to 15 minutes for the record. If the test API uses a key, set `TM_API_KEY` in the environment before running the check.

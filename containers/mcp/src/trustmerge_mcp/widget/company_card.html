@@ -31,8 +31,21 @@ function element(tag, value) {
   return node;
 }
 
-function message(text) {
-  card.append(element("p", text));
+let feedback;
+
+function reset(...nodes) {
+  feedback = undefined;
+  card.replaceChildren(...nodes);
+}
+
+function message(text, copyable) {
+  if (!feedback) {
+    feedback = document.createElement("div");
+    feedback.role = "status";
+    card.append(feedback);
+  }
+  feedback.replaceChildren(element("p", text));
+  if (copyable) feedback.append(element("pre", copyable));
 }
 
 function button(id, label) {
@@ -54,8 +67,7 @@ async function sendChatMessage(text) {
   } catch {
     // The host may refuse or disconnect before it accepts a message.
   }
-  message("Claude did not send this message. Copy and paste it into the chat.");
-  card.append(element("pre", clean));
+  message("Claude did not send this message. Copy and paste it into the chat.", clean);
 }
 
 async function confirmUpdate(inputs, confirm, cancel) {
@@ -71,6 +83,7 @@ async function confirmUpdate(inputs, confirm, cancel) {
   }
   confirm.disabled = true;
   cancel.disabled = true;
+  message("Starting the TrustMerge job…");
   let answer;
   try {
     answer = await app.callServerTool({ name: "update_company", arguments: { fields: confirmed } });
@@ -81,7 +94,8 @@ async function confirmUpdate(inputs, confirm, cancel) {
   if (answer?.isError) {
     confirm.disabled = false;
     cancel.disabled = false;
-    message("TrustMerge could not start this update. Try Confirm again or continue in chat.");
+    const error = answer.content?.find((item) => item.type === "text")?.text;
+    message(error || "TrustMerge could not start this update. Check the fields or try again later.");
     return;
   }
   const jobId = answer?.structuredContent?.job_id;
@@ -89,11 +103,12 @@ async function confirmUpdate(inputs, confirm, cancel) {
     message("TrustMerge could not confirm the job ID. Check the jobs list.");
     return;
   }
+  message("TrustMerge started the job.");
   await sendChatMessage("TrustMerge started update " + jobId + ". Check its status.");
 }
 
 function showExtract(data) {
-  card.replaceChildren();
+  reset();
   const found = new Map(data.fields.map((field) => [field.field, field]));
   const inputs = new Map();
   for (const field of fields) {
@@ -117,9 +132,13 @@ function showExtract(data) {
 }
 
 function showFinished(data) {
-  card.replaceChildren();
+  reset();
   if (data.error) {
     card.append(element("pre", data.error.code + ": " + data.error.message));
+    return;
+  }
+  if (data.state === "failed") {
+    message("The update failed. Check the job in TrustMerge.");
     return;
   }
   if (!data.record) {
@@ -152,7 +171,7 @@ function showFinished(data) {
   }
   card.append(table);
   if (data.record.conflicts.length) {
-    message("Conflicts: " + data.record.conflicts.join(", "));
+    card.append(element("p", "Conflicts: " + data.record.conflicts.join(", ")));
   }
 
   const approve = button("approve", "Approve for CRM");
@@ -170,7 +189,7 @@ function showFinished(data) {
 }
 
 function showStage(data) {
-  card.replaceChildren(element("p", data.stage));
+  reset(element("p", data.stage));
 }
 
 async function showUpdate(data) {

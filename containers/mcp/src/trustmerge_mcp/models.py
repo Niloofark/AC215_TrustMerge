@@ -1,6 +1,6 @@
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 ExtractField = Literal["name", "founded", "country", "city", "industry", "assets", "revenue", "keypeople"]
 JOB_ID = r"^[0-9a-f]{16}$"
@@ -9,7 +9,7 @@ SOURCE_NAME = r"^[a-z0-9]+(?:_[a-z0-9]+)*$"
 
 class CompanyFields(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    name: str = Field(min_length=1, max_length=500)
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
     founded: str | None = Field(default=None, max_length=100)
     country: str | None = Field(default=None, max_length=200)
     city: str | None = Field(default=None, max_length=200)

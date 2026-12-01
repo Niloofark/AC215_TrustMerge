@@ -4,6 +4,7 @@ import threading
 import httpx
 import pytest
 from mcp.server.fastmcp.exceptions import ToolError
+from pydantic import ValidationError
 
 from trustmerge_mcp.models import CompanyFields
 from trustmerge_mcp.server import _plain_number, build_server
@@ -51,6 +52,12 @@ def test_update_rejects_bad_numbers_without_a_request():
     with pytest.raises(ToolError, match="not_a_plain_number"):
         asyncio.run(update(CompanyFields(name="Air Canada", assets="$2.1 billion")))
     assert not called
+
+
+def test_update_requires_a_nonempty_company_name():
+    with pytest.raises(ValidationError):
+        CompanyFields(name="   ")
+    assert CompanyFields(name=" Air Canada ").name == "Air Canada"
 
 
 def test_plain_number_strips_amount_whitespace_and_rejects_blank():

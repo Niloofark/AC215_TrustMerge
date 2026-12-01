@@ -108,10 +108,12 @@ test("finished polling renders values, status, conflicts, and candidates", async
 test("Confirm sends structured fields once and copies only the job ID after chat refuses", async () => {
   const toolCalls = [];
   const chatMessages = [];
+  let finish;
+  const reply = new Promise((resolve) => { finish = resolve; });
   const { card, control, show } = await boot({
     tool: async (call) => {
       toolCalls.push(JSON.parse(JSON.stringify(call)));
-      return { structuredContent: { job_id: jobId } };
+      return reply;
     },
     send: async (payload) => {
       chatMessages.push(payload.content[0].text);
@@ -120,27 +122,54 @@ test("Confirm sends structured fields once and copies only the job ID after chat
   });
   show(extract);
   const confirm = control("confirm");
+  control("field-name").value = "  Air\u200B Canada  ";
+  const inFlight = confirm.onclick();
   await confirm.onclick();
-  await confirm.onclick();
-  assert.equal(confirm.disabled, true);
   assert.deepEqual(toolCalls, [{ name: "update_company", arguments: { fields: { name: "Air Canada" } } }]);
+  assert.deepEqual(chatMessages, []);
+  finish({ structuredContent: { job_id: jobId } });
+  await inFlight;
+  assert.equal(confirm.disabled, true);
   assert.deepEqual(chatMessages, ["TrustMerge started update " + jobId + ". Check its status."]);
   assert.match(text(card), /Copy and paste it into the chat/);
   assert.match(text(card), new RegExp(jobId));
 });
 
-test("a refused Confirm shows an error and sends no company data to chat", async () => {
+test("a refused Confirm explains what to fix and can be retried", async () => {
   const { card, control, show } = await boot({
     send() { assert.fail("A refused tool call must not send a chat message"); },
+    tool: async () => ({
+      isError: true,
+      content: [{ type: "text", text: "not_a_plain_number: Assets and revenue must be plain numbers." }],
+    }),
   });
   show(extract);
   await control("confirm").onclick();
+  await control("confirm").onclick();
   assert.equal(control("confirm").disabled, false);
-  assert.match(text(card), /TrustMerge could not start this update/);
+  assert.equal(text(card).match(/Assets and revenue must be plain numbers/g).length, 1);
+});
+
+test("a failed Confirm connection keeps both buttons locked until the job is checked", async () => {
+  const { card, control, show } = await boot({ tool() { throw new Error("Connection closed"); } });
+  show(extract);
+  await control("confirm").onclick();
+  assert.equal(control("confirm").disabled, true);
+  assert.equal(control("cancel").disabled, true);
+  assert.match(text(card), /Check the jobs list/);
+});
+
+test("Confirm needs a name before starting a job", async () => {
+  const { card, control, show } = await boot({ tool() { assert.fail("Must check the name before calling"); } });
+  show(extract);
+  control("field-name").value = " \u200B ";
+  await control("confirm").onclick();
+  assert.equal(control("confirm").disabled, false);
+  assert.match(text(card), /Enter a company name/);
 });
 
 test("Cancel and Approve each show their own copyable message when refused", async () => {
-  const { card, control, show } = await boot({ send: async () => ({ isError: true }) });
+  const { card, control, show } = await boot({ send() { throw new Error("Host refused"); } });
   show(extract);
   await control("cancel").onclick();
   assert.match(text(card), /Copy and paste it into the chat/);
@@ -150,4 +179,19 @@ test("Cancel and Approve each show their own copyable message when refused", asy
   await control("approve").onclick();
   assert.match(text(card), /Copy and paste it into the chat/);
   assert.match(text(card), /Approved\. Write this TrustMerge record/);
+});
+
+test("Approve needs a valid run ID", async () => {
+  for (const run_id of [undefined, "bad/run"]) {
+    const { card, control, show } = await boot({ send() { assert.fail("Must check the run ID before sending"); } });
+    show({ ...done, run_id });
+    await control("approve").onclick();
+    assert.match(text(card), /The job or run ID is missing/);
+  }
+});
+
+test("a failed update without details says the job failed", async () => {
+  const { card, show } = await boot();
+  show({ ...done, state: "failed", error: null, record: null });
+  assert.match(text(card), /The update failed/);
 });
