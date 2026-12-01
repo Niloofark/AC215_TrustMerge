@@ -1,5 +1,6 @@
 const assert = require("node:assert/strict");
 const pulumi = require("@pulumi/pulumi");
+const { verifiedMcpUrl } = require("./node_modules/.cloud-run-test/mcp-url.js");
 
 const project = "trustmerge-cloud-run-workloads";
 const registered = new Map();
@@ -68,8 +69,15 @@ async function main() {
     assert.equal(audience.value, "https://jobs-api.run.app");
     const allowedHost = mcp.template.containers[0].envs.find((env) => env.name === "TM_MCP_ALLOWED_HOSTS");
     assert.equal(new URL(outputs.mcpUrl).host, allowedHost.value);
-    const workerBenchmark = worker.template.containers[0].envs.find((env) => env.name === "TM_BENCHMARK_ROOT");
-    assert.equal(workerBenchmark.value, "/data/benchmarks/" + "b".repeat(64));
+    assert.throws(
+        () => verifiedMcpUrl(["https://other.run.app"], allowedHost.value),
+        /Cloud Run did not publish the configured MCP hostname/,
+    );
+    const benchmark = "/data/benchmarks/" + "b".repeat(64);
+    const workerEnv = Object.fromEntries(worker.template.containers[0].envs.map((env) => [env.name, env.value]));
+    assert.equal(workerEnv.TM_BENCHMARK_ROOT, benchmark);
+    assert.equal(workerEnv.TM_BENCH, benchmark + "/raw/madi");
+    assert.equal(workerEnv.TM_BASELINE_MAPPING, benchmark + "/normalized/schema_mapping.csv");
     assert.deepEqual(registered.get("api-invokers").inputs.members, [
         "serviceAccount:tm-production-mcp@trustmerge.iam.gserviceaccount.com",
     ]);

@@ -8,7 +8,7 @@ This Pulumi project runs the private production MCP and jobs API services, one b
 | 1 | Runtime auth | `containers/api/` and `containers/mcp/` | — | Local API and MCP authentication tests |
 | 2 | Workloads | `infra/cloud-run/workloads/` | Foundation stack outputs and the runtime auth changes | Seed job passes, then a full MCP update |
 
-The PRs target `main`. Merging code does not apply either stack.
+The foundation and runtime auth PRs target `main`. The workload PR uses the foundation branch to test both Pulumi projects together. After the foundation lands, point the workload PR at `main`. Apply the stacks after the runtime auth changes also land.
 
 ## Publish images
 
@@ -42,4 +42,4 @@ The MCP service can invoke the private API with its own Google identity. The API
 
 The seed loads the benchmark for Splink matching and tuned fusion. The worker reports which methods are available through `/api/capabilities`. Jev stays off and calibrated fusion requires its model on the share.
 
-To update the benchmark, apply the new `seedImage` and run the seed job. Then update `workerSeedImage` and apply again. The running worker uses the previous benchmark until the second apply.
+To update the benchmark, apply the new `seedImage` and run the seed job. Then update `workerSeedImage` and apply again. The running worker uses the previous benchmark until the second apply. Keep each benchmark folder for as long as a worker revision uses it.

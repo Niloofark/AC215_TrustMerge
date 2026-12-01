@@ -1,5 +1,6 @@
 import * as gcp from "@pulumi/gcp";
 import * as pulumi from "@pulumi/pulumi";
+import { verifiedMcpUrl } from "./mcp-url";
 
 const config = new pulumi.Config();
 const project = "trustmerge";
@@ -193,10 +194,4 @@ if (enableRuntime) {
 
 export const seedJob = seed.name;
 export const apiUrl = api?.uri;
-export const mcpUrl = mcp?.urls.apply((urls) => {
-    const expected = `https://${mcpHost}`;
-    if (!urls.some((url) => new URL(url).origin === expected)) {
-        throw new Error(`Cloud Run did not publish the configured MCP hostname ${mcpHost}.`);
-    }
-    return `${expected}/mcp`;
-});
+export const mcpUrl = mcp?.urls.apply((urls) => verifiedMcpUrl(urls, mcpHost));
