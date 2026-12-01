@@ -83,7 +83,7 @@ class SelectionTests(unittest.TestCase):
         diff.return_value = subprocess.CompletedProcess(
             [], 0, b"containers/frontend/src/styles.css\0"
         )
-        for action in ("opened", "synchronize", "reopened", "converted_to_draft"):
+        for action in ("opened", "synchronize", "reopened"):
             with self.subTest(action=action):
                 update = for_event("pull_request", {"action": action}, ref)
                 self.assertEqual(self.parts(update), {"frontend"})

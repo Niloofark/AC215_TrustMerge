@@ -2,7 +2,7 @@ name: Tests
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, converted_to_draft]
+    types: [opened, synchronize, reopened]
   push:
     branches: [main, milestone4]
   workflow_dispatch:
@@ -15,8 +15,8 @@ on:
 permissions:
   contents: read
 
-# One run per PR: a new push cancels the run it replaces. Runs on main are
-# never cancelled, so every merged commit gets a result.
+# PR checks and Pre-merge share a group so a new commit cancels checks of the old merge candidate.
+# A draft toggle starts only Pre-merge, when the PR becomes ready again. Main runs are never cancelled.
 concurrency:
   group: tests-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}

@@ -107,7 +107,7 @@ def for_event(name: str, event: WorkflowEvent, ref: str) -> Plan:
         check=False,
     )
     if diff.returncode:
-        # If the base is unavailable, check every part.
+        # If the base is unavailable, check every part and run the quick system test.
         return plan(set(CHECKS), "quick")
     return select([os.fsdecode(p) for p in diff.stdout.split(b"\0") if p])
 
