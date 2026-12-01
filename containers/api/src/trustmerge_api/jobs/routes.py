@@ -26,6 +26,8 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from ..auth import api_key_scheme
 from ..config import MAX_UPLOAD_BYTES, Settings
+from ..extract.models import EXTRACT_MAX_CHARS
+from ..extract.routes import extract_available
 from .models import (
     IDEMPOTENCY_KEY,
     JOB_ID,
@@ -33,6 +35,7 @@ from .models import (
     ApiErrorCode,
     Capabilities,
     ErrorResponse,
+    ExtractAvailability,
     FieldError,
     FusionMethods,
     InputKind,
@@ -61,7 +64,7 @@ from .validate import (
 logger = logging.getLogger("trustmerge.api")
 
 JobIdPath = Annotated[str, PathParam(pattern=JOB_ID, description="A job's id: 16 lowercase hex digits.")]
-JOB_PATHS = ("/api/jobs", "/api/capabilities")
+JOB_PATHS = ("/api/jobs", "/api/capabilities", "/api/extract")
 IdempotencyKeyHeader = Header(
     default=None,
     alias="Idempotency-Key",
@@ -105,6 +108,12 @@ async def request_invalid_handler(request: Request, exc: RequestValidationError)
     """Answer a malformed job request with `request_invalid`; every other route keeps FastAPI's answer."""
     if not _is_job_path(request.url.path):
         return await request_validation_exception_handler(request, exc)
+    if request.url.path == "/api/extract" and any(
+        error["type"] == "string_too_long" and error["loc"] == ("body", "text") for error in exc.errors()
+    ):
+        return _refuse(
+            413, "text_too_long", "The text has more than 20,000 characters. Paste a shorter part."
+        )
     return _request_invalid(
         [FieldError(loc=list(e["loc"]), msg=e["msg"], type=e["type"]) for e in exc.errors()]
     )
@@ -143,6 +152,7 @@ def build_capabilities(settings: Settings, handle: RedisHandle) -> Capabilities:
         why_not = "No worker is running."
     chunk_rows = reported.get("chunk_rows")
     base = MethodAvailability(available=available, reason=why_not)
+    can_extract = extract_available(settings)
     return Capabilities(
         jobs_enabled=settings.jobs_enabled,
         queue_reachable=reachable,
@@ -158,6 +168,18 @@ def build_capabilities(settings: Settings, handle: RedisHandle) -> Capabilities:
             tuned=base,
             calibrated=_method(reported.get("calibrated"), why_not),
             jev=_method(reported.get("jev"), why_not),
+        ),
+        extract=ExtractAvailability(
+            available=can_extract,
+            reason=None
+            if can_extract
+            else (
+                "Reading pasted text is turned off on this server."
+                if not settings.extract_enabled
+                else "No Google credentials are set up for reading pasted text."
+            ),
+            model=settings.extract_model if can_extract else None,
+            max_chars=EXTRACT_MAX_CHARS,
         ),
     )
 

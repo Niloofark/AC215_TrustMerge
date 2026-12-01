@@ -690,6 +690,90 @@
                 }
             }
         },
+        "/api/runs/{run_id}/entity": {
+            "get": {
+                "tags": [
+                    "records"
+                ],
+                "summary": "Get Entity",
+                "description": "Return the entity that contains one source record.",
+                "operationId": "get_entity_api_runs__run_id__entity_get",
+                "security": [
+                    {
+                        "APIKeyHeader": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "run_id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "title": "Run Id"
+                        }
+                    },
+                    {
+                        "name": "record_id",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 300,
+                            "description": "A source record id.",
+                            "title": "Record Id"
+                        },
+                        "description": "A source record id."
+                    },
+                    {
+                        "name": "threshold",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "anyOf": [
+                                {
+                                    "type": "number",
+                                    "maximum": 1.0,
+                                    "minimum": 0.0
+                                },
+                                {
+                                    "type": "null"
+                                }
+                            ],
+                            "description": "Auto-accept threshold.",
+                            "title": "Threshold"
+                        },
+                        "description": "Auto-accept threshold."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/EntityDetail"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The run or record was not found."
+                    },
+                    "422": {
+                        "description": "Validation Error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/HTTPValidationError"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/runs/{run_id}/export.csv": {
             "get": {
                 "tags": [
@@ -795,6 +879,93 @@
                         }
                     }
                 }
+            }
+        },
+        "/api/extract": {
+            "post": {
+                "tags": [
+                    "extract"
+                ],
+                "summary": "Extract",
+                "description": "Read one pasted company description into a form, with supporting quotes.",
+                "operationId": "extract_api_extract_post",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ExtractRequest"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "Successful Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ExtractResponse"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "The pasted text is too long.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The request is not valid.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Too many text-reading requests are running.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "The text could not be read.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Reading pasted text is unavailable.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "APIKeyHeader": []
+                    }
+                ]
             }
         },
         "/api/jobs/batch": {
@@ -1364,7 +1535,12 @@
                             "method_combination_unsupported",
                             "jobs_disabled",
                             "queue_unavailable",
-                            "method_unavailable"
+                            "method_unavailable",
+                            "text_too_long",
+                            "extract_disabled",
+                            "extract_unavailable",
+                            "extract_rate_limited",
+                            "extract_failed"
                         ],
                         "title": "Code"
                     },
@@ -1559,6 +1735,9 @@
                     },
                     "fusion": {
                         "$ref": "#/components/schemas/FusionMethods"
+                    },
+                    "extract": {
+                        "$ref": "#/components/schemas/ExtractAvailability"
                     }
                 },
                 "type": "object",
@@ -1573,7 +1752,8 @@
                     "chunk_rows",
                     "jev_max_rows",
                     "matching",
-                    "fusion"
+                    "fusion",
+                    "extract"
                 ],
                 "title": "Capabilities"
             },
@@ -2162,6 +2342,185 @@
                 ],
                 "title": "DecisionOut"
             },
+            "DroppedValue": {
+                "properties": {
+                    "field": {
+                        "type": "string",
+                        "enum": [
+                            "name",
+                            "founded",
+                            "country",
+                            "city",
+                            "industry",
+                            "assets",
+                            "revenue",
+                            "keypeople"
+                        ],
+                        "title": "Field"
+                    },
+                    "reason": {
+                        "type": "string",
+                        "enum": [
+                            "quote_not_found",
+                            "value_not_in_quote",
+                            "name_not_in_text",
+                            "too_long",
+                            "empty",
+                            "duplicate",
+                            "invalid"
+                        ],
+                        "title": "Reason"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "field",
+                    "reason"
+                ],
+                "title": "DroppedValue"
+            },
+            "EntityDetail": {
+                "properties": {
+                    "run_id": {
+                        "type": "string",
+                        "title": "Run Id"
+                    },
+                    "record_id": {
+                        "type": "string",
+                        "title": "Record Id"
+                    },
+                    "entity_key": {
+                        "type": "string",
+                        "title": "Entity Key"
+                    },
+                    "cluster_id": {
+                        "type": "string",
+                        "title": "Cluster Id"
+                    },
+                    "name": {
+                        "type": "string",
+                        "title": "Name"
+                    },
+                    "sources": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "title": "Sources"
+                    },
+                    "record_ids": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "title": "Record Ids"
+                    },
+                    "threshold": {
+                        "type": "number",
+                        "title": "Threshold"
+                    },
+                    "values": {
+                        "items": {
+                            "$ref": "#/components/schemas/EntityValue"
+                        },
+                        "type": "array",
+                        "title": "Values"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "run_id",
+                    "record_id",
+                    "entity_key",
+                    "cluster_id",
+                    "name",
+                    "sources",
+                    "record_ids",
+                    "threshold",
+                    "values"
+                ],
+                "title": "EntityDetail"
+            },
+            "EntityValue": {
+                "properties": {
+                    "attribute": {
+                        "type": "string",
+                        "title": "Attribute"
+                    },
+                    "cell_id": {
+                        "type": "string",
+                        "title": "Cell Id"
+                    },
+                    "value": {
+                        "type": "string",
+                        "title": "Value"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "auto_accepted",
+                            "needs_review",
+                            "unresolved",
+                            "reviewer_accepted",
+                            "reviewer_edited",
+                            "reviewer_unresolved"
+                        ],
+                        "title": "Status"
+                    },
+                    "confidence": {
+                        "anyOf": [
+                            {
+                                "type": "number"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Confidence"
+                    },
+                    "confidence_source": {
+                        "type": "string",
+                        "enum": [
+                            "model",
+                            "agreement"
+                        ],
+                        "title": "Confidence Source"
+                    },
+                    "support": {
+                        "type": "integer",
+                        "title": "Support"
+                    },
+                    "n_sources": {
+                        "type": "integer",
+                        "title": "N Sources"
+                    },
+                    "conflict": {
+                        "type": "boolean",
+                        "title": "Conflict"
+                    },
+                    "candidates": {
+                        "items": {
+                            "$ref": "#/components/schemas/CandidateOut"
+                        },
+                        "type": "array",
+                        "title": "Candidates"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "attribute",
+                    "cell_id",
+                    "value",
+                    "status",
+                    "confidence",
+                    "confidence_source",
+                    "support",
+                    "n_sources",
+                    "conflict",
+                    "candidates"
+                ],
+                "title": "EntityValue"
+            },
             "ErrorResponse": {
                 "properties": {
                     "detail": {
@@ -2173,6 +2532,161 @@
                     "detail"
                 ],
                 "title": "ErrorResponse"
+            },
+            "ExtractAvailability": {
+                "properties": {
+                    "available": {
+                        "type": "boolean",
+                        "title": "Available"
+                    },
+                    "reason": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Reason"
+                    },
+                    "model": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Model"
+                    },
+                    "max_chars": {
+                        "type": "integer",
+                        "title": "Max Chars"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "available",
+                    "max_chars"
+                ],
+                "title": "ExtractAvailability"
+            },
+            "ExtractRequest": {
+                "properties": {
+                    "text": {
+                        "type": "string",
+                        "maxLength": 20000,
+                        "minLength": 1,
+                        "title": "Text"
+                    }
+                },
+                "additionalProperties": false,
+                "type": "object",
+                "required": [
+                    "text"
+                ],
+                "title": "ExtractRequest"
+            },
+            "ExtractResponse": {
+                "properties": {
+                    "suggested_id": {
+                        "type": "string",
+                        "pattern": "^web-[0-9a-f]{10}$",
+                        "title": "Suggested Id"
+                    },
+                    "fields": {
+                        "items": {
+                            "$ref": "#/components/schemas/ExtractedValue"
+                        },
+                        "type": "array",
+                        "title": "Fields"
+                    },
+                    "dropped": {
+                        "items": {
+                            "$ref": "#/components/schemas/DroppedValue"
+                        },
+                        "type": "array",
+                        "title": "Dropped"
+                    },
+                    "model": {
+                        "type": "string",
+                        "title": "Model"
+                    },
+                    "text_chars": {
+                        "type": "integer",
+                        "title": "Text Chars"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "suggested_id",
+                    "fields",
+                    "dropped",
+                    "model",
+                    "text_chars"
+                ],
+                "title": "ExtractResponse"
+            },
+            "ExtractedValue": {
+                "properties": {
+                    "field": {
+                        "type": "string",
+                        "enum": [
+                            "name",
+                            "founded",
+                            "country",
+                            "city",
+                            "industry",
+                            "assets",
+                            "revenue",
+                            "keypeople"
+                        ],
+                        "title": "Field"
+                    },
+                    "value": {
+                        "type": "string",
+                        "minLength": 1,
+                        "title": "Value"
+                    },
+                    "number": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Number"
+                    },
+                    "quote": {
+                        "type": "string",
+                        "maxLength": 300,
+                        "minLength": 1,
+                        "title": "Quote"
+                    },
+                    "start": {
+                        "type": "integer",
+                        "minimum": 0.0,
+                        "title": "Start"
+                    },
+                    "end": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0.0,
+                        "title": "End"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "field",
+                    "value",
+                    "quote",
+                    "start",
+                    "end"
+                ],
+                "title": "ExtractedValue"
             },
             "FieldError": {
                 "properties": {
