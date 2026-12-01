@@ -20,7 +20,7 @@ API_CODES = {
 
 
 class ApiProblem(Exception):
-    def __init__(self, code: str, message: str, status_code: int | None = None):
+    def __init__(self, code: str, message: str, status_code: int | None = None) -> None:
         self.code, self.message, self.status_code = code, message, status_code
         super().__init__(f"{code}: {message}")
 
@@ -41,7 +41,7 @@ class ApiClient:
             raise ApiProblem(
                 "api_unreachable", f"The TrustMerge API at {self.base_url} did not answer."
             ) from None
-        if response.status_code < 400:
+        if response.is_success:
             return response
         if response.status_code == 401:
             raise ApiProblem("api_unauthorized", "The TrustMerge API refused the API key. Check TM_API_KEY.")
@@ -53,7 +53,7 @@ class ApiClient:
                 code, message = detail.get("code"), detail.get("message")
         except ValueError:
             pass
-        if code in API_CODES and isinstance(message, str):
+        if isinstance(code, str) and code in API_CODES and isinstance(message, str):
             raise ApiProblem(code, message[:300], response.status_code)
         raise ApiProblem(
             "api_error", f"The TrustMerge API answered HTTP {response.status_code}.", response.status_code

@@ -21,7 +21,8 @@ function boot({ send, poll }) {
     async sendMessage(value) { return send(value); }
     async callServerTool(value) { return poll(value); }
   }
-  let source = fs.readFileSync("containers/mcp/src/trustmerge_mcp/widget/company_card.html", "utf8");
+  const cardFile = new URL("../src/trustmerge_mcp/widget/company_card.html", import.meta.url);
+  let source = fs.readFileSync(cardFile, "utf8");
   source = source.match(/<script type="module">([\s\S]*)<\/script>/)[1].replace(/import .*;\n/, "");
   const context = vm.createContext({ App, document, Map, JSON, Date, Error, Promise, setTimeout });
   return vm.runInContext(`(async()=>{${source}})()`, context).then(() => ({ card, all, app: App.instance }));

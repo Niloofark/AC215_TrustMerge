@@ -82,7 +82,15 @@ def test_failed_replay_stops_after_three_retry_attempts():
     assert result.retry_of == "0000000000000003"
 
 
-def test_entity_plain_404_becomes_record_not_found():
+@pytest.mark.parametrize(
+    ("status_code", "detail", "expected"),
+    [
+        (404, "not found", "record_not_found: This job's record has its own ID"),
+        (403, "private", "api_error: The TrustMerge API answered HTTP 403"),
+        (500, {"code": ["private"], "message": "private"}, "api_error: The TrustMerge API answered HTTP 500"),
+    ],
+)
+def test_entity_error_keeps_its_status(status_code, detail, expected):
     job = {
         "job_id": "0123456789abcdef",
         "input_kind": "single",
@@ -96,10 +104,10 @@ def test_entity_plain_404_becomes_record_not_found():
     def handler(request):
         if request.url.path == "/api/jobs/0123456789abcdef":
             return httpx.Response(200, json=job)
-        return httpx.Response(404, json={"detail": "not found"})
+        return httpx.Response(status_code, json={"detail": detail})
 
     status = build_server(Settings(), httpx.MockTransport(handler))._tool_manager._tools["get_update"].fn
-    with pytest.raises(ToolError, match="record_not_found: This job's record has its own ID"):
+    with pytest.raises(ToolError, match=expected):
         asyncio.run(status("0123456789abcdef", 0))
 
 
@@ -121,6 +129,54 @@ def test_retry_root_cycle_is_a_safe_tool_error():
     status = build_server(Settings(), httpx.MockTransport(handler))._tool_manager._tools["get_update"].fn
     with pytest.raises(ToolError, match="record_not_found: This job's retry chain is not valid"):
         asyncio.run(status(first["job_id"], 0))
+
+
+@pytest.mark.parametrize("edges", [5, 6])
+def test_retry_root_depth_limit(edges):
+    ids = [f"{index + 1:08x}01234567" for index in range(edges + 1)]
+    record_id = f"web_text:entry-{ids[-1][:8]}"
+    paths = []
+
+    def handler(request):
+        paths.append(request.url.path)
+        if request.url.path.startswith("/api/jobs/"):
+            job_id = request.url.path.rsplit("/", 1)[1]
+            index = ids.index(job_id)
+            return httpx.Response(
+                200,
+                json={
+                    "job_id": job_id,
+                    "input_kind": "single",
+                    "source_name": "web_text",
+                    "state": "succeeded",
+                    "stage": "done",
+                    "run_id": "run",
+                    "retry_of": ids[index + 1] if index < edges else None,
+                },
+            )
+        assert request.url.path == "/api/runs/run/entity"
+        assert request.url.params["record_id"] == record_id
+        return httpx.Response(
+            200,
+            json={
+                "run_id": "run",
+                "record_id": record_id,
+                "cluster_id": "company",
+                "name": "Air Canada",
+                "sources": ["web_text"],
+                "values": [],
+            },
+        )
+
+    status = build_server(Settings(), httpx.MockTransport(handler))._tool_manager._tools["get_update"].fn
+    if edges == 5:
+        result = asyncio.run(status(ids[0], 0))
+        assert result.record.record_id == record_id
+        assert paths[-1] == "/api/runs/run/entity"
+    else:
+        with pytest.raises(ToolError, match="record_not_found: This job's retry chain is too long"):
+            asyncio.run(status(ids[0], 0))
+        assert paths == [f"/api/jobs/{job_id}" for job_id in ids[:6]]
 
 
 def test_rate_limit_is_atomic_for_four_concurrent_updates():
