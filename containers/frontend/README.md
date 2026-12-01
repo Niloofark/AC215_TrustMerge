@@ -4,7 +4,7 @@ React app for reviewing fused company records. It has three screens:
 
 - **Sources** (`/`, step "1. Sources"): pick a pipeline run, see its loaded sources and benchmark
   accuracy, preview another CSV, start a job, and follow recent jobs.
-- **New job** (`/jobs/new`): map a CSV or type one company, then choose the matching and fusion methods.
+- **New job** (`/jobs/new`): map a CSV, type one company, or paste public text about one company, then choose the matching and fusion methods. Paste text appears only when jobs and text reading are available. It sends the text to Google's Gemini model on Vertex AI, shows each supported value with its source quote, and never starts a job until **Start the job** is clicked.
 - **Job** (`/jobs/:jobId`): follow each pipeline stage, open a finished run, or retry a failed job.
 - **Review** (`/runs/:runId/review`): work through the values whose confidence
   is below the auto-accept threshold. Accept a candidate, edit it, or mark it

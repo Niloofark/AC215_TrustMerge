@@ -128,6 +128,11 @@ describe("JobEntryPoints", () => {
     expect(html).toContain(">A CSV file</a>");
   });
 
+  it("offers Paste text only when text reading is available", () => {
+    expect(render({ capabilities: caps({ extract: { available: true, reason: null, model: "test", max_chars: 20_000 } }) })).toContain('href="/jobs/new?kind=text"');
+    expect(render({ capabilities: caps() })).not.toContain('href="/jobs/new?kind=text"');
+  });
+
   it("offers no button, even with a previewed file, when jobs are not available", () => {
     const html = render({ capabilities: off("No worker is running."), file: FILE, preview: PREVIEW });
     expect(html).not.toContain("Run the pipeline with this file");

@@ -52,6 +52,7 @@ export function JobEntryPoints({
           <Link className="button" to={newJobPath("file")}>A CSV file</Link>
         )}
         <Link className="button" to={newJobPath("company")}>One company</Link>
+        {capabilities.extract.available && <Link className="button" to={newJobPath("text")}>Paste text</Link>}
       </div>
     </section>
   );
