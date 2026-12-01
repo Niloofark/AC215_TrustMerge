@@ -12,11 +12,13 @@ import time
 from collections import deque
 from collections.abc import Callable
 from importlib import resources
+from typing import Annotated
 
 import httpx
 from mcp.server.fastmcp import FastMCP
 from mcp.server.fastmcp.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
+from pydantic import Field
 
 from .api_client import ApiClient, ApiProblem
 from .models import (
@@ -124,7 +126,7 @@ def build_server(
         meta=_ui_meta(),
         structured_output=True,
     )
-    async def extract_company(text: str) -> ExtractResult:
+    async def extract_company(text: Annotated[str, Field(min_length=1, max_length=20_000)]) -> ExtractResult:
         try:
             response = await client().request("POST", "/api/extract", json={"text": text}, timeout=45)
         except ApiProblem as exc:
@@ -155,7 +157,10 @@ def build_server(
         },
         structured_output=True,
     )
-    async def update_company(fields: CompanyFields, source_name: str = "web_text") -> UpdateStarted:
+    async def update_company(
+        fields: CompanyFields,
+        source_name: Annotated[str, Field(pattern=SOURCE_NAME, max_length=40)] = "web_text",
+    ) -> UpdateStarted:
         if source_name in TAKEN_SOURCES:
             _tool_error(("source_name_taken", "This source name belongs to TrustMerge's benchmark data."))
         if not re.fullmatch(SOURCE_NAME, source_name) or len(source_name) > 40:
@@ -221,7 +226,9 @@ def build_server(
         meta=_ui_meta(),
         structured_output=True,
     )
-    async def get_update(job_id: str, wait_seconds: int = 25) -> UpdateStatus:
+    async def get_update(
+        job_id: Annotated[str, Field(pattern=JOB_ID)], wait_seconds: Annotated[int, Field(ge=0, le=50)] = 25
+    ) -> UpdateStatus:
         if not re.fullmatch(JOB_ID, job_id) or not 0 <= wait_seconds <= 50:
             _tool_error(("request_invalid", "The job id or wait time is not valid."))
         deadline = clock() + wait_seconds
@@ -237,22 +244,38 @@ def build_server(
             record = None
             if job["state"] == "succeeded":
                 root = job
+                seen = {root["job_id"]}
                 for _ in range(5):
                     if not root.get("retry_of"):
                         break
                     root = (await client().request("GET", f"/api/jobs/{root['retry_of']}")).json()
+                    if root["job_id"] in seen:
+                        _tool_error(
+                            ("record_not_found", "This job's retry chain is not valid; open it in the app.")
+                        )
+                    seen.add(root["job_id"])
+                else:
+                    _tool_error(
+                        ("record_not_found", "This job's retry chain is too long; open it in the app.")
+                    )
                 record_id = f"{job['source_name']}:entry-{root['job_id'][:8]}"
                 try:
                     entity = await client().request(
                         "GET", f"/api/runs/{job['run_id']}/entity", params={"record_id": record_id}
                     )
                 except ApiProblem as exc:
-                    if exc.code == "job_not_found":
+                    if exc.code in {"job_not_found", "api_error"}:
                         _tool_error(
                             ("record_not_found", "This job's record has its own ID; open it in the app.")
                         )
                     _tool_error(exc)
-                record = FusedRecord.model_validate(entity.json())
+                entity_data = entity.json()
+                entity_data["conflicts"] = [
+                    value["attribute"]
+                    for value in entity_data.get("values", [])
+                    if value.get("conflict") is True
+                ]
+                record = FusedRecord.model_validate(entity_data)
             card_polls = UI_ENABLED and CARD_POLLING
             note = (
                 "Show the record and every conflict. Write to a CRM only after the user approves."

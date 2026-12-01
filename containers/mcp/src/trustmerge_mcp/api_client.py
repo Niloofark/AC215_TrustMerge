@@ -1,3 +1,5 @@
+from typing import Any
+
 import httpx
 
 API_CODES = {
@@ -29,7 +31,7 @@ class ApiClient:
         self.headers = {"X-API-Key": api_key} if api_key else {}
         self.transport = transport
 
-    async def request(self, method: str, path: str, *, timeout: float = 10, **kwargs):
+    async def request(self, method: str, path: str, *, timeout: float = 10, **kwargs: Any) -> httpx.Response:
         try:
             async with httpx.AsyncClient(
                 base_url=self.base_url, headers=self.headers, transport=self.transport, timeout=timeout
@@ -43,11 +45,14 @@ class ApiClient:
             return response
         if response.status_code == 401:
             raise ApiProblem("api_unauthorized", "The TrustMerge API refused the API key. Check TM_API_KEY.")
+        code = message = None
         try:
-            detail = response.json().get("detail", {})
-            code, message = detail.get("code"), detail.get("message")
+            body: Any = response.json()
+            detail = body.get("detail") if isinstance(body, dict) else None
+            if isinstance(detail, dict):
+                code, message = detail.get("code"), detail.get("message")
         except ValueError:
-            code = message = None
+            pass
         if code in API_CODES and isinstance(message, str):
             raise ApiProblem(code, message[:300])
         raise ApiProblem("api_error", f"The TrustMerge API answered HTTP {response.status_code}.")

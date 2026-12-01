@@ -90,9 +90,12 @@ async def entity(request: Request) -> JSONResponse:
         {
             "run_id": run_id,
             "record_id": record_id,
+            "entity_key": "fake-key",
             "cluster_id": "fake-cluster",
             "name": "Air Canada",
             "sources": ["web_text", "forbes"],
+            "record_ids": [record_id],
+            "threshold": 0.8,
             "values": [
                 {
                     "attribute": "revenue",
@@ -105,7 +108,6 @@ async def entity(request: Request) -> JSONResponse:
                     ],
                 }
             ],
-            "conflicts": ["revenue"],
         }
     )
 
