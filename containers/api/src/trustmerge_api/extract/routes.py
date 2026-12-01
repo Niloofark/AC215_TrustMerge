@@ -7,6 +7,8 @@ from pathlib import Path
 
 from fastapi import APIRouter, Security
 from fastapi.responses import JSONResponse
+from starlette.datastructures import Headers
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from ..auth import api_key_scheme
 from ..config import Settings
@@ -15,6 +17,31 @@ from .models import ExtractRequest, ExtractResponse
 from .service import Extractor, Limiter, VertexExtractor, read_company
 
 logger = logging.getLogger("trustmerge.api.extract")
+MAX_EXTRACT_BODY_BYTES = 262_144
+
+
+class ExtractBodyMiddleware:
+    """Reject bad extract headers before FastAPI reads a request body."""
+
+    def __init__(self, app: ASGIApp):
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or scope["method"] != "POST" or scope["path"] != "/api/extract":
+            await self.app(scope, receive, send)
+            return
+        headers = Headers(scope=scope)
+        length = headers.get("content-length")
+        content_type = headers.get("content-type", "").split(";", 1)[0].strip().lower()
+        if length is None or not length.isdigit() or content_type != "application/json":
+            await _error(422, "request_invalid", "The request is not valid.")(scope, receive, send)
+            return
+        if int(length) > MAX_EXTRACT_BODY_BYTES:
+            await _error(
+                413, "text_too_long", "The text has more than 20,000 characters. Paste a shorter part."
+            )(scope, receive, send)
+            return
+        await self.app(scope, receive, send)
 
 
 def extract_available(settings: Settings) -> bool:
@@ -23,7 +50,7 @@ def extract_available(settings: Settings) -> bool:
     path = Path(__import__("os").environ.get("GOOGLE_APPLICATION_CREDENTIALS", ""))
     try:
         return path.is_file() and json.loads(path.read_text()).get("type") == "service_account"
-    except (OSError, ValueError):
+    except (AttributeError, OSError, ValueError):
         return False
 
 
@@ -65,10 +92,10 @@ def build_extract_router(
                 retry_after,
             )
         try:
-            answer = read_company(
-                body.text,
-                extractor.generate(body.text) if extractor else VertexExtractor(settings).generate(body.text),
+            model_reply = (
+                extractor.generate(body.text) if extractor else VertexExtractor(settings).generate(body.text)
             )
+            answer = read_company(body.text, model_reply)
         except Exception as exc:
             logger.warning(
                 "extract outcome=extract_failed chars=%d ms=%d error_type=%s",
@@ -82,12 +109,16 @@ def build_extract_router(
         finally:
             limiter.slots.release()
         logger.info(
-            "extract outcome=ok chars=%d kept=%d dropped=%d model=%s ms=%d",
+            "extract outcome=ok chars=%d kept=%d dropped=%d model=%s ms=%d "
+            "in_tokens=%s out_tokens=%s thought_tokens=%s",
             len(body.text),
             len(answer.fields),
             len(answer.dropped),
             answer.model,
             int((time.monotonic() - started) * 1000),
+            model_reply.input_tokens,
+            model_reply.output_tokens,
+            model_reply.thought_tokens,
         )
         return JSONResponse(content=answer.model_dump(mode="json"))
 

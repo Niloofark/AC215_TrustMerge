@@ -89,6 +89,7 @@ class VertexExtractor:
         self.settings = settings
 
     def generate(self, text: str) -> ModelReply:
+        client = None
         try:
             from google import genai
             from google.genai import types
@@ -115,7 +116,9 @@ class VertexExtractor:
                     response_json_schema=MODEL_OUTPUT_SCHEMA,
                 ),
             )
-            if str(getattr(reply, "finish_reason", "STOP")) not in {"STOP", "FinishReason.STOP"}:
+            candidates = getattr(reply, "candidates", None)
+            finish_reason = getattr(candidates[0], "finish_reason", None) if candidates else None
+            if str(finish_reason) not in {"STOP", "FinishReason.STOP"}:
                 raise ExtractCallError()
             usage = getattr(reply, "usage_metadata", None)
             return ModelReply(
@@ -129,6 +132,9 @@ class VertexExtractor:
             raise
         except Exception as exc:
             raise ExtractCallError() from exc
+        finally:
+            if client is not None:
+                client.close()
 
 
 def _pattern(words: list[str]) -> str:
@@ -150,13 +156,15 @@ def _quote_slice(text: str, quote: str) -> tuple[int, int] | None:
 def read_company(text: str, reply: ModelReply) -> ExtractResponse:
     try:
         raw = json.loads(reply.raw_json)
-        items = raw.get("items", []) if isinstance(raw, dict) else []
+        if not isinstance(raw, dict) or not isinstance(raw.get("items"), list):
+            raise ExtractCallError()
+        items = raw["items"]
     except (TypeError, json.JSONDecodeError):
         raise ExtractCallError() from None
     fields: list[ExtractedValue] = []
     dropped: list[DroppedValue] = []
     seen: set[str] = set()
-    for item in items[:32] if isinstance(items, list) else []:
+    for item in items[:32]:
         if not isinstance(item, dict) or item.get("field") not in FIELDS:
             continue
         field = item["field"]

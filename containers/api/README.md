@@ -76,6 +76,16 @@ The API sends the pasted text to Google Vertex AI. The Compose API user is UID 1
 keeps extraction unavailable. The worker never receives this key. `GET /api/capabilities` reports whether extraction
 is available. `GET /api/runs/{run_id}/entity?record_id=...` returns one entity and its candidates.
 
+| Variable | Default | Meaning |
+|---|---|---|
+| `TM_EXTRACT_ENABLED` | `false` | Turns pasted-text reading on |
+| `TM_EXTRACT_MODEL` | `gemini-3.8-flash` | Vertex model id |
+| `TM_EXTRACT_PROJECT` | `trustmerge` | Vertex project |
+| `TM_EXTRACT_LOCATION` | `global` | Vertex location |
+| `TM_EXTRACT_PER_MINUTE` | `10` | Calls allowed per API process per minute |
+| `TM_EXTRACT_TIMEOUT_S` | `30` | One Vertex call timeout in seconds |
+| `TM_EXTRACT_THINKING` | `LOW` | `LOW`, `MEDIUM`, `HIGH`, or empty to omit thinking |
+
 The job routes let a person add a source, or one company, to the benchmark from the app. A queue (Redis) holds the
 work and the [worker](../worker/README.md) runs it. The API checks and stores the request, then puts one `prepare`
 job on the queue. It never runs the pipeline itself.

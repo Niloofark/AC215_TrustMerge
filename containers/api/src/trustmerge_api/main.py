@@ -10,6 +10,7 @@ import io
 import logging
 import time
 from collections import Counter
+from collections.abc import Callable
 from typing import Literal
 
 import pandas as pd
@@ -24,7 +25,8 @@ from . import __version__
 from .agreement import backing, values_agree
 from .auth import ApiKeyMiddleware, api_key_scheme
 from .config import MAX_UPLOAD_BYTES, Settings, load_settings
-from .extract.routes import build_extract_router
+from .extract.routes import ExtractBodyMiddleware, build_extract_router
+from .extract.service import Extractor
 from .jobs.routes import build_jobs_router, job_http_exception_handler, request_invalid_handler
 from .models import (
     AttributeCounts,
@@ -98,7 +100,11 @@ class Services:
         return self.settings.default_threshold if run.threshold is None else run.threshold
 
 
-def create_app(settings: Settings | None = None, extractor=None, clock=time.monotonic) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    extractor: Extractor | None = None,
+    clock: Callable[[], float] = time.monotonic,
+) -> FastAPI:
     services = Services(settings or load_settings())
     if services.settings.log_format == "json":
         configure_json_logging()
@@ -110,6 +116,7 @@ def create_app(settings: Settings | None = None, extractor=None, clock=time.mono
     # Middleware added first sits closest to the routes. With a key set, the order from the outside is: the
     # request log (so a refused request is logged as a 401), CORS (a preflight is answered before the key
     # check and a refusal carries the CORS headers), the key check, then the routes.
+    app.add_middleware(ExtractBodyMiddleware)
     if services.settings.api_key:
         app.add_middleware(
             ApiKeyMiddleware,

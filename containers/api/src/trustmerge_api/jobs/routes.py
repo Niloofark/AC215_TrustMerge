@@ -107,6 +107,12 @@ async def request_invalid_handler(request: Request, exc: RequestValidationError)
     """Answer a malformed job request with `request_invalid`; every other route keeps FastAPI's answer."""
     if not _is_job_path(request.url.path):
         return await request_validation_exception_handler(request, exc)
+    if request.url.path == "/api/extract" and any(
+        error["type"] == "string_too_long" and error["loc"] == ("body", "text") for error in exc.errors()
+    ):
+        return _refuse(
+            413, "text_too_long", "The text has more than 20,000 characters. Paste a shorter part."
+        )
     return _request_invalid(
         [FieldError(loc=list(e["loc"]), msg=e["msg"], type=e["type"]) for e in exc.errors()]
     )
