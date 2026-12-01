@@ -103,6 +103,26 @@ def test_entity_plain_404_becomes_record_not_found():
         asyncio.run(status("0123456789abcdef", 0))
 
 
+def test_retry_root_cycle_is_a_safe_tool_error():
+    first = {
+        "job_id": "0123456789abcdef",
+        "input_kind": "single",
+        "source_name": "web_text",
+        "state": "succeeded",
+        "stage": "done",
+        "run_id": "run",
+        "retry_of": "fedcba9876543210",
+    }
+    second = {**first, "job_id": "fedcba9876543210", "retry_of": "0123456789abcdef"}
+
+    def handler(request):
+        return httpx.Response(200, json=first if request.url.path.endswith(first["job_id"]) else second)
+
+    status = build_server(Settings(), httpx.MockTransport(handler))._tool_manager._tools["get_update"].fn
+    with pytest.raises(ToolError, match="record_not_found: This job's retry chain is not valid"):
+        asyncio.run(status(first["job_id"], 0))
+
+
 def test_rate_limit_is_atomic_for_four_concurrent_updates():
     calls, release, answers = [], threading.Event(), []
 
