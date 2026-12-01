@@ -45,9 +45,9 @@ class ExtractBodyMiddleware:
             return
         length = lengths[0].lstrip("0") or "0"
         if len(length) > len(str(MAX_EXTRACT_BODY_BYTES)) or int(length) > MAX_EXTRACT_BODY_BYTES:
-            await _error(
-                413, "text_too_long", "The text has more than 20,000 characters. Paste a shorter part."
-            )(scope, receive, send)
+            await _error(413, "text_too_long", "The request body is too large. Paste a shorter part.")(
+                scope, receive, send
+            )
             return
         await self.app(scope, receive, send)
 

@@ -65,27 +65,6 @@ describes the shared checks.
 
 ## Jobs (MS4)
 
-## Pasted text (MS4)
-
-`POST /api/extract` reads one pasted company description and returns suggested form values with quotes from that text.
-It is off by default. Turn it on only with a readable Google service-account file:
-
-`TM_EXTRACT_ENABLED=true TM_EXTRACT_KEY_FILE="$GOOGLE_APPLICATION_CREDENTIALS" scripts/app.sh up`
-
-The API sends the pasted text to Google Vertex AI. The Compose API user is UID 1000, so a key file it cannot read
-keeps extraction unavailable. The worker never receives this key. `GET /api/capabilities` reports whether extraction
-is available. `GET /api/runs/{run_id}/entity?record_id=...` returns one entity and its candidates.
-
-| Variable | Default | Meaning |
-|---|---|---|
-| `TM_EXTRACT_ENABLED` | `false` | Turns pasted-text reading on |
-| `TM_EXTRACT_MODEL` | `gemini-3.8-flash` | Vertex model id |
-| `TM_EXTRACT_PROJECT` | `trustmerge` | Vertex project |
-| `TM_EXTRACT_LOCATION` | `global` | Vertex location |
-| `TM_EXTRACT_PER_MINUTE` | `10` | Calls allowed per API process per minute |
-| `TM_EXTRACT_TIMEOUT_S` | `30` | One Vertex call timeout in seconds |
-| `TM_EXTRACT_THINKING` | `LOW` | `LOW`, `MEDIUM`, `HIGH`, or empty to omit thinking |
-
 The job routes let a person add a source, or one company, to the benchmark from the app. A queue (Redis) holds the
 work and the [worker](../worker/README.md) runs it. The API checks and stores the request, then puts one `prepare`
 job on the queue. It never runs the pipeline itself.
@@ -151,6 +130,27 @@ The upload size limit is fixed at 25 MiB (`MAX_UPLOAD_BYTES`); the review app's 
 
 The job tests start a real `redis-server` (installed in the dev image) on a free port, so `scripts/check.sh api` needs
 nothing else.
+
+## Pasted text (MS4)
+
+`POST /api/extract` reads one pasted company description and returns suggested form values with quotes from that text.
+It is off by default. Turn it on only with a readable Google service-account file:
+
+`TM_EXTRACT_ENABLED=true TM_EXTRACT_KEY_FILE="$GOOGLE_APPLICATION_CREDENTIALS" scripts/app.sh up`
+
+The API sends the pasted text to Google Vertex AI. The Compose API user is UID 1000, so a key file it cannot read
+keeps extraction unavailable. The worker never receives this key. `GET /api/capabilities` reports whether extraction
+is available. `GET /api/runs/{run_id}/entity?record_id=...` returns one entity and its candidates.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `TM_EXTRACT_ENABLED` | `false` | Turns pasted-text reading on |
+| `TM_EXTRACT_MODEL` | `gemini-3.8-flash` | Vertex model id |
+| `TM_EXTRACT_PROJECT` | `trustmerge` | Vertex project |
+| `TM_EXTRACT_LOCATION` | `global` | Vertex location |
+| `TM_EXTRACT_PER_MINUTE` | `10` | Calls allowed per API process per minute |
+| `TM_EXTRACT_TIMEOUT_S` | `30` | One Vertex call timeout in seconds |
+| `TM_EXTRACT_THINKING` | `LOW` | `LOW`, `MEDIUM`, `HIGH`, or empty to omit thinking |
 
 ## Run folder contract
 

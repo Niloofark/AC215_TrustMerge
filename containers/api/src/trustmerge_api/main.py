@@ -39,6 +39,7 @@ from .models import (
     DecisionIn,
     DecisionOut,
     EntityDetail,
+    EntityValue,
     Health,
     Metrics,
     OptionOut,
@@ -522,18 +523,18 @@ def create_app(
             status, value = final_state(cell, t, decisions.get(cell.cell_id))
             options = options_for(cell)
             values.append(
-                {
-                    "attribute": attribute,
-                    "cell_id": cell.cell_id,
-                    "value": value,
-                    "status": status,
-                    "confidence": value_confidence(cell, status, value),
-                    "confidence_source": cell.confidence_source,
-                    "support": cell.support,
-                    "n_sources": cell.n_sources,
-                    "conflict": len(options) >= 2,
-                    "candidates": [CandidateOut(**candidate.__dict__) for candidate in cell.candidates],
-                }
+                EntityValue(
+                    attribute=attribute,
+                    cell_id=cell.cell_id,
+                    value=value,
+                    status=status,
+                    confidence=value_confidence(cell, status, value),
+                    confidence_source=cell.confidence_source,
+                    support=cell.support,
+                    n_sources=cell.n_sources,
+                    conflict=len(options) >= 2,
+                    candidates=[CandidateOut(**candidate.__dict__) for candidate in cell.candidates],
+                )
             )
         return EntityDetail(
             run_id=run_id,
