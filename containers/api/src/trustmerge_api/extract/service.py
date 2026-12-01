@@ -82,12 +82,7 @@ _AMOUNT_SUFFIX = re.compile(
 )
 _DOLLAR_PREFIX = re.compile(r"(?:(?<!\w)US\$|(?<!\w)\$|\bUSD)\s*$", re.IGNORECASE)
 _DOLLAR_SUFFIX = re.compile(r"^\s*(?:USD|U\.?S\.?\s+dollars?|dollars?)\b", re.IGNORECASE)
-_SENTENCE_BREAK = re.compile(r"[.!?]\s+|[\r\n]+")
 _NEW_AMOUNT_LINE = re.compile(r"^[ \t]*\r?\n\s*(?:total\s+)?(?:revenue|assets)\b", re.IGNORECASE)
-_LEADING_NOTE = re.compile(
-    r"^\s*\(?\s*(?:(?:all\s+)?(?:figures|amounts|values)\s+(?:are\s+)?)?in\s+",
-    re.IGNORECASE,
-)
 _FOREIGN_NOTE = re.compile(
     r"(?:(?i:\bin)\s+|\()(?:(?!USD\b)[A-Z]{3}\b|(?i:(?:[a-z]+\s+)?(?:euros?|yen|yuan|rupees?|pounds?|"
     r"francs?|pesos?|kronor|rand))\b|(?i:canadian|australian|hong kong|singapore|taiwanese)"
@@ -201,15 +196,12 @@ def _money_number(value: str, text: str, start: int, end: int) -> str | None:
         after = _DOLLAR_SUFFIX.sub("", after)
         if not _AMOUNT_PREFIX.search(before) or not _AMOUNT_SUFFIX.match(after):
             return None
-        clauses = _SENTENCE_BREAK.split(source_prefix[-QUOTE_MAX:])
-        notes = [clause for clause in clauses[:-1] if _LEADING_NOTE.match(clause)]
-        tail = _SENTENCE_BREAK.split(source_suffix[:QUOTE_MAX], maxsplit=1)[0]
-        sentence = " ".join((clauses[-1], match.group(), tail))
-        for context in [*notes, sentence]:
-            if _FOREIGN_NOTE.search(context) or _SCALE_NOTE.search(context):
-                return None
-            if any(char != "$" and category(char) == "Sc" for char in context):
-                return None
+        # Report labels can sit on separate lines before or after the quoted amount.
+        context = source_prefix[-QUOTE_MAX:] + match.group() + source_suffix[:QUOTE_MAX]
+        if _FOREIGN_NOTE.search(context) or _SCALE_NOTE.search(context):
+            return None
+        if any(char != "$" and category(char) == "Sc" for char in context):
+            return None
     return number
 
 
