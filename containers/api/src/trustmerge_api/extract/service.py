@@ -7,7 +7,6 @@ import json
 import re
 import threading
 import time
-import unicodedata
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -69,17 +68,18 @@ MODEL_OUTPUT_SCHEMA = {
     },
     "required": ["items"],
 }
-_CURRENCY_MARKER = (
-    r"\b(?:(?![Uu][Ss][Dd]\b)[A-Z]{3}|(?i:cad|eur|gbp|jpy|cny|rmb|sek|aud|nzd|hkd|sgd|chf|inr|mxn|brl|twd|"
-    r"euros?|pounds?|yen|yuan|renminbi|kron(?:or|er|a|e)|rupees?|r(?:ou|u)bles?|dollars?|reais|francs?|"
-    r"pesos?|won|dirhams?|dinars?|riyals?|rials?))\b"
+_AMOUNT_PREFIX = re.compile(
+    r"(?:^|[;:=\n(]|\b(?:revenue|assets|was|were|is|are|of|at|reached|reported|totaled|totalled|about|"
+    r"around|approximately|over|under|to|GDP))\s*$",
+    re.IGNORECASE,
 )
-_PREFIX = re.compile(rf"(?:{_CURRENCY_MARKER})\s*$|\d[.,]?$|[-\u2212]\s*$")
-_SUFFIX = re.compile(
-    rf"^\s*(?:{_CURRENCY_MARKER}|(?i:thousand|million|billion|trillion|k|mn?|bn?|tn?)\b|%)|^[.,]?\d"
-    r"|^\s*(?i:(?:in\s+)?(?:[a-z]+\s+){1,2}(?:dollars?|pesos?|francs?|rupees?|reais|pounds?)\b)",
+_AMOUNT_SUFFIX = re.compile(
+    r"^\s*(?:$|[.,](?!\d)|[;:!?)]|(?:for|in|during|as of)\s+"
+    r"(?:\d{4}\b|(?:the\s+)?(?:fiscal\s+)?(?:year|quarter)\b|(?:total\s+)?(?:revenue|assets)\b))",
+    re.IGNORECASE,
 )
-_US_DOLLAR = re.compile(r"\bUS\$$", re.IGNORECASE)
+_DOLLAR_PREFIX = re.compile(r"(?:(?<!\w)US\$|(?<!\w)\$|\bUSD)\s*$", re.IGNORECASE)
+_DOLLAR_SUFFIX = re.compile(r"^\s*(?:USD|U\.?S\.?\s+dollars?|dollars?)\b", re.IGNORECASE)
 
 
 class ExtractCallError(Exception):
@@ -161,7 +161,7 @@ def _normalized(value: str) -> str:
 
 
 def _money_number(value: str, text: str, start: int, end: int) -> str | None:
-    """Parse only a whole, USD-or-unmarked amount supported by its nearby source text."""
+    """Keep a number only when the source shows its boundaries and currency clearly."""
     number = plain_number(value)
     if number is None:
         return None
@@ -171,17 +171,15 @@ def _money_number(value: str, text: str, start: int, end: int) -> str | None:
     for match in matches:
         amount_start, amount_end = start + match.start(), start + match.end()
         # Include source context outside the model's quote so it cannot hide a currency marker.
-        before = text[max(0, amount_start - 24) : amount_start]
-        after = text[amount_end : amount_end + 24]
-        if _PREFIX.search(before) or _SUFFIX.search(after):
-            return None
-        for adjacent in (before.rstrip()[-1:], after.lstrip()[:1]):
-            if adjacent and adjacent != "$" and unicodedata.category(adjacent) == "Sc":
-                return None
-        # A match starting at the dollar sign can hide the prefix in e.g. A$ or HK$.
-        dollars = before + ("$" if value.startswith("$") else "")
-        dollars = dollars.rstrip()
-        if dollars.endswith("$") and dollars[-2:-1].isalpha() and not _US_DOLLAR.search(dollars):
+        source_prefix = text[:amount_start]
+        before = source_prefix.rstrip()[-24:]
+        after = text[amount_end:].lstrip()[:48]
+        # Check a leading dollar sign together with its source prefix, as in US$ or A$.
+        if value.startswith("$"):
+            before += " $" if source_prefix[-1:].isspace() else "$"
+        before = _DOLLAR_PREFIX.sub("", before)
+        after = _DOLLAR_SUFFIX.sub("", after)
+        if not _AMOUNT_PREFIX.search(before) or not _AMOUNT_SUFFIX.match(after):
             return None
     return number
 
