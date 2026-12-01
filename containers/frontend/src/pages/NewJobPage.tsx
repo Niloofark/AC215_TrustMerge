@@ -47,6 +47,7 @@ export function NewJobPage() {
   const [extracted, setExtracted] = useState<ExtractResponse>();
   const caps = capabilities.data;
   const textAvailable = !!caps?.jobs_available && !!caps.extract.available;
+  const textRequestedUnavailable = requestedKind === "text" && !!caps?.jobs_available && !caps.extract.available;
   const kind = requestedKind === "company" ? "company" : requestedKind === "text" && textAvailable ? "text" : "file";
 
   return (
@@ -64,6 +65,7 @@ export function NewJobPage() {
         )}
         {caps?.jobs_available && (
           <>
+            {textRequestedUnavailable && <p className="notice notice-warn" role="status">{caps.extract.reason ?? "Reading pasted text is not available on this server."}</p>}
             <div className="tabs" role="tablist" aria-label="What to run">
               {(["file", "company", ...(textAvailable ? ["text"] as const : [])] as const).map((value) => (
                 <button

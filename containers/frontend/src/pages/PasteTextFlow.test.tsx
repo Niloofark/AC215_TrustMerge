@@ -54,6 +54,12 @@ async function click(button: HTMLButtonElement) {
   });
 }
 
+function button(text: string): HTMLButtonElement {
+  const result = [...host.querySelectorAll("button")].find((element) => element.textContent === text);
+  if (!(result instanceof HTMLButtonElement)) throw new Error(`No ${text} button`);
+  return result;
+}
+
 beforeEach(async () => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   vi.mocked(useApi).mockReturnValue({ data: capabilities, loading: false, error: undefined, reload: () => {} });
@@ -77,8 +83,11 @@ describe("Paste text job flow", () => {
     const extracted = {
       suggested_id: "web-0123456789",
       fields: [
-        { field: "name", value: "Acme", quote: "Acme is a Canadian company.", start: 0, end: 4 },
+        { field: "name", value: "Acme", quote: '<img src=x onerror="bad()">Acme', start: 0, end: 4 },
         { field: "country", value: "Canada", quote: "Acme is a Canadian company.", start: 10, end: 16 },
+        { field: "assets", value: "$2.1 billion", number: "2100000000", quote: "Acme has $2.1 billion in assets.", start: 17, end: 28 },
+        { field: "revenue", value: "US$ 450 million", number: "450000000", quote: "Acme earns US$ 450 million.", start: 29, end: 40 },
+        { field: "keypeople", value: "Ada Lovelace; Grace Hopper", quote: "Ada Lovelace and Grace Hopper lead Acme.", start: 41, end: 52 },
       ],
       dropped: [],
       model: "test",
@@ -94,24 +103,49 @@ describe("Paste text job flow", () => {
     const text = host.querySelector("textarea");
     if (!(text instanceof HTMLTextAreaElement)) throw new Error("No pasted-text box");
     await change(text, "Acme is a Canadian company.");
-    await click([...host.querySelectorAll("button")].find((button) => button.textContent === "Read the text") as HTMLButtonElement);
+    await click(button("Read the text"));
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0][0]).toBe("/api/extract");
+    expect(host.textContent).toContain('From the text: “<img src=x onerror="bad()">Acme”');
     expect(host.textContent).toContain("From the text: “Acme is a Canadian company.”");
+    expect(host.textContent).toContain("From the text: “Acme has $2.1 billion in assets.”");
+    expect(host.textContent).toContain("From the text: “Acme earns US$ 450 million.”");
+    expect(host.textContent).toContain("From the text: “Ada Lovelace and Grace Hopper lead Acme.”");
+    expect(host.querySelector('img[src="x"]')).toBeNull();
     expect(field("Company ID").value).toBe("web-0123456789");
     expect(field("Source name").value).toBe("web_text");
+    expect(field("Assets").value).toBe("2100000000");
+    expect(field("Revenue").value).toBe("450000000");
+    expect(field("Key people").value).toBe("Ada Lovelace; Grace Hopper");
+    expect(host.textContent).toContain("Read as 2100000000");
+    expect(host.textContent).toContain("Read as 450000000");
+    expect(host.textContent).toContain("Separate names with ;");
 
     await change(field("Company name (required)"), "Acme Holdings");
     await change(field("Country"), "");
     expect(host.textContent).toContain("Edited");
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
-    await click([...host.querySelectorAll("button")].find((button) => button.textContent === "Start the job") as HTMLButtonElement);
+    await click(button("Start the job"));
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(fetchMock.mock.calls[1][0]).toBe("/api/jobs/single");
     const init = fetchMock.mock.calls[1][1];
     expect(JSON.parse(init?.body as string)).toMatchObject({ source_name: "web_text", entry: { id: "web-0123456789", name: "Acme Holdings" } });
     expect(JSON.parse(init?.body as string).entry).not.toHaveProperty("country");
+  });
+
+  it.each([
+    ["extract_disabled", 503, "Reading pasted text is turned off on this server."],
+    ["text_too_long", 413, "The text has more than 20,000 characters. Paste a shorter part."],
+    ["extract_rate_limited", 429, "Too many requests to read text. Try again in a minute."],
+    ["extract_failed", 502, "The text could not be read. Try again, or fill in the form by hand."],
+  ])("shows the extract API's own %s message", async (code, status, message) => {
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>(async () => new Response(JSON.stringify({ detail: { code, message } }), { status })));
+    const text = host.querySelector("textarea");
+    if (!(text instanceof HTMLTextAreaElement)) throw new Error("No pasted-text box");
+    await change(text, "Acme");
+    await click(button("Read the text"));
+    expect(host.textContent).toContain(`Could not read the text: ${message}`);
   });
 });

@@ -163,7 +163,10 @@ describe("NewJobPage, Paste text tab", () => {
     expect(available).toContain("The text you paste is sent to Google's Gemini model on Vertex AI to read it.");
     const unavailable = render(undefined, { caps: caps() }, "?kind=text");
     expect(unavailable).not.toContain(">Paste text</button>");
+    expect(unavailable).toContain("Reading pasted text is turned off on this server.");
+    expect(unavailable).not.toContain('textarea');
     expect(unavailable).toContain('aria-selected="true" aria-controls="job-form" class="tab is-selected">CSV file');
+    expect(unavailable).toContain('aria-selected="false" aria-controls="job-form" class="tab">One company');
   });
 });
 
