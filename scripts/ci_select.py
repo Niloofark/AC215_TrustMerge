@@ -138,7 +138,17 @@ def select(paths: list[str], *, full: bool = False, release: bool = False) -> Pl
     }
 
 
-def for_event(name: str, event: dict, ref: str) -> Plan:
+class PullRequestState(TypedDict):
+    draft: bool
+
+
+class WorkflowEvent(TypedDict, total=False):
+    # GitHub includes pull_request on PR events and before on pushes.
+    pull_request: PullRequestState
+    before: str
+
+
+def for_event(name: str, event: WorkflowEvent, ref: str) -> Plan:
     if name == "workflow_dispatch" or ref == "refs/heads/milestone4":
         return select([], release=True)
     if name == "pull_request":
