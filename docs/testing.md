@@ -142,10 +142,25 @@ rows of the benchmark's `easy/input/data/forbes.csv` with the columns renamed (`
 
 ## How CI reports results
 
-The [Tests workflow](../.github/workflows/tests.yml) runs on every pull request, on every push to `main` or `milestone4`,
-and by hand (Actions, Run workflow). It has one
-job per part, each running `scripts/check.sh <part>`, plus the system test job **System test (Compose + Playwright)**.
-A failing lint, test, coverage floor or build fails its job, and so the PR's checks.
+The [Tests workflow](../.github/workflows/tests.yml) uses the files changed in a draft PR to pick checks.
+Keep a PR in draft while you want fast feedback. Mark it ready to run the full suite before merging.
+
+| Event or change | Checks |
+|---|---|
+| Draft, frontend style or review screen | Frontend checks and `e2e-quick`: five HTTP checks and one real CSV upload, review and export in Chromium |
+| Draft, API change | API and frontend contract checks, plus a real system run. Changes to job handling run the full system suite early |
+| Draft, ingestion, matching or fusion | The changed stage, the worker that bundles it, the ML workflow, and the full system suite |
+| Draft, docs text or screenshots only | The selection tests. Shared file formats and unknown code paths get all x64 checks |
+| Ready PR, including any later commit, or push to `main` | All x64 component checks, worker smoke, and the full HTTP, browser and restart suite |
+| Push to `milestone4` or a manual run | All x64, ARM and Compose image checks |
+
+The [Dev shells workflow](../.github/workflows/dev-shells.yml) builds the affected ARM shells and checks the
+affected Compose images when container setup changes. Shared CI or Compose changes select all of them.
+The worker also builds when a stage's dependency file changes. The system job uses Docker Buildx to cache the
+API, frontend and worker separately. It still builds and loads the three images one at a time to fit the runner's disk.
+
+Wait for **Pre-merge tests** on the latest ready PR commit before merging. It checks the results of the full x64
+suite and all selected ARM and Compose jobs. GitHub can enforce this check when branch protection is enabled.
 
 - **Job summary.** After the check, every job adds a short section to the run's summary page (Actions → the run →
   Summary): tests passed, failed and skipped, and for the Python parts the line coverage. It runs even when the
@@ -156,9 +171,6 @@ A failing lint, test, coverage floor or build fails its job, and so the PR's che
 - **Logs.** The coverage table with missing lines (`--cov-report=term-missing`) is in each Python job's log. When the
   system test fails, the API, frontend, worker and Redis container logs are printed too.
 
-The [Dev shells workflow](../.github/workflows/dev-shells.yml) runs the same `scripts/check.sh` parts on ARM runners
-when the container setup changes, and builds every Compose image.
-
 ## Run the checks yourself
 
 From the repo root (any folder works; the scripts find the repo):
@@ -166,7 +178,8 @@ From the repo root (any folder works; the scripts find the repo):
 ```bash
 scripts/check.sh                       # every part except e2e, stopping at the first failure
 scripts/check.sh api frontend          # only these parts
-scripts/check.sh e2e                   # the system test (a few minutes; see below)
+scripts/check.sh e2e-quick             # the draft PR system test (with jobs off it tests review and export)
+scripts/check.sh e2e                   # the full system test (a few minutes; see below)
 ```
 
 Each Python part writes `report.xml` and `coverage.xml` to `containers/<part>/`, the frontend writes

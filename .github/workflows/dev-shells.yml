@@ -1,35 +1,20 @@
 name: Dev shells
 
-# The Tests workflow runs scripts/check.sh for every part in its development container on Intel runners.
-# This one runs the same checks on ARM runners (Apple-silicon Macs and ARM laptops) and builds the images
-# Compose runs, whose Dockerfiles also hold the dev stages. It runs only when the container setup changes.
+# Tests selects only the affected shells and Compose images.
 on:
-  pull_request:
-    paths: &setup-files
-      - 'containers/*/Dockerfile'
-      - 'containers/*/docker-shell.sh'
-      - 'containers/*/docker-entrypoint.sh'
-      - 'containers/*/.dockerignore'
-      - 'containers/*/Dockerfile.dockerignore'
-      - 'containers/*/pyproject.toml'
-      - 'containers/*/uv.lock'
-      - 'containers/*/.python-version'
-      - 'containers/frontend/package.json'
-      - 'containers/frontend/package-lock.json'
-      - 'scripts/check.sh'
-      - '.gitattributes'
-      - '.github/workflows/dev-shells.yml'
-  push:
-    branches: [main]
-    paths: *setup-files
+  workflow_call:
+    inputs:
+      arm:
+        description: JSON array of development shells to check
+        type: string
+        required: true
+      images:
+        description: JSON array of runtime services to build and inspect
+        type: string
+        required: true
 
 permissions:
   contents: read
-
-# One run per PR: a new push cancels the run it replaces.
-concurrency:
-  group: dev-shells-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   arm:
@@ -39,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [ingestion, matching, fusion, evaluation, ml-workflow, api, worker, frontend]
+        part: ${{ fromJSON(inputs.arm) }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -50,6 +35,9 @@ jobs:
         run: scripts/check.sh ${{ matrix.part }}
 
   compose:
+    if: inputs.images != '[]'
+    env:
+      SERVICES: ${{ join(fromJSON(inputs.images), ' ') }}
     name: Compose images
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -69,10 +57,10 @@ jobs:
       # The Dockerfiles also hold the dev stages, so check that the images Compose runs still build. One image at a
       # time, dropping the build cache in between, so the cache of all of them never has to fit at once; the images
       # themselves are kept for the next step.
-      - name: Build every Compose image
+      - name: Build selected Compose images
         run: |
           compose="docker compose --profile pipeline --profile matching --profile eval"
-          for service in $($compose config --services); do
+          for service in $SERVICES; do
             echo "::group::$service"
             $compose build "$service"
             docker builder prune -af >/dev/null
@@ -84,7 +72,7 @@ jobs:
       - name: Compose images have no development tools
         run: |
           # Exit 1 means neither was found. Any other failure, such as a missing image, fails the step instead of passing.
-          for image in api frontend worker ingestion matching fusion evaluation; do
+          for image in $SERVICES; do
             rc=0
             docker run --rm --entrypoint sh "trustmerge-$image" -c 'command -v gh || test -e /devhome' || rc=$?
             if [ "$rc" -eq 0 ]; then

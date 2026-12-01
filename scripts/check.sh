@@ -23,6 +23,7 @@ Usage: scripts/check.sh [part ...]
            runs each stage tool with --help, then `tm-worker smoke` (ingestion, matching and fusion on the small fixtures
            in containers/worker/tests/fixtures). Keeps the image, which Compose reuses.
            TM_WORKER_IMAGE_NO_BUILD=1: use the trustmerge-worker image that is already built.
+  e2e-quick: real HTTP checks and the CSV upload, review and export browser test (review and export with jobs off).
   e2e:     system tests, not run by default (a few minutes): starts a copy of the app (Compose project
            ${COMPOSE_PROJECT_NAME:-trustmerge}-e2e, free host ports, its own volumes) with an empty review log,
            runs the API's system tests (containers/api/tests/system) and the Playwright tests (containers/frontend/e2e)
@@ -114,7 +115,7 @@ check_restarts() {
 # ports, and only one e2e run starts at a time on a machine. The API writes decisions to an empty in-memory folder
 # (compose.e2e.yml), so data/reviews is untouched. Reports: containers/api/system-report.xml, containers/frontend/test-results/.
 check_e2e() {
-    local status=0 version user_args=() project web_port extra
+    local suite="$1" status=0 version user_args=() project web_port extra
     version="$(sed -nE 's/.*"@playwright\/test": "([0-9.]+)".*/\1/p' containers/frontend/package.json)"
     if [ -z "$version" ]; then echo "No pinned @playwright/test version in containers/frontend/package.json" >&2; return 1; fi
     # On Linux, run as you, so the reports belong to you (Docker Desktop on macOS maps ownership itself).
@@ -193,10 +194,14 @@ check_e2e() {
     fi
     # TM_E2E_SYSTEM_ARGS is split into words on purpose (test paths or pytest options, and quotes in it are kept).
     local system_args="${TM_E2E_SYSTEM_ARGS:-}" normalized_args
+    if [ "$suite" = quick ]; then
+        system_args='tests/system/test_system_api.py'
+        if [ "$jobs_on" = true ]; then export TM_E2E_ONLY="--grep @quick"; else export TM_E2E_ONLY=review.spec.ts; fi
+    fi
     if [ -z "$system_args" ]; then system_args='-m "not jev" tests/system'; fi
     # The merge.json check and the restart tests belong to the baseline pass, not to a pass that selects only Jev tests.
     local job_extras=false
-    if [ "$jobs_on" = true ]; then
+    if [ "$jobs_on" = true ] && [ "$suite" = full ]; then
         normalized_args="$(printf '%s' "$system_args" | tr -d "\"'")"
         case " $normalized_args " in *" -m jev "* | *" -m=jev "*) ;; *) job_extras=true ;; esac
     fi
@@ -271,9 +276,11 @@ check() {
             check_nginx_config ;;
         worker-image)
             check_worker_image ;;
+        e2e-quick)
+            ( check_e2e quick ) ;;
         e2e)
             # A subshell, so the project name and ports it exports stay out of any check that runs after it.
-            ( check_e2e ) ;;
+            ( check_e2e full ) ;;
         compose)
             docker compose config -q
             docker compose --profile pipeline config -q

@@ -67,7 +67,7 @@ async function accept(page: Page): Promise<void> {
   await expect(progress).toHaveText(new RegExp(`${before + 1} reviewed so far`));
 }
 
-test("a CSV upload becomes a run that can be reviewed and exported", async ({ page }) => {
+test("a CSV upload becomes a run that can be reviewed and exported", { tag: "@quick" }, async ({ page }) => {
   await page.goto("/");
   await page.locator('input[type="file"]').setInputFiles(path.join(FIXTURES, "upload_30.csv"));
   await page.getByRole("link", { name: "Run the pipeline with this file" }).click();

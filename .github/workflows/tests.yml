@@ -2,6 +2,7 @@ name: Tests
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   push:
     branches: [main, milestone4]
   workflow_dispatch:
@@ -16,6 +17,23 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  select:
+    name: Select checks
+    runs-on: ubuntu-latest
+    outputs:
+      checks: ${{ steps.plan.outputs.checks }}
+      system: ${{ steps.plan.outputs.system }}
+      arm: ${{ steps.plan.outputs.arm }}
+      images: ${{ steps.plan.outputs.images }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - run: python3 -m unittest discover -s scripts -p 'test_ci_select.py'
+      - id: plan
+        run: python3 scripts/ci_select.py
+
   # Each job runs scripts/check.sh for one part: the same checks developers run,
   # inside the part's development container (containers/<part>/docker-shell.sh). docs/testing.md describes them.
   #   Python parts: uv.lock is current, Ruff lint and format checks, then pytest with coverage, which fails under
@@ -29,22 +47,15 @@ jobs:
   # Every job writes its test counts and coverage to the run's summary page and uploads its reports. The job names
   # stay as they were (Ingestion (pytest), ...), since branch protection may require checks by name.
   check:
+    needs: select
+    if: needs.select.outputs.checks != '[]'
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: ${{ matrix.timeout }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { part: ingestion, name: 'Ingestion (pytest)', timeout: 15, coverage: true }
-          - { part: matching, name: 'Matching (pytest)', timeout: 15, coverage: true }
-          - { part: fusion, name: 'Fusion (pytest)', timeout: 15, coverage: true }
-          - { part: evaluation, name: 'Evaluation (pytest)', timeout: 15, coverage: true }
-          - { part: ml-workflow, name: 'ML workflow (pytest)', timeout: 15, coverage: true }
-          - { part: api, name: 'API (pytest, ruff)', timeout: 10, coverage: true }
-          - { part: worker, name: 'Worker (pytest)', timeout: 15, coverage: true }
-          - { part: frontend, name: 'Frontend (vitest, build)', timeout: 10, coverage: false }
-          - { part: compose, name: 'Compose (config)', timeout: 5, coverage: false }
+        include: ${{ fromJSON(needs.select.outputs.checks) }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -84,6 +95,8 @@ jobs:
   # (the course tutorial's pattern), then Playwright's Chromium goes through the reviewer's main flow on the bundled
   # sample run. scripts/check.sh e2e removes its Compose project afterwards.
   e2e:
+    needs: select
+    if: needs.select.outputs.system != 'none'
     name: System test (Compose + Playwright)
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -100,18 +113,20 @@ jobs:
           docker system prune -af
           df -h
 
-      - name: Build the images the app runs
-        run: |
-          for service in api frontend worker; do
-            echo "::group::$service"
-            docker compose build "$service"
-            docker builder prune -af >/dev/null
-            echo "::endgroup::"
-          done
-          df -h
+      - uses: docker/setup-buildx-action@v3
+      - uses: ./.github/actions/build-runtime
+        with:
+          service: api
+      - uses: ./.github/actions/build-runtime
+        with:
+          service: frontend
+      - uses: ./.github/actions/build-runtime
+        with:
+          service: worker
 
       # The three stage tools in the worker image just built, then a smoke run on the small fixtures.
       - name: Worker image (stage tools and smoke run)
+        if: needs.select.outputs.system == 'full'
         env:
           TM_WORKER_IMAGE_NO_BUILD: '1'
         run: scripts/check.sh worker-image
@@ -119,7 +134,9 @@ jobs:
       - name: Check
         env:
           TM_E2E_NO_BUILD: '1'
-        run: scripts/check.sh e2e
+          SUITE: ${{ needs.select.outputs.system }}
+        run: |
+          if [[ "$SUITE" == quick ]]; then scripts/check.sh e2e-quick; else scripts/check.sh e2e; fi
 
       - name: Summary
         if: always()
@@ -156,3 +173,29 @@ jobs:
             containers/frontend/test-results/
           if-no-files-found: ignore
           retention-days: 14
+
+  dev-shells:
+    needs: select
+    if: needs.select.outputs.arm != '[]'
+    uses: ./.github/workflows/dev-shells.yml
+    with:
+      arm: ${{ needs.select.outputs.arm }}
+      images: ${{ needs.select.outputs.images }}
+
+  pre-merge:
+    name: Pre-merge tests
+    needs: [select, check, e2e, dev-shells]
+    if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify all selected jobs passed for this commit
+        env:
+          SELECT: ${{ needs.select.result }}
+          CHECKS: ${{ needs.check.result }}
+          SYSTEM: ${{ needs.e2e.result }}
+          SUITE: ${{ needs.select.outputs.system }}
+          ARM: ${{ needs.select.outputs.arm }}
+          SHELLS: ${{ needs.dev-shells.result }}
+        run: |
+          [[ "$SELECT" == success && "$SUITE" == full && "$CHECKS" == success && "$SYSTEM" == success ]]
+          if [[ "$ARM" == '[]' ]]; then [[ "$SHELLS" == skipped ]]; else [[ "$SHELLS" == success ]]; fi

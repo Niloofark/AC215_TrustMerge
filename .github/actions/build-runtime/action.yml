@@ -1,0 +1,23 @@
+name: Build a Compose runtime image
+description: Load one service image and cache its layers for the next run.
+inputs:
+  service:
+    description: Compose service to build
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: docker/bake-action@v6
+      env:
+        DOCKER_BUILD_RECORD_UPLOAD: "false"
+      with:
+        source: .
+        files: docker-compose.yml
+        targets: ${{ inputs.service }}
+        load: true
+        set: |
+          ${{ inputs.service }}.cache-from=type=gha,scope=runtime-${{ inputs.service }}
+          ${{ inputs.service }}.cache-to=type=gha,scope=runtime-${{ inputs.service }},mode=min,ignore-error=true
+    # Keep the loaded runtime image. Drop the builder's copy before building the next service.
+    - shell: bash
+      run: docker buildx prune --all --force >/dev/null
