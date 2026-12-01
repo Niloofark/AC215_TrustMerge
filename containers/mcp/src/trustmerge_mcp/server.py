@@ -298,4 +298,8 @@ def main() -> None:
     if args.transport == "stdio":
         server.run(transport="stdio")
     else:
-        server.run(transport="streamable-http", host=args.host, port=args.port)
+        server.run(transport="streamable-http")
+
+
+if __name__ == "__main__":
+    main()

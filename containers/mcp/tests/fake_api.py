@@ -1,5 +1,6 @@
 """Small deterministic API for the MCP card and scripted demo."""
 
+import asyncio
 import hashlib
 import logging
 import time
@@ -12,6 +13,7 @@ from starlette.routing import Route
 logger = logging.getLogger("trustmerge_mcp.fake_api")
 FAKE_QUEUED_S = 0.1
 FAKE_RUNNING_S = 0.1
+SINGLE_DELAY_S = 0.0
 jobs: dict[str, dict] = {}
 keys: dict[str, str] = {}
 FIELDS = [
@@ -43,6 +45,8 @@ async def extract(request: Request) -> JSONResponse:
 async def single(request: Request) -> JSONResponse:
     logger.info("POST /api/jobs/single")
     body, key = await request.json(), request.headers["Idempotency-Key"]
+    if SINGLE_DELAY_S:
+        await asyncio.sleep(SINGLE_DELAY_S)
     if key in keys:
         return JSONResponse(_status(jobs[keys[key]]))
     job_id = hashlib.sha256(key.encode()).hexdigest()[:16]
