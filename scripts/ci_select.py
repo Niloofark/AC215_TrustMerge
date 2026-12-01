@@ -46,6 +46,9 @@ def select(paths: list[str]) -> Plan:
         p = PurePosixPath(path)
         if path.startswith("docs/shared_formats/"):
             parts.update(CHECKS)
+        elif path.startswith("infra/cloud-run/") or path == ".github/workflows/pulumi.yml":
+            # The Pulumi workflow checks these paths.
+            continue
         elif path.startswith(("docs/screenshots/", "docs/evidence/")) or (
             p.suffix == ".md" and (len(p.parts) == 1 or p.parts[0] == "docs")
         ):

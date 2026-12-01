@@ -17,6 +17,11 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(self.parts(plan), {"frontend"})
         self.assertEqual(plan["system"], "quick")
 
+    def test_pulumi_changes_use_the_infrastructure_workflow(self):
+        plan = select(["infra/cloud-run/foundation/index.ts", ".github/workflows/pulumi.yml"])
+        self.assertEqual(plan["checks"], [])
+        self.assertEqual(plan["system"], "none")
+
     def test_api_contract_runs_both_sides(self):
         for path in (
             "containers/frontend/openapi.json",

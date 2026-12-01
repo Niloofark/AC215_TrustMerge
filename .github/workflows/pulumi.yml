@@ -1,0 +1,40 @@
+name: Pulumi
+
+on:
+  pull_request:
+    paths:
+      - infra/cloud-run/**
+      - .github/workflows/pulumi.yml
+  push:
+    branches: [main]
+    paths:
+      - infra/cloud-run/**
+      - .github/workflows/pulumi.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pulumi-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: Cloud Run infrastructure
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - name: Test the Pulumi projects
+        run: |
+          npm --prefix infra/cloud-run/foundation ci --ignore-scripts --no-audit
+          npm --prefix infra/cloud-run/foundation test
+          if [[ -d infra/cloud-run/workloads ]]; then
+            npm --prefix infra/cloud-run/workloads ci --ignore-scripts --no-audit
+            npm --prefix infra/cloud-run/workloads test
+          fi
