@@ -1,15 +1,17 @@
 import asyncio
 import socket
+import sys
 import threading
 import time
 
+import httpx
 import uvicorn
 from mcp.client.session import ClientSession
 from mcp.client.streamable_http import streamablehttp_client
 
 from tests import fake_api
-from trustmerge_mcp.server import build_server
-from trustmerge_mcp.settings import Settings
+from trustmerge_mcp.server import build_server, main
+from trustmerge_mcp.settings import Settings, load_settings
 
 
 def _port() -> int:
@@ -93,3 +95,56 @@ def test_four_http_sessions_allow_only_three_updates():
         api_server.should_exit = mcp_server.should_exit = True
         api_thread.join(timeout=2)
         mcp_thread.join(timeout=2)
+
+
+def test_streamable_http_checks_the_deployed_host_and_origin(monkeypatch):
+    host = "trusted.run.app"
+    origin = "https://client.example"
+    monkeypatch.setenv("TM_MCP_ALLOWED_HOSTS", f" {host}, ")
+    monkeypatch.setenv("TM_MCP_ALLOWED_ORIGINS", origin)
+    port = _port()
+    server, thread = _serve(build_server(load_settings()).streamable_http_app(), port)
+    try:
+        with httpx.Client(base_url=f"http://127.0.0.1:{port}", trust_env=False) as client:
+            response = client.get("/mcp", headers={"Host": "other.run.app", "Accept": "text/event-stream"})
+            assert response.status_code == 421
+            headers = {"Host": host, "Origin": "https://other.example", "Accept": "text/event-stream"}
+            assert client.get("/mcp", headers=headers).status_code == 403
+            headers["Origin"] = origin
+            headers["Accept"] = "application/json, text/event-stream"
+            response = client.post(
+                "/mcp",
+                headers=headers,
+                json={
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "method": "initialize",
+                    "params": {
+                        "protocolVersion": "2025-03-26",
+                        "capabilities": {},
+                        "clientInfo": {"name": "hostname-check", "version": "1"},
+                    },
+                },
+            )
+            assert response.status_code == 200
+            assert response.json()["result"]["serverInfo"]["name"] == "TrustMerge"
+    finally:
+        server.should_exit = True
+        thread.join(timeout=2)
+
+
+def test_http_main_uses_cloud_run_port(monkeypatch):
+    calls = []
+    server_type = type(build_server(Settings()))
+
+    def record_run(server, transport):
+        calls.append((transport, server.settings.host, server.settings.port))
+
+    monkeypatch.setattr(server_type, "run", record_run)
+    monkeypatch.setenv("PORT", "8080")
+    args = ["trustmerge-mcp", "--transport", "streamable-http", "--host", "0.0.0.0"]
+    monkeypatch.setattr(sys, "argv", args)
+    main()
+    monkeypatch.setattr(sys, "argv", [*args, "--port", "8765"])
+    main()
+    assert calls == [("streamable-http", "0.0.0.0", 8080), ("streamable-http", "0.0.0.0", 8765)]
