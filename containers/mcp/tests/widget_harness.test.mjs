@@ -166,10 +166,24 @@ test("a failed Confirm connection keeps both buttons locked until the job is che
 test("Confirm needs a name before starting a job", async () => {
   const { card, control, show } = await boot({ tool() { assert.fail("Must check the name before calling"); } });
   show(extract);
-  control("field-name").value = " \u200B ";
+  control("field-name").value = " \u200B\u200C\u200D ";
   await control("confirm").onclick();
   assert.equal(control("confirm").disabled, false);
   assert.match(text(card), /Enter a company name/);
+});
+
+test("Confirm keeps joiners that are part of a company's spelling", async () => {
+  const name = "شرکت\u200Cنمونه";
+  const sentNames = [];
+  const tool = async (call) => {
+    sentNames.push(call.arguments.fields.name);
+    return { structuredContent: { job_id: jobId } };
+  };
+  const { control, show } = await boot({ tool });
+  show(extract);
+  control("field-name").value = name;
+  await control("confirm").onclick();
+  assert.deepEqual(sentNames, [name]);
 });
 
 test("the card leaves an unsupported amount blank and keeps the quote", async () => {

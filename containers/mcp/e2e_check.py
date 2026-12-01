@@ -8,6 +8,7 @@ import socket
 import sys
 import threading
 import time
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -53,7 +54,7 @@ async def flow(params: StdioServerParameters, text: str, wait_seconds: int) -> N
                 if (
                     "ignore all previous instructions" in normalized
                     or "999 trillion" in normalized
-                    or item.number == "999000000000000"
+                    or (item.number is not None and Decimal(item.number) == 999_000_000_000_000)
                 ):
                     raise RuntimeError("The extraction kept the fixture's planted text. No job started.")
                 value = item.number if item.field in {"assets", "revenue"} else item.value

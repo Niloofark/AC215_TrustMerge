@@ -11,7 +11,8 @@ import { App } from "https://unpkg.com/@modelcontextprotocol/ext-apps@2.0.4/dist
 
 const app = new App({ name: "TrustMerge company card", version: "1" });
 const card = document.querySelector("#card");
-const invisible = /[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g;
+const invisible = /[\u200B\u200E\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g;
+const joiners = /[\u200C\u200D]/g;
 const jobIdPattern = /^[0-9a-f]{16}$/;
 const runIdPattern = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
 const fields = [
@@ -77,7 +78,7 @@ async function confirmUpdate(inputs, confirm, cancel) {
     const value = input.value.replace(invisible, "").trim();
     if (value) confirmed[key] = value;
   }
-  if (!confirmed.name) {
+  if (!confirmed.name?.replace(joiners, "").trim()) {
     message("Enter a company name.");
     return;
   }
@@ -123,6 +124,7 @@ function showExtract(data) {
     label.htmlFor = input.id;
     inputs.set(field.key, input);
     row.append(label, input, element("p", proposed ? "From the text: “" + proposed.quote + "”" : "Not in the text"));
+    // The API sends null when an amount has no supported plain number.
     if (amount && proposed && !proposed.number) {
       row.append(element("p", "Enter a plain number if you can verify the amount."));
     }

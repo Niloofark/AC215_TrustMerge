@@ -54,7 +54,7 @@ def test_update_rejects_bad_numbers_without_a_request():
     assert not called
 
 
-@pytest.mark.parametrize("name", ["   ", " \u200b\ufeff "])
+@pytest.mark.parametrize("name", ["   ", " \u200b\ufeff ", "\u200c\u200d"])
 def test_update_rejects_an_empty_name_before_calling_the_api(name):
     requests = []
 
@@ -70,6 +70,11 @@ def test_update_rejects_an_empty_name_before_calling_the_api(name):
         assert not requests
 
     asyncio.run(call())
+
+
+def test_company_name_keeps_joiners_that_are_part_of_its_spelling():
+    name = "شرکت\u200cنمون\u0647"
+    assert CompanyFields(name=name).name == name
 
 
 def test_plain_number_strips_amount_whitespace_and_rejects_blank():
