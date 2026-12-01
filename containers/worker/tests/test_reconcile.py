@@ -235,6 +235,17 @@ class TestLoop:
             reconcile.reconcile_loop(ctx, stop, 30)
         assert calls == [1]
 
+    @pytest.mark.parametrize(("hooks", "interval_s"), [("0", 30), ("1", 3)])
+    def test_recovery_scans_run_faster_only_with_test_hooks(self, world, monkeypatch, hooks, interval_s):
+        monkeypatch.setenv("TM_TEST_HOOKS", hooks)
+        monkeypatch.setenv("TM_TEST_RECOVERY_TTL_S", "9")
+        waits = []
+        stop = threading.Event()
+        monkeypatch.setattr(stop, "wait", lambda seconds: waits.append(seconds) or True)
+        with Ctx(load_settings()) as ctx:
+            reconcile.reconcile_loop(ctx, stop)
+        assert waits == [interval_s]
+
     def test_the_worker_starts_the_reconcile_thread(self, world, monkeypatch):
         started = threading.Event()
         monkeypatch.setattr(worker_main, "reconcile_loop", lambda ctx, stop: started.set())

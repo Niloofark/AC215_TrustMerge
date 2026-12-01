@@ -300,18 +300,21 @@ class Lease:
 
     def __init__(self, ctx: Ctx, job_id: str, step: str):
         self.ctx, self.key, self.step = ctx, lease_key(job_id, step), step
+        test_ttl_s = ctx.settings.test_recovery_ttl_s
+        self._ttl_s = test_ttl_s or LEASE_TTL_S
+        self._renew_s = test_ttl_s / 3 if test_ttl_s else LEASE_RENEW_S
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
 
     def _take(self) -> bool:
-        self.ctx.redis.set(self.key, worker_name(), ex=LEASE_TTL_S)
+        self.ctx.redis.set(self.key, worker_name(), ex=self._ttl_s)
         return True
 
     def _renew_once(self) -> None:
         self._take()
 
     def _renew(self) -> None:
-        while not self._stop.wait(LEASE_RENEW_S):
+        while not self._stop.wait(self._renew_s):
             try:
                 self._renew_once()
             except RedisError as exc:  # keep going: Redis may be restarting
@@ -361,10 +364,10 @@ class RecoveryLock(Lease):
         self.lost = False
 
     def _take(self) -> bool:
-        return bool(self.ctx.redis.set(self.key, self.token, nx=True, ex=LEASE_TTL_S))
+        return bool(self.ctx.redis.set(self.key, self.token, nx=True, ex=self._ttl_s))
 
     def _renew_once(self) -> None:
-        if self.ctx.redis.eval(RENEW_LOCK_LUA, 1, self.key, self.token, LEASE_TTL_S) != 1:
+        if self.ctx.redis.eval(RENEW_LOCK_LUA, 1, self.key, self.token, self._ttl_s) != 1:
             self.lost = True  # it expired and may belong to another owner now
             self._stop.set()
 

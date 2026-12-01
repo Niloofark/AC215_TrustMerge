@@ -237,7 +237,8 @@ def test_restart_phase3_a_lost_job_fails_and_retry_succeeds(api: httpx.Client, c
     needs_phase("3")
     lost = jobs_named(api, "slow_me")[0]
     assert lost["state"] in ("running", "failed"), "the slow job should not have finished"
-    failed = wait_final(api, lost["job_id"], 120)  # the lease runs out, then two reconcile passes
+    # The nine-second test lease expires, then two scans run three seconds apart.
+    failed = wait_final(api, lost["job_id"], 45)
     assert failed["state"] == "failed"
     assert failed["error"]["code"] == "worker_lost"
 

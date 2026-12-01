@@ -101,8 +101,11 @@ class Reconciler:
         return failed
 
 
-def reconcile_loop(ctx: Ctx, stop: threading.Event, interval_s: float = INTERVAL_S) -> None:
+def reconcile_loop(ctx: Ctx, stop: threading.Event, interval_s: float | None = None) -> None:
     """Run at start, then every interval, until `stop` is set. A Redis error is logged; the loop goes on."""
+    if interval_s is None:
+        test_ttl_s = ctx.settings.test_recovery_ttl_s
+        interval_s = test_ttl_s / 3 if test_ttl_s else INTERVAL_S
     reconciler = Reconciler(ctx)
     while True:
         try:

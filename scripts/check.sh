@@ -115,7 +115,7 @@ check_restarts() {
     docker compose restart redis >&2 || return 1
     run_restart_phase 2 "$project" || return 1
     echo "e2e: restarting the workers while a slow job runs" >&2
-    docker compose restart worker >&2 || return 1
+    docker compose restart --timeout 1 worker >&2 || return 1
     run_restart_phase 3 "$project"
 }
 
