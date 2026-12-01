@@ -21,6 +21,7 @@ def test_cloud_run_token_is_separate_from_api_key_and_reused():
 
     def fetch(audience):
         fetched.append(audience)
+        time.sleep(0.02)
         return _jwt(int(time.time()) + 3600)
 
     def handler(request):
@@ -31,8 +32,7 @@ def test_cloud_run_token_is_separate_from_api_key_and_reused():
     client = ApiClient("https://api.run.app", "api-secret", httpx.MockTransport(handler), token)
 
     async def call_twice():
-        await client.request("GET", "/api/health")
-        await client.request("GET", "/api/health")
+        await asyncio.gather(client.request("GET", "/api/health"), client.request("GET", "/api/health"))
 
     asyncio.run(call_twice())
     assert fetched == ["https://api.run.app"]

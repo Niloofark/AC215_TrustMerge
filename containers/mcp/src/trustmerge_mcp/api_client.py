@@ -1,3 +1,4 @@
+import asyncio
 import base64
 import json
 import time
@@ -37,25 +38,30 @@ class CloudRunIdentityToken:
         self._fetch = fetch or _fetch_google_id_token
         self._token: str | None = None
         self._refresh_at = 0.0
+        self._lock = asyncio.Lock()
 
     async def get(self) -> str:
         if self._token and time.time() < self._refresh_at:
             return self._token
-        token = self._fetch(self.audience)
-        self._token = token
-        self._refresh_at = _token_expiry(token) - 300
-        return token
+        async with self._lock:
+            if self._token and time.time() < self._refresh_at:
+                return self._token
+            token = await asyncio.to_thread(self._fetch, self.audience)
+            self._token = token
+            self._refresh_at = _token_expiry(token) - 300
+            return token
 
 
 def _fetch_google_id_token(audience: str) -> str:
+    from google.auth.transport import Response
     from google.auth.transport.requests import Request
     from google.oauth2.id_token import fetch_id_token
 
     request = Request()
 
-    def request_with_timeout(**kwargs: Any):
+    def request_with_timeout(*args: Any, **kwargs: Any) -> Response:
         kwargs.setdefault("timeout", 10)
-        return request(**kwargs)
+        return request(*args, **kwargs)
 
     return fetch_id_token(request_with_timeout, audience)
 
@@ -65,7 +71,7 @@ def _token_expiry(token: str) -> float:
         payload = token.split(".")[1]
         payload += "=" * (-len(payload) % 4)
         return float(json.loads(base64.urlsafe_b64decode(payload))["exp"])
-    except (IndexError, KeyError, TypeError, ValueError, json.JSONDecodeError):
+    except (IndexError, KeyError, TypeError, ValueError):
         return time.time() + 300
 
 
@@ -83,7 +89,7 @@ class ApiClient:
         self.identity_token = identity_token
 
     async def request(self, method: str, path: str, *, timeout: float = 10, **kwargs: Any) -> httpx.Response:
-        headers = dict(kwargs.pop("headers", {}))
+        headers = httpx.Headers(kwargs.pop("headers", None))
         if self.identity_token:
             try:
                 headers["Authorization"] = f"Bearer {await self.identity_token.get()}"
