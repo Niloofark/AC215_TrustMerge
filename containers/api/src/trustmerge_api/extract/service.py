@@ -120,7 +120,7 @@ _REPORT_NOTE_START = re.compile(
 )
 _SYMBOL_NOTE_TAIL = re.compile(r"^\s+in\b", re.IGNORECASE)
 _NOTE_MARKER = re.compile(
-    r"^\(?(?:\d{1,3}|[a-z]{1,2}|[ivxlcdm]{3,6})\)\s*(?!(?:FY|Q[1-4])\b)(?=[a-z])",
+    r"^(?:note\s*:\s*|\(?(?:\d{1,3}|[a-z]{1,2}|[ivxlcdm]{3,6})\)\s*(?!(?:FY|Q[1-4])\b)(?=\S))",
     re.IGNORECASE,
 )
 
