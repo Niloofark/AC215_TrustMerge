@@ -102,6 +102,7 @@ def test_plain_number_only_accepts_stated_usd_amounts():
         ("Revenue was 5 billion dollars.", "5 billion", "5 billion", "5000000000"),
         ("Revenue was 5 billion US dollars.", "5 billion", "5 billion", "5000000000"),
         ("Revenue was 5 billion in 2023.", "5 billion", "5 billion", "5000000000"),
+        ("Revenue was $5m.", "$5m", "$5m", "5000000"),
         ("Acme had $5 billion in sales.", "$5 billion", "$5 billion", "5000000000"),
         ("Revenue\tUS$5 billion (2023)\nTotal assets", "US$5 billion", "US$5 billion", "5000000000"),
         ("Revenue\tUS$5 billion\nTotal assets", "US$5 billion", "US$5 billion", "5000000000"),
@@ -120,8 +121,8 @@ def test_plain_number_only_accepts_stated_usd_amounts():
             "In May the company won a contract in EUR.\n"
             "* In 2019, sales hit €5m.\n"
             "\u2022 In EUR terms, sales grew.\n"
-            + "Report section line.\n" * 200
-            + "Revenue was US$16.1 billion.",
+            "(m) Management team\n"
+            "(k) Other\n" + "Report section line.\n" * 200 + "Revenue was US$16.1 billion.",
             "US$16.1 billion",
             "US$16.1 billion",
             "16100000000",
@@ -174,6 +175,18 @@ def test_money_number_needs_supported_usd_or_unmarked_amount(text, quote, value,
         "(k)",
         "(bn)",
         "(mn)",
+        "$m",
+        "USD m",
+        "$ millions",
+        "$000",
+        "£m",
+        "€m",
+        "EUR m",
+        "USDm",
+        "C$m",
+        "(m) FY 2023",
+        "(iii) in millions",
+        "(in crores)",
     ],
 )
 def test_distant_report_heading_clears_number(heading):

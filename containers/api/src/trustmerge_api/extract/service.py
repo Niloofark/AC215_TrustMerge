@@ -105,19 +105,24 @@ _FOREIGN_NOTE = re.compile(
     rf"(?i:\bin)\s+(?:{_FOREIGN_CODE}|{_FOREIGN_NAME})|"
     rf"\(\s*(?:{_FOREIGN_NAME}|{_FOREIGN_CODE}(?=\s*[),\d]))"
 )
-_SCALE_WORD = r"(?:thousands?|millions?|billions?|trillions?|k|m|mn|bn|tn|000s?)"
+_SCALE_WORD = r"(?:thousands?|millions?|billions?|trillions?|lakhs?|crores?|k|m|mn|bn|tn|000s?)"
 _SCALE_NOTE = re.compile(
     rf"\bin\s+(?:(?:USD|US\$|\$)\s*)?\b{_SCALE_WORD}\b|"
-    rf"(?<!\d)\([^)\r\n]*\b{_SCALE_WORD}\b[^)\r\n]*\)|['\u2019]000s?\b",
+    rf"(?<!\d)\([^)\r\n]*\b{_SCALE_WORD}\b[^)\r\n]*\)|['\u2019]000s?\b|"
+    rf"\b(?-i:USD|{_OTHER_CURRENCY_CODES})\s*{_SCALE_WORD}\b",
     re.IGNORECASE,
 )
+_SYMBOL_SCALE = re.compile(rf"(?<!\w)(?:[a-z]{{1,3}})?(?P<symbol>[^\w\s])\s*{_SCALE_WORD}\b", re.IGNORECASE)
 _REPORT_NOTE_START = re.compile(
     r"^(?:\([^()\r\n]+\)$|(?:all\s+)?(?:figures|amounts|values)\b|"
     r"(?:[a-z]{0,3}\$|USD|dollars?)\s+in\b)",
     re.IGNORECASE,
 )
 _SYMBOL_NOTE_TAIL = re.compile(r"^\s+in\b", re.IGNORECASE)
-_NOTE_MARKER = re.compile(r"^\(?[0-9a-z]{1,2}\)\s*", re.IGNORECASE)
+_NOTE_MARKER = re.compile(
+    r"^\(?(?:\d{1,3}|[a-z]{1,2}|[ivxlcdm]{3,6})\)\s*(?!(?:FY|Q[1-4])\b)(?=[a-z])",
+    re.IGNORECASE,
+)
 
 
 class ExtractCallError(Exception):
@@ -199,7 +204,9 @@ def _normalized(value: str) -> str:
 
 
 def _has_amount_note(text: str) -> bool:
-    return bool(_FOREIGN_NOTE.search(text) or _SCALE_NOTE.search(text))
+    return bool(_FOREIGN_NOTE.search(text) or _SCALE_NOTE.search(text)) or any(
+        category(match["symbol"]) == "Sc" for match in _SYMBOL_SCALE.finditer(text)
+    )
 
 
 def _has_other_currency_symbol(text: str) -> bool:
@@ -207,21 +214,19 @@ def _has_other_currency_symbol(text: str) -> bool:
 
 
 def _is_report_note(line: str) -> bool:
-    note = line.strip()
+    note = _NOTE_MARKER.sub("", line.strip())
     if len(note) > QUOTE_MAX:
         return False
-    # A short parenthesis can be the scale itself, as in (m), or a footnote marker.
-    for candidate in {note, _NOTE_MARKER.sub("", note)}:
-        if _FOREIGN_NOTE.match(candidate) or _SCALE_NOTE.match(candidate):
-            return True
-        symbol_heading = (
-            candidate and category(candidate[0]) == "Sc" and _SYMBOL_NOTE_TAIL.match(candidate[1:])
-        )
-        if (_REPORT_NOTE_START.match(candidate) or symbol_heading) and (
-            _has_amount_note(candidate) or _has_other_currency_symbol(candidate)
-        ):
-            return True
-    return False
+    if _FOREIGN_NOTE.match(note) or _SCALE_NOTE.match(note):
+        return True
+    symbol_scale = _SYMBOL_SCALE.match(note)
+    if symbol_scale and category(symbol_scale["symbol"]) == "Sc":
+        return True
+    if note and category(note[0]) == "Sc" and _SYMBOL_NOTE_TAIL.match(note[1:]):
+        return True
+    return bool(_REPORT_NOTE_START.match(note)) and (
+        _has_amount_note(note) or _has_other_currency_symbol(note)
+    )
 
 
 def _money_number(value: str, text: str, start: int, end: int) -> str | None:
