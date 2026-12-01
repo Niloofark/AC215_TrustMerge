@@ -172,6 +172,17 @@ test("Confirm needs a name before starting a job", async () => {
   assert.match(text(card), /Enter a company name/);
 });
 
+test("the card leaves an unsupported amount blank and keeps the quote", async () => {
+  const { card, control, show } = await boot();
+  show({ ...extract, fields: [
+    ...extract.fields,
+    { field: "assets", value: "500", number: null, quote: "Assets were CAD 500." },
+  ] });
+  assert.equal(control("field-assets").value, "");
+  assert.match(text(card), /Assets were CAD 500/);
+  assert.match(text(card), /Enter a plain number/);
+});
+
 test("Cancel and Approve each show their own copyable message when refused", async () => {
   const { card, control, show } = await boot({ send() { throw new Error("Host refused"); } });
   show(extract);

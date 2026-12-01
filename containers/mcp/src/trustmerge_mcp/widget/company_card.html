@@ -118,10 +118,14 @@ function showExtract(data) {
     const proposed = found.get(field.key);
     input.id = "field-" + field.key;
     input.maxLength = field.maxLength;
-    input.value = proposed?.number ?? proposed?.value ?? "";
+    const amount = field.key === "assets" || field.key === "revenue";
+    input.value = (amount ? proposed?.number : proposed?.value) ?? "";
     label.htmlFor = input.id;
     inputs.set(field.key, input);
     row.append(label, input, element("p", proposed ? "From the text: “" + proposed.quote + "”" : "Not in the text"));
+    if (amount && proposed && !proposed.number) {
+      row.append(element("p", "Enter a plain number if you can verify the amount."));
+    }
     card.append(row);
   }
   const confirm = button("confirm", "Confirm");
