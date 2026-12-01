@@ -18,6 +18,10 @@ CHECKS = {
     "frontend": ("Frontend (vitest, build)", 10),
     "compose": ("Compose (config)", 5),
 }
+# The same workflow works before and after the separate MCP PR lands.
+if (Path(__file__).resolve().parents[1] / "containers" / "mcp").is_dir():
+    CHECKS["mcp"] = ("MCP server (pytest and widget)", 10)
+
 CONTAINERS = CHECKS.keys() - {"compose"}
 STAGES = {"ingestion", "matching", "fusion"}
 SETUP = {
@@ -89,6 +93,8 @@ def select(paths: list[str], *, full: bool = False) -> Plan:
                 affected.update({"matching", "fusion"})
             if part == "api" or path == "containers/frontend/openapi.json":
                 affected.update({"api", "frontend"})
+                if "mcp" in CHECKS:
+                    affected.add("mcp")
             parts.update(affected)
             if needs_recovery_suite(part, p):
                 system = "full"

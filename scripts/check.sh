@@ -12,9 +12,11 @@ COVERAGE_FLOOR=50
 usage() {
     cat >&2 <<EOF
 Usage: scripts/check.sh [part ...]
+  --list: print the parts included in the default run.
   With no parts, checks all of them: $ALL_PARTS
   Python parts: uv.lock is current, Ruff lint and format checks, then pytest with coverage
             (fails under ${COVERAGE_FLOOR}%; writes report.xml and coverage.xml in containers/<part>/).
+  mcp:     when present, also runs the fake API stdio flow and the Node widget tests in Docker.
   frontend: ESLint, unit tests (writes containers/frontend/report.xml), type check and build, generated API types match openapi.json, and nginx accepts
             the configuration the runtime image renders (it builds that image once and removes it afterwards).
   compose: docker-compose.yml parses with and without the batch profiles, and its container names and host ports
@@ -41,6 +43,13 @@ EOF
 # CDPATH is cleared so `cd` neither prints nor jumps to a folder from the CDPATH search list.
 ROOT="$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
+
+# The MS4 MCP server can land separately from the CI changes.
+if [ -d containers/mcp ]; then ALL_PARTS="$ALL_PARTS mcp"; fi
+if [ "${1:-}" = --list ] && [ "$#" -eq 1 ]; then
+    echo "$ALL_PARTS"
+    exit 0
+fi
 
 # Build the review app's runtime image and run `nginx -t` in it. The image's start-up script renders
 # containers/frontend/nginx.conf.template with the environment first, so this catches what the unit tests, which only
@@ -245,19 +254,24 @@ check_e2e() {
 check() {
     echo "== $1" >&2
     case "$1" in
-        ingestion | matching | fusion | evaluation | ml-workflow | api | worker)
+        ingestion | matching | fusion | evaluation | ml-workflow | api | worker | mcp)
             # Coverage of the part's own code; the scripts-only parts measure their folder (tests are omitted in
             # each pyproject.toml). report.xml (JUnit) and coverage.xml land in containers/<part>/ for CI to upload.
-            local cov=.
+            local cov=. after_pytest=
             case "$1" in
                 api) cov=trustmerge_api ;;
                 worker) cov=tm_worker ;;
+                mcp) cov=trustmerge_mcp; after_pytest=" && python e2e_check.py" ;;
                 fusion) cov=fusion_engine ;;
                 evaluation) cov=trustmerge_eval ;;
             esac
             "containers/$1/docker-shell.sh" bash -c "uv lock --check && ruff check . && ruff format --check . && \
                 pytest -q --cov=$cov --cov-report=term-missing --cov-report=xml --junitxml=report.xml \
-                --cov-fail-under=$COVERAGE_FLOOR" ;;
+                --cov-fail-under=$COVERAGE_FLOOR$after_pytest"
+            if [ "$1" = mcp ]; then
+                docker run --rm --network none -v "$ROOT/containers/mcp:/app:ro" -w /app \
+                    node:22-bookworm-slim node --test tests/widget_harness.test.mjs
+            fi ;;
         frontend)
             # The last step regenerates the API types into a temporary file and compares them.
             # Single quotes on purpose: the variables expand inside the container.

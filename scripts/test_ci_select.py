@@ -23,7 +23,10 @@ class SelectionTests(unittest.TestCase):
             "containers/api/src/trustmerge_api/review.py",
         ):
             with self.subTest(path=path):
-                self.assertEqual(self.parts(select([path])), {"api", "frontend"})
+                self.assertEqual(
+                    self.parts(select([path])),
+                    {"api", "frontend"} | (CHECKS.keys() & {"mcp"}),
+                )
 
     def test_job_changes_run_recovery_even_on_drafts(self):
         for path in (
@@ -83,8 +86,14 @@ class SelectionTests(unittest.TestCase):
         )
 
     def test_all_local_parts_have_a_hosted_check(self):
-        script = Path(__file__).with_name("check.sh").read_text()
-        parts = next(
-            line for line in script.splitlines() if line.startswith("ALL_PARTS=")
-        )
-        self.assertEqual(set(parts.split('"')[1].split()), CHECKS.keys())
+        script = Path(__file__).with_name("check.sh")
+        parts = subprocess.check_output(["bash", str(script), "--list"], text=True)
+        self.assertEqual(set(parts.split()), CHECKS.keys())
+
+    def test_mcp_draft_changes_select_its_own_suite_when_present(self):
+        plan = select(["containers/mcp/src/trustmerge_mcp/server.py"])
+        if "mcp" in CHECKS:
+            self.assertEqual(self.parts(plan), {"mcp"})
+            self.assertEqual(plan["system"], "none")
+        else:
+            self.assertEqual(self.parts(plan), CHECKS.keys())
