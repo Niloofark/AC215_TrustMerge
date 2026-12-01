@@ -6,6 +6,10 @@ Build it with `docker build --target runtime -t trustmerge-mcp containers/mcp`.
 
 Claude Desktop runs `docker run -i --rm --network trustmerge_default -e TM_API_URL=http://api:9000 trustmerge-mcp`. Use `<project>_default` for another Compose project. The card loads its script from unpkg, so the demo needs internet. There is no arm64 dev shell for MCP.
 
+```json
+{"mcpServers":{"trustmerge":{"command":"docker","args":["run","-i","--rm","--network","trustmerge_default","-e","TM_API_URL=http://api:9000","trustmerge-mcp"]}}}
+```
+
 | Setting | Default |
 | --- | --- |
 | `TM_API_URL` | `http://localhost:9000` |

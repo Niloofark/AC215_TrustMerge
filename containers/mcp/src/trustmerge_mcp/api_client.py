@@ -20,8 +20,8 @@ API_CODES = {
 
 
 class ApiProblem(Exception):
-    def __init__(self, code: str, message: str):
-        self.code, self.message = code, message
+    def __init__(self, code: str, message: str, status_code: int | None = None):
+        self.code, self.message, self.status_code = code, message, status_code
         super().__init__(f"{code}: {message}")
 
 
@@ -54,5 +54,7 @@ class ApiClient:
         except ValueError:
             pass
         if code in API_CODES and isinstance(message, str):
-            raise ApiProblem(code, message[:300])
-        raise ApiProblem("api_error", f"The TrustMerge API answered HTTP {response.status_code}.")
+            raise ApiProblem(code, message[:300], response.status_code)
+        raise ApiProblem(
+            "api_error", f"The TrustMerge API answered HTTP {response.status_code}.", response.status_code
+        )

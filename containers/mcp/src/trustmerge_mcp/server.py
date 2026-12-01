@@ -67,7 +67,7 @@ def _plain_number(value: str) -> bool:
     return bool(re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", value.replace(",", "")))
 
 
-def _body(fields: CompanyFields, source_name: str) -> dict:
+def _body(fields: CompanyFields, source_name: str) -> dict[str, object]:
     entry = {
         key: value.strip()
         for key, value in fields.model_dump().items()
@@ -76,7 +76,7 @@ def _body(fields: CompanyFields, source_name: str) -> dict:
     return {"source_name": source_name, "entry": entry, "matching_method": "splink", "fusion_method": "tuned"}
 
 
-def _key(body: dict) -> str:
+def _key(body: dict[str, object]) -> str:
     raw = json.dumps(body, sort_keys=True, separators=(",", ":")).encode()
     return "mcp-" + hashlib.sha256(raw).hexdigest()[:48]
 
@@ -254,7 +254,7 @@ def build_server(
                             ("record_not_found", "This job's retry chain is not valid; open it in the app.")
                         )
                     seen.add(root["job_id"])
-                else:
+                if root.get("retry_of"):
                     _tool_error(
                         ("record_not_found", "This job's retry chain is too long; open it in the app.")
                     )
@@ -264,7 +264,7 @@ def build_server(
                         "GET", f"/api/runs/{job['run_id']}/entity", params={"record_id": record_id}
                     )
                 except ApiProblem as exc:
-                    if exc.code in {"job_not_found", "api_error"}:
+                    if exc.status_code == 404:
                         _tool_error(
                             ("record_not_found", "This job's record has its own ID; open it in the app.")
                         )
