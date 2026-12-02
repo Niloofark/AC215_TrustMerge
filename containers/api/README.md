@@ -353,8 +353,9 @@ The public review service leaves the cloud-job settings unset.
 One company and CSV submissions use the same job routes and idempotency keys as
 Compose. Only the account that submitted a job can list or poll it. Splink and
 tuned fusion are available. `TM_CLOUD_MAX_EXECUTIONS` caps the total number of
-accepted jobs and dispatch attempts for this demo, with a maximum of 30. Every
-dispatch reservation counts, even when Cloud Run's reply is lost. After twelve
+accepted jobs and dispatch attempts for this demo, with a maximum of 30. A
+confirmed launch or a lost Cloud Run reply counts. An explicit server refusal
+releases that reservation. After twelve
 minutes a replay can dispatch an unclaimed job again within that budget. An
 explicit rejection allows an immediate retry. If the reply was lost, a replay
 shows the wait time and keeps the form and its key until the launch is confirmed.
