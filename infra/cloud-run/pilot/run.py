@@ -10,11 +10,10 @@ import tempfile
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import NamedTuple
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from zipfile import ZIP_DEFLATED, ZipFile
-
-from typing import NamedTuple
 
 COMPANY = "TrustMerge Demo Lantern Company"
 BUCKET = "trustmerge-ms4-demo-587577989771"

@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
+if ! git diff --quiet HEAD -- infra/cloud-run/pilot containers data/raw/madi; then
+    echo "Warning: the pilot build uses HEAD. Local edits are excluded." >&2
+fi
 base=trustmerge-ms4-pilot-base:local
 git archive HEAD:containers | docker build --platform linux/amd64 --target runtime -t "$base" -f worker/Dockerfile -
 git archive HEAD -- infra/cloud-run/pilot/Dockerfile infra/cloud-run/pilot/run.py infra/cloud-run/pilot/one-company.csv \
