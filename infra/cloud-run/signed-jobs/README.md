@@ -17,6 +17,7 @@ a CSV or enter one company. Matching uses Splink and fusion uses tuned rules.
 1. Use reviewed release images containing the [submission API](https://github.com/Niloofark/AC215_TrustMerge/pull/76)
    and [cloud worker](https://github.com/Niloofark/AC215_TrustMerge/pull/75). Run
    `worker-image/build.sh <reviewed-commit>` to build the worker with the small demo benchmark.
+   Use the reviewed merged commit containing both the worker from #75 and this stack.
    Push the release images to the TrustMerge Artifact Registry as `frontend`, `api` and `ms4-worker`.
 2. Use the [TrustMerge state backend](../state/README.md) and its KMS key for the production stack.
    Set `frontendDigest`, `apiDigest` and `workerDigest` to the 64 hex characters after `sha256:`
