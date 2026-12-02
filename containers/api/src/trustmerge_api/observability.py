@@ -152,7 +152,7 @@ def route_label(scope: Scope) -> str:
 
     FastAPI's API routes put themselves in scope["route"]. The docs pages (/docs, /redoc, /openapi.json) are
     plain Starlette routes, which set only the endpoint; their paths are fixed, so the path is their label.
-    A request the API key check refused (auth.py) never reached routing and is labelled "unauthorized".
+    Access refusals use "unauthorized". An IAP signing-key outage uses "iap_unavailable".
     """
     refused = scope.get(REFUSED_SCOPE_KEY)
     if refused is not None:

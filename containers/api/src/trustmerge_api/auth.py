@@ -23,6 +23,7 @@ API_KEY_HEADER = "X-API-Key"
 # Set in the scope of a refused request. Routing has not run, so the request has no route template; the
 # request log and the metrics (observability.route_label) use this name for it instead of "unmatched".
 REFUSED_ROUTE = "unauthorized"
+IAP_UNAVAILABLE_ROUTE = "iap_unavailable"
 REFUSED_SCOPE_KEY = "trustmerge_refused_route"
 
 api_key_scheme = APIKeyHeader(
