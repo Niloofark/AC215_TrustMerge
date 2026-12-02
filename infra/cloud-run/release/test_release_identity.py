@@ -25,14 +25,15 @@ class ReleaseIdentityTests(unittest.TestCase):
 
     def test_state_writes_are_limited_to_public_jobs_production(self):
         paths = "projects/_/buckets/trustmerge-pulumi-state-587577989771/objects/.pulumi"
-        checkpoint = f"{paths}/stacks/trustmerge-ms4-public-jobs/production.json"
+        stack_path = "trustmerge-ms4-public-jobs/production"
+        checkpoint = f"{paths}/stacks/{stack_path}.json"
+        # The DIY backend uses a fully qualified stack name for locks.
+        prefixes = [
+            f"{paths}/history/{stack_path}/",
+            f"{paths}/backups/{stack_path}/",
+            f"{paths}/locks/organization/{stack_path}/",
+        ]
+        expected = [f"resource.name == '{checkpoint}'", f"resource.name == '{checkpoint}.bak'"]
+        expected.extend(f"resource.name.startsWith('{prefix}')" for prefix in prefixes)
         condition = self.resources["stateObjects"]["properties"]["condition"]["expression"]
-        self.assertCountEqual(
-            condition.split(" || "),
-            [
-                f"resource.name == '{checkpoint}'",
-                f"resource.name == '{checkpoint}.bak'",
-                *(f"resource.name.startsWith('{paths}/{folder}/trustmerge-ms4-public-jobs/production/')"
-                  for folder in ("history", "backups", "locks")),
-            ],
-        )
+        self.assertCountEqual(condition.split(" || "), expected)

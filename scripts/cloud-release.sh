@@ -30,7 +30,7 @@ check_main() {
     local current
     current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
     if [[ "$current" != "$revision" ]]; then
-        echo "::notice::A newer commit is on main. Skipping this release."
+        echo "::notice::A newer commit is on main. $1"
         exit 0
     fi
 }
@@ -43,7 +43,7 @@ get() {
     curl --fail --silent --show-error --retry 2 --retry-all-errors --max-time 45 "$1"
 }
 
-check_main
+check_main "Skipping image publish."
 gcloud auth configure-docker us-central1-docker.pkg.dev --quiet
 declare -A digests
 for image in api frontend mcp ms4-worker; do
@@ -151,7 +151,7 @@ get "${candidate_url[trustmerge-api]}/api/health" | jq -e '.status == "ok"' >/de
 # The preview frontend still points to the live API.
 get "${candidate_url[trustmerge-app]}/api/runs" | jq -e 'type == "array" and length > 0' >/dev/null
 
-check_main
+check_main "Removing the preview tags."
 jobs_update_started=true
 pulumi up "${stack[@]}" "${targets[@]}" --config-file "$next_config" --plan "$scratch/plan.json" --yes
 

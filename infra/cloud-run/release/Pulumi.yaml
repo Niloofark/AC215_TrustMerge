@@ -154,7 +154,7 @@ resources:
           resource.name == 'projects/_/buckets/trustmerge-pulumi-state-587577989771/objects/.pulumi/stacks/trustmerge-ms4-public-jobs/production.json.bak' ||
           resource.name.startsWith('projects/_/buckets/trustmerge-pulumi-state-587577989771/objects/.pulumi/history/trustmerge-ms4-public-jobs/production/') ||
           resource.name.startsWith('projects/_/buckets/trustmerge-pulumi-state-587577989771/objects/.pulumi/backups/trustmerge-ms4-public-jobs/production/') ||
-          resource.name.startsWith('projects/_/buckets/trustmerge-pulumi-state-587577989771/objects/.pulumi/locks/trustmerge-ms4-public-jobs/production/')
+          resource.name.startsWith('projects/_/buckets/trustmerge-pulumi-state-587577989771/objects/.pulumi/locks/organization/trustmerge-ms4-public-jobs/production/')
   stateMetadata:
     type: gcp:storage:BucketIAMMember
     properties:
