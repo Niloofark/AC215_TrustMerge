@@ -1,8 +1,8 @@
 # TrustMerge: Knowing When to Trust the Merge
 
 [![Tests on main](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/tests.yml/badge.svg?branch=main&event=push)](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/tests.yml?query=branch%3Amain+event%3Apush)
-[![Full pre-merge tests](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/pre-merge.yml/badge.svg?event=pull_request)](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/pre-merge.yml?query=event%3Apull_request)
-[![Claude PR Reviewer](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/pr-reviewer.yml/badge.svg?event=pull_request)](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/pr-reviewer.yml?query=event%3Apull_request)
+[![Full pre-merge tests (latest PR run)](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/pre-merge.yml/badge.svg?event=pull_request)](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/pre-merge.yml?query=event%3Apull_request)
+[![Claude PR Reviewer (latest PR run)](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/pr-reviewer.yml/badge.svg?event=pull_request)](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/pr-reviewer.yml?query=event%3Apull_request)
 [![Pulumi infrastructure checks](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/pulumi.yml/badge.svg)](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/pulumi.yml)
 [![Python coverage floor of 50%](https://img.shields.io/badge/Python_coverage_floor-50%25-blue)](scripts/check.sh)
 [![Open the review app](https://img.shields.io/badge/Open-review_app-blue)](https://trustmerge-app-587577989771.us-central1.run.app)
@@ -119,6 +119,8 @@ scripts/check.sh e2e             # system tests: start the app, call the API ove
 There are 1,318 pytest tests (+17 skipped: 3 that need a full MaDI-Bench clone, and the 14 API system tests, which need a running app) and 280 Vitest tests, measured on 2026-11-30, plus the system tests of `scripts/check.sh e2e`: 14 API system tests (pytest over HTTP, the course tutorial's pattern) and 8 browser tests (Playwright). Every Python part fails under 50% line coverage. The tools, what each part's tests cover, the coverage per part and a manual click-through script are in [docs/testing.md](docs/testing.md). Two more checks cover the job worker: `worker` (its 326 unit tests, with a real Redis) and `worker-image` (ingestion, matching and fusion run in the worker image). Details of what MS4 adds: [Test suite: MS3 and MS4](#test-suite-ms3-and-ms4).
 
 ### CI
+
+The workflow badges above are visible to readers with repository access. **Tests** shows the latest push to `main`. **Pre-merge** and **Claude PR Reviewer** each show the latest pull request run of that workflow. The Python coverage badge shows the configured minimum in [the test runner](scripts/check.sh).
 
 The [Tests workflow](.github/workflows/tests.yml) selects affected checks on PR updates. Mark a draft PR ready to run the full [Pre-merge workflow](.github/workflows/pre-merge.yml). Pushes to `main` run the component checks. Pushes to `milestone4` and manual runs also run the full system suite. The repository is private, so its runs are at <https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/tests.yml> for team members. Each run's summary page shows the tests passed, failed and skipped, and the line coverage. The JUnit and coverage reports are uploaded as artifacts. The `milestone4` and manual triggers give the submitted commit a run of its own. [docs/testing.md](docs/testing.md#how-ci-reports-results) explains how to read the results.
 
