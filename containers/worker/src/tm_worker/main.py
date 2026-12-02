@@ -151,7 +151,10 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
 
         try:
             print(run_once(settings, args.job_dir))
-        except (InputError, StepFailed, OSError, ValueError) as exc:
+        except StepFailed as exc:
+            log.error("run-once: %s", exc)
+            return 3 if exc.code == "publish_conflict" else 1
+        except (InputError, OSError, ValueError) as exc:
             log.error("run-once failed: %s", exc)
             return 1
         return 0

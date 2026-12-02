@@ -16,6 +16,7 @@ from .tasks import match_files, merge_files, prepare_files, run_id_of
 
 
 def run_once(settings: Settings, job_dir: Path) -> Path:
+    # Path components follow docs/shared_formats/job_spec.schema.json. The API validates the full spec.
     job_id = job_dir.name
     if not re.fullmatch(r"[0-9a-f]{16}", job_id):
         raise ValueError("expected a directory named for the 16-character job ID")
@@ -47,15 +48,19 @@ def run_once(settings: Settings, job_dir: Path) -> Path:
         raise ValueError("expected a UTC creation timestamp")
     run_id = run_id_of(created, job_id)
     results = job_dir / "results"
-    publish.check_free(run_id, results)
+    destination = results / run_id
+    if destination.exists():
+        publish.check_run(destination, run_id, source)
+        raise stages.StepFailed("publish_conflict", "publishing", "result already exists")
 
     with TemporaryDirectory(prefix=".attempt-", dir=job_dir) as scratch:
         job = Path(scratch)
+        logs = job_dir / "logs" / job.name.removeprefix(".attempt-")
         settings = replace(settings, model_store=job / "models")
         (job / "input").mkdir()
         shutil.copyfile(job_dir / "input" / "upload.csv", job / "input" / "upload.csv")
         sizes = prepare_files(
-            settings, job, source, mappings, stages.Deadline(settings.timeout_prepare_s), job / "prepare.log"
+            settings, job, source, mappings, stages.Deadline(settings.timeout_prepare_s), logs / "prepare.log"
         )
         for k in range(len(sizes)):
             match_files(
@@ -65,11 +70,11 @@ def run_once(settings: Settings, job_dir: Path) -> Path:
                 spec,
                 len(sizes),
                 stages.Deadline(settings.timeout_chunk_s),
-                job / f"match-{k}.log",
+                logs / f"match-{k}.log",
             )
         deadline = stages.Deadline(settings.timeout_reduce_s)
-        logfile = job / "reduce.log"
-        merge_files(settings, job, source, len(sizes), False, deadline, logfile)
+        logfile = logs / "reduce.log"
+        merge_files(settings, job, source, len(sizes), jev_matching=False, deadline=deadline, logfile=logfile)
         stages.run_stage(
             stages.FUSE,
             stages.fuse_cmd(settings, job, run_id, source, "tuned"),
@@ -79,4 +84,12 @@ def run_once(settings: Settings, job_dir: Path) -> Path:
         )
         staged = job / "staging" / run_id
         publish.check_run(staged, run_id, source)
-        return publish.rename_into(staged, results, run_id)
+        try:
+            return publish.rename_into(staged, results, run_id)
+        except stages.StepFailed:
+            if not destination.exists():
+                raise
+            publish.check_run(destination, run_id, source)
+            raise stages.StepFailed(
+                "publish_conflict", "publishing", "another attempt finished first"
+            ) from None

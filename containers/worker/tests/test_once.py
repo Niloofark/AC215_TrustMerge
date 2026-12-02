@@ -21,8 +21,12 @@ def test_run_once_uses_only_staged_files(world, rows, chunks, monkeypatch):
     assert (result / "candidates.csv").is_file()
     assert len(world.calls("match")) == chunks
     assert len(world.calls("merge")) == int(chunks > 1)
+    for call in world.calls("match"):
+        store = call["args"][call["args"].index("--model-store") + 1]
+        assert str(job / ".attempt-") in store
+        assert str(world.models) != store
     before = (result / "fused.csv").read_bytes()
-    assert main(["run-once", str(job)], world.env) == 1
+    assert main(["run-once", str(job)], world.env) == 3
     assert len(world.calls("fusion")) == 1
     assert (result / "fused.csv").read_bytes() == before
 
@@ -33,6 +37,8 @@ def test_failure_then_retry(world):
     assert main(["run-once", str(job)], world.env) == 1
     assert not (job / "results").exists()
     assert not list(job.glob(".attempt-*"))
+    (failure_log,) = (job / "logs").glob("*/reduce.log")
+    assert "fake failure" in failure_log.read_text()
     world.set_control()
     assert main(["run-once", str(job)], world.env) == 0
 
@@ -42,10 +48,10 @@ def test_failure_then_retry(world):
     [
         {"job_id": "abc"},
         {"source_name": "invalid/source"},
-        {"created_at": "yesterday"},
+        {"created_at": "2026-12-01T00:00:00+00:00"},
         {"fusion_method": "calibrated"},
         {"matching_method": "jev"},
-        {"mappings": []},
+        {"mappings": [{"source_column": "Company ID", "target_column": "id"}]},
     ],
 )
 def test_rejects_unusable_specs_before_stages(world, change):
@@ -55,3 +61,12 @@ def test_rejects_unusable_specs_before_stages(world, change):
     assert main(["run-once", str(job)], world.env) == 1
     assert not world.calls()
     assert not (job / "results").exists()
+
+
+def test_incomplete_existing_result_is_a_failure(world):
+    job = world.jobs / world.make_job(enqueue=False)
+    assert main(["run-once", str(job)], world.env) == 0
+    (result,) = (job / "results").iterdir()
+    (result / "run.json").unlink()
+    assert main(["run-once", str(job)], world.env) == 1
+    assert len(world.calls("fusion")) == 1

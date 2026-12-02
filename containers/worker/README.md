@@ -235,5 +235,12 @@ The folder must hold the accepted `spec.json` and `input/upload.csv`. Use a
 private local folder on one filesystem. The worker uses the usual benchmark
 and frozen tuned rules. It runs Splink and tuned fusion without a queue.
 On success it prints the completed folder under `results/`. A failed attempt
-leaves no published result. Repeating a completed job returns a conflict.
-The caller handles cloud storage and job status.
+leaves no published result. Exit 0 means a new result. Exit 3 means a previously
+completed result passed the run checks. Exit 1 means the job failed. Stage logs
+are private and live under `logs/<attempt>/`. Use fresh scratch space per cloud
+execution and discard the whole folder at the end, including after a hard stop.
+
+The caller must claim a Firestore lease and check job expiry before computing,
+then recheck the lease and expiry before publishing a result to Cloud Storage.
+This draft trains matching models inside the attempt. It runs chunks in sequence.
+The cloud caller must bound the total execution time.
