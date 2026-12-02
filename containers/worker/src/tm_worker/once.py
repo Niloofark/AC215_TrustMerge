@@ -6,6 +6,7 @@ import json
 import os
 import re
 import shutil
+import time
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -16,7 +17,15 @@ from .settings import Settings
 from .tasks import match_files, merge_files, prepare_files, run_id_of
 
 
-def run_once(settings: Settings, job_dir: Path) -> Path:
+def run_once(settings: Settings, job_dir: Path, *, stop_at: float | None = None) -> Path:
+    def budget(timeout: int, stage: str) -> stages.Deadline:
+        deadline = stages.Deadline(timeout)
+        if stop_at is not None:
+            if time.monotonic() >= stop_at:
+                raise stages.StepFailed("stage_timeout", stage, "execution deadline reached")
+            deadline.end = min(deadline.end, stop_at)
+        return deadline
+
     # Path components follow docs/shared_formats/job_spec.schema.json. The API validates the full spec.
     job_id = job_dir.name
     if not re.fullmatch(r"[0-9a-f]{16}", job_id):
@@ -62,7 +71,12 @@ def run_once(settings: Settings, job_dir: Path) -> Path:
         (job / "input").mkdir()
         shutil.copyfile(job_dir / "input" / "upload.csv", job / "input" / "upload.csv")
         sizes = prepare_files(
-            settings, job, source, mappings, stages.Deadline(settings.timeout_prepare_s), logs / "prepare.log"
+            settings,
+            job,
+            source,
+            mappings,
+            budget(settings.timeout_prepare_s, "preparing"),
+            logs / "prepare.log",
         )
         for k in range(len(sizes)):
             match_files(
@@ -71,10 +85,10 @@ def run_once(settings: Settings, job_dir: Path) -> Path:
                 k,
                 spec,
                 len(sizes),
-                stages.Deadline(settings.timeout_chunk_s),
+                budget(settings.timeout_chunk_s, "matching"),
                 logs / f"match-{k}.log",
             )
-        deadline = stages.Deadline(settings.timeout_reduce_s)
+        deadline = budget(settings.timeout_reduce_s, "merging")
         logfile = logs / "reduce.log"
         merge_files(settings, job, source, len(sizes), jev_matching=False, deadline=deadline, logfile=logfile)
         stages.run_stage(

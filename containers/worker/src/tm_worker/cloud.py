@@ -6,6 +6,7 @@ import hashlib
 import json
 import logging
 import re
+import time
 import uuid
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
@@ -13,7 +14,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 
-from google.api_core.exceptions import GoogleAPICallError
+from google.api_core.exceptions import GoogleAPIError
+from google.auth.exceptions import GoogleAuthError
 from google.cloud import firestore, storage
 
 from .inputs import MAX_UPLOAD_BYTES, InputError
@@ -38,24 +40,43 @@ def claim(
 ) -> dict | None:
     doc = ref.get(transaction=tx).to_dict()
     now = datetime.now(UTC)
-    if not doc or doc.get("jobId") != ref.id or now >= min(ends, doc["expiresAt"]):
+    if (
+        not doc
+        or doc.get("jobId") != ref.id
+        or not isinstance(doc.get("expiresAt"), datetime)
+        or doc["expiresAt"].tzinfo is None
+        or now >= min(ends, doc["expiresAt"])
+    ):
         raise JobUnavailable("Job missing or expired")
     if doc["state"] == "succeeded":
         return None
-    reclaimable = doc["state"] == "running" and doc["leaseUntil"] <= now
+    if (
+        not isinstance(doc.get("sourceName"), str)
+        or not doc["sourceName"]
+        or not isinstance(doc.get("rootCreatedAt"), datetime)
+        or doc["rootCreatedAt"].tzinfo is None
+    ):
+        raise JobUnavailable("The job is missing its input or retention metadata")
+    reclaimable = (
+        doc["state"] == "running"
+        and isinstance(doc.get("leaseUntil"), datetime)
+        and doc["leaseUntil"].tzinfo is not None
+        and doc["leaseUntil"] <= now
+    )
     if not doc["inputsReady"] or (doc["state"] != "queued" and not reclaimable):
         raise JobUnavailable("Job is not available for this execution")
+    lease_until = min(now + LEASE, doc["expiresAt"], ends)
     tx.update(
         ref,
         {
             "state": "running",
             "stage": "preparing",
             "attemptId": attempt,
-            "leaseUntil": min(now + LEASE, doc["expiresAt"], ends),
-            "startedAt": now,
+            "leaseUntil": lease_until,
+            "startedAt": doc.get("startedAt") or now,
         },
     )
-    return doc
+    return {**doc, "leaseUntil": lease_until}
 
 
 def require_lease(doc: dict[str, Any] | None, attempt: str, now: datetime) -> None:
@@ -113,7 +134,7 @@ def publish(
         with path.open("rb") as stream:
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
             stream.seek(0)
-            blob.upload_from_file(stream, if_generation_match=0, timeout=30)
+            blob.upload_from_file(stream, if_generation_match=0, checksum="crc32c", timeout=30)
         if not blob.generation:
             raise JobUnavailable("Storage did not confirm the result generation")
         files[name] = {"generation": str(blob.generation), "sha256": digest}
@@ -122,6 +143,7 @@ def publish(
     manifest.upload_from_string(
         json.dumps({"version": 1, "runId": result.name, "files": files}),
         content_type="application/json",
+        checksum="crc32c",
         if_generation_match=0,
         timeout=30,
     )
@@ -144,25 +166,24 @@ def execute(
     doc = claim(db.transaction(), ref, attempt, ends)
     if doc is None:
         return
+    stage, code = "preparing", "ingestion_failed"
     try:
         with TemporaryDirectory(prefix="tm-job-") as scratch:
             job = Path(scratch) / job_id
             stage_inputs(bucket, job, doc["sourceName"])
-            result = run_once(settings, job)
+            seconds = (doc["leaseUntil"] - datetime.now(UTC)).total_seconds() - 60
+            result = run_once(settings, job, stop_at=time.monotonic() + seconds)
+            stage, code = "publishing", "publish_failed"
             require_lease(ref.get().to_dict(), attempt, datetime.now(UTC))
             fields = publish(
                 bucket, f"jobs/{job_id}/attempts/{attempt}", result, doc["sourceName"], doc["rootCreatedAt"]
             )
         finish(db.transaction(), ref, attempt, fields)
     except Exception as exc:
-        code = exc.code if isinstance(exc, (InputError, StepFailed)) else "publish_failed"
-        stage = (
-            exc.stage
-            if isinstance(exc, StepFailed)
-            else "preparing"
-            if isinstance(exc, InputError)
-            else "publishing"
-        )
+        if isinstance(exc, StepFailed):
+            stage, code = exc.stage, exc.code
+        elif isinstance(exc, InputError):
+            code = exc.code
         finish(db.transaction(), ref, attempt, {"state": "failed", "errorCode": code, "stage": stage})
         raise
 
@@ -176,7 +197,10 @@ def run_cloud(settings: Settings, env: Mapping[str, str]) -> int:
         db = firestore.Client(project=env["TM_CLOUD_PROJECT"], database=env["TM_CLOUD_DATABASE"])
         bucket = storage.Client(project=env["TM_CLOUD_PROJECT"]).bucket(env["TM_CLOUD_BUCKET"])
         execute(settings, db, bucket, job_id, ends)
-    except (GoogleAPICallError, KeyError, ValueError, OSError, InputError, StepFailed) as exc:
-        log.error("Cloud job failed (%s)", type(exc).__name__)
+    except (GoogleAPIError, GoogleAuthError, KeyError, ValueError, OSError, InputError, StepFailed) as exc:
+        log.error(
+            "Cloud job failed (%s)",
+            exc.code if isinstance(exc, (InputError, StepFailed)) else type(exc).__name__,
+        )
         return 1
     return 0
