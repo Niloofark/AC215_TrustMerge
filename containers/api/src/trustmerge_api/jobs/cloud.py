@@ -1,0 +1,347 @@
+"""Stage accepted inputs and reserve bounded Cloud Run executions in Firestore."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import threading
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from google.api_core import exceptions as gcp_exceptions
+from google.cloud import firestore, storage
+from google.cloud.firestore_v1 import Client as FirestoreClient
+from google.cloud.run_v2 import JobsClient
+from google.cloud.run_v2.types import RunJobRequest
+
+from ..config import Settings
+from .models import JobPage, JobState, JobStatus
+
+logger = logging.getLogger("trustmerge.api")
+
+DEMO_RETENTION_DAYS = 30
+DISPATCH_GRACE = timedelta(minutes=12)
+QUOTA_KEY = "quota:active"
+
+# Google client failures that mean "the backend is unreachable" rather than "the request was wrong".
+TRANSIENT = (gcp_exceptions.ServiceUnavailable, gcp_exceptions.Aborted, gcp_exceptions.DeadlineExceeded)
+
+
+class CloudError(Exception):
+    """The cloud backend refused or could not serve the request; `code` is a short token the routes map."""
+
+
+def parse_demo_ends_at(value: str) -> datetime | None:
+    """TM_DEMO_ENDS_AT as an aware UTC datetime, or None when unset."""
+    if not value:
+        return None
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(UTC)
+    except ValueError:
+        return None
+
+
+def submission_digest(subject: str, key: str) -> str:
+    """Hash the canonical subject/key pair specified by the demo storage contract."""
+    payload = json.dumps([subject, key], separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def _utc(moment: datetime) -> str:
+    return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _ts_to_datetime(value: Any) -> datetime | None:
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value
+    return value.to_datetime() if hasattr(value, "to_datetime") else None
+
+
+def _ts_sort(value: Any) -> float:
+    dt = _ts_to_datetime(value)
+    return dt.timestamp() if dt else 0.0
+
+
+def _error_from_job(data: dict[str, Any]) -> Any | None:
+    if data.get("state") != "failed" or not data.get("errorCode"):
+        return None
+    from .models import JobError
+
+    return JobError(code=data["errorCode"], message=(data.get("errorMessage") or "")[:500])
+
+
+class CloudHandles:
+    """Creates the Google clients on first use, so the API still starts without credentials in Redis mode."""
+
+    def __init__(self, settings: Settings):
+        self.settings = settings
+        self._firestore: FirestoreClient | None = None
+        self._storage: storage.Client | None = None
+        self._jobs: JobsClient | None = None
+        self._lock = threading.Lock()
+
+    def firestore(self) -> FirestoreClient:
+        with self._lock:
+            if self._firestore is None:
+                self._firestore = firestore.Client(
+                    project=self.settings.cloud_project, database=self.settings.cloud_database
+                )
+            return self._firestore
+
+    def storage(self) -> storage.Client:
+        with self._lock:
+            if self._storage is None:
+                self._storage = storage.Client(project=self.settings.cloud_project)
+            return self._storage
+
+    def jobs(self) -> JobsClient:
+        with self._lock:
+            if self._jobs is None:
+                endpoint = f"{self.settings.cloud_job_region}-run.googleapis.com"
+                self._jobs = JobsClient(client_options={"api_endpoint": endpoint})
+            return self._jobs
+
+    def bucket(self) -> storage.Bucket:
+        return self.storage().bucket(self.settings.cloud_bucket)
+
+
+class CloudJobStore:
+    """Firestore + Cloud Storage job state for the protected jobs service."""
+
+    def __init__(self, settings: Settings, handles: CloudHandles):
+        self.settings = settings
+        self.handles = handles
+        self.demo_ends_at = parse_demo_ends_at(settings.demo_ends_at)
+
+    # -- accessors ----------------------------------------------------------
+
+    def _job_ref(self, job_id: str):
+        return self.handles.firestore().collection("jobs").document(job_id)
+
+    def _submission_ref(self, digest: str):
+        return self.handles.firestore().collection("submissions").document(digest)
+
+    def _quota_ref(self):
+        return self.handles.firestore().collection("jobs").document(QUOTA_KEY)
+
+    def bucket(self) -> storage.Bucket:
+        return self.handles.bucket()
+
+    def _now(self) -> datetime:
+        return datetime.now(UTC)
+
+    def demo_open(self) -> bool:
+        return self.demo_ends_at is not None and self._now() < self.demo_ends_at
+
+    # -- reads --------------------------------------------------------------
+
+    def record(self, job_id: str) -> dict[str, Any] | None:
+        doc = self._job_ref(job_id).get()
+        return doc.to_dict() if doc.exists else None
+
+    def status(self, job_id: str, subject: str | None) -> JobStatus | None:
+        doc = self._job_ref(job_id).get()
+        if not doc.exists:
+            return None
+        data = doc.to_dict() or {}
+        if not subject or data.get("ownerSubject") != subject or self._now() >= data["expiresAt"]:
+            return None
+        now = self._now()
+        if (
+            self.demo_open()
+            and data["state"] in ("running", "queued")
+            and data.get("inputsReady")
+            and data.get("nextDispatchAt", now) <= now
+        ):
+            self._mark_ready_and_dispatch(job_id)
+        return _job_doc_to_status(data)
+
+    def submission(self, digest: str) -> dict[str, Any] | None:
+        doc = self._submission_ref(digest).get()
+        return doc.to_dict() if doc.exists else None
+
+    # -- create / replay ----------------------------------------------------
+
+    def create_job(
+        self,
+        *,
+        subject: str,
+        key: str,
+        job_id: str,
+        spec: dict[str, Any],
+        csv_bytes: bytes,
+    ) -> tuple[JobStatus, bool]:
+        """Reserve idempotency + job + quota in one transaction, then stage inputs and dispatch.
+
+        Returns ``(status, created)`` where ``created`` is False when the request is a replay of an existing
+        submission (the status is that job's). Raises ``CloudError`` for conflicts and closed/quota states.
+        """
+        now = self._now()
+        digest = submission_digest(subject, key)
+        request_digest = hashlib.sha256(
+            json.dumps(spec, sort_keys=True).encode() + b"\0" + csv_bytes
+        ).hexdigest()
+        job_ref = self._job_ref(job_id)
+        submission = self._submission_ref(digest)
+        quota = self._quota_ref()
+
+        @firestore.transactional
+        def reserve(tx: firestore.Transaction) -> tuple[dict[str, Any], bool]:
+            if not self.demo_open():
+                raise CloudError("demo_closed")
+            previous = submission.get(transaction=tx).to_dict()
+            if previous:
+                if previous["requestDigest"] != request_digest:
+                    raise CloudError("idempotency_conflict")
+                doc = job_ref.get(transaction=tx).to_dict()
+                if not doc or doc["ownerSubject"] != subject or self._now() >= doc["expiresAt"]:
+                    raise CloudError("job_not_found")
+                return doc, False
+            usage = quota.get(transaction=tx).to_dict() or {}
+            if usage.get("reserved", 0) >= self.settings.cloud_max_executions:
+                raise CloudError("quota_exceeded")
+            expires_at = now + timedelta(days=DEMO_RETENTION_DAYS)
+            doc = _job_document(subject, job_id, spec, now, expires_at)
+            tx.create(submission, {"jobId": job_id, "requestDigest": request_digest, "expiresAt": expires_at})
+            tx.create(job_ref, doc)
+            tx.set(quota, {"reserved": firestore.Increment(1), "expiresAt": expires_at}, merge=True)
+            return doc, True
+
+        doc, created = reserve(self.handles.firestore().transaction())
+        if not doc["inputsReady"]:
+            saved_spec = {**spec, "job_id": job_id, "created_at": _utc(doc["createdAt"])}
+            self._stage_inputs(job_id, saved_spec, csv_bytes, doc["rootCreatedAt"])
+        self._mark_ready_and_dispatch(job_id)
+        status = self.status(job_id, subject)
+        if status is None:
+            raise CloudError("job_not_found")
+        return status, created
+
+    def _stage_inputs(self, job_id: str, spec: dict[str, Any], csv_bytes: bytes, created: datetime) -> None:
+        content = json.dumps(spec, sort_keys=True, separators=(",", ":")).encode()
+        for name, data in (("spec.json", content), ("upload.csv", csv_bytes)):
+            blob = self.bucket().blob(f"jobs/{job_id}/input/{name}")
+            blob.custom_time = created
+            try:
+                blob.upload_from_string(data, if_generation_match=0, timeout=30)
+            except gcp_exceptions.PreconditionFailed:
+                # A prior attempt might have written either object before losing its response.
+                blob.reload(timeout=10)
+                if (
+                    blob.custom_time != created
+                    or blob.size != len(data)
+                    or blob.download_as_bytes(if_generation_match=blob.generation, timeout=30) != data
+                ):
+                    raise CloudError("storage_failed") from None
+
+    def _mark_ready_and_dispatch(self, job_id: str) -> None:
+        ref, quota = self._job_ref(job_id), self._quota_ref()
+
+        @firestore.transactional
+        def reserve_dispatch(tx: firestore.Transaction) -> bool:
+            doc = ref.get(transaction=tx).to_dict()
+            now = self._now()
+            if not self.demo_open() or now >= doc["expiresAt"]:
+                raise CloudError("demo_closed")
+            if doc["state"] not in ("queued", "running"):
+                return False
+            if doc["state"] == "running" and doc["leaseUntil"] > now:
+                return False
+            if doc.get("nextDispatchAt", now) > now:
+                return False
+            used = quota.get(transaction=tx).to_dict() or {}
+            if used.get("dispatches", 0) >= self.settings.cloud_max_executions:
+                raise CloudError("quota_exceeded")
+            tx.update(
+                ref,
+                {
+                    "inputsReady": True,
+                    "nextDispatchAt": now + DISPATCH_GRACE,
+                    "dispatchCount": firestore.Increment(1),
+                },
+            )
+            tx.update(quota, {"dispatches": firestore.Increment(1)})
+            return True
+
+        if reserve_dispatch(self.handles.firestore().transaction()):
+            request = RunJobRequest(
+                name=self.settings.cloud_job_name,
+                overrides={
+                    "container_overrides": [{"env": [{"name": "TM_CLOUD_JOB_ID", "value": job_id}]}],
+                    "task_count": 1,
+                },
+            )
+            self.handles.jobs().run_job(request=request, retry=None, timeout=15)
+
+    # -- listing ------------------------------------------------------------
+
+    def page(self, limit: int, offset: int, state: JobState | None, subject: str) -> JobPage:
+        query = self.handles.firestore().collection("jobs").where("ownerSubject", "==", subject)
+        docs = [d.to_dict() for d in query.stream() if d.id != QUOTA_KEY]
+        visible = [
+            d for d in docs if isinstance(d.get("expiresAt"), datetime) and self._now() < d["expiresAt"]
+        ]
+        if state is not None:
+            visible = [d for d in visible if d.get("state") == state]
+        visible.sort(key=lambda d: _ts_sort(d.get("createdAt")), reverse=True)
+        return JobPage(
+            items=[_job_doc_to_status(d) for d in visible[offset : offset + limit]], total=len(visible)
+        )
+
+
+def _job_document(
+    subject: str, job_id: str, spec: dict[str, Any], created_at: datetime, expires_at: datetime
+) -> dict[str, Any]:
+    return {
+        "jobId": job_id,
+        "ownerSubject": subject,
+        "state": "queued",
+        "stage": "queued",
+        "sourceName": spec.get("source_name", ""),
+        "inputKind": spec.get("input_kind", "batch"),
+        "nRows": int(spec.get("n_rows", 0)),
+        "matchingMethod": spec.get("matching_method", "splink"),
+        "fusionMethod": spec.get("fusion_method", "tuned"),
+        "filename": spec.get("filename"),
+        "createdAt": created_at,
+        "rootCreatedAt": created_at,
+        "expiresAt": expires_at,
+        "inputsReady": False,
+        "attemptId": None,
+        "leaseUntil": None,
+        "manifestPath": None,
+        "manifestGeneration": None,
+        "retryOf": spec.get("retry_of"),
+        "retryChildId": None,
+        "runId": None,
+        "dispatchCount": 0,
+    }
+
+
+def _job_doc_to_status(data: dict[str, Any]) -> JobStatus:
+    state = data.get("state", "queued")
+    return JobStatus(
+        job_id=data["jobId"],
+        input_kind=data.get("inputKind", "batch"),
+        source_name=data.get("sourceName", ""),
+        filename=data.get("filename"),
+        n_rows=int(data.get("nRows", 0)),
+        matching_method=data.get("matchingMethod", "splink"),
+        fusion_method=data.get("fusionMethod", "tuned"),
+        state=state if state in ("queued", "running", "succeeded", "failed") else "queued",
+        stage=data.get("stage", "queued"),
+        chunks={"total": 0, "queued": 0, "running": 0, "succeeded": 0, "failed": 0, "skipped": 0},
+        created_at=_ts_to_datetime(data.get("createdAt")) or datetime.min.replace(tzinfo=UTC),
+        started_at=_ts_to_datetime(data.get("startedAt")),
+        finished_at=_ts_to_datetime(data.get("finishedAt")),
+        run_id=data.get("runId"),
+        retry_of=data.get("retryOf"),
+        error=_error_from_job(data),
+    )
+
+
+def run_in_cloud(settings: Settings) -> bool:
+    return bool(settings.cloud_project)

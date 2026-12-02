@@ -340,3 +340,19 @@ are unavailable and none are cached, the API returns 503 with a five-second
 Leave these settings unset on the public review app and the private MCP service.
 Browser rollout also needs IAP on the frontend, a trusted path for its assertion
 to reach the API, and protection against cross-site requests for writes.
+
+### On-demand job submissions
+
+The signed-in service selects Firestore, private Cloud Storage and Cloud Run Jobs
+by setting `TM_CLOUD_PROJECT`. Set `TM_JOBS_ENABLED=true`, the IAP audience and
+allowed accounts, `TM_CLOUD_DATABASE`, `TM_CLOUD_BUCKET`, `TM_CLOUD_JOB_NAME`
+(the full regional resource name) and `TM_CLOUD_JOB_REGION`. Set an explicit UTC
+`TM_DEMO_ENDS_AT` and the exact HTTPS form origin in `TM_CLOUD_TRUSTED_ORIGINS`.
+The public review service leaves the cloud-job settings unset.
+
+One company and CSV submissions use the same job routes and idempotency keys as
+Compose. Only the account that submitted a job can list or poll it. Splink and
+tuned fusion are available. `TM_CLOUD_MAX_EXECUTIONS` caps the total number of
+accepted jobs and dispatch attempts for this demo, with a maximum of 30. Every
+dispatch reservation counts, even when Cloud Run's reply is lost. After twelve
+minutes a replay can dispatch an unclaimed job again within that budget.

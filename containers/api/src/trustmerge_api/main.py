@@ -28,7 +28,11 @@ from .config import MAX_UPLOAD_BYTES, Settings, load_settings
 from .extract.routes import ExtractBodyMiddleware, build_extract_router
 from .extract.service import Extractor
 from .iap import IapMiddleware
-from .jobs.routes import build_jobs_router, job_http_exception_handler, request_invalid_handler
+from .jobs.routes import (
+    build_jobs_router,
+    job_http_exception_handler,
+    request_invalid_handler,
+)
 from .models import (
     AttributeCounts,
     CandidateOut,
@@ -583,7 +587,14 @@ def create_app(
 
     app.include_router(api)
     app.include_router(build_extract_router(services.settings, extractor, clock))
-    app.include_router(build_jobs_router(services.settings))
+    if services.settings.cloud_project:
+        from .jobs.cloud_routes import build_cloud_jobs_router
+
+        # The protected, on-demand jobs service: Firestore + Storage + Cloud Run, IAP required.
+        app.include_router(build_cloud_jobs_router(services.settings))
+    else:
+        # The local/public Redis/RQ backend, unchanged.
+        app.include_router(build_jobs_router(services.settings))
     app.add_exception_handler(RequestValidationError, request_invalid_handler)
     app.add_exception_handler(StarletteHTTPException, job_http_exception_handler)
     return app
