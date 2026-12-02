@@ -1,5 +1,8 @@
+"""Offline checks for the public jobs service: browser ownership, origin, and the cloud store."""
+
 import hashlib
 import json
+import secrets
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from unittest.mock import Mock
@@ -9,20 +12,22 @@ from fastapi.testclient import TestClient
 from google.cloud import firestore
 
 from trustmerge_api.config import load_settings
-from trustmerge_api.iap import IapMiddleware
+from trustmerge_api.jobs.browser import COOKIE_NAME, MAX_AGE_SECONDS
 from trustmerge_api.jobs.cloud import CloudHandles, CloudJobStore, submission_digest
 from trustmerge_api.main import create_app
 
 ORIGIN = "https://jobs.example.org"
 
 
+def _token() -> str:
+    return secrets.token_urlsafe(32)
+
+
 @pytest.fixture
-def protected(settings):
+def public(settings):
     return replace(
         settings,
         jobs_enabled=True,
-        iap_audience="/projects/123/services/test",
-        iap_allowed_emails=frozenset({"person@example.org"}),
         cloud_project="demo-test",
         cloud_database="test",
         cloud_bucket="test",
@@ -32,30 +37,43 @@ def protected(settings):
     )
 
 
-def test_browser_policy_and_available_methods(protected, monkeypatch):
-    client = TestClient(create_app(protected))
+def cookie(token: str) -> dict[str, str]:
+    return {"cookie": f"{COOKIE_NAME}={token}"}
+
+
+def test_browser_policy_and_available_methods(public, monkeypatch):
+    client = TestClient(create_app(public))
     body = {"entry": {"name": "Example"}}
-    assert client.post("/api/jobs/single", json=body).status_code == 401
-    monkeypatch.setattr(IapMiddleware, "subject", lambda self, token: "verified-user")
-    headers = {"x-goog-iap-jwt-assertion": "unit-test", "idempotency-key": "unit-key-01"}
-    for origin in ({}, {"origin": "https://other.invalid"}):
-        assert client.post("/api/jobs/single", json=body, headers=headers | origin).status_code == 403
+    # No cookie and no trusted origin: the cross-site check fires first (origin_forbidden).
+    assert client.post("/api/jobs/single", json=body).status_code == 403
+    # A trusted origin but still no cookie: the missing session is refused.
+    assert client.post("/api/jobs/single", json=body, headers={"origin": ORIGIN}).status_code == 401
+
+    headers = {"idempotency-key": "unit-key-01", "origin": ORIGIN, **cookie(_token())}
+    assert (
+        client.post(
+            "/api/jobs/single", json=body, headers={**headers, "origin": "https://other.invalid"}
+        ).status_code
+        == 403
+    )
+
     monkeypatch.setattr(CloudJobStore, "usage", lambda self: {})
     caps = client.get("/api/capabilities", headers=headers).json()
     assert caps["matching"]["splink"]["available"] and caps["fusion"]["tuned"]["available"]
     assert not caps["matching"]["jev"]["available"] and not caps["fusion"]["calibrated"]["available"]
 
 
-def test_only_the_owner_reads_an_unexpired_job(protected, monkeypatch):
+def test_only_the_owner_reads_an_unexpired_job(public, monkeypatch):
     # The demo window is open and the job is unexpired, so the ownership check is the only thing that can
-    # hide it. If the `ownerSubject` comparison were deleted, the owner limb would no longer fail.
+    # hide it. The subject is the SHA-256 of the browser token.
     monkeypatch.setattr(firestore, "transactional", lambda fn: fn)
     handles = Mock(spec=CloudHandles)
     db = handles.firestore.return_value
+    owner = hashlib.sha256(_token().encode()).hexdigest()
     jobs = {
         "a" * 16: {
             "jobId": "a" * 16,
-            "ownerSubject": "owner",
+            "ownerSubject": owner,
             "state": "queued",
             "stage": "queued",
             "createdAt": datetime.now(UTC),
@@ -73,12 +91,12 @@ def test_only_the_owner_reads_an_unexpired_job(protected, monkeypatch):
         return snap
 
     ref.get.side_effect = read
-    store = CloudJobStore(protected, handles)
-    assert store.status("a" * 16, "owner") is not None
+    store = CloudJobStore(public, handles)
+    assert store.status("a" * 16, owner) is not None
     assert store.status("a" * 16, "someone-else") is None
 
 
-def test_expired_jobs_are_hidden_even_from_the_owner(protected):
+def test_expired_jobs_are_hidden_even_from_the_owner(public):
     handles = Mock(spec=CloudHandles)
     ref = handles.firestore.return_value.collection.return_value.document.return_value
     snap = ref.get.return_value
@@ -86,18 +104,17 @@ def test_expired_jobs_are_hidden_even_from_the_owner(protected):
         "ownerSubject": "owner",
         "expiresAt": datetime.now(UTC) - timedelta(seconds=1),
     }
-    store = CloudJobStore(protected, handles)
+    store = CloudJobStore(public, handles)
     assert store.status("a" * 16, "owner") is None
 
 
-def test_submission_keys_are_scoped_to_google_subjects():
+def test_submission_keys_are_scoped_to_browser_subjects():
     assert submission_digest("a", "same-key") != submission_digest("b", "same-key")
-    import hashlib
 
     assert submission_digest("雪", "key") == hashlib.sha256('["雪","key"]'.encode()).hexdigest()
 
 
-def test_cloud_configuration_requires_expiry_and_iap(monkeypatch):
+def test_cloud_configuration_requires_expiry_not_iap(monkeypatch):
     for name, value in {
         "TM_CLOUD_PROJECT": "demo",
         "TM_CLOUD_BUCKET": "bucket",
@@ -107,12 +124,26 @@ def test_cloud_configuration_requires_expiry_and_iap(monkeypatch):
         "TM_JOBS_ENABLED": "true",
     }.items():
         monkeypatch.setenv(name, value)
-    with pytest.raises(ValueError, match="IAP"):
-        load_settings()
-    monkeypatch.setenv("TM_IAP_AUDIENCE", "aud")
-    monkeypatch.setenv("TM_IAP_ALLOWED_EMAILS", "tester@example.com")
     with pytest.raises(ValueError, match="TM_DEMO_ENDS_AT is required"):
         load_settings()
+
+
+def test_cloud_configuration_requires_each_named_backend(monkeypatch):
+    base = {
+        "TM_CLOUD_PROJECT": "demo",
+        "TM_CLOUD_TRUSTED_ORIGINS": ORIGIN,
+        "TM_CLOUD_JOB_NAME": "projects/demo/locations/us-central1/jobs/run",
+        "TM_DEMO_ENDS_AT": "2030-01-01T00:00:00Z",
+        "TM_JOBS_ENABLED": "true",
+    }
+    for missing in ("TM_CLOUD_BUCKET", "TM_CLOUD_DATABASE", "TM_CLOUD_JOB_NAME", "TM_JOBS_ENABLED"):
+        env = dict(base)
+        env.pop(missing, None)
+        env["TM_JOBS_ENABLED"] = "false" if missing == "TM_JOBS_ENABLED" else "true"
+        for name, value in env.items():
+            monkeypatch.setenv(name, value)
+        with pytest.raises(ValueError, match="cloud backend needs"):
+            load_settings()
 
 
 def test_cloud_configuration_rejects_an_untimed_and_a_misregion_demo(monkeypatch):
@@ -122,8 +153,6 @@ def test_cloud_configuration_rejects_an_untimed_and_a_misregion_demo(monkeypatch
         "TM_CLOUD_JOB_NAME": "projects/demo/locations/us-central1/jobs/run",
         "TM_CLOUD_TRUSTED_ORIGINS": ORIGIN,
         "TM_JOBS_ENABLED": "true",
-        "TM_IAP_AUDIENCE": "aud",
-        "TM_IAP_ALLOWED_EMAILS": "tester@example.com",
     }.items():
         monkeypatch.setenv(name, value)
     monkeypatch.setenv("TM_DEMO_ENDS_AT", "2030-01-01T00:00:00")  # no timezone
@@ -132,6 +161,20 @@ def test_cloud_configuration_rejects_an_untimed_and_a_misregion_demo(monkeypatch
     monkeypatch.setenv("TM_DEMO_ENDS_AT", "2030-01-01T00:00:00Z")
     monkeypatch.setenv("TM_CLOUD_JOB_REGION", "us-east1")
     with pytest.raises(ValueError, match="TM_CLOUD_JOB_REGION"):
+        load_settings()
+
+
+def test_cloud_configuration_rejects_non_https_origins(monkeypatch):
+    for name, value in {
+        "TM_CLOUD_PROJECT": "demo",
+        "TM_CLOUD_BUCKET": "bucket",
+        "TM_CLOUD_JOB_NAME": "projects/demo/locations/us-central1/jobs/run",
+        "TM_CLOUD_TRUSTED_ORIGINS": "http://jobs.example.org,https://jobs.example.org/path",
+        "TM_JOBS_ENABLED": "true",
+        "TM_DEMO_ENDS_AT": "2030-01-01T00:00:00Z",
+    }.items():
+        monkeypatch.setenv(name, value)
+    with pytest.raises(ValueError, match="https:// origins"):
         load_settings()
 
 
@@ -144,8 +187,6 @@ def test_cloud_configuration_accepts_a_full_job_resource(monkeypatch):
         "TM_CLOUD_DATABASE": "trustmerge-ms4-demo",
         "TM_CLOUD_TRUSTED_ORIGINS": ORIGIN,
         "TM_JOBS_ENABLED": "true",
-        "TM_IAP_AUDIENCE": "aud",
-        "TM_IAP_ALLOWED_EMAILS": "tester@example.com",
         "TM_DEMO_ENDS_AT": "2030-01-01T00:00:00Z",
         "TM_CLOUD_MAX_EXECUTIONS": "30",
     }.items():
@@ -154,9 +195,10 @@ def test_cloud_configuration_accepts_a_full_job_resource(monkeypatch):
     assert s.cloud_job_name == "projects/demo/locations/us-central1/jobs/run"
     assert s.cloud_job_region == "us-central1"
     assert s.cloud_max_executions == 30
+    assert s.cloud_trusted_origins == (ORIGIN,)
 
 
-def test_same_submission_recovers_after_input_upload_failure(protected, monkeypatch):
+def test_same_submission_recovers_after_input_upload_failure(public, monkeypatch):
     from google.api_core.exceptions import ServiceUnavailable
     from google.cloud import firestore
 
@@ -192,7 +234,7 @@ def test_same_submission_recovers_after_input_upload_failure(protected, monkeypa
 
     tx = db.transaction.return_value
     tx.create.side_effect = tx.set.side_effect = tx.update.side_effect = write
-    store = CloudJobStore(protected, handles)
+    store = CloudJobStore(public, handles)
     stage = Mock(side_effect=[ServiceUnavailable("offline"), None])
     monkeypatch.setattr(store, "_stage_inputs", stage)
     params = dict(
@@ -215,14 +257,14 @@ def test_same_submission_recovers_after_input_upload_failure(protected, monkeypa
     rows[first.job_id]["nextDispatchAt"] = datetime.now(UTC) - timedelta(seconds=1)
     store.create_job(**params)
     assert handles.jobs.return_value.run_job.call_count == 2
-    rows["active"]["dispatches"] = protected.cloud_max_executions
+    rows["active"]["dispatches"] = public.cloud_max_executions
     rows[first.job_id]["nextDispatchAt"] = datetime.now(UTC) - timedelta(seconds=1)
     with pytest.raises(CloudError, match="quota_exceeded"):
         store.create_job(**params)
     assert handles.jobs.return_value.run_job.call_count == 2
 
 
-def _fake_firestore(monkeypatch, protected):
+def _fake_firestore(monkeypatch, public):
     """A Firestore stand-in: per-name documents in an in-memory dict, with transaction writes applied to them.
 
     The real `@transactional` decorator needs a running grid, so it is bypassed (the checks exercise the
@@ -258,12 +300,12 @@ def _fake_firestore(monkeypatch, protected):
 
     tx = db.transaction.return_value
     tx.create.side_effect = tx.set.side_effect = tx.update.side_effect = write
-    return CloudJobStore(protected, handles), rows, handles
+    return CloudJobStore(public, handles), rows, handles
 
 
 @pytest.mark.parametrize("dispatches", [0, 30])
-def test_a_get_never_dispatches_paid_work(protected, monkeypatch, dispatches):
-    store, rows, handles = _fake_firestore(monkeypatch, protected)
+def test_a_get_never_dispatches_paid_work(public, monkeypatch, dispatches):
+    store, rows, handles = _fake_firestore(monkeypatch, public)
     rows["a" * 16] = {
         "jobId": "a" * 16,
         "ownerSubject": "owner",
@@ -284,8 +326,8 @@ def test_a_get_never_dispatches_paid_work(protected, monkeypatch, dispatches):
     assert handles.jobs.return_value.run_job.call_count == 0
 
 
-def test_an_expired_lease_is_reconciled_to_worker_lost(protected, monkeypatch):
-    store, rows, handles = _fake_firestore(monkeypatch, protected)
+def test_an_expired_lease_is_reconciled_to_worker_lost(public, monkeypatch):
+    store, rows, handles = _fake_firestore(monkeypatch, public)
     now = datetime.now(UTC)
     rows["a" * 16] = {
         "jobId": "a" * 16,
@@ -308,8 +350,8 @@ def test_an_expired_lease_is_reconciled_to_worker_lost(protected, monkeypatch):
 
 
 @pytest.mark.parametrize("state", ["queued", "succeeded"])
-def test_a_replay_after_the_demo_closes_returns_the_job(protected, monkeypatch, state):
-    store, rows, handles = _fake_firestore(monkeypatch, protected)
+def test_a_replay_after_the_demo_closes_returns_the_job(public, monkeypatch, state):
+    store, rows, handles = _fake_firestore(monkeypatch, public)
     now = datetime.now(UTC)
     digest = submission_digest("owner", "stable-000")
     rows[digest] = {
@@ -332,7 +374,7 @@ def test_a_replay_after_the_demo_closes_returns_the_job(protected, monkeypatch, 
         "inputsReady": True,
         "rootCreatedAt": now,
     }
-    closed = replace(protected, demo_ends_at=(now - timedelta(hours=1)).isoformat())
+    closed = replace(public, demo_ends_at=(now - timedelta(hours=1)).isoformat())
     store = CloudJobStore(closed, handles)
     store._mark_ready_and_dispatch = Mock()  # argument assertion is the point
     status, created = store.create_job(
@@ -348,11 +390,11 @@ def test_a_replay_after_the_demo_closes_returns_the_job(protected, monkeypatch, 
 
 
 @pytest.mark.parametrize("counter", ["reserved", "dispatches"])
-def test_reserve_rejects_when_either_quota_counter_is_full(protected, monkeypatch, counter):
+def test_reserve_rejects_when_either_quota_counter_is_full(public, monkeypatch, counter):
     from trustmerge_api.jobs.cloud import CloudError
 
-    store, rows, handles = _fake_firestore(monkeypatch, protected)
-    rows["active"] = {counter: protected.cloud_max_executions}
+    store, rows, handles = _fake_firestore(monkeypatch, public)
+    rows["active"] = {counter: public.cloud_max_executions}
     with pytest.raises(CloudError, match="quota_exceeded"):
         store.create_job(
             subject="owner",
@@ -361,13 +403,13 @@ def test_reserve_rejects_when_either_quota_counter_is_full(protected, monkeypatc
             spec={"source_name": "example", "n_rows": 1},
             csv_bytes=b"id,name\n1,Example\n",
         )
-    assert rows == {"active": {counter: protected.cloud_max_executions}}
+    assert rows == {"active": {counter: public.cloud_max_executions}}
     handles.bucket.assert_not_called()
     handles.jobs.assert_not_called()
 
 
-def test_cloud_status_reports_no_retry(protected, monkeypatch):
-    store, rows, _handles = _fake_firestore(monkeypatch, protected)
+def test_cloud_status_reports_no_retry(public, monkeypatch):
+    store, rows, _handles = _fake_firestore(monkeypatch, public)
     rows["a" * 16] = {
         "jobId": "a" * 16,
         "ownerSubject": "owner",
@@ -385,8 +427,8 @@ def test_cloud_status_reports_no_retry(protected, monkeypatch):
     assert status is not None and status.retry_available is False
 
 
-def test_page_filters_by_state_and_sorts_newest_first(protected, monkeypatch):
-    store, rows, _handles = _fake_firestore(monkeypatch, protected)
+def test_page_filters_by_state_and_sorts_newest_first(public, monkeypatch):
+    store, rows, _handles = _fake_firestore(monkeypatch, public)
     now = datetime.now(UTC)
     for i, (state, age) in enumerate((("queued", 3), ("failed", 2), ("queued", 1))):
         jid = f"{i:016x}"
@@ -424,7 +466,7 @@ def test_page_filters_by_state_and_sorts_newest_first(protected, monkeypatch):
 
 
 @pytest.mark.parametrize("refusal", ["PermissionDenied", "ResourceExhausted"])
-def test_uncertain_and_refused_launch_keep_the_same_submission(protected, monkeypatch, refusal):
+def test_uncertain_and_refused_launch_keep_the_same_submission(public, monkeypatch, refusal):
     from google.api_core import exceptions
     from google.api_core.exceptions import ServiceUnavailable
 
@@ -432,7 +474,7 @@ def test_uncertain_and_refused_launch_keep_the_same_submission(protected, monkey
 
     from trustmerge_api.jobs.cloud import CloudError
 
-    store, rows, handles = _fake_firestore(monkeypatch, protected)
+    store, rows, handles = _fake_firestore(monkeypatch, public)
     dispatch = handles.jobs.return_value.run_job
     dispatch.side_effect = [refused("denied"), ServiceUnavailable("reply lost"), None]
     params = dict(
@@ -480,10 +522,10 @@ def test_cloud_error_mapping_only_retries_service_errors():
         _answer_cloud(bad_record)
 
 
-def test_acknowledgment_outage_preserves_the_accepted_launch(protected, monkeypatch):
+def test_acknowledgment_outage_preserves_the_accepted_launch(public, monkeypatch):
     from google.api_core.exceptions import ServiceUnavailable
 
-    store, rows, handles = _fake_firestore(monkeypatch, protected)
+    store, rows, handles = _fake_firestore(monkeypatch, public)
     tx = handles.firestore.return_value.transaction.return_value
     write = tx.update.side_effect
 
@@ -502,3 +544,118 @@ def test_acknowledgment_outage_preserves_the_accepted_launch(protected, monkeypa
     )
     assert created and status.state == "queued"
     assert rows["active"]["dispatches"] == handles.jobs.return_value.run_job.call_count == 1
+
+
+# ---------- browser identity ----------
+
+BROWSER_HEADER = "X-Goog-IAP-JWT-Assertion"
+
+
+def test_browser_scopes_are_isolated(public, monkeypatch):
+    """Different cookies give different owners; a credential header is ignored entirely."""
+    from trustmerge_api.jobs.models import JobPage, JobStatus
+
+    client = TestClient(create_app(public))
+    jobs_by_owner: dict[str, list[str]] = {}
+
+    def make_status(job_id: str) -> JobStatus:
+        return JobStatus(
+            job_id=job_id,
+            input_kind="single",
+            source_name="single_entry",
+            filename=None,
+            n_rows=1,
+            matching_method="splink",
+            fusion_method="tuned",
+            state="queued",
+            stage="queued",
+            chunks={"total": 0, "queued": 0, "running": 0, "succeeded": 0, "failed": 0, "skipped": 0},
+            created_at=datetime.now(UTC),
+            started_at=None,
+            finished_at=None,
+            run_id=None,
+            retry_of=None,
+            retry_available=False,
+            error=None,
+        )
+
+    class FakeStore:
+        def __init__(self, settings, handles):
+            pass
+
+        def usage(self):
+            return {}
+
+        def demo_open(self):
+            return True
+
+        def create_job(self, *, subject, key, job_id, spec, csv_bytes):
+            jobs_by_owner.setdefault(subject, []).append(job_id)
+            return make_status(job_id), True
+
+        def page(self, limit, offset, state, subject):
+            return JobPage(items=[], total=len(jobs_by_owner.get(subject, [])))
+
+        def status(self, job_id, subject):
+            if job_id in jobs_by_owner.get(subject, []):
+                return make_status(job_id)
+            return None
+
+    monkeypatch.setattr("trustmerge_api.jobs.cloud_routes.CloudJobStore", FakeStore)
+
+    alice, bob = _token(), _token()
+    headers = {"idempotency-key": "key-scope-xyz", "origin": ORIGIN}
+    # A stale sign-in assertion must not grant access to anything.
+    assert (
+        client.post(
+            "/api/jobs/single",
+            json={"entry": {"name": "Acme"}},
+            headers=headers | {BROWSER_HEADER: "junk"},
+        ).status_code
+        == 401
+    )
+
+    body = {"entry": {"name": "Acme"}}
+    reply = client.post("/api/jobs/single", json=body, headers=headers | cookie(alice))
+    assert reply.status_code == 201
+    alice_job = reply.json()["job_id"]
+
+    # Alice sees the job; Bob sees an empty list and a 404 for the same id.
+    assert client.get("/api/jobs", headers=cookie(alice)).json()["total"] == 1
+    assert client.get("/api/jobs", headers=cookie(bob)).json()["total"] == 0
+    assert client.get(f"/api/jobs/{alice_job}", headers=cookie(alice)).status_code == 200
+    assert client.get(f"/api/jobs/{alice_job}", headers=cookie(bob)).status_code == 404
+
+
+def test_missing_and_invalid_cookie_yield_no_subject(public):
+    client = TestClient(create_app(public))
+    body = {"entry": {"name": "Acme"}}
+    headers = {"origin": ORIGIN, "idempotency-key": "key-invalid-01"}
+    assert client.post("/api/jobs/single", json=body, headers=headers).status_code == 401
+    for bad in (_token() + "x", _token()[:-1], "abc", "!@#$%^&*()" + "A" * 30, ""):
+        with_bad = cookie(bad)
+        assert client.post("/api/jobs/single", json=body, headers=headers | with_bad).status_code == 401
+
+
+def test_capabilities_starts_one_session_on_a_same_origin_fetch(public, monkeypatch):
+    monkeypatch.setattr(CloudJobStore, "usage", lambda self: {})
+    client = TestClient(create_app(public), base_url=ORIGIN)
+    cross_site = client.get("/api/capabilities", headers={"sec-fetch-site": "cross-site"})
+    assert cross_site.status_code == 200 and "set-cookie" not in cross_site.headers
+    reply = client.get("/api/capabilities", headers={"sec-fetch-site": "same-origin"})
+    assert reply.status_code == 200 and reply.headers["cache-control"] == "no-store"
+    set_cookie = reply.headers["set-cookie"].lower()
+    for attr in ("secure", "httponly", "samesite=strict", "path=/", f"max-age={MAX_AGE_SECONDS}"):
+        assert attr in set_cookie
+    assert "domain=" not in set_cookie
+    token = client.cookies.get(COOKIE_NAME)
+    assert token and len(token) == 43 and token not in reply.text
+    assert "set-cookie" not in client.get("/api/capabilities").headers
+
+
+def test_visitor_without_cookie_has_no_jobs(public):
+    client = TestClient(create_app(public), base_url=ORIGIN)
+    jobs = client.get("/api/jobs")
+    assert jobs.json() == {"items": [], "total": 0}
+    assert jobs.headers["cache-control"] == "no-store"
+    assert client.get("/api/jobs/" + "a" * 16).status_code == 404

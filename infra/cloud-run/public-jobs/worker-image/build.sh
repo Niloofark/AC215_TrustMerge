@@ -9,7 +9,7 @@ base=trustmerge-ms4-worker-base:$short
 git cat-file -e "$revision:containers/worker/src/tm_worker/cloud.py"
 git archive "$revision:containers" | docker build --platform linux/amd64 --target runtime -t "$base" -f worker/Dockerfile -
 taxonomy='data/raw/madi/use cases/companies/base/input/schemamatching'
-dockerfile=infra/cloud-run/signed-jobs/worker-image/Dockerfile
+dockerfile=infra/cloud-run/public-jobs/worker-image/Dockerfile
 git archive "$revision" -- "$dockerfile" containers/worker/tests/fixtures/baseline_small data/raw/madi/SOURCE.md \
     "$taxonomy/target_schema.json" "$taxonomy/CLDR_Country_Taxonomy.csv" "$taxonomy/GICS_Industry_Taxonomy.csv" |
     docker build --platform linux/amd64 --build-arg "WORKER_IMAGE=$base" -t "$image" -f "$dockerfile" -

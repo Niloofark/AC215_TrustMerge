@@ -42,6 +42,34 @@ def as_decision(review: dict, line: int) -> dict:
     }
 
 
+def review_record(
+    run_id: str,
+    *,
+    cluster_id: str,
+    attribute: str,
+    action: str,
+    final_value: str | None,
+    fusion_chosen_value: str | None,
+    fusion_decision: str,
+    reviewer: str,
+    comment: str | None,
+) -> dict:
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "run_id": run_id,
+        "cluster_id": cluster_id,
+        "attribute": attribute,
+        "action": action,
+        "final_value": final_value,
+        "fusion_chosen_value": fusion_chosen_value,
+        "fusion_decision": fusion_decision,
+        "reviewer": reviewer,
+        "comment": comment,
+        "seconds_spent": None,
+        "timestamp": datetime.now(UTC).isoformat(timespec="seconds"),
+    }
+
+
 class ReviewLogFull(Exception):
     """The run's review log has reached its size limit (TM_REVIEW_LOG_MAX_BYTES)."""
 
@@ -77,20 +105,17 @@ class ReviewLog:
 
         Raises ReviewLogFull, and writes nothing, when the line would grow the log past max_bytes.
         """
-        review = {
-            "schema_version": SCHEMA_VERSION,
-            "run_id": run_id,
-            "cluster_id": cluster_id,
-            "attribute": attribute,
-            "action": action,
-            "final_value": final_value,
-            "fusion_chosen_value": fusion_chosen_value,
-            "fusion_decision": fusion_decision,
-            "reviewer": reviewer,
-            "comment": comment,
-            "seconds_spent": None,
-            "timestamp": datetime.now(UTC).isoformat(timespec="seconds"),
-        }
+        review = review_record(
+            run_id,
+            cluster_id=cluster_id,
+            attribute=attribute,
+            action=action,
+            final_value=final_value,
+            fusion_chosen_value=fusion_chosen_value,
+            fusion_decision=fusion_decision,
+            reviewer=reviewer,
+            comment=comment,
+        )
         path = self._path(run_id)
         with self._lock:
             path.parent.mkdir(parents=True, exist_ok=True)

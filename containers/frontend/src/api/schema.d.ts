@@ -459,6 +459,10 @@ export interface components {
             workers: number;
             /** Jobs Available */
             jobs_available: boolean;
+            /** Browser Jobs */
+            browser_jobs?: true | null;
+            /** Job Form Url */
+            job_form_url?: string | null;
             /** Max Upload Bytes */
             max_upload_bytes: number;
             /** Max Rows */

@@ -1,4 +1,4 @@
-"""The signed-in web service serves jobs from the on-demand cloud backend."""
+"""The public web service serves jobs from the on-demand cloud backend, owned per browser."""
 
 from __future__ import annotations
 
@@ -11,11 +11,12 @@ import requests
 from fastapi import APIRouter, File, Form, Query, Request, Security, UploadFile
 from fastapi.responses import JSONResponse, Response
 from google.api_core.exceptions import Aborted, GoogleAPICallError, RetryError
-from google.auth.exceptions import RefreshError, TransportError
+from google.auth.exceptions import GoogleAuthError
 
 from ..auth import api_key_scheme
 from ..config import MAX_UPLOAD_BYTES, Settings
 from ..extract.models import EXTRACT_MAX_CHARS
+from .browser import check_browser_origin, ensure_browser_session, require_browser_subject, session_subject
 from .cloud import CloudError, CloudHandles, CloudJobStore, run_in_cloud, submission_digest
 from .models import (
     IDEMPOTENCY_KEY,
@@ -86,9 +87,9 @@ def _cloud_refuse(code: str) -> JSONResponse:
 class CloudJobService:
     """The routes' cloud path: validation plus the Firestore/Storage/Run dispatch backend."""
 
-    def __init__(self, settings: Settings):
+    def __init__(self, settings: Settings, handles: CloudHandles):
         self.settings = settings
-        self.handles = CloudHandles(settings)
+        self.handles = handles
         self._store: CloudJobStore | None = None
 
     @property
@@ -97,13 +98,6 @@ class CloudJobService:
             self._store = CloudJobStore(self.settings, self.handles)
         return self._store
 
-    def subject_of(self, request: Request) -> str:
-        """The verified Google subject. Missing is a refusal, not a fallback to a header."""
-        subject = getattr(request.state, "iap_subject", None)
-        if not subject:
-            raise JobRefusal(401, "missing_subject", "A signed-in Google account is required for jobs.")
-        return subject
-
     def gate_key(self, key: str | None) -> str:
         """Cloud jobs need the same Idempotency-Key header; malformed is a 400."""
         if not (key and re.fullmatch(IDEMPOTENCY_KEY, key)):
@@ -111,15 +105,6 @@ class CloudJobService:
                 400, "idempotency_key_required", "Send an Idempotency-Key header (8 to 128 characters)."
             )
         return key
-
-    def check_origin(self, request: Request) -> None:
-        """Require an approved browser origin for each write to the signed-in service."""
-        if request.method not in {"POST", "PUT", "PATCH", "DELETE"}:
-            return
-        if request.headers.get("origin") not in self.settings.cloud_trusted_origins:
-            raise JobRefusal(
-                403, "origin_forbidden", "Cross-site submissions are not allowed from this origin."
-            )
 
     def capabilities(self) -> Capabilities:
         try:
@@ -145,6 +130,7 @@ class CloudJobService:
             queue_reachable=reachable,
             workers=0,  # Cloud Run starts a worker on demand.
             jobs_available=available,
+            browser_jobs=True,
             max_upload_bytes=MAX_UPLOAD_BYTES,
             max_rows=self.settings.max_rows,
             max_columns=self.settings.max_columns,
@@ -163,6 +149,7 @@ class CloudJobService:
     def accept(
         self,
         *,
+        request: Request,
         subject: str,
         key: str,
         job_id: str,
@@ -172,12 +159,14 @@ class CloudJobService:
         status, created = self.store.create_job(
             subject=subject, key=key, job_id=job_id, spec=spec, csv_bytes=csv_bytes
         )
-        return JSONResponse(status_code=201 if created else 200, content=status.model_dump(mode="json"))
+        response = JSONResponse(status_code=201 if created else 200, content=status.model_dump(mode="json"))
+        ensure_browser_session(request, response)
+        return response
 
 
-def build_cloud_jobs_router(settings: Settings) -> APIRouter:
+def build_cloud_jobs_router(settings: Settings, handles: CloudHandles) -> APIRouter:
     router = APIRouter(dependencies=[Security(api_key_scheme)], tags=["jobs"])
-    jobs = CloudJobService(settings)
+    jobs = CloudJobService(settings, handles)
 
     @router.post(
         "/api/jobs/batch",
@@ -193,8 +182,8 @@ def build_cloud_jobs_router(settings: Settings) -> APIRouter:
         idempotency_key: str | None = IdempotencyKeyHeader,
     ) -> Response:
         def work() -> Response:
-            jobs.check_origin(request)
-            subject = jobs.subject_of(request)
+            check_browser_origin(request, settings)
+            subject = require_browser_subject(request)
             key = jobs.gate_key(idempotency_key)
             raw = file.file.read(MAX_UPLOAD_BYTES + 1)
             if len(raw) > MAX_UPLOAD_BYTES:
@@ -208,6 +197,7 @@ def build_cloud_jobs_router(settings: Settings) -> APIRouter:
             check_combination(job_spec.matching_method, job_spec.fusion_method)
             _check_cloud_methods(job_spec.matching_method, job_spec.fusion_method)
             return jobs.accept(
+                request=request,
                 subject=subject,
                 key=key,
                 job_id=submission_digest(subject, key)[:16],
@@ -234,8 +224,8 @@ def build_cloud_jobs_router(settings: Settings) -> APIRouter:
         request: Request, body: SingleJobRequest, idempotency_key: str | None = IdempotencyKeyHeader
     ) -> Response:
         def work() -> Response:
-            jobs.check_origin(request)
-            subject = jobs.subject_of(request)
+            check_browser_origin(request, settings)
+            subject = require_browser_subject(request)
             key = jobs.gate_key(idempotency_key)
             job_id = submission_digest(subject, key)[:16]
             entry = single_input(body, job_id)
@@ -249,6 +239,7 @@ def build_cloud_jobs_router(settings: Settings) -> APIRouter:
                 fusion_method=body.fusion_method,
             )
             return jobs.accept(
+                request=request,
                 subject=subject,
                 key=key,
                 job_id=job_id,
@@ -268,8 +259,8 @@ def build_cloud_jobs_router(settings: Settings) -> APIRouter:
         state: JobState | None = Query(default=None, description="Only jobs in this state."),
     ) -> Response:
         def work() -> Response:
-            subject = jobs.subject_of(request)
-            page = jobs.store.page(limit, offset, state, subject)
+            subject = session_subject(request)
+            page = jobs.store.page(limit, offset, state, subject) if subject else JobPage(items=[], total=0)
             return JSONResponse(content=page.model_dump(mode="json"))
 
         return _answer_cloud(work)
@@ -277,8 +268,8 @@ def build_cloud_jobs_router(settings: Settings) -> APIRouter:
     @router.get("/api/jobs/{job_id}", response_model=JobStatus, responses=_errors(401, 403, 404, 422, 503))
     def get_job(request: Request, job_id: JobIdPath) -> Response:
         def work() -> Response:
-            subject = jobs.subject_of(request)
-            status = jobs.store.status(job_id, subject)
+            subject = session_subject(request)
+            status = jobs.store.status(job_id, subject) if subject else None
             if status is None:
                 raise JobRefusal(404, "job_not_found", "No job has this id.")
             return _status_response(status, 200)
@@ -286,7 +277,14 @@ def build_cloud_jobs_router(settings: Settings) -> APIRouter:
         return _answer_cloud(work)
 
     @router.get("/api/capabilities", response_model=Capabilities)
-    def capabilities() -> Capabilities:
+    def capabilities(request: Request, response: Response) -> Capabilities:
+        # Same-origin fetches can start a session. A cross-site navigation to this URL cannot replace it.
+        if not session_subject(request) and request.headers.get("sec-fetch-site") in (
+            None,
+            "same-origin",
+            "none",
+        ):
+            ensure_browser_session(request, response)
         return jobs.capabilities()
 
     return router
@@ -297,8 +295,7 @@ def build_cloud_jobs_router(settings: Settings) -> APIRouter:
 _TRANSIENT = (
     GoogleAPICallError,
     RetryError,
-    TransportError,
-    RefreshError,
+    GoogleAuthError,
     requests.ConnectionError,
     requests.Timeout,
 )

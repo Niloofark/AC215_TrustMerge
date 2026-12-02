@@ -53,7 +53,7 @@ The public jobs PR targets the rollout branch after #70. One integrated PR keeps
 
 ## Earlier always-on design
 
-The following map describes the original Redis and Filestore option. It is retained for comparison. The on-demand option above is the current proposal. Both designs need the signed-in browser check and a verified rollback to the public MS4 review app. The Redis, Filestore and worker-pool release steps below apply only to the earlier design.
+The following map describes the original Redis and Filestore option. It is retained for comparison. The on-demand option above is the current proposal. That design used a signed-in browser check and a rollback to the public review app. The Redis, Filestore and worker-pool release steps below apply only to the earlier design.
 
 ### Parallel build map for the earlier design
 

@@ -160,6 +160,7 @@ def build_capabilities(settings: Settings, handle: RedisHandle) -> Capabilities:
         queue_reachable=reachable,
         workers=workers,
         jobs_available=available,
+        job_form_url=settings.job_form_url,
         max_upload_bytes=MAX_UPLOAD_BYTES,
         max_rows=settings.max_rows,
         max_columns=settings.max_columns,

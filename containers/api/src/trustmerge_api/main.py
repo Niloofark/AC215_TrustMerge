@@ -14,10 +14,10 @@ from collections.abc import Callable
 from typing import Literal
 
 import pandas as pd
-from fastapi import APIRouter, Depends, FastAPI, File, HTTPException, Query, Security, UploadFile
+from fastapi import APIRouter, Depends, FastAPI, File, HTTPException, Query, Request, Security, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import PlainTextResponse, Response
+from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from pydantic import ValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -27,12 +27,15 @@ from .auth import ApiKeyMiddleware, api_key_scheme
 from .config import MAX_UPLOAD_BYTES, Settings, load_settings
 from .extract.routes import ExtractBodyMiddleware, build_extract_router
 from .extract.service import Extractor
-from .iap import IapMiddleware
+from .jobs.browser import CloudApiCachePolicy, check_browser_origin, session_subject
+from .jobs.cloud import CloudHandles
+from .jobs.results import RESULT_ID, CloudResults, CloudResultUnavailable, CloudReviewLog
 from .jobs.routes import (
     build_jobs_router,
     job_http_exception_handler,
     request_invalid_handler,
 )
+from .jobs.validate import JobRefusal
 from .models import (
     AttributeCounts,
     CandidateOut,
@@ -79,6 +82,7 @@ from .schema import load_target_schema, suggest_mapping
 logger = logging.getLogger("trustmerge.api")
 
 ThresholdQuery = Query(default=None, ge=0.0, le=1.0, description="Auto-accept threshold.")
+RunContext = tuple[Run, ReviewLog | CloudReviewLog]
 
 
 class Services:
@@ -90,10 +94,18 @@ class Services:
         )
         self.reviews = ReviewLog(settings.reviews_dir, settings.review_log_max_bytes)
         self.metrics = RequestMetrics()
+        self.cloud_handles = CloudHandles(settings) if settings.cloud_project else None
+        self.cloud_results = CloudResults(self.cloud_handles, self.attributes) if self.cloud_handles else None
 
-    def run(self, run_id: str) -> Run:
+    def run(self, run_id: str, request: Request) -> RunContext:
         try:
-            return self.runs.get(run_id)
+            if self.cloud_results:
+                check_browser_origin(request, self.settings)
+                if RESULT_ID.fullmatch(run_id):
+                    return self.cloud_results.get(run_id, session_subject(request))
+            return self.runs.get(run_id), self.reviews
+        except JobRefusal as exc:
+            raise HTTPException(status_code=exc.status, detail=exc.message) from None
         except RunNotFound:
             raise HTTPException(status_code=404, detail=f"run '{run_id}' not found") from None
         except InvalidRun as exc:
@@ -141,12 +153,8 @@ def create_app(
                 if path
             },
         )
-    if services.settings.iap_audience:
-        app.add_middleware(
-            IapMiddleware,
-            audience=services.settings.iap_audience,
-            allowed_emails=services.settings.iap_allowed_emails,
-        )
+    if services.settings.cloud_project:
+        app.add_middleware(CloudApiCachePolicy)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(services.settings.cors_origins),
@@ -161,6 +169,20 @@ def create_app(
 
     def get_services() -> Services:
         return services
+
+    def get_run_context(run_id: str, request: Request) -> RunContext:
+        return services.run(run_id, request)
+
+    @app.exception_handler(CloudResultUnavailable)
+    async def cloud_result_unavailable(_request: Request, exc: CloudResultUnavailable) -> JSONResponse:
+        logger.warning("Cloud result storage unavailable (%s)", type(exc.__cause__).__name__)
+        return JSONResponse(
+            {"detail": "Result storage is unavailable. Try again in a moment."}, status_code=503
+        )
+
+    @app.exception_handler(RunNotFound)
+    async def expired_result(_request: Request, _exc: RunNotFound) -> JSONResponse:
+        return JSONResponse({"detail": "The run was not found."}, status_code=404)
 
     # ---------- helpers ----------
 
@@ -180,11 +202,11 @@ def create_app(
             started_from=run.started_from,
         )
 
-    def live_decisions(svc: Services, run: Run) -> dict[str, dict]:
+    def live_decisions(reviews: ReviewLog | CloudReviewLog, run: Run) -> dict[str, dict]:
         """Latest decision per cell, dropping decisions made against an older fused value."""
         return {
             cid: d
-            for cid, d in svc.reviews.latest(run.run_id).items()
+            for cid, d in reviews.latest(run.run_id).items()
             if cid in run.cells and is_current(run.cells[cid], d)
         }
 
@@ -319,11 +341,14 @@ def create_app(
 
     @api.get("/api/runs/{run_id}", response_model=RunSummary, tags=["runs"])
     def run_summary(
-        run_id: str, threshold: float | None = ThresholdQuery, svc: Services = Depends(get_services)
+        run_id: str,
+        threshold: float | None = ThresholdQuery,
+        svc: Services = Depends(get_services),
+        context: RunContext = Depends(get_run_context),
     ) -> RunSummary:
-        run = svc.run(run_id)
+        run, reviews = context
         t = svc.threshold(threshold, run)
-        decisions = live_decisions(svc, run)
+        decisions = live_decisions(reviews, run)
         cells = list(run.cells.values())
         per_attr = [
             AttributeCounts(attribute=a, **counts([c for c in cells if c.attribute == a], t, decisions))
@@ -359,11 +384,12 @@ def create_app(
         offset: int = Query(default=0, ge=0),
         limit: int = Query(default=50, ge=1, le=500),
         svc: Services = Depends(get_services),
+        context: RunContext = Depends(get_run_context),
     ) -> CellPage:
         """The review queue. By default: cells below the threshold, least confident first."""
-        run = svc.run(run_id)
+        run, reviews = context
         t = svc.threshold(threshold, run)
-        decisions = live_decisions(svc, run)
+        decisions = live_decisions(reviews, run)
         needle = (q or "").casefold().strip()
         rows = []
         for entity in run.entities:
@@ -395,13 +421,14 @@ def create_app(
         cell_id: str,
         threshold: float | None = ThresholdQuery,
         svc: Services = Depends(get_services),
+        context: RunContext = Depends(get_run_context),
     ) -> CellDetail:
-        run = svc.run(run_id)
+        run, reviews = context
         cell = run.cells.get(cell_id)
         if cell is None:
             raise HTTPException(status_code=404, detail=f"cell '{cell_id}' not found")
         t = svc.threshold(threshold, run)
-        history = [d for d in svc.reviews.all(run_id) if d["cell_id"] == cell_id]
+        history = [d for d in reviews.all(run_id) if d["cell_id"] == cell_id]
         current = history[-1] if history and is_current(cell, history[-1]) else None
         base = cell_out(run, cell, t, current, entity_name(run, cell))
         # Match individual candidates, as the CSV export does. An option group's
@@ -417,8 +444,13 @@ def create_app(
         )
 
     @api.post("/api/runs/{run_id}/decisions", response_model=DecisionOut, status_code=201, tags=["review"])
-    def record_decision(run_id: str, body: DecisionIn, svc: Services = Depends(get_services)) -> DecisionOut:
-        run = svc.run(run_id)
+    def record_decision(
+        run_id: str,
+        body: DecisionIn,
+        svc: Services = Depends(get_services),
+        context: RunContext = Depends(get_run_context),
+    ) -> DecisionOut:
+        run, reviews = context
         cell = run.cells.get(body.cell_id)
         if cell is None:
             raise HTTPException(status_code=404, detail=f"cell '{body.cell_id}' not found")
@@ -448,7 +480,7 @@ def create_app(
         if body.action == "unresolved":
             value = None
         try:
-            record = svc.reviews.append(
+            record = reviews.append(
                 run_id,
                 cluster_id=cell.cluster_id,
                 attribute=cell.attribute,
@@ -468,9 +500,9 @@ def create_app(
         return DecisionOut(**record)
 
     @api.get("/api/runs/{run_id}/decisions", response_model=list[DecisionOut], tags=["review"])
-    def list_decisions(run_id: str, svc: Services = Depends(get_services)) -> list[DecisionOut]:
-        svc.run(run_id)
-        return [DecisionOut(**d) for d in svc.reviews.all(run_id)]
+    def list_decisions(context: RunContext = Depends(get_run_context)) -> list[DecisionOut]:
+        run, reviews = context
+        return [DecisionOut(**d) for d in reviews.all(run.run_id)]
 
     @api.get("/api/runs/{run_id}/records", response_model=RecordPage, tags=["records"])
     def list_records(
@@ -480,11 +512,12 @@ def create_app(
         offset: int = Query(default=0, ge=0),
         limit: int = Query(default=50, ge=1, le=500),
         svc: Services = Depends(get_services),
+        context: RunContext = Depends(get_run_context),
     ) -> RecordPage:
         """Consolidated records, one per entity, with the status of every value."""
-        run = svc.run(run_id)
+        run, reviews = context
         t = svc.threshold(threshold, run)
-        decisions = live_decisions(svc, run)
+        decisions = live_decisions(reviews, run)
         needle = (q or "").casefold().strip()
         entities = [e for e in run.entities if not needle or needle in e.name.casefold()]
         items = []
@@ -520,14 +553,15 @@ def create_app(
         record_id: str = Query(min_length=1, max_length=300, description="A source record id."),
         threshold: float | None = ThresholdQuery,
         svc: Services = Depends(get_services),
+        context: RunContext = Depends(get_run_context),
     ) -> EntityDetail:
         """Return the entity that contains one source record."""
-        run = svc.run(run_id)
+        run, reviews = context
         entity = next((item for item in run.entities if record_id in item.record_ids), None)
         if entity is None:
             raise HTTPException(status_code=404, detail=f"no record '{record_id}' in run '{run_id}'")
         t = svc.threshold(threshold, run)
-        decisions = live_decisions(svc, run)
+        decisions = live_decisions(reviews, run)
         values = []
         for attribute in run.attributes:
             cell = entity.cells[attribute]
@@ -561,12 +595,15 @@ def create_app(
 
     @api.get("/api/runs/{run_id}/export.csv", tags=["export"], response_class=Response)
     def export(
-        run_id: str, threshold: float | None = ThresholdQuery, svc: Services = Depends(get_services)
+        run_id: str,
+        threshold: float | None = ThresholdQuery,
+        svc: Services = Depends(get_services),
+        context: RunContext = Depends(get_run_context),
     ) -> Response:
         from .export import export_csv
 
-        run = svc.run(run_id)
-        body = export_csv(run, svc.threshold(threshold, run), live_decisions(svc, run))
+        run, reviews = context
+        body = export_csv(run, svc.threshold(threshold, run), live_decisions(reviews, run))
         return Response(
             content=body,
             media_type="text/csv",
@@ -577,27 +614,23 @@ def create_app(
     api.add_api_route("/api/runs/{run_id}/export.csv", export, methods=["HEAD"], include_in_schema=False)
 
     @api.get("/api/runs/{run_id}/decisions.jsonl", tags=["export"], response_class=PlainTextResponse)
-    def export_decisions(run_id: str, svc: Services = Depends(get_services)) -> PlainTextResponse:
-        svc.run(run_id)
+    def export_decisions(run_id: str, context: RunContext = Depends(get_run_context)) -> PlainTextResponse:
+        _, reviews = context
         return PlainTextResponse(
-            svc.reviews.raw(run_id),
+            reviews.raw(run_id),
             media_type="application/x-ndjson",
             headers={"Content-Disposition": f'attachment; filename="{run_id}_reviews.jsonl"'},
         )
 
     app.include_router(api)
     app.include_router(build_extract_router(services.settings, extractor, clock))
-    if services.settings.cloud_project:
-        if not (
-            services.settings.jobs_enabled
-            and services.settings.iap_audience
-            and services.settings.iap_allowed_emails
-        ):
-            raise ValueError("Cloud job submission requires jobs to be enabled and IAP accounts configured")
+    if services.cloud_handles:
+        if not services.settings.jobs_enabled:
+            raise ValueError("Cloud job submission requires jobs to be enabled")
         from .jobs.cloud_routes import build_cloud_jobs_router
 
-        # The protected, on-demand jobs service: Firestore + Storage + Cloud Run, IAP required.
-        app.include_router(build_cloud_jobs_router(services.settings))
+        # The public, on-demand jobs service: Firestore + Storage + Cloud Run, owned per browser.
+        app.include_router(build_cloud_jobs_router(services.settings, services.cloud_handles))
     else:
         # The local/public Redis/RQ backend, unchanged.
         app.include_router(build_jobs_router(services.settings))

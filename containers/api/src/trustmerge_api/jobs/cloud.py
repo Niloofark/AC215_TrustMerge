@@ -114,7 +114,7 @@ class CloudHandles:
 
 
 class CloudJobStore:
-    """Firestore + Cloud Storage job state for the protected jobs service."""
+    """Private Firestore and Cloud Storage state for browser-owned jobs."""
 
     def __init__(self, settings: Settings, handles: CloudHandles):
         self.settings = settings
@@ -409,7 +409,7 @@ def _job_doc_to_status(data: dict[str, Any]) -> JobStatus:
         created_at=_ts_to_datetime(data.get("createdAt")) or datetime.min.replace(tzinfo=UTC),
         started_at=_ts_to_datetime(data.get("startedAt")),
         finished_at=_ts_to_datetime(data.get("finishedAt")),
-        run_id=data.get("runId"),
+        run_id=f"job-{data['jobId']}" if state == "succeeded" and data.get("runId") else None,
         retry_of=data.get("retryOf"),
         retry_available=False,
         error=_error_from_job(data),

@@ -1,6 +1,6 @@
-name: trustmerge-ms4-signed-jobs
+name: trustmerge-ms4-public-jobs
 runtime: yaml
-description: Signed-in browser service and private worker for short-lived MS4 demo jobs.
+description: Public browser service and private worker for short-lived MS4 demo jobs.
 config:
   frontendDigest:
     type: string
@@ -8,19 +8,12 @@ config:
     type: string
   workerDigest:
     type: string
-  iapEmail1:
-    type: string
-    secret: true
-  iapEmail2:
-    type: string
-    secret: true
-  iapEmail3:
-    type: string
-    secret: true
-  iapEmail4:
-    type: string
-    secret: true
+  publicAccess:
+    type: boolean
+    default: false
   demoEndsAt:
+    type: string
+  resultAccessEndsAt:
     type: string
 resources:
   course:
@@ -37,17 +30,6 @@ resources:
       project: trustmerge
       service: run.googleapis.com
       disableOnDestroy: false
-  iapApi:
-    type: gcp:projects:Service
-    properties:
-      project: trustmerge
-      service: iap.googleapis.com
-      disableOnDestroy: false
-  iapIdentity:
-    type: gcp:projects:ServiceIdentity
-    properties:
-      project: trustmerge
-      service: ${iapApi.service}
   webServiceAccount:
     type: gcp:serviceaccount:Account
     properties:
@@ -65,13 +47,12 @@ resources:
       project: trustmerge
       location: us-central1
       deletionProtection: true
-      # Native IAP: the invoker IAM check stays on, so only identities granted
-      # run.invoker (here the IAP service agent) may call the service.
-      iapEnabled: true
-      invokerIamDisabled: false
+      invokerIamDisabled: ${publicAccess}
+      ingress: INGRESS_TRAFFIC_ALL
       template:
         serviceAccount: ${webServiceAccount.email}
         executionEnvironment: EXECUTION_ENVIRONMENT_GEN2
+        maxInstanceRequestConcurrency: 4
         scaling:
           minInstanceCount: 0
           maxInstanceCount: 2
@@ -93,20 +74,16 @@ resources:
               periodSeconds: 5
               failureThreshold: 24
             resources:
-              limits: {cpu: "1", memory: 1Gi}
+              limits: {cpu: "1", memory: 2Gi}
             envs:
-              - name: TM_IAP_REQUIRED
-                value: "true"
-              - name: TM_IAP_AUDIENCE
-                value: /projects/587577989771/locations/us-central1/services/trustmerge-ms4-jobs
-              - name: TM_IAP_ALLOWED_EMAILS
-                value: ${iapEmail1},${iapEmail2},${iapEmail3},${iapEmail4}
               - name: TM_CLOUD_TRUSTED_ORIGINS
                 value: https://trustmerge-ms4-jobs-587577989771.us-central1.run.app
               - name: TM_JOBS_ENABLED
                 value: "true"
               - name: TM_EXTRACT_ENABLED
                 value: "false"
+              - name: TM_REVIEW_LOG_MAX_BYTES
+                value: "262144"
               - name: TM_CLOUD_PROJECT
                 value: trustmerge
               - name: TM_CLOUD_DATABASE
@@ -122,7 +99,6 @@ resources:
     options:
       dependsOn:
         - ${runApi}
-        - ${iapApi}
   workerJob:
     type: gcp:cloudrunv2:Job
     properties:
@@ -166,17 +142,6 @@ resources:
     options:
       dependsOn:
         - ${runApi}
-  iapServiceAgentInvoker:
-    type: gcp:cloudrunv2:ServiceIamMember
-    properties:
-      project: trustmerge
-      location: us-central1
-      name: ${webService.name}
-      role: roles/run.invoker
-      member: serviceAccount:${iapIdentity.email}
-    options:
-      dependsOn:
-        - ${webService}
   apiJobExecutor:
     type: gcp:cloudrunv2:JobIamMember
     properties:
@@ -197,7 +162,7 @@ resources:
       condition:
         title: trustmerge-ms4-demo-database
         description: Firestore access only on the named demo database.
-        expression: resource.name == "projects/trustmerge/databases/trustmerge-ms4-demo" && request.time < timestamp("${demoEndsAt}")
+        expression: resource.name == "projects/trustmerge/databases/trustmerge-ms4-demo" && request.time < timestamp("${resultAccessEndsAt}")
   workerFirestoreUser:
     type: gcp:projects:IAMMember
     properties:
@@ -216,8 +181,8 @@ resources:
       member: serviceAccount:${webServiceAccount.email}
       condition:
         title: jobs-prefix-until-deadline
-        description: Read job objects under jobs/ until the demo deadline.
-        expression: resource.name.startsWith("projects/_/buckets/trustmerge-ms4-demo-587577989771/objects/jobs/") && request.time < timestamp("${demoEndsAt}")
+        description: Read job objects under jobs/ through the retention window.
+        expression: resource.name.startsWith("projects/_/buckets/trustmerge-ms4-demo-587577989771/objects/jobs/") && request.time < timestamp("${resultAccessEndsAt}")
   webBucketCreator:
     type: gcp:storage:BucketIAMMember
     properties:
@@ -248,54 +213,6 @@ resources:
         title: jobs-prefix-until-deadline
         description: Create job objects under jobs/ until the demo deadline.
         expression: resource.name.startsWith("projects/_/buckets/trustmerge-ms4-demo-587577989771/objects/jobs/") && resource.name.extract("/objects/jobs/{job}/") != "" && resource.name.extract("/objects/jobs/{job}/") == resource.name.extract("/objects/jobs/{job}/attempts/") && resource.name.extract("/attempts/{attempt}/") != "" && (resource.name.endsWith("/fused.csv") || resource.name.endsWith("/candidates.csv") || resource.name.endsWith("/run.json") || resource.name.endsWith("/membership.csv") || resource.name.endsWith("/metrics.json") || resource.name.endsWith("/tuned_rules.json") || resource.name.endsWith("/manifest.json")) && request.time < timestamp("${demoEndsAt}")
-  iapUser1:
-    type: gcp:iap:WebCloudRunServiceIamMember
-    properties:
-      project: trustmerge
-      location: us-central1
-      cloudRunServiceName: ${webService.name}
-      role: roles/iap.httpsResourceAccessor
-      member: user:${iapEmail1}
-      condition:
-        title: signed-jobs-access-until-deadline
-        description: Signed-in access to the demo service until the deadline.
-        expression: request.time < timestamp("${demoEndsAt}")
-  iapUser2:
-    type: gcp:iap:WebCloudRunServiceIamMember
-    properties:
-      project: trustmerge
-      location: us-central1
-      cloudRunServiceName: ${webService.name}
-      role: roles/iap.httpsResourceAccessor
-      member: user:${iapEmail2}
-      condition:
-        title: signed-jobs-access-until-deadline
-        description: Signed-in access to the demo service until the deadline.
-        expression: request.time < timestamp("${demoEndsAt}")
-  iapUser3:
-    type: gcp:iap:WebCloudRunServiceIamMember
-    properties:
-      project: trustmerge
-      location: us-central1
-      cloudRunServiceName: ${webService.name}
-      role: roles/iap.httpsResourceAccessor
-      member: user:${iapEmail3}
-      condition:
-        title: signed-jobs-access-until-deadline
-        description: Signed-in access to the demo service until the deadline.
-        expression: request.time < timestamp("${demoEndsAt}")
-  iapUser4:
-    type: gcp:iap:WebCloudRunServiceIamMember
-    properties:
-      project: trustmerge
-      location: us-central1
-      cloudRunServiceName: ${webService.name}
-      role: roles/iap.httpsResourceAccessor
-      member: user:${iapEmail4}
-      condition:
-        title: signed-jobs-access-until-deadline
-        description: Signed-in access to the demo service until the deadline.
-        expression: request.time < timestamp("${demoEndsAt}")
 outputs:
   serviceUrl: https://${webService.name}-587577989771.us-central1.run.app
   workerJobName: ${workerJob.name}

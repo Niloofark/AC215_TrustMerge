@@ -16,6 +16,7 @@ TM_API_KEY            when set (and not empty), every request except GET /api/he
                       (/docs, /redoc, /openapi.json) and CORS preflights needs the header X-API-Key
                       with exactly this value, or the API answers 401 (default: unset, no check). The
                       Cloud Run deployment reads it from Secret Manager. Never logged or printed.
+TM_JOB_FORM_URL       HTTPS job form linked from the public review service
 TM_JOBS_ENABLED       "true" turns on the job routes (/api/jobs); off, they answer 503 (default false)
 TM_REDIS_URL          the job queue's Redis (default redis://localhost:6379/0)
 TM_JOBS_DIR           folder with one sub-folder per job (default /data/jobs)
@@ -43,7 +44,7 @@ TM_CLOUD_JOB_REGION   Cloud Run region for dispatch (default us-central1)
 TM_CLOUD_MAX_EXECUTIONS   cap on jobs accepted and on launches confirmed or unconfirmed (default and max 30)
 TM_DEMO_ENDS_AT       RFC3339 UTC wall time after which no new job is accepted
 TM_CLOUD_TRUSTED_ORIGINS  comma-separated browser origins allowed to write cross-site
-                      (only checked in cloud mode; IAP must be required too)
+                      (only checked in cloud mode)
 """
 
 from __future__ import annotations
@@ -100,11 +101,10 @@ class Settings:
     extract_model: str = "gemini-3.8-flash"
     extract_project: str = "trustmerge"
     extract_location: str = "global"
-    iap_audience: str = ""
-    iap_allowed_emails: frozenset[str] = field(default_factory=frozenset, repr=False)
     extract_per_minute: int = 10
     extract_timeout_s: int = 30
     extract_thinking: Literal["LOW", "MEDIUM", "HIGH"] | None = "LOW"
+    job_form_url: str | None = None
     cloud_project: str = ""
     cloud_database: str = "trustmerge-ms4-demo"
     cloud_bucket: str = ""
@@ -130,16 +130,10 @@ def load_settings() -> Settings:
     extract_auth = os.environ.get("TM_EXTRACT_AUTH", "file").strip().lower()
     if extract_auth not in {"file", "adc"}:
         raise ValueError("TM_EXTRACT_AUTH must be file or adc")
-    iap_audience = os.environ.get("TM_IAP_AUDIENCE", "").strip()
-    raw_emails = os.environ.get("TM_IAP_ALLOWED_EMAILS", "").strip()
-    emails = (
-        frozenset(email.strip().lower() for email in raw_emails.split(",")) if raw_emails else frozenset()
-    )
-    if bool(iap_audience) != bool(emails) or (_flag("TM_IAP_REQUIRED", "false") and not iap_audience):
-        raise ValueError("Signed-in access requires both TM_IAP_AUDIENCE and TM_IAP_ALLOWED_EMAILS")
-    if any(not re.fullmatch(r"[^@*,\s]+@[^@*,\s]+", email) for email in emails):
-        raise ValueError("TM_IAP_ALLOWED_EMAILS must contain explicit email addresses")
 
+    job_form_url = os.environ.get("TM_JOB_FORM_URL", "").strip()
+    if job_form_url and not re.fullmatch(r"https://[A-Za-z0-9.-]+(?::[0-9]+)?/jobs/new", job_form_url):
+        raise ValueError("TM_JOB_FORM_URL must be the HTTPS /jobs/new link for the public job form")
     cloud_project = os.environ.get("TM_CLOUD_PROJECT", "").strip()
     cloud_database = os.environ.get("TM_CLOUD_DATABASE", "trustmerge-ms4-demo").strip()
     cloud_bucket = os.environ.get("TM_CLOUD_BUCKET", "").strip()
@@ -161,8 +155,6 @@ def load_settings() -> Settings:
                 "The cloud backend needs TM_CLOUD_PROJECT, TM_CLOUD_BUCKET, TM_CLOUD_DATABASE, "
                 "TM_CLOUD_JOB_NAME and TM_JOBS_ENABLED=true"
             )
-        if not iap_audience:
-            raise ValueError("The cloud backend requires IAP (TM_IAP_AUDIENCE and TM_IAP_ALLOWED_EMAILS)")
         if not demo_ends_at:
             raise ValueError("TM_DEMO_ENDS_AT is required in cloud mode")
         if datetime.fromisoformat(demo_ends_at).tzinfo is None:
@@ -183,8 +175,6 @@ def load_settings() -> Settings:
                 raise ValueError("TM_CLOUD_TRUSTED_ORIGINS must be https:// origins without paths")
 
     return Settings(
-        iap_audience=iap_audience,
-        iap_allowed_emails=emails,
         runs_dir=Path(os.environ.get("TM_RUNS_DIR", "/data/runs")),
         reviews_dir=Path(os.environ.get("TM_REVIEWS_DIR", "/data/reviews")),
         sample_runs_dir=sample_dir if _flag("TM_INCLUDE_SAMPLE_RUN", "true") else None,
@@ -216,6 +206,7 @@ def load_settings() -> Settings:
         extract_per_minute=_positive_int("TM_EXTRACT_PER_MINUTE", 10),
         extract_timeout_s=_positive_int("TM_EXTRACT_TIMEOUT_S", 30),
         extract_thinking=extract_thinking or None,
+        job_form_url=job_form_url or None,
         cloud_project=cloud_project,
         cloud_database=cloud_database,
         cloud_bucket=cloud_bucket,

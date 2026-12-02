@@ -264,7 +264,7 @@ The worker starts its clock before it creates the Google clients. It allows 30 s
 for process startup and shutdown, then reserves 120 seconds for publication and the
 terminal status write. Every pipeline stage shares the remaining budget. Each upload
 sets a per-request timeout from the time left on that clock. A hard kill can leave
-an expired lease. Its terminal status depends on the [pending signed-in API](https://github.com/Niloofark/AC215_TrustMerge/pull/76).
+an expired lease. When the owner opens the job again, the API marks it failed.
 See the [Firestore and manifest contract](../../docs/shared_formats/cloud_jobs.md).
 
 To run the opt-in SDK test, start a Firestore emulator and a local Storage emulator

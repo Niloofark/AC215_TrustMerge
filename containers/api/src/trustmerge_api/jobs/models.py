@@ -171,7 +171,9 @@ class Capabilities(BaseModel):
     jobs_enabled: bool  # TM_JOBS_ENABLED on the API
     queue_reachable: bool  # Redis answered PING within 1 s
     workers: int  # live RQ workers
-    jobs_available: bool  # all three of the above
+    jobs_available: bool
+    browser_jobs: Literal[True] | None = None
+    job_form_url: str | None = None
     max_upload_bytes: int  # 26_214_400, the same constant as the preview
     max_rows: int  # 20_000
     max_columns: int  # 50

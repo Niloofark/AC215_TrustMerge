@@ -1708,6 +1708,29 @@
                         "type": "boolean",
                         "title": "Jobs Available"
                     },
+                    "browser_jobs": {
+                        "anyOf": [
+                            {
+                                "type": "boolean",
+                                "const": true
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Browser Jobs"
+                    },
+                    "job_form_url": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Job Form Url"
+                    },
                     "max_upload_bytes": {
                         "type": "integer",
                         "title": "Max Upload Bytes"

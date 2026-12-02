@@ -35,6 +35,9 @@ export function JobEntryPoints({
   preview?: SourcePreview;
 }) {
   if (loading && !capabilities) return null;
+  if (capabilities?.job_form_url && !capabilities.jobs_enabled) {
+    return <p><a className="button primary" href={capabilities.job_form_url}>Submit a job</a></p>;
+  }
   if (!capabilities?.jobs_available) {
     const reason = capabilities ? unavailableReason(capabilities) : failed ? "The job queue could not be checked." : "";
     return <p className="hint jobs-reason">Running the pipeline from the app is off. {reason}</p>;

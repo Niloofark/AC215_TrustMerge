@@ -311,6 +311,7 @@ or `reviewer` for an edited value with no source support.
 |---|---|
 | `src/trustmerge_api/main.py` | Routes and response assembly |
 | `src/trustmerge_api/jobs/routes.py` | The job routes, the create-or-replay flow and `/api/capabilities` |
+| `src/trustmerge_api/jobs/browser.py` | First-party browser identity: the session cookie, origin check, and the cloud no-store middleware |
 | `src/trustmerge_api/jobs/store.py` | The job records in Redis (one Lua script creates the key and the job together) and the job folder |
 | `src/trustmerge_api/jobs/queue.py` | The lazy Redis client, the RQ `prepare` enqueue call and the worker's capability report |
 | `src/trustmerge_api/jobs/validate.py` | CSV, mapping, source name and method checks, each with its error code |
@@ -324,34 +325,36 @@ or `reviewer` for an edited value with no source support.
 | `src/trustmerge_api/models.py` | Request and response models (the OpenAPI contract) |
 | `src/trustmerge_api/observability.py` | Request log lines, JSON log format, and the counts behind `/api/metrics` |
 
-### Signed-in jobs service (draft)
+### Public browser jobs service
 
-For a separate browser jobs service behind Google Identity-Aware Proxy (IAP), set
-`TM_IAP_REQUIRED=true`, `TM_IAP_AUDIENCE` to the exact IAP audience of the service,
-and `TM_IAP_ALLOWED_EMAILS` to a comma-separated list of approved Google accounts.
-The audience and account list enable the check together. The required flag makes
-startup fail if either is missing. The API verifies the signed assertion before
-reading a request body. Only the health probe and CORS preflights bypass this
-check. Handlers can read the verified Google subject from `request.state.iap_subject`.
-An existing API key check still applies when configured. If Google signing keys
-are unavailable and none are cached, the API returns 503 with a five-second
-`Retry-After` header.
+The public jobs service identifies its callers by browser, not by a Google login. On the
+first `GET /api/capabilities` the API sets an opaque, first-party session cookie
+`__Host-tm-job-session` (Secure, HttpOnly, SameSite=Strict, Path=/, no Domain, a 30-day
+max-age). A job belongs to that browser: the API stores only the SHA-256 digest of the
+cookie's token as the job's owner, so the token itself never appears in JSON, logs, URLs
+or Firestore. The frontend already fetches capabilities before every submit, so the
+cookie exists before the first job, and a successful submit refreshes it.
 
-Leave these settings unset on the public review app and the private MCP service.
-Browser rollout also needs IAP on the frontend, a trusted path for its assertion
-to reach the API, and protection against cross-site requests for writes.
+There is no sign-in path. A request without a cookie gets an empty jobs list and a 404
+for a job status. Unsafe requests (POST, PUT, PATCH, DELETE) must carry an `Origin`
+header matching one of the configured HTTPS origins, or the API answers
+`origin_forbidden`. Private cloud answers carry `Cache-Control: no-store`.
+
+Leave the cloud settings unset on the public review app and the private MCP service. The
+browser rollout is gated by the cloud settings below and the exact HTTPS origin in
+`TM_CLOUD_TRUSTED_ORIGINS`.
 
 ### On-demand job submissions
 
-The signed-in service selects Firestore, private Cloud Storage and Cloud Run Jobs
-by setting `TM_CLOUD_PROJECT`. Set `TM_JOBS_ENABLED=true`, the IAP audience and
-allowed accounts, `TM_CLOUD_DATABASE`, `TM_CLOUD_BUCKET`, `TM_CLOUD_JOB_NAME`
-(the full regional resource name) and `TM_CLOUD_JOB_REGION`. Set an explicit UTC
-`TM_DEMO_ENDS_AT` and the exact HTTPS form origin in `TM_CLOUD_TRUSTED_ORIGINS`.
-The public review service leaves the cloud-job settings unset.
+The public service selects Firestore, private Cloud Storage and Cloud Run Jobs
+by setting `TM_CLOUD_PROJECT`. Set `TM_JOBS_ENABLED=true`, `TM_CLOUD_DATABASE`,
+`TM_CLOUD_BUCKET`, `TM_CLOUD_JOB_NAME` (the full regional resource name) and
+`TM_CLOUD_JOB_REGION`. Set an explicit UTC `TM_DEMO_ENDS_AT` and the exact HTTPS form
+origin in `TM_CLOUD_TRUSTED_ORIGINS`. The public review service leaves the cloud-job
+settings unset.
 
 One company and CSV submissions use the same job routes and idempotency keys as
-Compose. Only the account that submitted a job can list or poll it. Splink and
+Compose. Only the browser that submitted a job can list or poll it. Splink and
 tuned fusion are available. `TM_CLOUD_MAX_EXECUTIONS` sets two limits, both
 at most 30. The first counts accepted jobs. The second counts confirmed launches
 and attempts whose outcome is still unknown. Once Firestore records a definite

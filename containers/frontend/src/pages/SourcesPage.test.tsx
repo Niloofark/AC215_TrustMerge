@@ -80,6 +80,14 @@ describe("SourcesPage with jobs not available", () => {
     expect(html).not.toContain('href="/jobs/new');
   });
 
+  it("links from public review to the configured job form", () => {
+    const url = "https://jobs.example.org/jobs/new";
+    const html = render({ data: off("Jobs are off here.", { jobs_enabled: false, job_form_url: url }) });
+    expect(html).toContain(`href="${url}">Submit a job`);
+    expect(html).not.toContain(REASON);
+    expect(html).not.toContain("RECENT JOBS LIST");
+  });
+
   it("keeps Recent jobs visible but hides start buttons when no worker runs", () => {
     const html = render({ data: off("No worker is running.", { workers: 0 }) });
     expect(html).toContain("RECENT JOBS LIST");

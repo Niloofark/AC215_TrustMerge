@@ -1,4 +1,4 @@
-"""Guard the signed-in service, worker job, and least-privilege IAM without cloud access."""
+"""Guard the public service, worker job, and least-privilege IAM without cloud access."""
 
 import unittest
 from pathlib import Path
@@ -9,12 +9,11 @@ HERE = Path(__file__).parent
 PROGRAM = yaml.safe_load((HERE / "Pulumi.yaml").read_text())
 RESOURCES = PROGRAM["resources"]
 
-AUDIENCE = "/projects/587577989771/locations/us-central1/services/trustmerge-ms4-jobs"
 DB_CONDITION = 'resource.name == "projects/trustmerge/databases/trustmerge-ms4-demo"'
 BUCKET_PREFIX = "projects/_/buckets/trustmerge-ms4-demo-587577989771/objects/jobs/"
 
 
-class SignedJobsTests(unittest.TestCase):
+class PublicJobsTests(unittest.TestCase):
     """The same style as the demo-data and state stack guards."""
 
     def _resources_of(self, resource_type):
@@ -36,14 +35,15 @@ class SignedJobsTests(unittest.TestCase):
         self.assertEqual(provider["properties"]["project"], "trustmerge")
         self.assertEqual(provider["properties"]["region"], "us-central1")
 
-    def test_service_is_native_iap_with_invoker_check_on(self):
+    def test_only_the_web_service_can_be_public(self):
         service = self._service()["properties"]
         self.assertEqual(service["name"], "trustmerge-ms4-jobs")
         self.assertEqual(service["project"], "trustmerge")
         self.assertEqual(service["location"], "us-central1")
         self.assertIs(service["deletionProtection"], True)
-        self.assertIs(service["invokerIamDisabled"], False)
-        self.assertIs(service["iapEnabled"], True)
+        self.assertEqual(service["invokerIamDisabled"], "${publicAccess}")
+        self.assertIs(PROGRAM["config"]["publicAccess"]["default"], False)
+        self.assertNotIn("iapEnabled", service)
         scaling = service["template"]["scaling"]
         self.assertEqual(scaling["minInstanceCount"], 0)
         self.assertEqual(scaling["maxInstanceCount"], 2)
@@ -61,15 +61,10 @@ class SignedJobsTests(unittest.TestCase):
             [{"name": "API_UPSTREAM", "value": "http://127.0.0.1:9000"}],
         )
 
-    def test_api_enforces_signed_in_and_demo_boundary(self):
+    def test_api_enforces_public_demo_boundary(self):
         api = self._service()["properties"]["template"]["containers"][1]
         env = {e["name"]: e["value"] for e in api["envs"]}
-        self.assertEqual(env["TM_IAP_REQUIRED"], "true")
-        self.assertEqual(env["TM_IAP_AUDIENCE"], AUDIENCE)
-        self.assertEqual(
-            env["TM_IAP_ALLOWED_EMAILS"],
-            "${iapEmail1},${iapEmail2},${iapEmail3},${iapEmail4}",
-        )
+        self.assertFalse(any(key.startswith("TM_IAP_") for key in env))
         self.assertEqual(
             env["TM_CLOUD_TRUSTED_ORIGINS"],
             "https://trustmerge-ms4-jobs-587577989771.us-central1.run.app",
@@ -172,7 +167,15 @@ class SignedJobsTests(unittest.TestCase):
                 self.assertEqual(grant["properties"]["role"], "roles/datastore.user")
                 self.assertEqual(
                     grant["properties"]["condition"]["expression"],
-                    DB_CONDITION + ' && request.time < timestamp("${demoEndsAt}")',
+                    DB_CONDITION
+                    + ' && request.time < timestamp("'
+                    + (
+                        "${resultAccessEndsAt}"
+                        if grant["properties"]["member"]
+                        == "serviceAccount:${webServiceAccount.email}"
+                        else "${demoEndsAt}"
+                    )
+                    + '")',
                 )
 
     def test_gcs_grants_match_the_worker_and_api_operations(self):
@@ -228,7 +231,12 @@ class SignedJobsTests(unittest.TestCase):
                         )
                         + ")"
                     )
-                checks.append('request.time < timestamp("${demoEndsAt}")')
+                deadline = (
+                    "${resultAccessEndsAt}"
+                    if resource == "webBucketReader"
+                    else "${demoEndsAt}"
+                )
+                checks.append(f'request.time < timestamp("{deadline}")')
                 self.assertEqual(grant["condition"]["expression"], " && ".join(checks))
 
     def test_dispatch_grant_is_web_account_on_this_job_only(self):
@@ -238,39 +246,6 @@ class SignedJobsTests(unittest.TestCase):
         self.assertEqual(grant["role"], "roles/run.jobsExecutorWithOverrides")
         self.assertEqual(grant["member"], "serviceAccount:${webServiceAccount.email}")
         self.assertEqual(grant["name"], "${workerJob.name}")
-
-    def test_iap_service_agent_invokes_only_this_service(self):
-        grants = self._resources_of("gcp:cloudrunv2:ServiceIamMember")
-        self.assertEqual(len(grants), 1)
-        grant = grants[0]["properties"]
-        self.assertEqual(grant["role"], "roles/run.invoker")
-        self.assertEqual(grant["member"], "serviceAccount:${iapIdentity.email}")
-        self.assertEqual(grant["name"], "${webService.name}")
-
-    def test_four_users_get_https_access_with_expiry(self):
-        grants = self._resources_of("gcp:iap:WebCloudRunServiceIamMember")
-        self.assertEqual(
-            sorted(g["properties"]["member"] for g in grants),
-            [
-                "user:${iapEmail1}",
-                "user:${iapEmail2}",
-                "user:${iapEmail3}",
-                "user:${iapEmail4}",
-            ],
-        )
-        for grant in grants:
-            with self.subTest(member=grant["properties"]["member"]):
-                self.assertEqual(
-                    grant["properties"]["cloudRunServiceName"], "${webService.name}"
-                )
-                self.assertEqual(grant["properties"]["location"], "us-central1")
-                self.assertEqual(
-                    grant["properties"]["role"], "roles/iap.httpsResourceAccessor"
-                )
-                self.assertEqual(
-                    grant["properties"]["condition"]["expression"],
-                    'request.time < timestamp("${demoEndsAt}")',
-                )
 
     def test_no_admin_or_public_grants_anywhere(self):
         for name, resource in RESOURCES.items():
