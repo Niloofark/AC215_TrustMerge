@@ -17,11 +17,11 @@ The API revision was created on 2 December at 04:32:49 UTC and the frontend at 0
 
 The release used `gcloud run services update` with the image digest, `--no-traffic --tag ms4-review --revision-suffix ms4-91c62c2`, and the existing service settings. The public API leaves `TM_JOBS_ENABLED` and `TM_EXTRACT_ENABLED` unset. Both default to false. The frontend reads the capability flags at runtime. Keep these features off on the public API when connecting a separate signed-in job service.
 
-Restore both previous revisions if the public review flow breaks. Then open the public site and check the sample run and CSV export.
+Keep the `ms4-review` tag on each service for release checks. Its preview URL stays reachable after a traffic change. When rolling back, detach the tag as well to take the failed revision out of public use. Restore both previous revisions if the public review flow breaks. Then open the public site and check the sample run and CSV export.
 
 ```bash
-gcloud run services update-traffic trustmerge-app --project=trustmerge --region=us-central1 --to-revisions=trustmerge-app-00002-brf=100
-gcloud run services update-traffic trustmerge-api --project=trustmerge --region=us-central1 --to-revisions=trustmerge-api-00006-lkv=100
+gcloud run services update-traffic trustmerge-app --project=trustmerge --region=us-central1 --to-revisions=trustmerge-app-00002-brf=100 --remove-tags=ms4-review
+gcloud run services update-traffic trustmerge-api --project=trustmerge --region=us-central1 --to-revisions=trustmerge-api-00006-lkv=100 --remove-tags=ms4-review
 ```
 
 ## Proposed on-demand demo and 30-day cost
