@@ -6,6 +6,8 @@
 [![Pulumi infrastructure checks](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/pulumi.yml/badge.svg)](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/pulumi.yml)
 [![Python coverage floor of 50%](https://img.shields.io/badge/Python_coverage_floor-50%25-blue)](scripts/check.sh)
 [![Open the review app](https://img.shields.io/badge/Open-review_app-blue)](https://trustmerge-app-587577989771.us-central1.run.app)
+[![MCP server setup for Claude Desktop](https://img.shields.io/badge/MCP-Claude_Desktop-blue)](containers/mcp/README.md)
+[![Company card widget disabled in MS4](https://img.shields.io/badge/Company_card-disabled_in_MS4-lightgrey)](#mcp-server-and-company-card)
 
 AC215 Fall 2026 project by Niloofar Karimi, Farzin Golkhosh, and Andrew Russo.
 
@@ -31,6 +33,12 @@ The first call can take 10 to 15 s while Cloud Run starts instances (both servic
 - The W&B run of the current model: [`m41d6019`](https://forge.coreweave.com/wandb/niloofar_karimi-harvard-university/trustmerge/runs/m41d6019). The W&B project is private to the team, so the link needs a sign-in; the screenshots show the runs: [training-wandb.png](docs/evidence/ms3-pipelines/training-wandb.png) for `m41d6019`, and the images in [docs/evidence/ms3-wandb](docs/evidence/ms3-wandb) for the earlier runs. The teaching staff can be added to the project on request.
 - The pipeline runs on Agent Platform, with screenshots: [docs/evidence/ms3-pipelines](docs/evidence/ms3-pipelines/README.md).
 - How the services are deployed and redeployed: [Deploy the API to Cloud Run](#deploy-the-api-to-cloud-run).
+
+### MCP server and company card
+
+The Model Context Protocol (MCP) server lets you update a company from Claude Desktop. Follow the [local setup](containers/mcp/README.md), then paste the [Air Canada sample](containers/mcp/tests/fixtures/air_canada.txt) into chat. Claude shows the extracted fields and their source quotes. After you confirm, it starts the update and shows the fused record when the job finishes.
+
+MS4 shows results in chat. The [company-card widget](containers/mcp/src/trustmerge_mcp/widget/company_card.html) is included for MS5 and is disabled in MS4. To test the card on its own, run `node --test containers/mcp/tests/widget_harness.test.mjs` from the repository root.
 
 ## Milestone 4 deliverables
 
