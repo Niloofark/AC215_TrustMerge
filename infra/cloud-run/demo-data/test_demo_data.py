@@ -24,6 +24,7 @@ class DemoDataTests(unittest.TestCase):
     def test_every_demo_collection_has_expiry_in_the_dedicated_database(self):
         database = self.resources["demoDatabase"]["properties"]
         self.assertEqual(database["type"], "FIRESTORE_NATIVE")
+        self.assertEqual(database["deleteProtectionState"], "DELETE_PROTECTION_ENABLED")
         self.assertEqual(database["name"], "trustmerge-ms4-demo")
         self.assertEqual(database["locationId"], self.resources["demoBucket"]["properties"]["location"])
         fields = [r["properties"] for r in self.resources.values() if r["type"] == "gcp:firestore:Field"]
