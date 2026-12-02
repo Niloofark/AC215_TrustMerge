@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from collections.abc import Callable
 from typing import Any
@@ -9,7 +10,7 @@ from typing import Any
 import requests
 from fastapi import APIRouter, File, Form, Query, Request, Security, UploadFile
 from fastapi.responses import JSONResponse, Response
-from google.api_core.exceptions import GoogleAPICallError, RetryError
+from google.api_core.exceptions import Aborted, GoogleAPICallError, RetryError
 from google.auth.exceptions import RefreshError, TransportError
 
 from ..auth import api_key_scheme
@@ -50,6 +51,11 @@ from .validate import (
 )
 
 CLOUD_ERRORS = {
+    "dispatch_pending": (
+        503,
+        "queue_unavailable",
+        "Launch is unconfirmed. Retry the same submission in 12 minutes.",
+    ),
     "demo_closed": (503, "demo_closed", "The demo window has ended; no new jobs are accepted."),
     "quota_exceeded": (503, "quota_exceeded", "The demo execution quota is reached; try again later."),
     "storage_failed": (
@@ -295,7 +301,6 @@ _TRANSIENT = (
     RefreshError,
     requests.ConnectionError,
     requests.Timeout,
-    ValueError,  # Firestore's @transactional raises ValueError after its retries run out under contention
 )
 
 
@@ -306,6 +311,12 @@ def _answer_cloud(work: Callable[[], Response]) -> Response:
     except JobRefusal as refusal:
         return _refuse(refusal.status, refusal.code, refusal.message, refusal.errors)
     except _TRANSIENT:
+        return _cloud_refuse("transient")
+    except ValueError as exc:
+        # The Firestore SDK chains its last Aborted error after exhausting transaction retries.
+        if not isinstance(exc.__cause__, Aborted):
+            raise
+        logging.getLogger("trustmerge.api").warning("Cloud job transaction exhausted its retries")
         return _cloud_refuse("transient")
     except CloudError as exc:
         status, api_code, message = CLOUD_ERRORS.get(

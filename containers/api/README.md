@@ -355,7 +355,9 @@ Compose. Only the account that submitted a job can list or poll it. Splink and
 tuned fusion are available. `TM_CLOUD_MAX_EXECUTIONS` caps the total number of
 accepted jobs and dispatch attempts for this demo, with a maximum of 30. Every
 dispatch reservation counts, even when Cloud Run's reply is lost. After twelve
-minutes a replay can dispatch an unclaimed job again within that budget.
+minutes a replay can dispatch an unclaimed job again within that budget. An
+explicit rejection allows an immediate retry. If the reply was lost, a replay
+shows the wait time and keeps the form and its key until the launch is confirmed.
 
 Reading a job never starts a worker. If its lease expires, the next owner status
 read marks it failed. A queued job without a worker fails after an hour.
