@@ -30,11 +30,12 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '22'
-      - name: Check the private state stack
+      - name: Check the state and demo data stacks
         run: |
           python3 -m venv "$RUNNER_TEMP/state-tests"
           "$RUNNER_TEMP/state-tests/bin/pip" install PyYAML==6.0.3
           "$RUNNER_TEMP/state-tests/bin/python" -m unittest discover -s infra/cloud-run/state
+          "$RUNNER_TEMP/state-tests/bin/python" -m unittest discover -s infra/cloud-run/demo-data
       - name: Test the Pulumi projects
         run: |
           npm --prefix infra/cloud-run/foundation ci --ignore-scripts --no-audit

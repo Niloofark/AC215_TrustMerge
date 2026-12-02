@@ -1,0 +1,79 @@
+name: trustmerge-demo-data
+runtime: yaml
+description: Regional storage for short-lived MS4 jobs, inputs, results and reviews.
+resources:
+  course:
+    type: pulumi:providers:gcp
+    defaultProvider: true
+    options:
+      version: 10.5.0
+    properties:
+      project: trustmerge
+      region: us-central1
+  demoBucket:
+    type: gcp:storage:Bucket
+    properties:
+      project: trustmerge
+      name: trustmerge-ms4-demo-587577989771
+      location: us-central1
+      storageClass: STANDARD
+      publicAccessPrevention: enforced
+      uniformBucketLevelAccess: true
+      forceDestroy: false
+      versioning:
+        enabled: false
+      softDeletePolicy:
+        retentionDurationSeconds: 0
+      lifecycleRules:
+        - action:
+            type: Delete
+          condition:
+            daysSinceCustomTime: 30
+        - action:
+            type: Delete
+          condition:
+            age: 30
+  firestoreApi:
+    type: gcp:projects:Service
+    properties:
+      project: trustmerge
+      service: firestore.googleapis.com
+      disableOnDestroy: false
+  demoDatabase:
+    type: gcp:firestore:Database
+    properties:
+      project: trustmerge
+      name: trustmerge-ms4-demo
+      locationId: us-central1
+      type: FIRESTORE_NATIVE
+      deleteProtectionState: DELETE_PROTECTION_ENABLED
+    options:
+      dependsOn:
+        - ${firestoreApi}
+  jobsExpiry:
+    type: gcp:firestore:Field
+    properties:
+      project: trustmerge
+      database: ${demoDatabase.name}
+      collection: jobs
+      field: expiresAt
+      ttlConfig: {}
+  submissionsExpiry:
+    type: gcp:firestore:Field
+    properties:
+      project: trustmerge
+      database: ${demoDatabase.name}
+      collection: submissions
+      field: expiresAt
+      ttlConfig: {}
+  reviewsExpiry:
+    type: gcp:firestore:Field
+    properties:
+      project: trustmerge
+      database: ${demoDatabase.name}
+      collection: reviews
+      field: expiresAt
+      ttlConfig: {}
+outputs:
+  bucket: ${demoBucket.name}
+  database: ${demoDatabase.name}
