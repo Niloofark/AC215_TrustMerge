@@ -127,7 +127,7 @@ test("Jev matches and fuses one company through the local test service", async (
   await page.getByLabel("Country").fill("China");
   await page.getByLabel("Source name").fill("ui_jev");
   for (const name of ["Matching", "Fusion"]) {
-    await page.getByRole("group", { name, exact: true }).getByRole("radio", { name: /Jev/ }).check();
+    await page.getByRole("group", { name, exact: true }).getByRole("radio", { name: /^Jev\b/ }).check();
   }
   await expect(page.getByRole("note")).toContainText("OpenRouter");
   await page.getByRole("button", { name: "Start the job" }).click();

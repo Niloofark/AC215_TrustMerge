@@ -119,7 +119,7 @@ GitHub.
 - Every pull request and every push to `main` is linted (Ruff for Python, ESLint for the frontend), built and tested
   in GitHub Actions. One job per part, plus a system test job.
 - Unit and integration tests in every part: 601 pytest and 165 Vitest tests from MS3, and the system tests added in
-  MS4: 5 API tests over HTTP (the course tutorial's pattern) and 3 Playwright tests in Chromium.
+  MS4: 14 API tests over HTTP (including the restart checks) and 9 Playwright tests in Chromium.
 - Every Python part fails below 50% line coverage (measured 62% to 99%). Each run's summary page shows the counts.
 - `scripts/check.sh` runs the same checks locally and in CI, inside each part's development container.
 - Worker checks and system tests for the job flow.

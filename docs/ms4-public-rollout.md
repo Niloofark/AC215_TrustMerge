@@ -6,7 +6,7 @@ Keep the public review link. Give approved demo users a way to submit jobs. Use 
 
 ## Parallel build map
 
-Use one feature branch, `feat/ms4-public-rollout`. Each part gets a separate worktree under `~/xerad/ac215-trust-the-merge-worktrees/`, a branch and a PR to that feature branch. Use its own Compose project for tests. Start commands in the part's worktree, stage files by exact path and leave other worktrees alone. Only the final PR targets `main`. Expect little time savings from extra agents until the access contract is settled.
+Use one feature branch, `feat/ms4-public-rollout`. Each part gets a separate worktree outside the main clone (for example, `../trustmerge-worktrees/<part>`), a branch and a PR to that feature branch. Use its own Compose project for tests. Start commands in the part's worktree, stage files by exact path and leave other worktrees alone. Only the final PR targets `main`. Once the team agrees on access, the cloud backend and web proxy can be built at the same time.
 
 | Wave | Part and goal | Owns | Needs first | Proof |
 |---|---|---|---|---|
