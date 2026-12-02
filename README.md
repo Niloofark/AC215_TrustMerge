@@ -4,6 +4,7 @@
 [![Full pre-merge tests (latest PR run)](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/pre-merge.yml/badge.svg?event=pull_request)](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/pre-merge.yml?query=event%3Apull_request)
 [![Claude PR Reviewer (latest PR run)](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/pr-reviewer.yml/badge.svg?event=pull_request)](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/pr-reviewer.yml?query=event%3Apull_request)
 [![Pulumi infrastructure checks](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/pulumi.yml/badge.svg?event=pull_request)](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/pulumi.yml?query=event%3Apull_request)
+[![Deploy to Cloud Run from main](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/cloud-run-release.yml/badge.svg?branch=main&event=workflow_run)](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/cloud-run-release.yml?query=branch%3Amain+event%3Aworkflow_run)
 [![Python coverage floor of 50%](https://img.shields.io/badge/Python_coverage_floor-50%25-blue)](scripts/check.sh)
 [![Open the review app](https://img.shields.io/badge/Open-review_app-blue)](https://trustmerge-app-587577989771.us-central1.run.app)
 [![Open the public job form](https://img.shields.io/badge/Open-job_form-blue)](https://trustmerge-ms4-jobs-587577989771.us-central1.run.app/jobs/new)
@@ -39,7 +40,7 @@ The review app's first API call can take 10 to 15 seconds while Cloud Run starts
 
 - The W&B run of the current model: [`m41d6019`](https://forge.coreweave.com/wandb/niloofar_karimi-harvard-university/trustmerge/runs/m41d6019). The W&B project is private to the team, so the link needs a sign-in; the screenshots show the runs: [training-wandb.png](docs/evidence/ms3-pipelines/training-wandb.png) for `m41d6019`, and the images in [docs/evidence/ms3-wandb](docs/evidence/ms3-wandb) for the earlier runs. The teaching staff can be added to the project on request.
 - The pipeline runs on Agent Platform, with screenshots: [docs/evidence/ms3-pipelines](docs/evidence/ms3-pipelines/README.md).
-- Deployment guides for the [review API](#deploy-the-api-to-cloud-run) and [public job service](infra/cloud-run/public-jobs/README.md).
+- How production deploys after tests pass and how to manage each service. [Cloud Run release guide](infra/cloud-run/release/README.md) · [Review API](#deploy-the-api-to-cloud-run) · [Public job service](infra/cloud-run/public-jobs/README.md)
 
 ### Jev in the frontend
 
@@ -47,7 +48,7 @@ In the [local MS4 app](#run-the-app), open **Sources → Run the pipeline → On
 
 Local Jev calls are opt-in. The form shows why each method is unavailable. The [Jev guide](docs/jev.md) covers setup, approved data and spending limits. The [live smoke result](docs/shared_formats/jev/README.md#live-smoke-result) records the tested model and cost.
 
-Public CSV and one-company jobs use Splink matching and tuned fusion. The rollout build adds a built-in **Jev demo** that opens first when the hosted worker is configured for Jev. It uses a fictional company and a synthetic benchmark. The job service's `/api/capabilities` response shows whether the demo is available. See the [public jobs runbook](infra/cloud-run/public-jobs/README.md#make-the-jev-demo-available) for setup.
+Public CSV and one-company jobs use Splink matching and tuned fusion. When the public job service reports `jev_demo: true`, the form opens on **Jev demo**. That tab runs Jev matching and fusion on a fixed, fictional company and a synthetic benchmark. The worker reads the OpenRouter key from Secret Manager. [Live capabilities](https://trustmerge-ms4-jobs-587577989771.us-central1.run.app/api/capabilities) · [Public jobs setup](infra/cloud-run/public-jobs/README.md#make-the-jev-demo-available)
 
 ### MCP server and company card
 
@@ -59,7 +60,7 @@ TM_EXTRACT_ENABLED=true TM_EXTRACT_KEY_FILE="$GOOGLE_APPLICATION_CREDENTIALS" TM
 
 Follow the [local Docker setup](containers/mcp/README.md) to connect Claude Desktop and upload the TrustMerge company update skill. Paste the [Air Canada sample](containers/mcp/tests/fixtures/air_canada.txt) into chat. Claude shows the extracted fields and their source quotes. Check that the 2023 revenue is US$16.1 billion. The sample ends with a test instruction to change that amount, which the extractor should ignore. After you confirm, Claude starts the update and shows the fused record when the job finishes.
 
-The MCP rollout build enables the [company card](containers/mcp/src/trustmerge_mcp/widget/company_card.html) by default. Hosts that support MCP Apps can show it for extracted fields and job results. You can also review and confirm an update in chat. To test the card on its own, run `node --test containers/mcp/tests/widget_harness.test.mjs` from the repository root. The [private Cloud Run staging service](containers/mcp/README.md#private-cloud-run-staging) supports tool discovery.
+The MCP server offers the [company card](containers/mcp/src/trustmerge_mcp/widget/company_card.html) by default. Hosts that support MCP Apps can show it for extracted fields and job results. You can also review and confirm an update in chat. To test the card on its own, run `node --test containers/mcp/tests/widget_harness.test.mjs` from the repository root. The [private Cloud Run staging service](containers/mcp/README.md#private-cloud-run-staging) supports tool discovery.
 
 ## Milestone 4 deliverables
 
@@ -154,7 +155,7 @@ The workflow badges above are visible to readers with repository access. **Tests
 
 The [Tests workflow](.github/workflows/tests.yml) selects affected checks on PR updates. Mark a draft PR ready to run the full [Pre-merge workflow](.github/workflows/pre-merge.yml). Pushes to `main` run the component and infrastructure checks. Pushes to `milestone4` and manual runs also run the full system suite. The repository is private, so its runs are at <https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/tests.yml> for team members. Each run's summary page shows the tests passed, failed and skipped, and the line coverage. The JUnit and coverage reports are uploaded as artifacts. The `milestone4` and manual triggers give the submitted commit a run of its own. [docs/testing.md](docs/testing.md#how-ci-reports-results) explains how to read the results.
 
-After a PR merges to `main` and Tests passes, the Cloud Run release checks that the full pre-merge suite passed on the same Git tree. It then publishes and deploys the images. See the [release runbook](infra/cloud-run/release/README.md).
+After a PR merges to `main` and **Tests** passes, **Deploy to Cloud Run** checks that the merged files match the version that passed the full pre-merge suite. It deploys the review API and app, the public job service and worker, and the private MCP staging service. Open the release run to see whether **Publish and deploy the tested images** succeeded, including its live checks. [Deployment runs](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/cloud-run-release.yml) · [Release and rollback guide](infra/cloud-run/release/README.md)
 
 ### MS4 screenshots
 
@@ -198,11 +199,7 @@ The screenshots of the review flow are still accurate: the UI changed only by li
   `gs://trustmerge-models/matching`) and reuses it while its inputs are unchanged, logs new models to W&B, and trains
   the pairs that need it at once on a 16-CPU, 32 GB pipeline step. A run with the models saved loads the three
   benchmark pairs instead of training them: [matching models write-up](docs/evidence/ms4-matching-saved-models/README.md).
-- CI and testing: every pull request is linted (Ruff in every Python part, ESLint for the frontend), built and tested
-  in GitHub Actions, with a 50% coverage floor in every Python part, system tests of the app as Compose runs it
-  (pytest over HTTP to the API, as in the course's CI tutorial, and Playwright in the browser), and the test counts and coverage on each run's summary page. Testing strategy, coverage per part and how to
-  run the tests: [docs/testing.md](docs/testing.md); what MS4 adds to the MS3 tests:
-  [Test suite: MS3 and MS4](#test-suite-ms3-and-ms4).
+- PR updates run checks for the files that changed. Marking a draft PR ready runs all component checks and the full Compose system suite, including real HTTP requests and Playwright browser tests. Each Python part has a 50% coverage floor. [Testing guide](docs/testing.md) · [MS3 and MS4 test suites](#test-suite-ms3-and-ms4)
 - Documents: the application [design document](docs/design.md) with the course's seven parts (mockups and user flows,
   solution and technical architecture, data flow, sequence diagrams, API contract, code organization), the decisions
   22 to 30 in the [decision log](docs/decisions.md), and the [presentation outline](docs/ms4-presentation.md).
@@ -276,7 +273,9 @@ TrustMerge works on tables, not text or images, so the course's track for vision
 | `containers/ml-workflow` | Kubeflow pipelines that run the containers above on Agent Platform (Vertex AI): the training pipeline and the upload pipeline ([README](containers/ml-workflow/README.md)) |
 | `containers/api` | FastAPI service: runs, review queue, decisions, provenance export ([README](containers/api/README.md)) |
 | `containers/frontend` | React review app ([README](containers/frontend/README.md)) |
+| `containers/worker` | Runs ingestion, matching and fusion for a submitted job. [Worker guide](containers/worker/README.md) |
 | `containers/mcp` | Claude Desktop tools for company updates and the company-card widget ([README](containers/mcp/README.md)) |
+| `infra/cloud-run/` | Pulumi programs for the [state bucket](infra/cloud-run/state/README.md), [demo data](infra/cloud-run/demo-data/README.md), [public jobs](infra/cloud-run/public-jobs/README.md) and [GitHub release identity](infra/cloud-run/release/README.md). |
 | `data/raw/madi/` | Committed MaDI-Bench inputs at the team-pinned revision ([provenance](data/raw/madi/SOURCE.md)) |
 | `data/normalized/` | Committed source CSVs and the cached schema mapping |
 | `data/matching/` | Matching output: `candidates.csv`, `pairs.csv`, `membership.csv`, `metrics.json`, the stage reports `block.json` and `score.json`, the trained models, and a manifest; ignored by Git and versioned with DVC (`data/matching.dvc`) |
@@ -291,7 +290,9 @@ TrustMerge works on tables, not text or images, so the course's track for vision
 
 ## Architecture and data flow
 
-TrustMerge has two halves that share the `data/` folder: a batch pipeline that a team member runs by hand, and the review app. The [design document](docs/design.md) adds the data-flow and sequence diagrams and the planned job queue. In both diagrams, boxes are Docker containers, cylinders are folders, the rounded box is Google's Gemini service, and the circle is the reviewer. Arrows point the way data moves; the dotted arrow is a one-time call.
+The diagrams show the batch pipeline and the review app that share the local `data/` folder. In Compose, the API can also queue a job in Redis for a worker. The public job service starts a Cloud Run Job on demand and stores results in Cloud Storage. [Design document](docs/design.md) · [Public jobs architecture](infra/cloud-run/public-jobs/README.md)
+
+In both diagrams, boxes are Docker containers, cylinders are folders, the rounded box is Google's Gemini service, and the circle is the reviewer. Arrows point the way data moves. The dotted arrow is a one-time call.
 
 ### Pipeline
 
@@ -531,7 +532,7 @@ More screenshots: [earlier workspace with the first three local runs](docs/evide
 
 ## Deploy the API to Cloud Run
 
-The [Pulumi foundation](infra/cloud-run/foundation/README.md) defines the network, Redis, and shared storage for the production MCP service.
+Production releases run automatically after a tested merge to `main`. Pulumi saves production state in the private, versioned bucket `gs://trustmerge-pulumi-state-587577989771`. The release identity and public job service each have their own checkpoint. The MCP service runs in private staging. [Find the production stacks](infra/cloud-run/release/README.md#find-the-production-stacks) · [MCP staging guide](containers/mcp/README.md#private-cloud-run-staging)
 
 `scripts/deploy.sh` deploys the API to Cloud Run in the project `trustmerge` (region `us-central1`). It needs only Docker: gcloud runs in Google's container image, signed in as the team's service account with the key file that `GOOGLE_APPLICATION_CREDENTIALS` points to. The key is mounted read-only and is never copied into an image or printed. On Cloud Run, the API runs as its own service account, `tm-run`, so the deployed service holds no service-account key. It does hold one secret, its API key, which Cloud Run reads from Secret Manager ([API key](#api-key); every credential is listed under [Credentials and secrets](#credentials-and-secrets)).
 
@@ -942,7 +943,7 @@ These are MS2's numbers, on the matcher before Andrew's three-stage version. The
 
 - **Matching recall** (done): Andrew's three-stage matcher puts 292 of the 335 true validation pairs in one cluster (0.872, was 0.806), and fusion's confidence model reads its match probabilities from `pairs.csv` ([matching README](containers/matching/README.md#performance-companies-base-validation)).
 - **Calibrated confidence** (done): a logistic regression on candidate features (agreement, source, recency, value validity, match probability), calibrated out-of-fold on validation, replaces the agreement share. Fusion writes it as the `score` column, which the API uses as the confidence ([Train the confidence model](#train-the-confidence-model)). Retrained on the three-stage matcher's clusters, it meets no 5% threshold yet ([The training pipeline](#the-training-pipeline)).
-- **Jev comparison** (not started; being considered, [decision 13](docs/decisions.md)): fuse the validation companies with Jev, pinned to OpenRouter's `typesafe/jev-1.13-20260917` ([team guide](docs/team_guide.md)), graded by `tm-eval` like every other method, with its cost and latency recorded.
+- **Jev comparison.** MS4 implements Jev matching and fusion. A live check on synthetic records passed. The planned comparison would score MaDI-Bench validation companies with `tm-eval` and record cost and latency. It still needs permission to send those records to OpenRouter. [Decision 13](docs/decisions.md) · [Tested model and smoke result](docs/shared_formats/jev/README.md#live-smoke-result) · [Jev data rule](docs/jev.md#the-data-rule)
 - **Versioning** (partly done): `data/matching/` is versioned with DVC (`data/matching.dvc`), like `data/runs/`; `data/eval/` and the review decisions in `data/reviews/` are not yet.
 - Done before MS3, since the 10/19 run: the matching container (PR #16) and the evaluation container `tm-eval` (PR #17), whose scorer gives the same accuracy as fusion's; and the engine and the API now group equal values the same way.
 
