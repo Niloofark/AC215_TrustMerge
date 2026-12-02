@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 from dataclasses import replace
+from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -55,7 +56,8 @@ def run_once(settings: Settings, job_dir: Path) -> Path:
 
     with TemporaryDirectory(prefix=".attempt-", dir=job_dir) as scratch:
         job = Path(scratch)
-        logs = job_dir / "logs" / job.name.removeprefix(".attempt-")
+        stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S.%fZ")
+        logs = job_dir / "logs" / f"{stamp}-{job.name.removeprefix('.attempt-')}"
         settings = replace(settings, model_store=job / "models")
         (job / "input").mkdir()
         shutil.copyfile(job_dir / "input" / "upload.csv", job / "input" / "upload.csv")

@@ -1,8 +1,10 @@
 import json
+import shutil
 
 import pytest
 from redis import Redis
 
+from tm_worker import publish
 from tm_worker.main import main
 
 
@@ -70,3 +72,19 @@ def test_incomplete_existing_result_is_a_failure(world):
     (result / "run.json").unlink()
     assert main(["run-once", str(job)], world.env) == 1
     assert len(world.calls("fusion")) == 1
+
+
+def test_concurrent_winner_keeps_its_completed_result(world, monkeypatch):
+    job = world.jobs / world.make_job(enqueue=False)
+    rename = publish.rename_into
+
+    def publish_winner_first(staged, results, run_id):
+        winner = results / run_id
+        shutil.copytree(staged, winner)
+        (winner / "winner.txt").write_text("first")
+        return rename(staged, results, run_id)
+
+    monkeypatch.setattr(publish, "rename_into", publish_winner_first)
+    assert main(["run-once", str(job)], world.env) == 3
+    (result,) = (job / "results").iterdir()
+    assert (result / "winner.txt").read_text() == "first"

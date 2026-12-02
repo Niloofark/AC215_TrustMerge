@@ -234,11 +234,14 @@ Run `tm-worker run-once /work/jobs/0123456789abcdef` in the worker runtime.
 The folder must hold the accepted `spec.json` and `input/upload.csv`. Use a
 private local folder on one filesystem. The worker uses the usual benchmark
 and frozen tuned rules. It runs Splink and tuned fusion without a queue.
-On success it prints the completed folder under `results/`. A failed attempt
+Only exit 0 prints the completed folder under `results/`. A failed attempt
 leaves no published result. Exit 0 means a new result. Exit 3 means a previously
 completed result passed the run checks. Exit 1 means the job failed. Stage logs
 are private and live under `logs/<attempt>/`. Use fresh scratch space per cloud
 execution and discard the whole folder at the end, including after a hard stop.
+
+Exit 3 confirms a local result only. The caller must verify remote publication
+before marking the job complete.
 
 The caller must claim a Firestore lease and check job expiry before computing,
 then recheck the lease and expiry before publishing a result to Cloud Storage.
