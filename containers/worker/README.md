@@ -247,3 +247,15 @@ The caller must claim a Firestore lease and check job expiry before computing,
 then recheck the lease and expiry before publishing a result to Cloud Storage.
 This draft trains matching models inside the attempt. It runs chunks in sequence.
 The cloud caller must bound the total execution time.
+
+### Run an accepted job from Cloud Storage
+
+`tm-worker run-cloud` takes a queued job from the named Firestore database.
+Set `TM_CLOUD_PROJECT`, `TM_CLOUD_DATABASE`, `TM_CLOUD_BUCKET`, and an absolute
+`TM_DEMO_ENDS_AT` time with a UTC offset. The dispatcher supplies `TM_CLOUD_JOB_ID`.
+Set the Cloud Run task timeout to 600 seconds with zero automatic retries.
+
+The worker claims a ten-minute lease, reads the staged input and runs Splink and
+tuned fusion. It creates private result files and records their exact generations
+and checksums in a manifest. Only the current lease holder can mark a job complete.
+The worker copies the root job’s creation time to each object's retention metadata.
