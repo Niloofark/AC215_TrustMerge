@@ -259,3 +259,8 @@ The worker claims a ten-minute lease, reads the staged input and runs Splink and
 tuned fusion. It creates private result files and records their exact generations
 and checksums in a manifest. Only the current lease holder can mark a job complete.
 The worker copies the root job’s creation time to each object's retention metadata.
+
+The cloud worker reserves 60 seconds for publication and recording failures.
+Every pipeline stage shares the remaining execution budget. If the container is
+killed, the API can recover an expired lease when the owner polls or replays the
+submission. See the [Firestore and manifest contract](../../docs/shared_formats/cloud_jobs.md).

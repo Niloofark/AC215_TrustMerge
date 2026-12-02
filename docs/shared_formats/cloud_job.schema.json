@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Firestore job document (timestamps rendered as RFC3339)",
+  "type": "object",
+  "required": [
+    "jobId",
+    "ownerSubject",
+    "sourceName",
+    "state",
+    "stage",
+    "inputsReady",
+    "createdAt",
+    "rootCreatedAt",
+    "expiresAt"
+  ],
+  "properties": {
+    "jobId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{16}$"
+    },
+    "ownerSubject": {
+      "type": "string",
+      "minLength": 1
+    },
+    "sourceName": {
+      "type": "string",
+      "minLength": 1
+    },
+    "state": {
+      "enum": [
+        "queued",
+        "running",
+        "succeeded",
+        "failed"
+      ]
+    },
+    "stage": {
+      "enum": [
+        "queued",
+        "preparing",
+        "matching",
+        "merging",
+        "fusing",
+        "publishing",
+        "done"
+      ]
+    },
+    "inputsReady": {
+      "type": "boolean"
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "rootCreatedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "expiresAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "state": {
+            "const": "running"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "attemptId",
+          "leaseUntil"
+        ],
+        "properties": {
+          "attemptId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "leaseUntil": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "state": {
+            "const": "succeeded"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "runId",
+          "manifestPath",
+          "manifestGeneration"
+        ],
+        "properties": {
+          "runId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "manifestPath": {
+            "type": "string",
+            "minLength": 1
+          },
+          "manifestGeneration": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$"
+          }
+        }
+      }
+    }
+  ]
+}

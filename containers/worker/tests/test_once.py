@@ -91,3 +91,21 @@ def test_concurrent_winner_is_checked_and_preserved(world, monkeypatch, complete
     assert main(["run-once", str(job)], world.env) == exit_code
     (result,) = (job / "results").iterdir()
     assert (result / "winner.txt").read_text() == "first"
+
+
+def test_cloud_deadline_stops_before_matching_another_chunk(world, monkeypatch):
+    import time
+    from types import SimpleNamespace
+
+    from tm_worker import once
+    from tm_worker.settings import load_settings
+    from tm_worker.stages import StepFailed
+
+    job = world.jobs / world.make_job(enqueue=False)
+    deadline = time.monotonic() + 600
+    # Move the deadline past after preparation. No matching subprocess may start.
+    times = iter([deadline - 10, deadline + 1])
+    monkeypatch.setattr(once, "time", SimpleNamespace(monotonic=lambda: next(times)))
+    with pytest.raises(StepFailed, match="stage_timeout"):
+        once.run_once(load_settings(world.env), job, stop_at=deadline)
+    assert not world.calls("match")
