@@ -247,7 +247,7 @@ resources:
       condition:
         title: jobs-prefix-until-deadline
         description: Create job objects under jobs/ until the demo deadline.
-        expression: resource.name.startsWith("projects/_/buckets/trustmerge-ms4-demo-587577989771/objects/jobs/") && (resource.name.endsWith("/fused.csv") || resource.name.endsWith("/candidates.csv") || resource.name.endsWith("/run.json") || resource.name.endsWith("/membership.csv") || resource.name.endsWith("/metrics.json") || resource.name.endsWith("/tuned_rules.json") || resource.name.endsWith("/manifest.json")) && request.time < timestamp("${demoEndsAt}")
+        expression: resource.name.startsWith("projects/_/buckets/trustmerge-ms4-demo-587577989771/objects/jobs/") && resource.name.extract("/attempts/{attempt}/") != "" && (resource.name.endsWith("/fused.csv") || resource.name.endsWith("/candidates.csv") || resource.name.endsWith("/run.json") || resource.name.endsWith("/membership.csv") || resource.name.endsWith("/metrics.json") || resource.name.endsWith("/tuned_rules.json") || resource.name.endsWith("/manifest.json")) && request.time < timestamp("${demoEndsAt}")
   iapUser1:
     type: gcp:iap:WebCloudRunServiceIamMember
     properties:

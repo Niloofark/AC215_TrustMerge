@@ -4,7 +4,8 @@ The existing public site serves review. This stack adds a second site at
 `https://trustmerge-ms4-jobs-587577989771.us-central1.run.app`.
 Google Identity-Aware Proxy (IAP) checks sign-in. Four named users can enter.
 The API also checks the signed assertion and its audience. The browser reaches nginx on port 80.
-Nginx forwards API requests to the sidecar on port 9000.
+Nginx forwards API requests to the sidecar on port 9000. Use the numbered URL above
+for all submissions. The browser origin check accepts that URL only.
 
 The web service scales to zero. Each accepted upload can start one Cloud Run execution
 of `trustmerge-ms4-worker` (4 vCPUs, 16 GiB, 600 seconds, zero automatic retries).
@@ -33,3 +34,12 @@ a CSV or enter one company. Matching uses Splink and fusion uses tuned rules.
 5. Release after human merge review. In the signed-in browser, submit one synthetic company,
    open its fused record, reload and export it. Check expired and unauthorized jobs are hidden.
    Verify the five public review runs and CSV export before adding the signed-in link there.
+
+## Dispatch permissions
+
+Cloud Run requires `run.jobs.runWithOverrides` to pass the job ID. Google grants it
+for the whole worker job. A caller with this permission can also override the task count,
+arguments or timeout. The API builds its own override with one task and one job ID.
+The identity has no dispatch grant on another job. A stolen service credential could
+bypass the application budget. The project owner can monitor that risk with a Cloud
+Billing budget alert. An alert reports spending and does not enforce a cap.

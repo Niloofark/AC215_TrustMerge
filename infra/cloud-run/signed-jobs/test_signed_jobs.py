@@ -175,20 +175,57 @@ class SignedJobsTests(unittest.TestCase):
                     DB_CONDITION + ' && request.time < timestamp("${demoEndsAt}")',
                 )
 
-    def test_gcs_grants_scope_to_prefix_and_deadline(self):
-        grants = self._resources_of("gcp:storage:BucketIAMMember")
-        self.assertEqual(len(grants), 4)
-        roles = sorted(g["properties"]["role"] for g in grants)
-        self.assertEqual(
-            roles,
-            ["roles/storage.objectCreator"] * 2 + ["roles/storage.objectViewer"] * 2,
+    def test_gcs_grants_match_the_worker_and_api_operations(self):
+        inputs = ("/input/spec.json", "/input/upload.csv")
+        outputs = (
+            "/fused.csv",
+            "/candidates.csv",
+            "/run.json",
+            "/membership.csv",
+            "/metrics.json",
+            "/tuned_rules.json",
+            "/manifest.json",
         )
-        for grant in grants:
-            with self.subTest(role=grant["properties"]["role"]):
-                expression = grant["properties"]["condition"]["expression"]
-                self.assertIn(BUCKET_PREFIX, expression)
-                self.assertIn('timestamp("${demoEndsAt}")', expression)
-                self.assertIn(" && ", expression)
+        expected = {
+            "webBucketReader": ("webServiceAccount", "objectViewer", (), False),
+            "webBucketCreator": ("webServiceAccount", "objectCreator", inputs, False),
+            "workerBucketReader": (
+                "workerServiceAccount",
+                "objectViewer",
+                inputs,
+                False,
+            ),
+            "workerBucketCreator": (
+                "workerServiceAccount",
+                "objectCreator",
+                outputs,
+                True,
+            ),
+        }
+        self.assertEqual(
+            len(self._resources_of("gcp:storage:BucketIAMMember")), len(expected)
+        )
+        for resource, (account, role, suffixes, attempts_only) in expected.items():
+            with self.subTest(resource=resource):
+                grant = RESOURCES[resource]["properties"]
+                self.assertEqual(grant["bucket"], "trustmerge-ms4-demo-587577989771")
+                self.assertEqual(
+                    grant["member"], f"serviceAccount:${{{account}.email}}"
+                )
+                self.assertEqual(grant["role"], "roles/storage." + role)
+                checks = [f'resource.name.startsWith("{BUCKET_PREFIX}")']
+                if attempts_only:
+                    checks.append('resource.name.extract("/attempts/{attempt}/") != ""')
+                if suffixes:
+                    checks.append(
+                        "("
+                        + " || ".join(
+                            f'resource.name.endsWith("{name}")' for name in suffixes
+                        )
+                        + ")"
+                    )
+                checks.append('request.time < timestamp("${demoEndsAt}")')
+                self.assertEqual(grant["condition"]["expression"], " && ".join(checks))
 
     def test_dispatch_grant_is_web_account_on_this_job_only(self):
         grants = self._resources_of("gcp:cloudrunv2:JobIamMember")
