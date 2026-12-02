@@ -19,7 +19,7 @@ Use Cloud Run Jobs to start one worker execution per accepted job. Keep the API 
 | Container images | 10 GB-month of additional stored images | $1.00 |
 | State encryption | One active software KMS key version | $0.06 |
 | **Priced Google Cloud subtotal** | **30 jobs** | **$3.13** |
-| Approved Jev calls | Metered separately by OpenRouter; current key limit $10 | **Up to $10 on this key** |
+| Approved Jev calls | Metered separately by OpenRouter | **Up to the [verified key limit](jev.md#the-limits)** |
 
 At 100 ten-minute executions, compute is $6.24 and the same priced Google Cloud subtotal is $7.50. API requests, database operations, storage operations, secrets, logs, data transfer, build usage and any Gemini extraction calls are additional. Existing MS3 charges and engineering time are outside these figures. A billing alert does not stop spending. Use an application quota, a job timeout and a limit on concurrent jobs. Price observed cold starts, worker RAM and actual model spend in a one-job pilot before raising the quota. [Cloud Run](https://cloud.google.com/run/pricing) · [Storage](https://cloud.google.com/storage/pricing) · [Registry](https://cloud.google.com/artifact-registry/pricing) · [KMS](https://cloud.google.com/kms/pricing) · [Firestore](https://cloud.google.com/firestore/pricing)
 

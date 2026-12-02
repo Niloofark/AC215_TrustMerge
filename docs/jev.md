@@ -42,7 +42,7 @@ Only benchmark records and our own sample uploads go to Jev, never a user's priv
 
 | Limit | Where it is enforced |
 |---|---|
-| Provider spending limit on the key | Check the numeric limit on the demo key before enabling a worker. This is separate from the per-job limit |
+| Provider spending limit on the key | The provider reported US$10 on 1 December 2026. Recheck the key before enabling a worker; this amount applies across all calls using it. |
 | $1.00 per app run | Our code. `TM_JEV_MAX_USD_PER_RUN`: matching gets 40%, split evenly across chunks, and fusion gets 60% |
 | `--max-usd` (matching), `--jev-max-usd` (fusion) | One command's spend. Terminal use defaults to $1.00 |
 | 2,000 rows per Jev job | `TM_JEV_MAX_ROWS`, checked by the API before a job starts |
