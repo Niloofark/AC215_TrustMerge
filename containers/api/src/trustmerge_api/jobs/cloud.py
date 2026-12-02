@@ -10,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from google.api_core import exceptions as gcp_exceptions
+from google.auth.exceptions import GoogleAuthError
 from google.cloud import firestore, storage
 from google.cloud.firestore_v1 import Client as FirestoreClient
 from google.cloud.firestore_v1.base_query import FieldFilter
@@ -315,9 +316,10 @@ class CloudJobStore:
         def record_response(tx: firestore.Transaction, confirmed: bool) -> None:
             current = ref.get(transaction=tx).to_dict()
             if current and current["state"] == "queued" and current["dispatchCount"] == attempt:
-                fields = {"dispatchConfirmed": confirmed}
+                fields: dict[str, Any] = {"dispatchConfirmed": confirmed}
                 if not confirmed:
                     fields["nextDispatchAt"] = self._now()
+                    tx.update(quota, {"dispatches": firestore.Increment(-1)})
                 tx.update(ref, fields)
 
         try:
@@ -327,11 +329,20 @@ class CloudJobStore:
             gcp_exceptions.PermissionDenied,
             gcp_exceptions.NotFound,
             gcp_exceptions.FailedPrecondition,
-        ):
-            # The server refused the launch. Allow the same request to try again and retain its budget charge.
+            gcp_exceptions.ResourceExhausted,
+        ) as exc:
+            # The server explicitly refused the launch. Only this reservation can be released.
+            logger.error("Cloud Run refused an execution (%s)", type(exc).__name__)
             record_response(self.handles.firestore().transaction(), False)
             raise
-        record_response(self.handles.firestore().transaction(), True)
+        try:
+            record_response(self.handles.firestore().transaction(), True)
+        except (gcp_exceptions.GoogleAPIError, GoogleAuthError) as exc:
+            logger.warning("Could not record the launch acknowledgment (%s)", type(exc).__name__)
+        except ValueError as exc:
+            if not isinstance(exc.__cause__, gcp_exceptions.Aborted):
+                raise
+            logger.warning("Could not record the launch acknowledgment after transaction retries")
 
     # -- listing ------------------------------------------------------------
 

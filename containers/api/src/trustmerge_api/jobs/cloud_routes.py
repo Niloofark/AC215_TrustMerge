@@ -54,7 +54,7 @@ CLOUD_ERRORS = {
     "dispatch_pending": (
         503,
         "queue_unavailable",
-        "Launch is unconfirmed. Retry the same submission in 12 minutes.",
+        "Launch is unconfirmed. Retry the same submission after the launch check (up to 12 minutes).",
     ),
     "demo_closed": (503, "demo_closed", "The demo window has ended; no new jobs are accepted."),
     "quota_exceeded": (503, "quota_exceeded", "The demo execution quota is reached; try again later."),

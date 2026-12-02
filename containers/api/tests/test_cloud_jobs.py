@@ -423,14 +423,18 @@ def test_page_filters_by_state_and_sorts_newest_first(protected, monkeypatch):
     assert {job.job_id for job in queued.items} == {"0000000000000000", "0000000000000002"}
 
 
-def test_uncertain_and_refused_launch_keep_the_same_submission(protected, monkeypatch):
-    from google.api_core.exceptions import PermissionDenied, ServiceUnavailable
+@pytest.mark.parametrize("refusal", ["PermissionDenied", "ResourceExhausted"])
+def test_uncertain_and_refused_launch_keep_the_same_submission(protected, monkeypatch, refusal):
+    from google.api_core import exceptions
+    from google.api_core.exceptions import ServiceUnavailable
+
+    refused = getattr(exceptions, refusal)
 
     from trustmerge_api.jobs.cloud import CloudError
 
     store, rows, handles = _fake_firestore(monkeypatch, protected)
     dispatch = handles.jobs.return_value.run_job
-    dispatch.side_effect = [PermissionDenied("denied"), ServiceUnavailable("reply lost"), None]
+    dispatch.side_effect = [refused("denied"), ServiceUnavailable("reply lost"), None]
     params = dict(
         subject="owner",
         key="one-key-123",
@@ -438,7 +442,7 @@ def test_uncertain_and_refused_launch_keep_the_same_submission(protected, monkey
         spec={"source_name": "sample", "n_rows": 1},
         csv_bytes=b"id,name\n1,Example\n",
     )
-    with pytest.raises(PermissionDenied):
+    with pytest.raises(refused):
         store.create_job(**params)
     with pytest.raises(ServiceUnavailable):
         store.create_job(**params)
@@ -448,7 +452,8 @@ def test_uncertain_and_refused_launch_keep_the_same_submission(protected, monkey
     rows[params["job_id"]]["nextDispatchAt"] = datetime.now(UTC) - timedelta(seconds=1)
     status, created = store.create_job(**params)
     assert not created and status.state == "queued"
-    assert dispatch.call_count == rows["active"]["dispatches"] == 3
+    assert dispatch.call_count == 3
+    assert rows["active"]["dispatches"] == 2  # the explicit server refusal never started an execution
     rows[params["job_id"]]["createdAt"] -= timedelta(hours=2)
     assert store.status(params["job_id"], "owner").error.code == "worker_lost"
     assert dispatch.call_count == 3
@@ -473,3 +478,27 @@ def test_cloud_error_mapping_only_retries_service_errors():
         assert response.status_code == 503 and b"queue_unavailable" in response.body
     with pytest.raises(ValueError, match="unexpected record"):
         _answer_cloud(bad_record)
+
+
+def test_acknowledgment_outage_preserves_the_accepted_launch(protected, monkeypatch):
+    from google.api_core.exceptions import ServiceUnavailable
+
+    store, rows, handles = _fake_firestore(monkeypatch, protected)
+    tx = handles.firestore.return_value.transaction.return_value
+    write = tx.update.side_effect
+
+    def fail_acknowledgment(ref, fields, **kwargs):
+        if fields == {"dispatchConfirmed": True}:
+            raise ServiceUnavailable("offline")
+        return write(ref, fields, **kwargs)
+
+    tx.update.side_effect = fail_acknowledgment
+    status, created = store.create_job(
+        subject="owner",
+        key="ack-loss",
+        job_id="a" * 16,
+        spec={"source_name": "sample", "n_rows": 1},
+        csv_bytes=b"id,name\n1,Example\n",
+    )
+    assert created and status.state == "queued"
+    assert rows["active"]["dispatches"] == handles.jobs.return_value.run_job.call_count == 1
