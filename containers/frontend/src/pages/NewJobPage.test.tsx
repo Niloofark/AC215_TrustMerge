@@ -221,8 +221,8 @@ describe("MethodPicker", () => {
     const jevChosen: Methods[] = [{ matching: "jev", fusion: "tuned" }, { matching: "splink", fusion: "jev" }];
     for (const methods of jevChosen) {
       const html = picker(caps(), methods);
-      expect(html).toContain("Jev sends company records to OpenRouter");
-      expect(html).toContain("each run has a spending cap");
+      expect(html).toContain("Jev sends mapped company fields and benchmark records to OpenRouter.");
+      expect(html).toContain("Each run has a spending cap");
       expect(html).toContain("A job that uses Jev takes up to 2,000 rows.");
       expect(html).toContain('role="note"');
     }
@@ -268,4 +268,19 @@ it("opens the built-in Jev demo by default when available and keeps the upload r
   expect(unavailableText).not.toContain('aria-label="Run the Jev demo"');
   expect(render({ file: FILE, preview: WITH_ID }, data)).toContain("Acme List.csv");
   expect(render(undefined, data, "?kind=company")).toContain('aria-label="Run the pipeline with one company"');
+});
+
+it("starts public company jobs and eligible CSVs with Jev and keeps the fixed example available", () => {
+  const data = { caps: caps({ browser_jobs: true, jev_demo: true }) };
+  const company = render(undefined, data);
+  expect(company).toContain('aria-label="Run the pipeline with one company"');
+  const file = render({ file: FILE, preview: WITH_ID }, data);
+  for (const html of [company, file]) {
+    expect(radio(html, "matching-method", "jev")).toContain('checked=""');
+    expect(radio(html, "fusion-method", "jev")).toContain('checked=""');
+  }
+  const large = render({ file: FILE, preview: { ...WITH_ID, n_rows: 2001 } }, data);
+  expect(radio(large, "matching-method", "splink")).toContain('checked=""');
+  expect(radio(large, "fusion-method", "tuned")).toContain('checked=""');
+  expect(render(undefined, data, "?kind=demo")).toContain('aria-label="Run the Jev demo"');
 });

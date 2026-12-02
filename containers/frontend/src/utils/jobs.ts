@@ -190,6 +190,14 @@ export type Methods = { matching: MatchingMethod; fusion: FusionMethod };
 export const DEFAULT_METHODS: Methods = { matching: "splink", fusion: "tuned" };
 export const usesJev = (methods: Methods) => methods.matching === "jev" || methods.fusion === "jev";
 
+export function initialMethods(caps: Capabilities, rows: number): Methods {
+  if (!caps.browser_jobs || rows > caps.jev_max_rows) return DEFAULT_METHODS;
+  return {
+    matching: caps.matching.jev.available ? "jev" : "splink",
+    fusion: caps.fusion.jev.available ? "jev" : "tuned",
+  };
+}
+
 /** The calibrated model was trained on Splink scores, so Jev matching can't use it: fusion falls back to tuned. */
 export function normalizeMethods(methods: Methods): Methods {
   return methods.matching === "jev" && methods.fusion === "calibrated" ? { ...methods, fusion: "tuned" } : methods;

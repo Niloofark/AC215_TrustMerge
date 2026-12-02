@@ -241,7 +241,9 @@ def merge_cmd(settings: Settings, job: Path, chunks_total: int, source: str, jev
     return cmd
 
 
-def fuse_cmd(settings: Settings, job: Path, run_id: str, source: str, method: str) -> list[str | Path]:
+def fuse_cmd(
+    settings: Settings, job: Path, run_id: str, source: str, method: str, *, jev_upload_only: bool = False
+) -> list[str | Path]:
     cmd: list[str | Path] = [*settings.fusion_cmd, "--method", method]
     # The calibrated model brings its own rules; the others take the frozen tuned ones.
     if method == "calibrated":
@@ -261,6 +263,8 @@ def fuse_cmd(settings: Settings, job: Path, run_id: str, source: str, method: st
         *("--started-from", "app"),
     ]
     if method == "jev":
+        if jev_upload_only:
+            cmd.append("--jev-upload-only")
         cmd += ["--jev-max-usd", money(settings.jev_max_usd_per_run * (1 - JEV_MATCHING_SHARE))]
         cmd += ["--jev-cache", settings.jev_cache_dir / "fusion-cache.jsonl"]
     return cmd

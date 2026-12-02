@@ -11,7 +11,6 @@ import { useApi } from "../utils/hooks";
 import {
   ATTRIBUTES,
   ATTRIBUTE_LABEL,
-  DEFAULT_METHODS,
   ENTRY_FIELDS,
   SOURCE_NAME_HELP,
   buildSingleRequest,
@@ -21,6 +20,7 @@ import {
   entryProblem,
   fileProblem,
   guessIdColumn,
+  initialMethods,
   initialTargets,
   jobPath,
   newIdempotencyKey,
@@ -50,12 +50,13 @@ export function NewJobPage() {
   const textRequestedUnavailable = requestedKind === "text" && !!caps?.jobs_available && !caps.extract.available;
   const demoAvailable = !!caps?.jev_demo;
   const tabs = [
-    ...(demoAvailable ? [{ kind: "demo", label: "Jev demo" }] as const : []),
     { kind: "file", label: "CSV file" },
     { kind: "company", label: "One company" },
     ...(textAvailable ? [{ kind: "text", label: "Paste text" }] as const : []),
+    ...(demoAvailable ? [{ kind: "demo", label: "Jev demo" }] as const : []),
   ] as const;
-  const defaultKind = demoAvailable && !requestedKind && !chosen.file ? "demo" : "file";
+  const publicLanding = caps?.browser_jobs && caps.matching.jev.available ? "company" : "demo";
+  const defaultKind = demoAvailable && !requestedKind && !chosen.file ? publicLanding : "file";
   const kind = tabs.find((tab) => tab.kind === requestedKind)?.kind ?? defaultKind;
 
   return (
@@ -253,7 +254,7 @@ function FileJob({
   const [idColumn, setIdColumn] = useState(() => guessIdColumn(preview.columns));
   const [targets, setTargets] = useState<Record<string, string>>(() => initialTargets(preview.columns, guessIdColumn(preview.columns)));
   const [sourceName, setSourceName] = useState(() => defaultSourceName(preview.filename));
-  const [methods, setMethods] = useState<Methods>(DEFAULT_METHODS);
+  const [methods, setMethods] = useState<Methods>(() => initialMethods(caps, preview.n_rows));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
   const requestKey = useRequestKey();
@@ -362,7 +363,7 @@ function CompanyJob({ caps, initial = emptyEntry(), evidence, defaultSourceName:
   const navigate = useNavigate();
   const [fields, setFields] = useState<EntryFields>(initial);
   const [sourceName, setSourceName] = useState(initialSourceName);
-  const [methods, setMethods] = useState<Methods>(DEFAULT_METHODS);
+  const [methods, setMethods] = useState<Methods>(() => initialMethods(caps, 1));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
   const requestKey = useRequestKey();

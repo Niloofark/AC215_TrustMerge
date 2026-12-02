@@ -5,11 +5,11 @@ import { formatCount } from "../utils/format";
 type Option<M extends string> = { value: M; label: string; hint: string };
 
 const MATCHING: Option<MatchingMethod>[] = [
-  { value: "splink", label: "Splink", hint: "Statistical matching on the record's fields. The default." },
+  { value: "splink", label: "Splink", hint: "Statistical matching on the record's fields." },
   { value: "jev", label: "Jev", hint: "A language model judges candidate pairs." },
 ];
 const FUSION: Option<FusionMethod>[] = [
-  { value: "tuned", label: "Tuned rules", hint: "Rules tuned on the validation split. The default." },
+  { value: "tuned", label: "Tuned rules", hint: "Rules tuned on the validation split." },
   { value: "calibrated", label: "Calibrated model", hint: "A model trained to score each candidate value." },
   { value: "jev", label: "Jev", hint: "A language model picks each value." },
 ];
@@ -102,8 +102,8 @@ function Group<M extends string>({
 export function JevNotice({ maxRows }: { maxRows?: number }) {
   return (
     <p className="notice notice-warn jev-notice" role="note">
-      Jev sends company records to OpenRouter, a service outside this app, and each run has a spending cap.
-      Use it only with data you may share.{maxRows ? ` A job that uses Jev takes up to ${formatCount(maxRows)} rows.` : ""}
+      Jev sends mapped company fields and benchmark records to OpenRouter. Each run has a spending cap.
+      {maxRows ? ` A job that uses Jev takes up to ${formatCount(maxRows)} rows.` : ""}
     </p>
   );
 }

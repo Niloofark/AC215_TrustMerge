@@ -263,7 +263,12 @@ def clusters_fully_answered(decisions: dict[Key, FusionDecision], result: JevRes
 
 
 def apply_picks(
-    decisions: dict[Key, FusionDecision], cands: pd.DataFrame, result: JevResult, model_version: str
+    decisions: dict[Key, FusionDecision],
+    cands: pd.DataFrame,
+    result: JevResult,
+    model_version: str,
+    *,
+    upload_clusters: set[str] | None = None,
 ) -> None:
     """Set each decision's value, confidence and scores from Jev's answers, in place. `cands` has its `score` column."""
     # The scores, confidence and reason below repeat calibrated.apply_scores on purpose; keep them in step.
@@ -304,3 +309,5 @@ def apply_picks(
         )
         if not answered and d.chosen_value is not None:
             d.reason = NOT_SENT if key[0] not in result.sent else NOT_ANSWERED
+            if upload_clusters is not None and key[0] not in upload_clusters:
+                d.reason = "This company has no uploaded record. The tuned rules chose its value."

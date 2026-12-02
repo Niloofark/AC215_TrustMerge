@@ -124,7 +124,7 @@ def stage_inputs(bucket: storage.Bucket, job: Path, source_name: str) -> dict[st
     return spec
 
 
-def jev_demo_settings(settings: Settings, job: Path, spec: dict[str, Any]) -> Settings:
+def sample_benchmark(settings: Settings, job: Path, spec: dict[str, Any]) -> Settings:
     columns = ["id", "name", "country"]
     mapping = [{"source_column": column, "target_column": column} for column in columns]
     # The API produces these bytes. Both tests use the shared Jev demo upload fixture.
@@ -137,9 +137,21 @@ def jev_demo_settings(settings: Settings, job: Path, spec: dict[str, Any]) -> Se
         or (job / "input/upload.csv").read_bytes() != synthetic_csv
     ):
         raise JobUnavailable("The Jev job must use the built-in synthetic company")
+    baseline = Path("/app/jev_demo")
+    return replace(
+        settings, baseline_data_dir=baseline / "data", baseline_mapping=baseline / "schema_mapping.csv"
+    )
+
+
+def cloud_jev_settings(settings: Settings, job: Path, spec: dict[str, Any]) -> Settings:
+    # Older accepted samples have no benchmark field. Their input and request hash must still match.
+    if "benchmark" not in spec:
+        settings = sample_benchmark(settings, job, spec)
+    elif spec["benchmark"] != "configured":
+        raise JobUnavailable("Unknown Jev benchmark")
     version = os.getenv("TM_CLOUD_JEV_SECRET_VERSION", "")
     if not re.fullmatch(r"[1-9][0-9]*", version):
-        raise StepFailed("jev_unavailable", "preparing", "The Jev demo needs a numbered secret version")
+        raise StepFailed("jev_unavailable", "preparing", "Jev needs a numbered secret version")
     try:
         credentials, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
         path = f"projects/{os.environ['TM_CLOUD_PROJECT']}/secrets/trustmerge-ms4-jev/versions/{version}"
@@ -150,16 +162,9 @@ def jev_demo_settings(settings: Settings, job: Path, spec: dict[str, Any]) -> Se
         if not key or any(char.isspace() or not char.isprintable() for char in key):
             raise ValueError("Invalid key")
     except (GoogleAuthError, RequestException, KeyError, ValueError):
-        raise StepFailed("jev_unavailable", "preparing", "The Jev demo key could not be loaded") from None
+        raise StepFailed("jev_unavailable", "preparing", "The Jev key could not be loaded") from None
     os.environ["OPENROUTER_API_KEY"] = key
-    baseline = Path("/app/jev_demo")
-    return replace(
-        settings,
-        jev_enabled=True,
-        jev_max_usd_per_run=0.25,
-        baseline_data_dir=baseline / "data",
-        baseline_mapping=baseline / "schema_mapping.csv",
-    )
+    return replace(settings, jev_enabled=True, jev_max_usd_per_run=min(settings.jev_max_usd_per_run, 0.25))
 
 
 def publish(
@@ -241,12 +246,11 @@ def execute(
         with TemporaryDirectory(prefix="tm-job-") as scratch:
             job = Path(scratch) / job_id
             spec = stage_inputs(bucket, job, doc["sourceName"])
-            synthetic_jev = "jev" in (spec.get("matching_method"), spec.get("fusion_method"))
-            if synthetic_jev:
-                settings = jev_demo_settings(settings, job, spec)
+            if "jev" in (spec.get("matching_method"), spec.get("fusion_method")):
+                settings = cloud_jev_settings(settings, job, spec)
             lease_seconds = (doc["leaseUntil"] - datetime.now(UTC)).total_seconds()
             deadline = min(deadline, time.monotonic() + lease_seconds)
-            result = run_once(settings, job, stop_at=deadline - 120, synthetic_jev=synthetic_jev)
+            result = run_once(settings, job, stop_at=deadline - 120)
             stage, code = "publishing", "publish_failed"
             require_lease(ref.get().to_dict(), attempt, datetime.now(UTC))
             fields = publish(

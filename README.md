@@ -10,7 +10,7 @@
 [![Open the public job form](https://img.shields.io/badge/Open-job_form-blue)](https://trustmerge-ms4-jobs-587577989771.us-central1.run.app/jobs/new)
 [![MCP server setup for Claude Desktop](https://img.shields.io/badge/MCP-Claude_Desktop-blue)](containers/mcp/README.md)
 [![Company card for MCP Apps](https://img.shields.io/badge/Company_card-MCP_Apps-blue)](#mcp-server-and-company-card)
-[![Jev synthetic demo](https://img.shields.io/badge/Jev-synthetic_demo-blue)](#jev-in-the-frontend)
+[![Jev company jobs](https://img.shields.io/badge/Jev-company_jobs-blue)](#jev-in-the-frontend)
 
 AC215 Fall 2026 project by Niloofar Karimi, Farzin Golkhosh, and Andrew Russo.
 
@@ -48,7 +48,7 @@ In the [local MS4 app](#run-the-app), open **Sources → Run the pipeline → On
 
 Local Jev calls are opt-in. The form shows why each method is unavailable. The [Jev guide](docs/jev.md) covers setup, approved data and spending limits. The [live smoke result](docs/shared_formats/jev/README.md#live-smoke-result) records the tested model and cost.
 
-Public CSV and one-company jobs use Splink matching and tuned fusion. When the public job service reports `jev_demo: true`, the form opens on **Jev demo**. That tab runs Jev matching and fusion on a fixed, fictional company and a synthetic benchmark. The worker reads the OpenRouter key from Secret Manager. [Live capabilities](https://trustmerge-ms4-jobs-587577989771.us-central1.run.app/api/capabilities) · [Public jobs setup](infra/cloud-run/public-jobs/README.md#make-the-jev-demo-available)
+When Jev is enabled on the public worker, the form opens on **One company**. Type a company or upload a CSV with up to 2,000 rows. The form selects Jev for matching and fusion against the worker's MaDI-Bench records. Jev scores the companies in your upload with all their matched records. You can choose Splink for matching or tuned rules for fusion. Larger CSVs default to both alternatives. The **Jev demo** tab still runs the fictional example. The worker reads the OpenRouter key from Secret Manager. [Live capabilities](https://trustmerge-ms4-jobs-587577989771.us-central1.run.app/api/capabilities) · [Public jobs setup](infra/cloud-run/public-jobs/README.md#make-the-jev-demo-available)
 
 ### MCP server and company card
 
@@ -189,7 +189,7 @@ The screenshots of the review flow are still accurate: the UI changed only by li
 - **The system tests use a small copy of the benchmark.** A job on the full benchmark needs about 8 GiB per matching process (see [Start a run from the app](#start-a-run-from-the-app)), so `scripts/check.sh e2e` runs on `baseline_small` (1,200 Forbes rows). Its runs show that the pipeline works, not how accurate it is.
 - **No link corrections.** A reviewer can accept, edit or mark a value unresolved. Splitting or moving matched records is not part of MS4.
 - **The 5% promise is not met on the current clusters** (see [The 5% promise](#the-5-promise)): runs made with the current model send every value to review.
-- **Jev uses an alpha endpoint.** MS4 sends only synthetic demo records to Jev. See the [data rule](docs/jev.md#the-data-rule).
+- **Jev uses an alpha endpoint.** Jev sends mapped company fields and benchmark records to OpenRouter. The public worker sets a US$0.25 per-job budget. Jev values go to human review. [Jev data and limits](docs/jev.md#the-data-rule)
 - **Public jobs.** The hosted form runs on a small copy of the benchmark. Visitors share a budget of 30 worker executions. Uploads and results expire 30 days after submission. Use the local setup for text extraction.
 - **Held-out test set.** The team agreed to run it once in MS5 after freezing the rules, model and threshold. MS4 reports validation results ([decision 29](docs/decisions.md)).
 
@@ -943,7 +943,7 @@ These are MS2's numbers, on the matcher before Andrew's three-stage version. The
 
 - **Matching recall** (done): Andrew's three-stage matcher puts 292 of the 335 true validation pairs in one cluster (0.872, was 0.806), and fusion's confidence model reads its match probabilities from `pairs.csv` ([matching README](containers/matching/README.md#performance-companies-base-validation)).
 - **Calibrated confidence** (done): a logistic regression on candidate features (agreement, source, recency, value validity, match probability), calibrated out-of-fold on validation, replaces the agreement share. Fusion writes it as the `score` column, which the API uses as the confidence ([Train the confidence model](#train-the-confidence-model)). Retrained on the three-stage matcher's clusters, it meets no 5% threshold yet ([The training pipeline](#the-training-pipeline)).
-- **Jev comparison.** MS4 implements Jev matching and fusion. A live check on synthetic records passed. The planned comparison would score MaDI-Bench validation companies with `tm-eval` and record cost and latency. It still needs permission to send those records to OpenRouter. [Decision 13](docs/decisions.md) · [Tested model and smoke result](docs/shared_formats/jev/README.md#live-smoke-result) · [Jev data rule](docs/jev.md#the-data-rule)
+- **Jev comparison.** A live provider check on synthetic records passed. Real MaDI-Bench records are approved for Jev. The validation comparison still needs measured accuracy, cost and latency. The held-out evaluation is scheduled for MS5. [Decisions 29 and 33](docs/decisions.md) · [Provider smoke result](docs/shared_formats/jev/README.md#live-smoke-result)
 - **Versioning** (partly done): `data/matching/` is versioned with DVC (`data/matching.dvc`), like `data/runs/`; `data/eval/` and the review decisions in `data/reviews/` are not yet.
 - Done before MS3, since the 10/19 run: the matching container (PR #16) and the evaluation container `tm-eval` (PR #17), whose scorer gives the same accuracy as fusion's; and the engine and the API now group equal values the same way.
 

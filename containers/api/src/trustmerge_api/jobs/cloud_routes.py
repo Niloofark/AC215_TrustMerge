@@ -22,11 +22,13 @@ from .models import (
     IDEMPOTENCY_KEY,
     Capabilities,
     ExtractAvailability,
+    FusionMethod,
     FusionMethods,
     JobPage,
     JobSpec,
     JobState,
     JobStatus,
+    MatchingMethod,
     MatchingMethods,
     MethodAvailability,
     SingleEntry,
@@ -45,6 +47,7 @@ from .validate import (
     JobRefusal,
     check_combination,
     check_ids,
+    check_jev_rows,
     check_mappings,
     check_source_name,
     parse_spec,
@@ -75,9 +78,18 @@ CLOUD_ERRORS = {
 }
 
 
-def _check_cloud_methods(matching: str, fusion: str) -> None:
-    if (matching, fusion) != ("splink", "tuned"):
-        raise JobRefusal(503, "method_unavailable", "Cloud jobs use Splink matching and tuned fusion.")
+def _check_cloud_methods(
+    settings: Settings, matching: MatchingMethod, fusion: FusionMethod, n_rows: int
+) -> None:
+    check_combination(matching, fusion)
+    if fusion == "calibrated":
+        raise JobRefusal(
+            503, "method_unavailable", "The calibrated model is unavailable on the cloud worker."
+        )
+    if "jev" in (matching, fusion):
+        if not settings.cloud_jev_enabled:
+            raise JobRefusal(503, "method_unavailable", "Jev is off on the cloud worker.")
+        check_jev_rows(n_rows, settings.jev_max_rows)
 
 
 def _cloud_refuse(code: str) -> JSONResponse:
@@ -122,9 +134,13 @@ class CloudJobService:
             reason = "The demo has used its execution budget."
         available = reason is None
         base = MethodAvailability(available=available, reason=reason)
-        base_off = MethodAvailability(
-            available=False,
-            reason="Uploaded records use Splink matching and tuned fusion.",
+        jev = (
+            base
+            if self.settings.cloud_jev_enabled
+            else MethodAvailability(available=False, reason="Jev is off on the cloud worker.")
+        )
+        calibrated = MethodAvailability(
+            available=False, reason="The calibrated model is unavailable on the cloud worker."
         )
         return Capabilities(
             jobs_enabled=run_in_cloud(self.settings),
@@ -132,14 +148,14 @@ class CloudJobService:
             workers=0,  # Cloud Run starts a worker on demand.
             jobs_available=available,
             browser_jobs=True,
-            jev_demo=True if self.settings.cloud_jev_demo else None,
+            jev_demo=True if self.settings.cloud_jev_enabled else None,
             max_upload_bytes=MAX_UPLOAD_BYTES,
             max_rows=self.settings.max_rows,
             max_columns=self.settings.max_columns,
             chunk_rows=None,
             jev_max_rows=self.settings.jev_max_rows,
-            matching=MatchingMethods(splink=base, jev=base_off),
-            fusion=FusionMethods(tuned=base, calibrated=base_off, jev=base_off),
+            matching=MatchingMethods(splink=base, jev=jev),
+            fusion=FusionMethods(tuned=base, calibrated=calibrated, jev=jev),
             extract=ExtractAvailability(
                 available=False,
                 reason="Text extraction is off for cloud jobs.",
@@ -157,7 +173,10 @@ class CloudJobService:
         job_id: str,
         spec: dict[str, Any],
         csv_bytes: bytes,
+        built_in_demo: bool = False,
     ) -> JSONResponse:
+        if not built_in_demo and "jev" in (spec["matching_method"], spec["fusion_method"]):
+            spec = {**spec, "benchmark": "configured"}
         status, created = self.store.create_job(
             subject=subject, key=key, job_id=job_id, spec=spec, csv_bytes=csv_bytes
         )
@@ -196,8 +215,7 @@ def build_cloud_jobs_router(settings: Settings, handles: CloudHandles) -> APIRou
             id_column = next(m.source_column for m in job_spec.mappings if m.target_column == "id")
             check_ids(frame, id_column, job_spec.source_name)
             check_source_name(job_spec.source_name, settings.baseline_sources)
-            check_combination(job_spec.matching_method, job_spec.fusion_method)
-            _check_cloud_methods(job_spec.matching_method, job_spec.fusion_method)
+            _check_cloud_methods(settings, job_spec.matching_method, job_spec.fusion_method, len(frame))
             return jobs.accept(
                 request=request,
                 subject=subject,
@@ -232,8 +250,7 @@ def build_cloud_jobs_router(settings: Settings, handles: CloudHandles) -> APIRou
             job_id = submission_digest(subject, key)[:16]
             entry = single_input(body, job_id)
             check_source_name(body.source_name, settings.baseline_sources)
-            check_combination(body.matching_method, body.fusion_method)
-            _check_cloud_methods(body.matching_method, body.fusion_method)
+            _check_cloud_methods(settings, body.matching_method, body.fusion_method, 1)
             job_spec = JobSpec(
                 source_name=body.source_name,
                 mappings=entry.mappings,
@@ -265,7 +282,7 @@ def build_cloud_jobs_router(settings: Settings, handles: CloudHandles) -> APIRou
             check_browser_origin(request, settings)
             subject = require_browser_subject(request)
             key = jobs.gate_key(idempotency_key)
-            if not settings.cloud_jev_demo:
+            if not settings.cloud_jev_enabled:
                 raise JobRefusal(503, "method_unavailable", "The Jev demo is off.")
             job_id = submission_digest(subject, key)[:16]
             # Keep this company aligned with the Jev demo upload fixture and the worker.
@@ -291,6 +308,7 @@ def build_cloud_jobs_router(settings: Settings, handles: CloudHandles) -> APIRou
                     spec, input_kind="single", filename=None, n_rows=1, n_columns=entry.n_columns
                 ),
                 csv_bytes=entry.csv_bytes,
+                built_in_demo=True,
             )
 
         return _answer_cloud(work)

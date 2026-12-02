@@ -49,6 +49,7 @@ uv run fusion-run --method tuned --split validation --clusters gold \
 | `--final` | Required with `--split test` | |
 | `--tolerance` | Error tolerance for decisions: `0.01`, `0.02` or `0.05` | `0.01`; the model's (`0.05`) for `calibrated` |
 | `--jev-max-usd` | `jev`: spend cap in USD | `1.0` |
+| `--jev-upload-only` | With `--split none --added-source NAME`, ask Jev about all records in each company that includes the upload. Other companies keep their tuned values. | Off for standalone runs. On for public Jev uploads. |
 | `--jev-cache` | `jev`: answer cache file | `$TM_JEV_CACHE_DIR/fusion-cache.jsonl` (`/data/jev`) |
 | `--jev-workers` | `jev`: requests in flight | `4` |
 | `--limit` | `jev`: send at most this many new requests (a trial run) | |
@@ -94,7 +95,7 @@ account, so rotating the key needs no rebuild, and the key is never a job argume
 
 Jev is a decision model (`typesafe/jev-1.13` on OpenRouter). It answers one question per attribute of each cluster
 and gives a probability for each answer. What it is asked, the data rule, the limits and how to turn on live calls
-are in [docs/jev.md](../../docs/jev.md). **Live calls are off until Farzin approves them;** the tests use a fake Jev.
+are in the Jev guide. Live calls are approved for real company and MaDI-Bench records. The tests use a local service. [Jev guide](../../docs/jev.md)
 
 ```bash
 # inside ./docker-shell.sh the key comes from the repo's .env; otherwise export it
