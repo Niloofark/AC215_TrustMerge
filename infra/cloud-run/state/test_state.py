@@ -17,6 +17,7 @@ class StateStackTests(unittest.TestCase):
         properties = bucket["properties"]
         self.assertEqual(properties["project"], "trustmerge")
         self.assertEqual(properties["location"], "us-central1")
+        self.assertEqual(self.resources["keyRing"]["properties"]["location"], properties["location"])
         self.assertEqual(properties["publicAccessPrevention"], "enforced")
         self.assertIs(properties["uniformBucketLevelAccess"], True)
         self.assertIs(properties["forceDestroy"], False)

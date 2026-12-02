@@ -2,6 +2,8 @@
 
 This stack creates the private, versioned state bucket in `us-central1` and its encryption key in the TrustMerge project. Cloud Storage uses the key to encrypt objects. Pulumi uses the same key to encrypt secret values in checkpoints. The demo upload expiry applies to a separate data store. Keep this state and the key versions needed to decrypt it after the demo ends.
 
+Keep all checkpoint versions for recovery. Rotate the KMS key manually so the operator can check recovery against older versions after each rotation.
+
 Stack operators need access to the bucket and permission to encrypt and decrypt with the key. The four demo users need only application access. The stack grants the project's Cloud Storage service agent access to the key. It makes no user grants. The project already uses Cloud Storage and its service agent exists.
 
 ## Preview
@@ -38,6 +40,7 @@ For an existing local bootstrap, select its stack. Inspect the preview for a reg
 3. Freeze writes to the local backend. Start the destination stack from a separate working copy of this project, using the same shell and operator identity. If the destination stack already exists, inspect it before importing. Importing replaces its checkpoint.
 
    ```bash
+   cd /path/to/second-checkout/infra/cloud-run/state
    export PULUMI_BACKEND_URL="$backend"
    pulumi stack init production --secrets-provider "$kms"
    pulumi stack import --stack production --file "$recovery/production.json"
@@ -46,6 +49,6 @@ For an existing local bootstrap, select its stack. Inspect the preview for a reg
    pulumi stack output --stack production backend
    ```
 
-4. Confirm the output is `gs://trustmerge-pulumi-state-587577989771`. Check that the destination stack uses the expected KMS provider and that its current snapshot includes the same resource IDs as the export. Keep the local copy only for recovery. Use the GCS backend and KMS provider for subsequent on-demand stacks. Never apply both copies of the bootstrap.
+4. Confirm the output is `gs://trustmerge-pulumi-state-587577989771`. Check that the destination stack uses the expected KMS provider and that its current snapshot includes the same resource IDs as the export. After verification, the bucket holds the authoritative checkpoint. Keep the local copy only for recovery. Use the GCS backend and KMS provider for subsequent on-demand stacks. Never apply both copies of the bootstrap.
 
 If an import or preview fails, keep both checkpoints. Inspect the project, stack name, login backend and KMS permissions before retrying. Do not destroy either copy to recover state.
