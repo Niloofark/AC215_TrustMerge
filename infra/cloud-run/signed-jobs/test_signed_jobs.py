@@ -215,6 +215,9 @@ class SignedJobsTests(unittest.TestCase):
                 self.assertEqual(grant["role"], "roles/storage." + role)
                 checks = [f'resource.name.startsWith("{BUCKET_PREFIX}")']
                 if attempts_only:
+                    checks.append(
+                        'resource.name.extract("/objects/jobs/{job}/") == resource.name.extract("/objects/jobs/{job}/attempts/")'
+                    )
                     checks.append('resource.name.extract("/attempts/{attempt}/") != ""')
                 if suffixes:
                     checks.append(

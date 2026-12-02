@@ -39,7 +39,13 @@ a CSV or enter one company. Matching uses Splink and fusion uses tuned rules.
 
 Cloud Run requires `run.jobs.runWithOverrides` to pass the job ID. Google grants it
 for the whole worker job. A caller with this permission can also override the task count,
-arguments or timeout. The API builds its own override with one task and one job ID.
+arguments, environment variables or timeout. The API builds its own override with one task and one job ID.
 The identity has no dispatch grant on another job. A stolen service credential could
 bypass the application budget. The project owner can monitor that risk with a Cloud
 Billing budget alert. An alert reports spending and does not enforce a cap.
+
+Build the worker image from the reviewed commit that contains the merged worker
+and infrastructure changes. The same commit must provide the worker sources
+and its build script. At teardown, remove the service-specific IAP client in
+the Cloud console if this demo was its only user. Keep any client shared by
+another service. Keep the project-wide branding and encrypted Pulumi state.
