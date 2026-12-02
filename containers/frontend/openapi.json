@@ -1540,7 +1540,12 @@
                             "extract_disabled",
                             "extract_unavailable",
                             "extract_rate_limited",
-                            "extract_failed"
+                            "extract_failed",
+                            "demo_closed",
+                            "quota_exceeded",
+                            "storage_unavailable",
+                            "missing_subject",
+                            "origin_forbidden"
                         ],
                         "title": "Code"
                     },
@@ -1702,6 +1707,29 @@
                     "jobs_available": {
                         "type": "boolean",
                         "title": "Jobs Available"
+                    },
+                    "browser_jobs": {
+                        "anyOf": [
+                            {
+                                "type": "boolean",
+                                "const": true
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Browser Jobs"
+                    },
+                    "job_form_url": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Job Form Url"
                     },
                     "max_upload_bytes": {
                         "type": "integer",
@@ -2960,6 +2988,11 @@
                             }
                         ],
                         "title": "Retry Of"
+                    },
+                    "retry_available": {
+                        "type": "boolean",
+                        "title": "Retry Available",
+                        "default": true
                     },
                     "error": {
                         "anyOf": [

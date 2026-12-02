@@ -7,10 +7,11 @@ import jsonschema
 import pytest
 
 SHARED = Path(__file__).resolve().parents[3] / "docs" / "shared_formats"
-FORMATS = ["job_spec", "job_record", "job_chunk"]
+FORMATS = ["job_spec", "job_record", "job_chunk", "cloud_job", "cloud_manifest"]
 
 
 def load_format(name: str) -> tuple[dict, dict]:
+    # The timestamp pattern also runs when jsonschema lacks its optional RFC3339 checker.
     schema = json.loads((SHARED / f"{name}.schema.json").read_text())
     example = json.loads((SHARED / "examples" / f"{name}.json").read_text())
     return schema, example
@@ -26,6 +27,11 @@ def test_the_example_matches_its_schema(name):
 @pytest.mark.parametrize(
     ("name", "change"),
     [
+        ("cloud_job", {"state": "failed"}),
+        ("cloud_job", {"errorCode": "unknown"}),
+        ("cloud_job", {"errorCode": "worker_lost"}),
+        ("cloud_job", {"createdAt": "yesterday"}),
+        ("cloud_manifest", {"files": {}}),
         ("job_spec", {"job_id": "NOT-A-JOB-ID"}),
         ("job_spec", {"mappings": []}),
         ("job_spec", {"surprise": 1}),
@@ -40,7 +46,7 @@ def test_the_example_matches_its_schema(name):
 def test_the_schemas_refuse_bad_values(name, change):
     schema, example = load_format(name)
     with pytest.raises(jsonschema.ValidationError):
-        jsonschema.validate({**example, **change}, schema)
+        jsonschema.validate({**example, **change}, schema, format_checker=jsonschema.FormatChecker())
 
 
 def test_a_record_needs_its_required_fields():

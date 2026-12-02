@@ -227,3 +227,53 @@ the first `up` of a clean clone is slower than before the worker existed. Docker
 | `tests/fixtures/` | `baseline_small/`, the small copy of the benchmark, and a sample upload ([README](tests/fixtures/baseline_small/README.md)) |
 | `tests/fake_stages/` | One script that stands in for ingestion, matching, the Jev matcher and fusion in the tests |
 | `Dockerfile` | Stages `base`, `stages` (the three environments), `dev` and `runtime` |
+
+### Process one staged job
+
+Run `tm-worker run-once /work/jobs/0123456789abcdef` in the worker runtime.
+The folder must hold the accepted `spec.json` and `input/upload.csv`. Use a
+private local folder on one filesystem. The worker uses the usual benchmark
+and frozen tuned rules. It runs Splink and tuned fusion without a queue.
+Only exit 0 prints the completed folder under `results/`. A failed attempt
+leaves no published result. Exit 0 means a new result. Exit 3 means a previously
+completed result passed the run checks. Exit 1 means the job failed. Stage logs
+are private and live under `logs/<attempt>/`. Use fresh scratch space per cloud
+execution and discard the whole folder at the end, including after a hard stop.
+
+Exit 3 confirms a local result only. The caller must verify remote publication
+before marking the job complete.
+
+The caller must claim a Firestore lease and check job expiry before computing,
+then recheck the lease and expiry before publishing a result to Cloud Storage.
+This draft trains matching models inside the attempt. It runs chunks in sequence.
+The cloud caller must bound the total execution time.
+
+### Run an accepted job from Cloud Storage
+
+`tm-worker run-cloud` takes a queued job from the named Firestore database.
+Set `TM_CLOUD_PROJECT`, `TM_CLOUD_DATABASE`, `TM_CLOUD_BUCKET`, and an absolute
+`TM_DEMO_ENDS_AT` time with a UTC offset. The dispatcher supplies `TM_CLOUD_JOB_ID`.
+Set the Cloud Run task timeout to 600 seconds with zero automatic retries.
+
+The worker claims a ten-minute lease, reads the staged input and runs Splink and
+tuned fusion. It creates private result files and records their exact generations
+and checksums in a manifest. Only the current lease holder can mark a job complete.
+The worker copies the root job’s creation time to each object's retention metadata.
+
+The worker starts its clock before it creates the Google clients. It allows 30 seconds
+for process startup and shutdown, then reserves 120 seconds for publication and the
+terminal status write. Every pipeline stage shares the remaining budget. Each upload
+sets a per-request timeout from the time left on that clock. A hard kill can leave
+an expired lease. When the owner opens the job again, the API marks it failed.
+See the [Firestore and manifest contract](../../docs/shared_formats/cloud_jobs.md).
+
+To run the opt-in SDK test, start a Firestore emulator and a local Storage emulator
+that supports object generations and custom times. For example, start Firestore with
+`gcloud emulators firestore start --host-port=127.0.0.1:8085` and fake-gcs-server
+with `docker run --rm -p 127.0.0.1:4443:4443 fsouza/fake-gcs-server -scheme http -external-url http://127.0.0.1:4443`.
+Then run this from `containers/worker`:
+
+```sh
+FIRESTORE_EMULATOR_HOST=127.0.0.1:8085 STORAGE_EMULATOR_HOST=http://127.0.0.1:4443 \
+  uv run pytest tests/integration/test_cloud_emulators.py
+```

@@ -125,6 +125,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     smoke.add_argument(
         "--work-dir", type=Path, default=None, help="where to work (default: a temporary folder)"
     )
+    once = sub.add_parser("run-once", help="process one staged Splink and tuned fusion job without Redis")
+    once.add_argument("job_dir", type=Path, help="staged folder named for the job ID")
+    sub.add_parser("run-cloud", help="process one accepted job from private cloud storage")
     local = sub.add_parser(
         "submit-local", help="start a job without the API: tm-worker submit-local <csv> <mapping csv>"
     )
@@ -142,8 +145,26 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
     settings = load_settings(env)
     if args.command == "smoke":
         return run_smoke(settings, args.fixtures, args.work_dir)
+    if args.command == "run-once":
+        from .inputs import InputError
+        from .once import run_once
+        from .stages import StepFailed
+
+        try:
+            print(run_once(settings, args.job_dir))
+        except StepFailed as exc:
+            log.error("run-once: %s", exc)
+            return 3 if exc.code == "publish_conflict" else 1
+        except (InputError, OSError, ValueError) as exc:
+            log.error("run-once failed: %s", exc)
+            return 1
+        return 0
     if args.command == "submit-local":
         return submit_local_command(settings, args)
+    if args.command == "run-cloud":
+        from .cloud import run_cloud
+
+        return run_cloud(settings, env)
     return run_worker(settings, env)
 
 

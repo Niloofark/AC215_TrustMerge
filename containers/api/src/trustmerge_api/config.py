@@ -16,6 +16,7 @@ TM_API_KEY            when set (and not empty), every request except GET /api/he
                       (/docs, /redoc, /openapi.json) and CORS preflights needs the header X-API-Key
                       with exactly this value, or the API answers 401 (default: unset, no check). The
                       Cloud Run deployment reads it from Secret Manager. Never logged or printed.
+TM_JOB_FORM_URL       HTTPS job form linked from the public review service
 TM_JOBS_ENABLED       "true" turns on the job routes (/api/jobs); off, they answer 503 (default false)
 TM_REDIS_URL          the job queue's Redis (default redis://localhost:6379/0)
 TM_JOBS_DIR           folder with one sub-folder per job (default /data/jobs)
@@ -34,12 +35,24 @@ TM_EXTRACT_LOCATION   Vertex location (default global)
 TM_EXTRACT_PER_MINUTE calls allowed per API process per minute (default 10)
 TM_EXTRACT_TIMEOUT_S  one Vertex call timeout in seconds (default 30)
 TM_EXTRACT_THINKING   LOW, MEDIUM, HIGH, or empty to omit thinking config (default LOW)
+TM_CLOUD_PROJECT      Google Cloud project id; set to turn on the on-demand cloud backend
+                      (Firestore + Cloud Storage + Cloud Run Jobs) instead of Redis/RQ
+TM_CLOUD_DATABASE     Firestore database id for the demo (default trustmerge-ms4-demo)
+TM_CLOUD_BUCKET       Cloud Storage bucket for jobs/{job_id}/ input and attempts
+TM_CLOUD_JOB_NAME     full regional Cloud Run Job resource name the API dispatches to
+TM_CLOUD_JOB_REGION   Cloud Run region for dispatch (default us-central1)
+TM_CLOUD_MAX_EXECUTIONS   cap on jobs accepted and on launches confirmed or unconfirmed (default and max 30)
+TM_DEMO_ENDS_AT       RFC3339 UTC wall time after which no new job is accepted
+TM_CLOUD_TRUSTED_ORIGINS  comma-separated browser origins allowed to write cross-site
+                      (only checked in cloud mode)
 """
 
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Literal
 
@@ -91,6 +104,15 @@ class Settings:
     extract_per_minute: int = 10
     extract_timeout_s: int = 30
     extract_thinking: Literal["LOW", "MEDIUM", "HIGH"] | None = "LOW"
+    job_form_url: str | None = None
+    cloud_project: str = ""
+    cloud_database: str = "trustmerge-ms4-demo"
+    cloud_bucket: str = ""
+    cloud_job_name: str = ""
+    cloud_job_region: str = "us-central1"
+    cloud_max_executions: int = 30
+    demo_ends_at: str = ""
+    cloud_trusted_origins: tuple[str, ...] = ()
 
 
 def load_settings() -> Settings:
@@ -108,6 +130,50 @@ def load_settings() -> Settings:
     extract_auth = os.environ.get("TM_EXTRACT_AUTH", "file").strip().lower()
     if extract_auth not in {"file", "adc"}:
         raise ValueError("TM_EXTRACT_AUTH must be file or adc")
+
+    job_form_url = os.environ.get("TM_JOB_FORM_URL", "").strip()
+    if job_form_url and not re.fullmatch(r"https://[A-Za-z0-9.-]+(?::[0-9]+)?/jobs/new", job_form_url):
+        raise ValueError("TM_JOB_FORM_URL must be the HTTPS /jobs/new link for the public job form")
+    cloud_project = os.environ.get("TM_CLOUD_PROJECT", "").strip()
+    cloud_database = os.environ.get("TM_CLOUD_DATABASE", "trustmerge-ms4-demo").strip()
+    cloud_bucket = os.environ.get("TM_CLOUD_BUCKET", "").strip()
+    cloud_job_name = os.environ.get("TM_CLOUD_JOB_NAME", "").strip()
+    cloud_job_region = os.environ.get("TM_CLOUD_JOB_REGION", "us-central1").strip()
+    cloud_max_executions = _positive_int("TM_CLOUD_MAX_EXECUTIONS", 30)
+    demo_ends_at = os.environ.get("TM_DEMO_ENDS_AT", "").strip()
+    cloud_origins = tuple(
+        o.strip() for o in os.environ.get("TM_CLOUD_TRUSTED_ORIGINS", "").split(",") if o.strip()
+    )
+    if cloud_project:
+        if (
+            not cloud_bucket
+            or not cloud_database
+            or not cloud_job_name
+            or not _flag("TM_JOBS_ENABLED", "false")
+        ):
+            raise ValueError(
+                "The cloud backend needs TM_CLOUD_PROJECT, TM_CLOUD_BUCKET, TM_CLOUD_DATABASE, "
+                "TM_CLOUD_JOB_NAME and TM_JOBS_ENABLED=true"
+            )
+        if not demo_ends_at:
+            raise ValueError("TM_DEMO_ENDS_AT is required in cloud mode")
+        if datetime.fromisoformat(demo_ends_at).tzinfo is None:
+            raise ValueError("TM_DEMO_ENDS_AT needs a timezone")
+        if not cloud_origins or cloud_max_executions > 30:
+            raise ValueError(
+                "Cloud jobs need an explicit browser origin and a limit of at most 30 executions"
+            )
+        if not re.fullmatch(
+            rf"projects/{re.escape(cloud_project)}/locations/{re.escape(cloud_job_region)}/jobs/[a-z][a-z0-9-]*",
+            cloud_job_name,
+        ):
+            raise ValueError("TM_CLOUD_JOB_NAME must match TM_CLOUD_PROJECT and TM_CLOUD_JOB_REGION")
+        if _flag("TM_EXTRACT_ENABLED", "false"):
+            raise ValueError("The cloud submission service does not enable text extraction")
+        for origin in cloud_origins:
+            if not re.fullmatch(r"https://[A-Za-z0-9.-]+(?::[0-9]+)?", origin):
+                raise ValueError("TM_CLOUD_TRUSTED_ORIGINS must be https:// origins without paths")
+
     return Settings(
         runs_dir=Path(os.environ.get("TM_RUNS_DIR", "/data/runs")),
         reviews_dir=Path(os.environ.get("TM_REVIEWS_DIR", "/data/reviews")),
@@ -140,4 +206,13 @@ def load_settings() -> Settings:
         extract_per_minute=_positive_int("TM_EXTRACT_PER_MINUTE", 10),
         extract_timeout_s=_positive_int("TM_EXTRACT_TIMEOUT_S", 30),
         extract_thinking=extract_thinking or None,
+        job_form_url=job_form_url or None,
+        cloud_project=cloud_project,
+        cloud_database=cloud_database,
+        cloud_bucket=cloud_bucket,
+        cloud_job_name=cloud_job_name,
+        cloud_job_region=cloud_job_region,
+        cloud_max_executions=cloud_max_executions,
+        demo_ends_at=demo_ends_at,
+        cloud_trusted_origins=cloud_origins,
     )

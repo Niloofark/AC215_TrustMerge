@@ -60,11 +60,17 @@ export function NewJobPage() {
         {capabilities.error && !caps && <LoadError what="what the server can do" message={capabilities.error} />}
         {caps && !caps.jobs_available && (
           <p className="notice" role="status">
-            Running the pipeline from the app is off. {unavailableReason(caps)} <Link to="/">Back to Sources</Link>
+            {caps.job_form_url
+              ? <a className="button primary" href={caps.job_form_url}>Open job form</a>
+              : <>Running the pipeline from the app is off. {unavailableReason(caps)} <Link to="/">Back to Sources</Link></>}
           </p>
         )}
         {caps?.jobs_available && (
           <>
+            {caps.browser_jobs && (
+              <p className="hint">Upload data you have permission to use. Use this browser to reopen your job and export its results.
+                Uploads and results expire after 30 days.</p>
+            )}
             {textRequestedUnavailable && <p className="notice notice-warn" role="status">{caps.extract.reason ?? "Reading pasted text is not available on this server."}</p>}
             <div className="tabs" role="tablist" aria-label="What to run">
               {(["file", "company", ...(textAvailable ? ["text"] as const : [])] as const).map((value) => (

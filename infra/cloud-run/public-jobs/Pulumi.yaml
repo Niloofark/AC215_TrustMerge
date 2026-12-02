@@ -1,0 +1,220 @@
+name: trustmerge-ms4-public-jobs
+runtime: yaml
+description: Public browser service and private worker for short-lived MS4 demo jobs.
+config:
+  frontendDigest:
+    type: string
+  apiDigest:
+    type: string
+  workerDigest:
+    type: string
+  publicAccess:
+    type: boolean
+    default: false
+  demoEndsAt:
+    type: string
+  resultAccessEndsAt:
+    type: string
+resources:
+  course:
+    type: pulumi:providers:gcp
+    defaultProvider: true
+    options:
+      version: 10.5.0
+    properties:
+      project: trustmerge
+      region: us-central1
+  runApi:
+    type: gcp:projects:Service
+    properties:
+      project: trustmerge
+      service: run.googleapis.com
+      disableOnDestroy: false
+  webServiceAccount:
+    type: gcp:serviceaccount:Account
+    properties:
+      project: trustmerge
+      accountId: trustmerge-ms4-jobs
+  workerServiceAccount:
+    type: gcp:serviceaccount:Account
+    properties:
+      project: trustmerge
+      accountId: trustmerge-ms4-worker
+  webService:
+    type: gcp:cloudrunv2:Service
+    properties:
+      name: trustmerge-ms4-jobs
+      project: trustmerge
+      location: us-central1
+      deletionProtection: true
+      invokerIamDisabled: ${publicAccess}
+      ingress: INGRESS_TRAFFIC_ALL
+      template:
+        serviceAccount: ${webServiceAccount.email}
+        executionEnvironment: EXECUTION_ENVIRONMENT_GEN2
+        maxInstanceRequestConcurrency: 4
+        scaling:
+          minInstanceCount: 0
+          maxInstanceCount: 2
+        containers:
+          - name: frontend
+            image: us-central1-docker.pkg.dev/trustmerge/trustmerge/frontend@sha256:${frontendDigest}
+            ports:
+              containerPort: 80
+            dependsOns: [api]
+            envs:
+              - name: API_UPSTREAM
+                value: http://127.0.0.1:9000
+          - name: api
+            image: us-central1-docker.pkg.dev/trustmerge/trustmerge/api@sha256:${apiDigest}
+            startupProbe:
+              httpGet:
+                port: 9000
+                path: /api/health
+              periodSeconds: 5
+              failureThreshold: 24
+            resources:
+              limits: {cpu: "1", memory: 2Gi}
+            envs:
+              - name: TM_CLOUD_TRUSTED_ORIGINS
+                value: https://trustmerge-ms4-jobs-587577989771.us-central1.run.app
+              - name: TM_JOBS_ENABLED
+                value: "true"
+              - name: TM_EXTRACT_ENABLED
+                value: "false"
+              - name: TM_REVIEW_LOG_MAX_BYTES
+                value: "262144"
+              - name: TM_CLOUD_PROJECT
+                value: trustmerge
+              - name: TM_CLOUD_DATABASE
+                value: trustmerge-ms4-demo
+              - name: TM_CLOUD_BUCKET
+                value: trustmerge-ms4-demo-587577989771
+              - name: TM_CLOUD_JOB_NAME
+                value: projects/trustmerge/locations/us-central1/jobs/trustmerge-ms4-worker
+              - name: TM_CLOUD_MAX_EXECUTIONS
+                value: "30"
+              - name: TM_DEMO_ENDS_AT
+                value: ${demoEndsAt}
+    options:
+      dependsOn:
+        - ${runApi}
+  workerJob:
+    type: gcp:cloudrunv2:Job
+    properties:
+      name: trustmerge-ms4-worker
+      project: trustmerge
+      location: us-central1
+      deletionProtection: true
+      template:
+        taskCount: 1
+        parallelism: 1
+        template:
+          serviceAccount: ${workerServiceAccount.email}
+          maxRetries: 0
+          timeout: 600s
+          containers:
+            - name: worker
+              image: us-central1-docker.pkg.dev/trustmerge/trustmerge/ms4-worker@sha256:${workerDigest}
+              commands:
+                - tm-worker
+              args:
+                - run-cloud
+              resources:
+                limits:
+                  cpu: "4"
+                  memory: 16Gi
+              envs:
+                - name: TM_CLOUD_PROJECT
+                  value: trustmerge
+                - name: TM_CLOUD_DATABASE
+                  value: trustmerge-ms4-demo
+                - name: TM_CLOUD_BUCKET
+                  value: trustmerge-ms4-demo-587577989771
+                - name: TM_DEMO_ENDS_AT
+                  value: ${demoEndsAt}
+                - name: TM_BENCH
+                  value: /data/raw/madi
+                - name: TM_BASELINE_DATA_DIR
+                  value: /fixtures/baseline_small/data
+                - name: TM_BASELINE_MAPPING
+                  value: /fixtures/baseline_small/schema_mapping.csv
+    options:
+      dependsOn:
+        - ${runApi}
+  apiJobExecutor:
+    type: gcp:cloudrunv2:JobIamMember
+    properties:
+      project: trustmerge
+      location: us-central1
+      name: ${workerJob.name}
+      role: roles/run.jobsExecutorWithOverrides
+      member: serviceAccount:${webServiceAccount.email}
+    options:
+      dependsOn:
+        - ${workerJob}
+  webFirestoreUser:
+    type: gcp:projects:IAMMember
+    properties:
+      project: trustmerge
+      role: roles/datastore.user
+      member: serviceAccount:${webServiceAccount.email}
+      condition:
+        title: trustmerge-ms4-demo-database
+        description: Firestore access only on the named demo database.
+        expression: resource.name == "projects/trustmerge/databases/trustmerge-ms4-demo" && request.time < timestamp("${resultAccessEndsAt}")
+  workerFirestoreUser:
+    type: gcp:projects:IAMMember
+    properties:
+      project: trustmerge
+      role: roles/datastore.user
+      member: serviceAccount:${workerServiceAccount.email}
+      condition:
+        title: trustmerge-ms4-demo-database
+        description: Firestore access only on the named demo database.
+        expression: resource.name == "projects/trustmerge/databases/trustmerge-ms4-demo" && request.time < timestamp("${demoEndsAt}")
+  webBucketReader:
+    type: gcp:storage:BucketIAMMember
+    properties:
+      bucket: trustmerge-ms4-demo-587577989771
+      role: roles/storage.objectViewer
+      member: serviceAccount:${webServiceAccount.email}
+      condition:
+        title: jobs-prefix-until-deadline
+        description: Read job objects under jobs/ through the retention window.
+        expression: resource.name.startsWith("projects/_/buckets/trustmerge-ms4-demo-587577989771/objects/jobs/") && request.time < timestamp("${resultAccessEndsAt}")
+  webBucketCreator:
+    type: gcp:storage:BucketIAMMember
+    properties:
+      bucket: trustmerge-ms4-demo-587577989771
+      role: roles/storage.objectCreator
+      member: serviceAccount:${webServiceAccount.email}
+      condition:
+        title: jobs-prefix-until-deadline
+        description: Create job objects under jobs/ until the demo deadline.
+        expression: resource.name.startsWith("projects/_/buckets/trustmerge-ms4-demo-587577989771/objects/jobs/") && (resource.name.endsWith("/input/spec.json") || resource.name.endsWith("/input/upload.csv")) && request.time < timestamp("${demoEndsAt}")
+  workerBucketReader:
+    type: gcp:storage:BucketIAMMember
+    properties:
+      bucket: trustmerge-ms4-demo-587577989771
+      role: roles/storage.objectViewer
+      member: serviceAccount:${workerServiceAccount.email}
+      condition:
+        title: jobs-prefix-until-deadline
+        description: Read job objects under jobs/ until the demo deadline.
+        expression: resource.name.startsWith("projects/_/buckets/trustmerge-ms4-demo-587577989771/objects/jobs/") && (resource.name.endsWith("/input/spec.json") || resource.name.endsWith("/input/upload.csv")) && request.time < timestamp("${demoEndsAt}")
+  workerBucketCreator:
+    type: gcp:storage:BucketIAMMember
+    properties:
+      bucket: trustmerge-ms4-demo-587577989771
+      role: roles/storage.objectCreator
+      member: serviceAccount:${workerServiceAccount.email}
+      condition:
+        title: jobs-prefix-until-deadline
+        description: Create job objects under jobs/ until the demo deadline.
+        expression: resource.name.startsWith("projects/_/buckets/trustmerge-ms4-demo-587577989771/objects/jobs/") && resource.name.extract("/objects/jobs/{job}/") != "" && resource.name.extract("/objects/jobs/{job}/") == resource.name.extract("/objects/jobs/{job}/attempts/") && resource.name.extract("/attempts/{attempt}/") != "" && (resource.name.endsWith("/fused.csv") || resource.name.endsWith("/candidates.csv") || resource.name.endsWith("/run.json") || resource.name.endsWith("/membership.csv") || resource.name.endsWith("/metrics.json") || resource.name.endsWith("/tuned_rules.json") || resource.name.endsWith("/manifest.json")) && request.time < timestamp("${demoEndsAt}")
+outputs:
+  serviceUrl: https://${webService.name}-587577989771.us-central1.run.app
+  workerJobName: ${workerJob.name}
+  webServiceAccountEmail: ${webServiceAccount.email}
+  workerServiceAccountEmail: ${workerServiceAccount.email}

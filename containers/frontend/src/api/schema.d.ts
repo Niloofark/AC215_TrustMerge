@@ -391,7 +391,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "idempotency_key_required" | "job_not_found" | "idempotency_conflict" | "source_name_taken" | "job_not_failed" | "file_too_large" | "too_many_rows" | "too_many_columns" | "request_invalid" | "spec_invalid" | "csv_unreadable" | "csv_empty" | "mapping_unknown_column" | "mapping_duplicate_column" | "mapping_duplicate_target" | "mapping_missing_id" | "mapping_no_attribute" | "id_empty" | "id_duplicate" | "method_combination_unsupported" | "jobs_disabled" | "queue_unavailable" | "method_unavailable" | "text_too_long" | "extract_disabled" | "extract_unavailable" | "extract_rate_limited" | "extract_failed";
+            code: "idempotency_key_required" | "job_not_found" | "idempotency_conflict" | "source_name_taken" | "job_not_failed" | "file_too_large" | "too_many_rows" | "too_many_columns" | "request_invalid" | "spec_invalid" | "csv_unreadable" | "csv_empty" | "mapping_unknown_column" | "mapping_duplicate_column" | "mapping_duplicate_target" | "mapping_missing_id" | "mapping_no_attribute" | "id_empty" | "id_duplicate" | "method_combination_unsupported" | "jobs_disabled" | "queue_unavailable" | "method_unavailable" | "text_too_long" | "extract_disabled" | "extract_unavailable" | "extract_rate_limited" | "extract_failed" | "demo_closed" | "quota_exceeded" | "storage_unavailable" | "missing_subject" | "origin_forbidden";
             /** Message */
             message: string;
             /** Errors */
@@ -459,6 +459,10 @@ export interface components {
             workers: number;
             /** Jobs Available */
             jobs_available: boolean;
+            /** Browser Jobs */
+            browser_jobs?: true | null;
+            /** Job Form Url */
+            job_form_url?: string | null;
             /** Max Upload Bytes */
             max_upload_bytes: number;
             /** Max Rows */
@@ -899,6 +903,11 @@ export interface components {
             run_id: string | null;
             /** Retry Of */
             retry_of: string | null;
+            /**
+             * Retry Available
+             * @default true
+             */
+            retry_available: boolean;
             error: components["schemas"]["JobError"] | null;
         };
         /** MatchingMethods */

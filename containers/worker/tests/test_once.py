@@ -1,0 +1,111 @@
+import json
+import shutil
+
+import pytest
+from redis import Redis
+
+from tm_worker import publish
+from tm_worker.main import main
+
+
+@pytest.mark.parametrize(("rows", "chunks"), [(1, 1), (201, 2)])
+def test_run_once_uses_only_staged_files(world, rows, chunks, monkeypatch):
+    job_id = world.make_job(rows=rows, enqueue=False)
+    job = world.jobs / job_id
+
+    def no_redis(*args, **kwargs):
+        pytest.fail("run-once opened a Redis connection")
+
+    monkeypatch.setattr(Redis, "from_url", no_redis)
+    assert main(["run-once", str(job)], world.env) == 0
+    (result,) = (job / "results").iterdir()
+    assert json.loads((result / "run.json").read_text())["added_source"] == "acme_list"
+    assert (result / "candidates.csv").is_file()
+    assert len(world.calls("match")) == chunks
+    assert len(world.calls("merge")) == int(chunks > 1)
+    for call in world.calls("match"):
+        store = call["args"][call["args"].index("--model-store") + 1]
+        assert str(job / ".attempt-") in store
+        assert str(world.models) != store
+    before = (result / "fused.csv").read_bytes()
+    assert main(["run-once", str(job)], world.env) == 3
+    assert len(world.calls("fusion")) == 1
+    assert (result / "fused.csv").read_bytes() == before
+
+
+def test_failure_then_retry(world):
+    job = world.jobs / world.make_job(enqueue=False)
+    world.set_control(exit={"fusion": 2})
+    assert main(["run-once", str(job)], world.env) == 1
+    assert not (job / "results").exists()
+    assert not list(job.glob(".attempt-*"))
+    (failure_log,) = (job / "logs").glob("*/reduce.log")
+    assert "fake failure" in failure_log.read_text()
+    world.set_control()
+    assert main(["run-once", str(job)], world.env) == 0
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"job_id": "abc"},
+        {"source_name": "invalid/source"},
+        {"created_at": "2026-12-01T00:00:00+00:00"},
+        {"fusion_method": "calibrated"},
+        {"matching_method": "jev"},
+        {"mappings": [{"source_column": "Company ID", "target_column": "id"}]},
+    ],
+)
+def test_rejects_unusable_specs_before_stages(world, change):
+    job = world.jobs / world.make_job(enqueue=False)
+    spec = job / "spec.json"
+    spec.write_text(json.dumps(json.loads(spec.read_text()) | change))
+    assert main(["run-once", str(job)], world.env) == 1
+    assert not world.calls()
+    assert not (job / "results").exists()
+
+
+def test_incomplete_existing_result_is_a_failure(world):
+    job = world.jobs / world.make_job(enqueue=False)
+    assert main(["run-once", str(job)], world.env) == 0
+    (result,) = (job / "results").iterdir()
+    (result / "run.json").unlink()
+    assert main(["run-once", str(job)], world.env) == 1
+    assert len(world.calls("fusion")) == 1
+
+
+@pytest.mark.parametrize(("complete", "exit_code"), [(True, 3), (False, 1)])
+def test_concurrent_winner_is_checked_and_preserved(world, monkeypatch, complete, exit_code):
+    job = world.jobs / world.make_job(enqueue=False)
+    rename = publish.rename_into
+
+    def publish_winner_first(staged, results, run_id):
+        winner = results / run_id
+        shutil.copytree(staged, winner)
+        if not complete:
+            (winner / "run.json").unlink()
+        (winner / "winner.txt").write_text("first")
+        return rename(staged, results, run_id)
+
+    monkeypatch.setattr(publish, "rename_into", publish_winner_first)
+    assert main(["run-once", str(job)], world.env) == exit_code
+    (result,) = (job / "results").iterdir()
+    assert (result / "winner.txt").read_text() == "first"
+
+
+def test_cloud_deadline_stops_before_matching_another_chunk(world, monkeypatch):
+    import time
+    from types import SimpleNamespace
+
+    from tm_worker import once
+    from tm_worker.settings import load_settings
+    from tm_worker.stages import StepFailed
+
+    job = world.jobs / world.make_job(enqueue=False)
+    deadline = time.monotonic() + 600
+    # Move the deadline past after preparation. No matching subprocess may start.
+    times = iter([deadline - 10, deadline + 1])
+    monkeypatch.setattr(once, "time", SimpleNamespace(monotonic=lambda: next(times)))
+    with pytest.raises(StepFailed, match="stage_timeout"):
+        once.run_once(load_settings(world.env), job, stop_at=deadline)
+    assert not world.calls("match")

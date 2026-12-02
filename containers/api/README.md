@@ -311,6 +311,7 @@ or `reviewer` for an edited value with no source support.
 |---|---|
 | `src/trustmerge_api/main.py` | Routes and response assembly |
 | `src/trustmerge_api/jobs/routes.py` | The job routes, the create-or-replay flow and `/api/capabilities` |
+| `src/trustmerge_api/jobs/browser.py` | First-party browser identity: the session cookie, origin check, and the cloud no-store middleware |
 | `src/trustmerge_api/jobs/store.py` | The job records in Redis (one Lua script creates the key and the job together) and the job folder |
 | `src/trustmerge_api/jobs/queue.py` | The lazy Redis client, the RQ `prepare` enqueue call and the worker's capability report |
 | `src/trustmerge_api/jobs/validate.py` | CSV, mapping, source name and method checks, each with its error code |
@@ -323,3 +324,52 @@ or `reviewer` for an edited value with no source support.
 | `src/trustmerge_api/importers/pydi_debug.py` | PyDI output to run folder |
 | `src/trustmerge_api/models.py` | Request and response models (the OpenAPI contract) |
 | `src/trustmerge_api/observability.py` | Request log lines, JSON log format, and the counts behind `/api/metrics` |
+
+### Public browser jobs service
+
+The public jobs service identifies its callers by browser, not by a Google login. On the
+first `GET /api/capabilities` the API sets an opaque, first-party session cookie
+`__Host-tm-job-session` (Secure, HttpOnly, SameSite=Strict, Path=/, no Domain, a 30-day
+max-age). A job belongs to that browser: the API stores only the SHA-256 digest of the
+cookie's token as the job's owner, so the token itself never appears in JSON, logs, URLs
+or Firestore. The frontend already fetches capabilities before every submit, so the
+cookie exists before the first job, and a successful submit refreshes it.
+
+There is no sign-in path. A request without a cookie gets an empty jobs list and a 404
+for a job status. Unsafe requests (POST, PUT, PATCH, DELETE) must carry an `Origin`
+header matching one of the configured HTTPS origins, or the API answers
+`origin_forbidden`. Private cloud answers carry `Cache-Control: no-store`.
+
+Leave the cloud settings unset on the public review app and the private MCP service. The
+browser rollout is gated by the cloud settings below and the exact HTTPS origin in
+`TM_CLOUD_TRUSTED_ORIGINS`.
+
+### On-demand job submissions
+
+The public service selects Firestore, private Cloud Storage and Cloud Run Jobs
+by setting `TM_CLOUD_PROJECT`. Set `TM_JOBS_ENABLED=true`, `TM_CLOUD_DATABASE`,
+`TM_CLOUD_BUCKET`, `TM_CLOUD_JOB_NAME` (the full regional resource name) and
+`TM_CLOUD_JOB_REGION`. Set an explicit UTC `TM_DEMO_ENDS_AT` and the exact HTTPS form
+origin in `TM_CLOUD_TRUSTED_ORIGINS`. The public review service leaves the cloud-job
+settings unset.
+
+One company and CSV submissions use the same job routes and idempotency keys as
+Compose. Only the browser that submitted a job can list or poll it. Splink and
+tuned fusion are available. `TM_CLOUD_MAX_EXECUTIONS` sets two limits, both
+at most 30. The first counts accepted jobs. The second counts confirmed launches
+and attempts whose outcome is still unknown. Once Firestore records a definite
+Cloud Run refusal, the API returns that slot and the user can retry immediately.
+If the API loses the launch reply or cannot record the refusal, it keeps the
+slot reserved. The form keeps the same key. After twelve minutes the owner can
+retry an unclaimed job within the remaining budget.
+
+Reading a job never starts a worker. If its lease expires, the next owner status
+read marks it failed. A queued job without a worker fails after an hour.
+Cloud mode hides the Retry button on failed jobs. A matching submission can
+still be read after the demo closes until its original retention deadline.
+
+To test recovery after a lost upload response, start the local Firestore and
+Storage emulators. Set `FIRESTORE_EMULATOR_HOST` and `STORAGE_EMULATOR_HOST` to
+their loopback addresses. In the API container environment run
+`pytest tests/integration/test_cloud_submissions_emulators.py`. This test uses
+anonymous emulator credentials and a fake dispatcher.
