@@ -20,11 +20,11 @@ Claude Desktop runs `docker run -i --rm --network trustmerge_default -e TM_API_U
 Set `TM_APP_URL` to an empty value when no browser app can accept the generated review link. The tool results then
 return `job_url: null`; leaving the variable unset keeps the existing local link.
 
-For local use, the HTTP transport binds to loopback by default. In MS4, the tools answer in chat. Claude shows the fields and quotes, then waits for your confirmation before calling `update_company`. A repeated request uses the same idempotency key; a conflicting reuse is safely refused by the API.
+For local use, the HTTP transport binds to loopback by default. Hosts that support MCP Apps show the company card for extracted fields and job status. Review the fields and quotes before confirming the update. In chat, Claude asks for the same confirmation. A repeat request uses the same idempotency key.
 
 Upload the skill by running `cd containers/mcp/skill && zip -r trustmerge-company-update.zip trustmerge-company-update`, then Customize → Skills → + → Create skill → Upload a skill. For the demo, paste the fixture, check the values and confirm in chat. Claude checks the job until the record is ready. After you review the record and conflicts, you can approve the CRM hand-off. With no CRM connected, Claude says so and stops.
 
-The company card stays in the repo for MS5. The card loads its script from unpkg and needs internet. The planned MS5 work includes GKE, OAuth, and MCP SDK 2.x.
+The company card loads its script from unpkg and needs internet. Its buttons let you confirm an update and approve a later CRM hand-off.
 
 Run the widget harness with `node --test containers/mcp/tests/widget_harness.test.mjs`. It uses Node's built-in test runner and no npm package.
 

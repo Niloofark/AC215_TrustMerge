@@ -26,8 +26,8 @@ def test_fake_api_drives_extract_update_and_final_record(monkeypatch):
     assert started.state == "queued"
     queued = asyncio.run(status(started.job_id, 0))
     assert queued.state == "queued"
-    assert queued.card_polls is False
-    assert queued.note == "Call get_update again with wait_seconds 50 until finished is true."
+    assert queued.card_polls is True
+    assert "Otherwise, call get_update" in queued.note
     now += fake_api.FAKE_QUEUED_S + fake_api.FAKE_RUNNING_S + 1
     final = asyncio.run(status(started.job_id, 0))
     assert final.finished and final.record and final.record.conflicts == ["revenue"]

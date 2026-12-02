@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import Mock
 
 import pytest
+from fastapi import Response
 from fastapi.testclient import TestClient
 from google.cloud import firestore
 
@@ -61,6 +62,32 @@ def test_browser_policy_and_available_methods(public, monkeypatch):
     caps = client.get("/api/capabilities", headers=headers).json()
     assert caps["matching"]["splink"]["available"] and caps["fusion"]["tuned"]["available"]
     assert not caps["matching"]["jev"]["available"] and not caps["fusion"]["calibrated"]["available"]
+
+
+def test_public_demo_uses_fixed_synthetic_data_even_with_a_request_body(public, monkeypatch):
+    from trustmerge_api.jobs.cloud_routes import CloudJobService
+
+    monkeypatch.setattr(CloudJobStore, "usage", lambda self: {})
+    accept = Mock(return_value=Response(status_code=201))
+    monkeypatch.setattr(CloudJobService, "accept", accept)
+    client = TestClient(create_app(replace(public, cloud_jev_demo=True)))
+    headers = {"idempotency-key": "unit-demo-key", "origin": ORIGIN, **cookie(_token())}
+    endpoint = "/api/jobs/demo/jev"
+    assert client.get("/api/capabilities", headers=headers).json()["jev_demo"] is True
+    assert client.post(endpoint, headers={**headers, "origin": "https://other.invalid"}).status_code == 403
+    reply = client.post(endpoint, headers=headers, json={"entry": {"name": "Private record"}})
+    assert reply.status_code == 201
+    assert accept.call_args.kwargs["csv_bytes"] == b"id,name,country\ndemo,Astral Orchard Demo 001,Canada\n"
+    spec = accept.call_args.kwargs["spec"]
+    assert (spec["source_name"], spec["matching_method"], spec["fusion_method"]) == ("jev_demo", "jev", "jev")
+    assert client.post(
+        "/api/jobs/single",
+        headers=headers,
+        json={"entry": {"name": "Private record"}, "matching_method": "jev", "fusion_method": "jev"},
+    ).status_code == 503
+    disabled = TestClient(create_app(public))
+    assert disabled.post(endpoint, headers=headers).status_code == 503
+    assert accept.call_count == 1
 
 
 def test_only_the_owner_reads_an_unexpired_job(public, monkeypatch):

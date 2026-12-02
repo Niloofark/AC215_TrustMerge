@@ -461,6 +461,8 @@ export interface components {
             jobs_available: boolean;
             /** Browser Jobs */
             browser_jobs?: true | null;
+            /** Jev Demo */
+            jev_demo?: true | null;
             /** Job Form Url */
             job_form_url?: string | null;
             /** Max Upload Bytes */

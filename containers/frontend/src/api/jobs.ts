@@ -54,6 +54,9 @@ export const jobsApi = {
       body: JSON.stringify(body),
     }),
 
+  createJevDemo: (key: string) =>
+    request<Job>("/api/jobs/demo/jev", { method: "POST", headers: keyHeader(key) }),
+
   retry: (jobId: string, key: string) =>
     request<Job>(`${jobPath(jobId)}/retry`, { method: "POST", headers: keyHeader(key) }),
 };

@@ -40,6 +40,20 @@ Cloud Run grants `run.jobs.runWithOverrides` for the worker job. The API uses it
 to set the job ID and start one task within the quoted limit. Protect the runtime
 identity because this role also permits argument, environment and timeout overrides.
 
+## Make the Jev demo available
+
+The stack creates the empty `trustmerge-ms4-jev` secret. Check the approved
+OpenRouter key limit, then add the key as a version in Secret Manager. Set
+`jevSecretVersion` to that version number and apply the reviewed stack. Use a
+number, such as `1`. The worker reads the key only for the built-in example.
+The app opens that example first. A live smoke check should run the built-in
+example once and verify that both matching and fusion used Jev.
+
+The demo uses the shared 30-execution quota and a US$0.25 per-run cap.
+Both the company and the benchmark are fictional. User uploads use Splink and
+tuned fusion. Clear `jevSecretVersion` and apply again to remove the Jev option.
+
+
 ## Rollback
 
 Clear `TM_JOB_FORM_URL` on the review API. If submissions need to close at once,

@@ -1,22 +1,28 @@
-"""Claim a staged job, run the offline pipeline and publish its immutable result."""
+"""Claim a staged job, run the pipeline, and publish its result."""
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import logging
+import os
 import re
 import time
 import uuid
 from collections.abc import Mapping
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 
+import google.auth
 from google.api_core.exceptions import GoogleAPIError
 from google.auth.exceptions import GoogleAuthError
+from google.auth.transport.requests import AuthorizedSession
 from google.cloud import firestore, storage
+from requests import RequestException
 
 from .inputs import MAX_UPLOAD_BYTES, InputError
 from .once import run_once
@@ -98,7 +104,7 @@ def finish(
     tx.update(ref, {**fields, "finishedAt": now})
 
 
-def stage_inputs(bucket: storage.Bucket, job: Path, source_name: str) -> None:
+def stage_inputs(bucket: storage.Bucket, job: Path, source_name: str) -> dict[str, Any]:
     (job / "input").mkdir(parents=True)
     for name, dest, limit in (
         ("spec.json", job / "spec.json", 1024 * 1024),
@@ -115,6 +121,44 @@ def stage_inputs(bucket: storage.Bucket, job: Path, source_name: str) -> None:
         raise JobUnavailable("Invalid staged spec") from exc
     if not isinstance(spec, dict) or spec.get("job_id") != job.name or spec.get("source_name") != source_name:
         raise JobUnavailable("Staged input does not match the accepted job")
+    return spec
+
+
+def jev_demo_settings(settings: Settings, job: Path, spec: dict[str, Any]) -> Settings:
+    columns = ["id", "name", "country"]
+    mapping = [{"source_column": column, "target_column": column} for column in columns]
+    synthetic_csv = b"id,name,country\ndemo,Astral Orchard Demo 001,Canada\n"
+    if (
+        spec["source_name"] != "jev_demo"
+        or spec.get("input_kind") != "single"
+        or spec.get("mappings") != mapping
+        or (spec.get("matching_method"), spec.get("fusion_method")) != ("jev", "jev")
+        or (job / "input/upload.csv").read_bytes() != synthetic_csv
+    ):
+        raise JobUnavailable("The Jev job must use the built-in synthetic company")
+    version = os.getenv("TM_CLOUD_JEV_SECRET_VERSION", "")
+    if not re.fullmatch(r"[1-9][0-9]*", version):
+        raise JobUnavailable("The Jev demo needs a numbered secret version")
+    try:
+        credentials, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
+        path = f"projects/{os.environ['TM_CLOUD_PROJECT']}/secrets/trustmerge-ms4-jev/versions/{version}"
+        with AuthorizedSession(credentials) as session:
+            response = session.get(f"https://secretmanager.googleapis.com/v1/{path}:access", timeout=10)
+            response.raise_for_status()
+            key = base64.b64decode(response.json()["payload"]["data"], validate=True).decode().strip()
+        if not key or any(char.isspace() or not char.isprintable() for char in key):
+            raise ValueError("Invalid key")
+    except (GoogleAuthError, RequestException, KeyError, ValueError):
+        raise JobUnavailable("The Jev demo key could not be loaded") from None
+    os.environ["OPENROUTER_API_KEY"] = key
+    baseline = Path("/app/jev_demo")
+    return replace(
+        settings,
+        jev_enabled=True,
+        jev_max_usd_per_run=0.25,
+        baseline_data_dir=baseline / "data",
+        baseline_mapping=baseline / "schema_mapping.csv",
+    )
 
 
 def publish(
@@ -195,10 +239,13 @@ def execute(
     try:
         with TemporaryDirectory(prefix="tm-job-") as scratch:
             job = Path(scratch) / job_id
-            stage_inputs(bucket, job, doc["sourceName"])
+            spec = stage_inputs(bucket, job, doc["sourceName"])
+            synthetic_jev = "jev" in (spec.get("matching_method"), spec.get("fusion_method"))
+            if synthetic_jev:
+                settings = jev_demo_settings(settings, job, spec)
             lease_seconds = (doc["leaseUntil"] - datetime.now(UTC)).total_seconds()
             deadline = min(deadline, time.monotonic() + lease_seconds)
-            result = run_once(settings, job, stop_at=deadline - 120)
+            result = run_once(settings, job, stop_at=deadline - 120, synthetic_jev=synthetic_jev)
             stage, code = "publishing", "publish_failed"
             require_lease(ref.get().to_dict(), attempt, datetime.now(UTC))
             fields = publish(

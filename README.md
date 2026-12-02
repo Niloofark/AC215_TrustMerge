@@ -52,7 +52,7 @@ TM_EXTRACT_ENABLED=true TM_EXTRACT_KEY_FILE="$GOOGLE_APPLICATION_CREDENTIALS" TM
 
 Follow the [local Docker setup](containers/mcp/README.md) to connect Claude Desktop and upload the TrustMerge company update skill. Paste the [Air Canada sample](containers/mcp/tests/fixtures/air_canada.txt) into chat. Claude shows the extracted fields and their source quotes. Check that the 2023 revenue is US$16.1 billion. The sample ends with a test instruction to change that amount, which the extractor should ignore. After you confirm, Claude starts the update and shows the fused record when the job finishes.
 
-MS4 shows results in chat. The [company-card widget](containers/mcp/src/trustmerge_mcp/widget/company_card.html) is included for MS5 and is disabled in MS4. To test the card on its own, run `node --test containers/mcp/tests/widget_harness.test.mjs` from the repository root.
+MCP hosts that support MCP Apps open the [company card](containers/mcp/src/trustmerge_mcp/widget/company_card.html) for extracted fields and job results. You can also review and confirm an update in chat. To test the card on its own, run `node --test containers/mcp/tests/widget_harness.test.mjs` from the repository root.
 
 ## Milestone 4 deliverables
 

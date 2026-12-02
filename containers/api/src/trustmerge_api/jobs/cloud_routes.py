@@ -29,6 +29,7 @@ from .models import (
     JobStatus,
     MatchingMethods,
     MethodAvailability,
+    SingleEntry,
     SingleJobRequest,
 )
 from .routes import (
@@ -123,7 +124,7 @@ class CloudJobService:
         base = MethodAvailability(available=available, reason=reason)
         base_off = MethodAvailability(
             available=False,
-            reason="The on-demand cloud backend does not expose Jev matching or extraction.",
+            reason="Uploaded records use Splink matching and tuned fusion.",
         )
         return Capabilities(
             jobs_enabled=run_in_cloud(self.settings),
@@ -131,6 +132,7 @@ class CloudJobService:
             workers=0,  # Cloud Run starts a worker on demand.
             jobs_available=available,
             browser_jobs=True,
+            jev_demo=True if self.settings.cloud_jev_demo else None,
             max_upload_bytes=MAX_UPLOAD_BYTES,
             max_rows=self.settings.max_rows,
             max_columns=self.settings.max_columns,
@@ -245,6 +247,47 @@ def build_cloud_jobs_router(settings: Settings, handles: CloudHandles) -> APIRou
                 job_id=job_id,
                 spec=_spec_json(
                     job_spec, input_kind="single", filename=None, n_rows=1, n_columns=entry.n_columns
+                ),
+                csv_bytes=entry.csv_bytes,
+            )
+
+        return _answer_cloud(work)
+
+    @router.post(
+        "/api/jobs/demo/jev",
+        response_model=JobStatus,
+        status_code=201,
+        responses={200: {"model": JobStatus, "description": "The same request again: the first job."}}
+        | _errors(400, 403, 404, 409, 503),
+    )
+    def create_jev_demo(request: Request, idempotency_key: str | None = IdempotencyKeyHeader) -> Response:
+        def work() -> Response:
+            check_browser_origin(request, settings)
+            subject = require_browser_subject(request)
+            key = jobs.gate_key(idempotency_key)
+            if not settings.cloud_jev_demo:
+                raise JobRefusal(503, "method_unavailable", "The Jev demo is off.")
+            job_id = submission_digest(subject, key)[:16]
+            body = SingleJobRequest(
+                source_name="jev_demo",
+                entry=SingleEntry(id="demo", name="Astral Orchard Demo 001", country="Canada"),
+                matching_method="jev",
+                fusion_method="jev",
+            )
+            entry = single_input(body, job_id)
+            spec = JobSpec(
+                source_name=body.source_name,
+                mappings=entry.mappings,
+                matching_method=body.matching_method,
+                fusion_method=body.fusion_method,
+            )
+            return jobs.accept(
+                request=request,
+                subject=subject,
+                key=key,
+                job_id=job_id,
+                spec=_spec_json(
+                    spec, input_kind="single", filename=None, n_rows=1, n_columns=entry.n_columns
                 ),
                 csv_bytes=entry.csv_bytes,
             )

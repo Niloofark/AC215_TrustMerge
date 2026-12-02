@@ -37,8 +37,6 @@ from .models import (
 )
 from .settings import Settings, load_settings
 
-UI_ENABLED = False
-CARD_POLLING = True
 CARD_URI = "ui://trustmerge/company-card.html"
 FIELDS: tuple[ExtractField, ...] = (
     "name",
@@ -83,8 +81,8 @@ def _key(body: dict[str, object]) -> str:
     return "mcp-" + hashlib.sha256(raw).hexdigest()[:48]
 
 
-def _ui_meta() -> dict[str, object] | None:
-    return {"ui": {"resourceUri": CARD_URI}, "ui/resourceUri": CARD_URI} if UI_ENABLED else None
+def _ui_meta() -> dict[str, object]:
+    return {"ui": {"resourceUri": CARD_URI}, "ui/resourceUri": CARD_URI}
 
 
 def build_server(
@@ -289,14 +287,11 @@ def build_server(
                     if value.get("conflict") is True
                 ]
                 record = FusedRecord.model_validate(entity_data)
-            card_polls = UI_ENABLED and CARD_POLLING
             note = (
                 "Show the record and every conflict. Write to a CRM only after the user approves."
                 if finished
-                else "The TrustMerge card follows this job by itself. Do not call get_update again "
-                "until the user answers in the card or says no card is showing."
-                if card_polls
-                else "Call get_update again with wait_seconds 50 until finished is true."
+                else "If the TrustMerge card is visible, it follows the job. Otherwise, call get_update "
+                "again with wait_seconds 50 until finished is true."
             )
             error = (
                 JobProblem.model_validate(job["error"])
@@ -312,7 +307,7 @@ def build_server(
                 run_id=job.get("run_id"),
                 record=record,
                 job_url=f"{settings.app_url}/jobs/{job_id}" if settings.app_url else None,
-                card_polls=card_polls,
+                card_polls=True,
                 note=note,
             )
         except ApiProblem as exc:

@@ -7,7 +7,7 @@ from trustmerge_mcp.server import CARD_URI, build_server
 from trustmerge_mcp.settings import Settings
 
 
-def test_sdk_lists_three_text_tools_and_keeps_the_card_resource():
+def test_sdk_links_the_company_card_to_extract_and_status_by_default():
     async def check():
         async with create_connected_server_and_client_session(build_server(Settings())) as client:
             tools = (await client.list_tools()).tools
@@ -32,7 +32,9 @@ def test_sdk_lists_three_text_tools_and_keeps_the_card_resource():
             assert (wait["minimum"], wait["maximum"]) == (0, 50)
             assert by_name["update_company"].outputSchema
             assert by_name["get_update"].outputSchema
-            assert all(tool.meta is None for tool in tools)
+            assert by_name["update_company"].meta is None
+            for name in ("extract_company", "get_update"):
+                assert by_name[name].meta["ui"]["resourceUri"] == CARD_URI
             resource = (await client.read_resource(CARD_URI)).contents[0]
             assert resource.mimeType == "text/html;profile=mcp-app"
             assert "https://unpkg.com" in resource.text

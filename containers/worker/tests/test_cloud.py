@@ -6,7 +6,7 @@ import jsonschema
 import pytest
 from google.cloud import firestore
 
-from tm_worker.cloud import JobUnavailable, claim, finish, stage_inputs
+from tm_worker.cloud import JobUnavailable, claim, finish, jev_demo_settings, stage_inputs
 
 NOW = datetime.now(UTC)
 JOB = "0123456789abcdef"
@@ -195,3 +195,21 @@ def test_cloud_budget_includes_startup_and_reserves_publication(
     cloud.execute(Mock(), Mock(), Mock(), JOB, NOW + timedelta(days=1), task_start=80)
     assert compute.call_args.kwargs["stop_at"] == expected_deadline - 120
     assert publish.call_args.kwargs["stop_at"] == expected_deadline - 10
+
+def test_jev_demo_refuses_uploaded_records_before_loading_a_key(tmp_path, monkeypatch):
+    from tm_worker import cloud
+
+    (tmp_path / "input").mkdir()
+    (tmp_path / "input/upload.csv").write_bytes(b"id,name,country\ndemo,Private Company,Canada\n")
+    adc = Mock()
+    monkeypatch.setattr(cloud.google.auth, "default", adc)
+    spec = {
+        "source_name": "jev_demo",
+        "input_kind": "single",
+        "matching_method": "jev",
+        "fusion_method": "jev",
+        "mappings": [{"source_column": col, "target_column": col} for col in ("id", "name", "country")],
+    }
+    with pytest.raises(JobUnavailable, match="built-in synthetic company"):
+        jev_demo_settings(Mock(), tmp_path, spec)
+    adc.assert_not_called()

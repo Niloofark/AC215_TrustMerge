@@ -173,6 +173,7 @@ class Capabilities(BaseModel):
     workers: int  # live RQ workers
     jobs_available: bool
     browser_jobs: Literal[True] | None = None
+    jev_demo: Literal[True] | None = None
     job_form_url: str | None = None
     max_upload_bytes: int  # 26_214_400, the same constant as the preview
     max_rows: int  # 20_000
