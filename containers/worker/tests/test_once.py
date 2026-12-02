@@ -74,17 +74,20 @@ def test_incomplete_existing_result_is_a_failure(world):
     assert len(world.calls("fusion")) == 1
 
 
-def test_concurrent_winner_keeps_its_completed_result(world, monkeypatch):
+@pytest.mark.parametrize(("complete", "exit_code"), [(True, 3), (False, 1)])
+def test_concurrent_winner_is_checked_and_preserved(world, monkeypatch, complete, exit_code):
     job = world.jobs / world.make_job(enqueue=False)
     rename = publish.rename_into
 
     def publish_winner_first(staged, results, run_id):
         winner = results / run_id
         shutil.copytree(staged, winner)
+        if not complete:
+            (winner / "run.json").unlink()
         (winner / "winner.txt").write_text("first")
         return rename(staged, results, run_id)
 
     monkeypatch.setattr(publish, "rename_into", publish_winner_first)
-    assert main(["run-once", str(job)], world.env) == 3
+    assert main(["run-once", str(job)], world.env) == exit_code
     (result,) = (job / "results").iterdir()
     assert (result / "winner.txt").read_text() == "first"
