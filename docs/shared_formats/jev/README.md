@@ -1,8 +1,6 @@
 # Jev request and reply shapes
 
-**Status: unverified.** These shapes come from OpenRouter's public pages for `typesafe/jev-1.13`, not from a real call.
-`scripts/jev_smoke.sh` makes one call after Farzin approves live calls. When it has run, the table at the end is
-filled in and this line changes to "verified on <date>". Until then, every test uses a fake Jev.
+**Verified on 1 December 2026.** Live calls with the synthetic Acme fixture returned the expected model, a yes/no probability, a choice with probabilities, and numeric usage. Automated tests use a local service.
 
 ## Request
 
@@ -44,12 +42,12 @@ Examples, each built by the code and checked by a test:
 A reply is refused, and not cached, when the model is wrong, `usage.cost` is missing, or a question has no answer
 (fusion). Matching accepts a reply with missing answers once, makes no link for them and asks again next time.
 
-## After the smoke call
+## Live smoke result
 
 | Item | Value |
 |---|---|
-| Date | not run yet |
-| Model name that worked in the request | not run yet |
-| Model in the reply | not run yet |
-| Input and output tokens per request | not run yet |
-| `usage.cost` of the smoke request | not run yet |
+| Date | 1 December 2026 |
+| Model name that worked in the request | `typesafe/jev-1.13` |
+| Model in the reply | `typesafe/jev-1.13-20260917` |
+| Input and output tokens per request | 564 input, 49 output |
+| `usage.cost` of the smoke request | US$0.000023688 |

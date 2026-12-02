@@ -177,7 +177,7 @@ The screenshots of the review flow are still accurate: the UI changed only by li
 - **The system tests use a small copy of the benchmark.** A job on the full benchmark needs about 8 GiB per matching process (see [Start a run from the app](#start-a-run-from-the-app)), so `scripts/check.sh e2e` runs on `baseline_small` (1,200 Forbes rows). Its runs show that the pipeline works, not how accurate it is.
 - **No link corrections.** A reviewer can accept, edit or mark a value unresolved. Splitting or moving matched records is not part of MS4.
 - **The 5% promise is not met on the current clusters** (see [The 5% promise](#the-5-promise)): runs made with the current model send every value to review.
-- **Jev is off until it is approved.** Live calls need an approved key, data rule and budget, and the endpoint is an alpha service. Until then Jev is tested only against a fake service.
+- **Jev uses an alpha endpoint.** Live use is approved for eligible demo data. The [synthetic smoke test](docs/shared_formats/jev/README.md#live-smoke-result) passed. The worker keeps Jev off by default.
 - **Public app.** The public MS3 app cannot submit MS4 jobs. Pulumi defines a separate, private MS4 jobs API and worker. See the [public rollout plan](docs/ms4-public-rollout.md) for deployment, verification and rollback.
 - **Held-out test set.** The team agreed to run it once in MS5 after freezing the rules, model and threshold. MS4 reports validation results ([decision 29](docs/decisions.md)).
 
@@ -199,8 +199,7 @@ The screenshots of the review flow are still accurate: the UI changed only by li
   or one typed-in company, in chunks that several workers can share ([Start a run from the app](#start-a-run-from-the-app)).
   A new `merge` step in matching combines the chunks' matches. System tests run real jobs in Compose, including a
   3-chunk job, a Redis restart, and a worker that dies mid-job.
-- MS4 phase C: Jev as a matching method and a fusion method, run only in the worker. Live calls stay off
-  until the team approves the key, the data and the budget.
+- MS4 phase C: Jev as a matching method and a fusion method, run only in the worker. Automated tests use a local Jev service.
 
 ## Milestone 3 deliverables
 

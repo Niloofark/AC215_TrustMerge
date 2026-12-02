@@ -3,8 +3,7 @@
 Jev is a decision model (`typesafe/jev-1.13`, reached through OpenRouter). It does not write text. We give it a
 state and named questions, and it answers each question with a probability. TrustMerge uses it in two places.
 
-**Live calls are off until Farzin approves the key, the data and the budget.** Until then everything is tested
-against a fake Jev, and no test reads a key or reaches OpenRouter.
+**Live Jev use is approved for eligible demo records.** The [synthetic smoke check](shared_formats/jev/README.md#live-smoke-result) passed. Automated tests use a dummy key and a local service.
 
 ## What Jev is asked
 
@@ -43,7 +42,7 @@ Only benchmark records and our own sample uploads go to Jev, never a user's priv
 
 | Limit | Where it is enforced |
 |---|---|
-| $5 credit limit on the key | OpenRouter. This is the hard stop |
+| Provider spending limit on the key | Check the numeric limit on the demo key before enabling a worker. This is separate from the per-job limit |
 | $1.00 per app run | Our code. `TM_JEV_MAX_USD_PER_RUN`: matching gets 40%, split evenly across chunks, and fusion gets 60% |
 | `--max-usd` (matching), `--jev-max-usd` (fusion) | One command's spend. Terminal use defaults to $1.00 |
 | 2,000 rows per Jev job | `TM_JEV_MAX_ROWS`, checked by the API before a job starts |
@@ -53,7 +52,7 @@ before sending a request when its estimate is over the cap, stops new calls once
 its spend ends at or over the cap. Answers already received stay in the cache, so a rerun with a bigger cap pays
 only for what is new.
 
-Cost figures are rough until the smoke call: about 500 input tokens per fusion request.
+The synthetic smoke request used 564 input tokens and 49 output tokens. Actual job costs depend on the records and questions.
 
 ## Exit codes
 
@@ -89,9 +88,9 @@ last line from a crash is skipped. Matching keeps one cache file per chunk, and 
 for byte. It uses only the standard library and imports nothing from its package. A test compares their sha256, so
 change both together.
 
-## Turning on live calls (after approval)
+## Turning on live calls
 
-1. Farzin creates the OpenRouter key with a $5 credit limit and puts `OPENROUTER_API_KEY=<key>` in the repo's
+1. Use an OpenRouter key with the approved demo spending limit and put `OPENROUTER_API_KEY=<key>` in the repo's
    git-ignored `.env`.
 2. Farzin runs `scripts/jev_smoke.sh` once (under $0.01). It prints the model in the reply, the tokens and the cost.
    Record them in [`docs/shared_formats/jev/README.md`](shared_formats/jev/README.md) and change its status to

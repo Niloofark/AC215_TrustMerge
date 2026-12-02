@@ -62,6 +62,15 @@ const seed = new gcp.cloudrunv2.Job("seed-benchmark", {
     },
 });
 
+// Populate a version directly in Secret Manager before selecting it for the worker.
+const jevSecret = new gcp.secretmanager.Secret("jev-key", {
+    project, secretId: "trustmerge-production-jev-key", replication: { auto: {} },
+}, { protect: true });
+const jevVersion = config.get("jevKeyVersion");
+if (jevVersion !== undefined && !/^[1-9][0-9]*$/.test(jevVersion)) {
+    throw new Error("Set jevKeyVersion to a numeric Secret Manager version.");
+}
+
 const enableRuntime = config.getBoolean("enableRuntime") ?? false;
 let api: gcp.cloudrunv2.Service | undefined;
 let mcp: gcp.cloudrunv2.Service | undefined;
@@ -92,6 +101,11 @@ if (enableRuntime) {
             member: pulumi.interpolate`serviceAccount:${account.email}`,
         }))
     ));
+
+    const jevAccess = jevVersion ? [new gcp.secretmanager.SecretIamMember("worker-jev-key", {
+        project, secretId: jevSecret.secretId, role: "roles/secretmanager.secretAccessor",
+        member: pulumi.interpolate`serviceAccount:${workerAccount.email}`,
+    })] : [];
 
     const redisEnv = { name: "TM_REDIS_URL", valueSource: { secretKeyRef: { secret: urlSecret, version: urlVersion } } };
     const redisCa = {
@@ -153,7 +167,10 @@ if (enableRuntime) {
                 volumeMounts: [dataMount, caMount],
                 envs: [
                     ...sharedEnv,
-                    { name: "TM_JEV_ENABLED", value: "false" },
+                    { name: "TM_JEV_ENABLED", value: jevVersion ? "true" : "false" },
+                    ...(jevVersion ? [{ name: "OPENROUTER_API_KEY", valueSource: {
+                        secretKeyRef: { secret: jevSecret.secretId, version: jevVersion },
+                    } }] : []),
                     { name: "TM_SEED_IMAGE", value: workerSeedImage },
                     { name: "TM_BENCHMARK_ROOT", value: benchmarkRoot },
                     { name: "TM_BENCH", value: `${benchmarkRoot}/raw/madi` },
@@ -161,7 +178,7 @@ if (enableRuntime) {
                 ],
             }],
         },
-    }, { dependsOn: secretAccess });
+    }, { dependsOn: [...secretAccess, ...jevAccess] });
 
     const apiAccess = new gcp.cloudrunv2.ServiceIamBinding("api-invokers", {
         project, location: region, name: api.name, role: "roles/run.invoker",

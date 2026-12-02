@@ -40,6 +40,7 @@ const config = {
         part + "Image", `us-central1-docker.pkg.dev/trustmerge/trustmerge/${part}@sha256:${"a".repeat(64)}`,
     ])),
     enableRuntime: "true",
+    ...(process.argv.includes("--jev") ? { jevKeyVersion: "7" } : {}),
     workerSeedImage: `us-central1-docker.pkg.dev/trustmerge/trustmerge/seed@sha256:${"b".repeat(64)}`,
     mcpInvokers: '["group:test@example.edu"]',
 };
@@ -75,6 +76,20 @@ async function main() {
     );
     const benchmark = "/data/benchmarks/" + "b".repeat(64);
     const workerEnv = Object.fromEntries(worker.template.containers[0].envs.map((env) => [env.name, env.value]));
+    const enabled = process.argv.includes("--jev");
+    assert.equal(workerEnv.TM_JEV_ENABLED, String(enabled));
+    const key = worker.template.containers[0].envs.find((env) => env.name === "OPENROUTER_API_KEY");
+    if (enabled) {
+        assert.deepEqual(key.valueSource.secretKeyRef, { secret: "trustmerge-production-jev-key", version: "7" });
+        assert.equal(registered.get("worker-jev-key").inputs.member,
+            "serviceAccount:tm-production-worker@trustmerge.iam.gserviceaccount.com");
+    } else {
+        assert.equal(key, undefined);
+        assert.equal(registered.has("worker-jev-key"), false);
+    }
+    for (const service of [api, mcp]) {
+        assert.equal(service.template.containers[0].envs.some((env) => env.name === "OPENROUTER_API_KEY"), false);
+    }
     assert.equal(workerEnv.TM_BENCHMARK_ROOT, benchmark);
     assert.equal(workerEnv.TM_BENCH, benchmark + "/raw/madi");
     assert.equal(workerEnv.TM_BASELINE_MAPPING, benchmark + "/normalized/schema_mapping.csv");

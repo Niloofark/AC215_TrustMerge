@@ -26,7 +26,7 @@ parts follow the course's list, in the course's order:
 | CI, lint, unit, integration and system tests, a 50% coverage floor (PR #44) | Built |
 | Job queue: Redis, RQ, a worker, uploads split into chunks, six job routes, job screens (MS4 phase B). Tested end to end in Compose by `scripts/check.sh e2e` | Built |
 | Matching `merge` step that combines the chunks' matches (MS4 phase B) | Built |
-| Jev matching and fusion run in the worker. The full Compose suite exercises both through the job form using a local Jev service. Live provider calls need separate approval. | Built |
+| Jev matching and fusion run in the worker. The full Compose suite exercises both through the job form using a local Jev service. The synthetic live provider check passed on 1 December 2026. | Built |
 
 ## 1. User Interface Mockups / Wireframes
 

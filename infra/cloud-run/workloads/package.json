@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "check": "tsc --noEmit",
-    "test": "tsc --outDir node_modules/.cloud-run-test && node test.cjs && python3 -m unittest discover -p test_seed.py"
+    "test": "tsc --outDir node_modules/.cloud-run-test && node test.cjs && node test.cjs --jev && python3 -m unittest discover -p test_seed.py"
   },
   "dependencies": {
     "@pulumi/gcp": "10.5.0",
