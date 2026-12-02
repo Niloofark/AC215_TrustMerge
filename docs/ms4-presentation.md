@@ -5,8 +5,7 @@ a minute for changing speakers. The TF may ask any of us about any part, and "I 
 acceptable answer, so the second half of this file lists the questions we expect and who walks the others through
 each one.
 
-The job queue and Jev are in progress (MS4 phases B and C). The slides that mention them are marked, and the release
-step cuts them from the slides if they did not merge. Numbers below come from the [README](../README.md) and the
+The job queue and Jev matching and fusion run in the local MS4 app. The system test uses a local Jev service. Numbers below come from the [README](../README.md) and the
 [testing document](testing.md). Check each one against the repository before the slide is final.
 
 | # | Slide | Presenter | Time |
@@ -50,7 +49,7 @@ promise "accept a value only when we are 95% sure that at most 5% of accepted va
 - In MS3 the same containers run on Vertex AI pipelines, and the API and app run on Cloud Run.
 - The patterns we use are in the [technical architecture](design.md#design-patterns): a repository for runs, an
   append-only log, a typed API contract.
-- In progress: Redis and workers, so the app can start a run (slide 7).
+- Redis and workers, so the app can start a run (slide 7).
 
 **Open if asked:** `docker-compose.yml`, [`docs/shared_formats/`](shared_formats/), [design document, sections 2 to 4](design.md).
 
@@ -83,7 +82,7 @@ promise "accept a value only when we are 95% sure that at most 5% of accepted va
 - Each cluster keeps one record per source. The share of true validation pairs that end up in one cluster rose from
   0.806 to 0.872, and fusion's accuracy on its clusters from 0.777 to 0.819.
 - A new source is usually too small to train on, so its pairs borrow a model trained in the same run.
-- In progress: a `merge` step that combines the matches of several chunks of one upload.
+- A `merge` step that combines the matches of several chunks of one upload.
 
 **Open if asked:** `containers/matching/cli.py` (`one_to_one`, `keep_one_record_per_source`, `build_clusters`),
 [matching README](../containers/matching/README.md), [saved models write-up](evidence/ms4-matching-saved-models/README.md).
@@ -105,7 +104,7 @@ results table from [Early results and next steps](../README.md#early-results-and
   split runs once, at the end.
 - On the gold clusters, fusion's accuracy is 0.873 over 614 graded values. On matching's clusters it is 0.775
   (MS2 numbers, before the three-stage matcher). 100 validation companies are too few to prove a 1% error rate.
-- Proposed: the first test-set accuracy-coverage results move to MS5 ([decision 29](decisions.md)).
+- The first test-set accuracy-coverage results move to MS5 ([decision 29](decisions.md)).
 
 **Open if asked:** `containers/fusion/src/fusion_engine/` (`rules.py`, `features.py`, `calibrated.py`, `train.py`,
 `agreement.py`), `containers/evaluation/src/trustmerge_eval/`, [Train the confidence model](../README.md#train-the-confidence-model).
@@ -123,22 +122,21 @@ GitHub.
   MS4: 5 API tests over HTTP (the course tutorial's pattern) and 3 Playwright tests in Chromium.
 - Every Python part fails below 50% line coverage (measured 62% to 99%). Each run's summary page shows the counts.
 - `scripts/check.sh` runs the same checks locally and in CI, inside each part's development container.
-- In progress: worker checks and system tests for the job flow.
+- Worker checks and system tests for the job flow.
 
 **Open if asked:** `.github/workflows/tests.yml`, `scripts/check.sh`, [testing.md](testing.md).
 
 ## Slide 7: New in MS4, limits, and what comes next (Farzin, 2 min)
 
 **On the slide:** the job sequence diagram from the
-[design document](design.md#upload-a-csv-follow-the-job-review-the-run), marked in progress if it has
-not merged. Then a short list of limits.
+[design document](design.md#upload-a-csv-follow-the-job-review-the-run). Then a short list of limits.
 
 **Say:**
 
-- New in MS4: CI and tests, the design document, and (in progress) the job queue: upload a CSV or type one company,
+- New in MS4: CI and tests, the design document, and the job queue: upload a CSV or type one company,
   follow the job, review the new run.
 - How it works: the API validates and queues; a worker runs the stages in chunks; the run is published by a rename.
-  Several workers share an upload. We will report the measured speed-up.
+  Several workers share an upload. We measured how chunk size affects runtime and matching.
 - Limits: 25 MB, 20,000 rows and 50 columns per upload, about 8 GiB of memory per matching process, no link
   corrections, and Jev off until the team approves the key, the data and the budget.
 - Next: MS5 has simulated reviewers, the final test evaluation with confidence intervals, and the demo.
@@ -160,7 +158,7 @@ walkthrough. Everyone reads every file in this table once.
 | How does the browser reach the API without holding the key? | `containers/frontend/nginx.conf.template` | Farzin |
 | How are the frontend's types kept in line with the API? | `containers/frontend/openapi.json`, `scripts/openapi.sh` | Farzin |
 | How do we deploy to Cloud Run, and how do the Vertex AI pipelines run the containers? | `scripts/deploy.sh`, `containers/ml-workflow/` | Farzin |
-| (In progress) What does the API do when the same upload request arrives twice? | the job endpoints in [`docs/design.md`](design.md#job-endpoints) | Farzin |
+| What does the API do when the same upload request arrives twice? | the job endpoints in [`docs/design.md`](design.md#job-endpoints) | Farzin |
 | How does ingestion map columns, and why does a normal run never call Gemini? | `containers/ingestion/cli.py`, `data/normalized/schema_mapping.csv` | Andrew |
 | How does matching keep one record per source in a cluster? | `containers/matching/cli.py` (`keep_one_record_per_source`) | Andrew |
 | What is a saved model, and when is it reused or retrained? | `containers/matching/cli.py` (`--model-store`), [matching README](../containers/matching/README.md) | Andrew |
@@ -172,7 +170,7 @@ walkthrough. Everyone reads every file in this table once.
 | How is the 5% promise checked, and why does the current model miss it? | [The 5% promise](../README.md#the-5-promise), `containers/fusion/src/fusion_engine/agreement.py` (`error_upper_bound`) | Niloofar |
 | How do we grade a run, and why only on validation? | `containers/evaluation/src/trustmerge_eval/fusion_eval.py`, [decision 9](decisions.md) | Niloofar |
 | What does the benchmark's own scorer do, and how do we know ours agrees? | `containers/evaluation/`, `containers/fusion/tests/` | Niloofar |
-| Why is the first test-set accuracy-coverage result proposed for MS5? | [decisions 9 and 29](decisions.md) | Niloofar |
+| Why is the first test-set accuracy-coverage result scheduled for MS5? | [decisions 9 and 29](decisions.md) | Niloofar |
 
 The three of us also read the other two parts' READMEs. If a question is outside the table, say what you know, open
 the file, and name who owns the part.

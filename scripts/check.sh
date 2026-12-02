@@ -141,6 +141,11 @@ check_e2e() {
     project="${COMPOSE_PROJECT_NAME:-trustmerge}-e2e"
     export COMPOSE_PROJECT_NAME="$project" TM_API_PORT=0 TM_WEB_PORT=0
     export COMPOSE_FILE="docker-compose.yml:containers/frontend/e2e/compose.e2e.yml"
+    local jev_stub=0
+    if [ "$suite" = full ] && [ -z "${TM_E2E_EXTRA_COMPOSE:-}" ]; then
+        COMPOSE_FILE="$COMPOSE_FILE:containers/frontend/e2e/compose.jev.yml"
+        jev_stub=1
+    fi
     # Word splitting is intended: TM_E2E_EXTRA_COMPOSE is a list of files.
     # shellcheck disable=SC2086
     for extra in ${TM_E2E_EXTRA_COMPOSE:-}; do COMPOSE_FILE="$COMPOSE_FILE:$extra"; done
@@ -232,7 +237,7 @@ check_e2e() {
         # Single quotes on purpose: the variables expand inside the container.
         # shellcheck disable=SC2016
         docker run --rm "${user_args[@]}" --network "${project}_default" --ipc=host \
-            -e CI="${CI:-}" -e HOME=/tmp -e PLAYWRIGHT_BASE_URL=http://frontend -e TM_E2E_ONLY="${TM_E2E_ONLY:-}" \
+            -e CI="${CI:-}" -e HOME=/tmp -e TM_E2E_JEV_STUB="$jev_stub" -e PLAYWRIGHT_BASE_URL=http://frontend -e TM_E2E_ONLY="${TM_E2E_ONLY:-}" \
             -v "$ROOT/containers/frontend":/src "mcr.microsoft.com/playwright:v$version-noble" bash -c '
                 set -e
                 mkdir /tmp/work && cd /tmp/work

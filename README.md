@@ -57,11 +57,11 @@ MS4 shows results in chat. The [company-card widget](containers/mcp/src/trustmer
 
 The [Milestone 4 page](https://harvard-iacs.github.io/2026-AC215/milestone4/) asks for the application (frontend and API) in containers, a design document, CI, tests with a coverage report, test documentation, and a team presentation. It is due on 1 December at 22:00 ET: the `milestone4` branch, and its full commit hash on Canvas. Each requirement, its status, and where to find it.
 
-**In progress** means another MS4 part is still building it (Jev). The job flow is done: the job queue, the worker with chunked uploads, the job routes and screens, and the matching `merge` step, proved end to end in Compose by `scripts/check.sh e2e`. The release step updates this table before we submit, and anything that did not land is named as cut under [Limitations](#limitations-of-milestone-4).
+The full Compose system suite exercises the job queue, chunked uploads, matching, fusion and review. It also runs the Jev flow against a local test service. The [MS4 limitations](#limitations-of-milestone-4) describe the measured accuracy and resource limits.
 
 | Requirement | Status | Where |
 |---|---|---|
-| Design document: UI mockups and user flows, solution architecture, technical architecture, data flow diagram, sequence diagram, API contract summary, code organization | Done. Only the Jev parts are marked in progress | [docs/design.md](docs/design.md) |
+| Design document: UI mockups and user flows, solution architecture, technical architecture, data flow diagram, sequence diagram, API contract summary, code organization | Done. Includes the worker and the Jev flow | [docs/design.md](docs/design.md) |
 | Frontend and API containerized with the MS2 and MS3 services, started with one command, no manual setup | Done: `scripts/app.sh up` builds and starts the API, the review app, the job queue (Redis) and one worker; `scripts/app.sh workers N` runs more | [Run the app](#run-the-app), [Run the application](#run-the-application) |
 | Documented local URLs | Done: the app at <http://localhost:3000>, the API's docs at <http://localhost:9000/docs> | [Run the app](#run-the-app) |
 | A screenshot or demo of the frontend calling the API | Done: the Sources, Review and Export screens with a real API, and the new job screens (New job, a running job, a failed job, the run a job made) | [Screenshots](#ms4-screenshots), [Application screenshots](#application-screenshots) |
@@ -137,7 +137,7 @@ scripts/check.sh api frontend    # only these parts
 scripts/check.sh e2e             # system tests: start the app, call the API over HTTP, drive it in Chromium
 ```
 
-There are 1,318 pytest tests (+17 skipped: 3 that need a full MaDI-Bench clone, and the 14 API system tests, which need a running app) and 280 Vitest tests, measured on 2026-11-30, plus the system tests of `scripts/check.sh e2e`: 14 API system tests (pytest over HTTP, the course tutorial's pattern) and 8 browser tests (Playwright). Every Python part fails under 50% line coverage. The tools, what each part's tests cover, the coverage per part and a manual click-through script are in [docs/testing.md](docs/testing.md). Two more checks cover the job worker: `worker` (its 326 unit tests, with a real Redis) and `worker-image` (ingestion, matching and fusion run in the worker image). Details of what MS4 adds: [Test suite: MS3 and MS4](#test-suite-ms3-and-ms4).
+There are 1,318 pytest tests (+17 skipped: 3 that need a full MaDI-Bench clone, and the 14 API system tests, which need a running app) and 280 Vitest tests, measured on 2026-11-30, plus the system tests of `scripts/check.sh e2e`: 14 API system tests (pytest over HTTP, the course tutorial's pattern) and 9 browser tests (Playwright). Every Python part fails under 50% line coverage. The tools, what each part's tests cover, the coverage per part and a manual click-through script are in [docs/testing.md](docs/testing.md). Two more checks cover the job worker: `worker` (its 326 unit tests, with a real Redis) and `worker-image` (ingestion, matching and fusion run in the worker image). Details of what MS4 adds: [Test suite: MS3 and MS4](#test-suite-ms3-and-ms4).
 
 ### CI
 
@@ -171,7 +171,6 @@ The screenshots of the review flow are still accurate: the UI changed only by li
 
 ### Limitations of Milestone 4
 
-- **Jev is in progress.** The job flow, the chunked uploads and the `merge` step are done. Jev is merged as code and tested with fixtures, but its end-to-end test against a fake service is not done, and live calls are off (see below). The final README names any piece that did not land.
 - **Upload limits.** 25 MB, 20,000 rows and 50 columns per upload; a job that uses Jev takes at most 2,000 rows. Each chunk trains its own Splink model for its upload pairs, so scores from different chunks come from different models.
 - **Chunk size can change matches.** In the full-benchmark comparison, both runs produced 24,085 records, but 2,978 records (12.36%) belonged to different clusters between six 2,000-row chunks and one 20,000-row chunk. Chunked and one-chunk outputs are not equivalent; the throughput result is not an accuracy result. The one-chunk run also reached the worker's 10 GiB memory cap, so it may have been slowed by memory pressure.
 - **Memory.** Matching peaks at about 8 GiB per process, so a laptop runs one worker. If Docker has too little memory, matching is killed and the job fails with a message that says so; **Retry** works once memory is freed.
@@ -179,9 +178,8 @@ The screenshots of the review flow are still accurate: the UI changed only by li
 - **No link corrections.** A reviewer can accept, edit or mark a value unresolved. Splitting or moving matched records is not part of MS4.
 - **The 5% promise is not met on the current clusters** (see [The 5% promise](#the-5-promise)): runs made with the current model send every value to review.
 - **Jev is off until it is approved.** Live calls need an approved key, data rule and budget, and the endpoint is an alpha service. Until then Jev is tested only against a fake service.
-- **Jobs stay off in the cloud.** The deployed Cloud Run API keeps `TM_JOBS_ENABLED` off, so uploads from the public app are not run there. Upload runs on Vertex AI still start from the terminal ([The upload pipeline](#the-upload-pipeline)).
-- **Test-set results are proposed for MS5.** The team guide lists the first test-set accuracy-coverage results under MS4. We propose to move them to MS5, because the test set runs once, at the end ([decision 29](docs/decisions.md)). Niloofar decides.
-- **If the `milestone4` CI trigger does not land in time,** `milestone4` is cut from a commit whose `main` CI run is green, and that run is the CI evidence.
+- **Public app.** The public MS3 app cannot submit MS4 jobs. Pulumi defines a separate, private MS4 jobs API and worker. See the [public rollout plan](docs/ms4-public-rollout.md) for deployment, verification and rollback.
+- **Held-out test set.** The team agreed to run it once in MS5 after freezing the rules, model and threshold. MS4 reports validation results ([decision 29](docs/decisions.md)).
 
 ### Changes since Milestone 3
 
@@ -201,7 +199,7 @@ The screenshots of the review flow are still accurate: the UI changed only by li
   or one typed-in company, in chunks that several workers can share ([Start a run from the app](#start-a-run-from-the-app)).
   A new `merge` step in matching combines the chunks' matches. System tests run real jobs in Compose, including a
   3-chunk job, a Redis restart, and a worker that dies mid-job.
-- In progress, MS4 phase C: Jev as a matching method and a fusion method, run only in the worker. Live calls stay off
+- MS4 phase C: Jev as a matching method and a fusion method, run only in the worker. Live calls stay off
   until the team approves the key, the data and the budget.
 
 ## Milestone 3 deliverables
@@ -1116,7 +1114,7 @@ Each run reports test counts and coverage and uploads its test reports.
 | | What | Tests |
 |---|---|---|
 | **MS3** (existing) | Unit and integration tests in every part: ingestion (normalization, schema mapping, versioning), matching (Splink training, borrowed and saved models, links and clusters), fusion (rules, confidence model, prediction service, output formats), evaluation (grading against the gold), ml-workflow (pipelines compile), API (every route on the sample run, Ruff, coverage), frontend (Vitest unit and component tests, type check, build). CI: `tests.yml` on every PR and push to `main` | 601 pytest (+3 that need a full MaDI-Bench clone), 165 Vitest |
-| **MS4** (added) | Ruff lint and format checks in all Python parts, not only the API; a 50% coverage floor in every Python part (measured 62–98%); ESLint for the frontend; system tests on the app as Compose runs it, with their own CI job: pytest over HTTP to the API (the Lecture 21 tutorial's pattern: health, runs, review queue, a decision, the export; and the job flow: idempotency, the size limit, two jobs at once, a 3-chunk job, a Redis restart, a worker lost mid-job and Retry) and Playwright in the browser (health through `/api/`, accepting a value, downloading the CSV with provenance; the job flow from a CSV and from one company, a reload during a job, a failed job and Retry, the size limit); test counts and coverage on each CI run's summary page, with the JUnit and coverage reports uploaded; test documentation in [docs/testing.md](docs/testing.md) | 14 API system tests (pytest; 10 in an ordinary run and 4 restart tests that `check.sh` runs in three phases), 8 Playwright system tests; 326 worker tests |
+| **MS4** (added) | Ruff lint and format checks in all Python parts, not only the API; a 50% coverage floor in every Python part (measured 62–98%); ESLint for the frontend; system tests on the app as Compose runs it, with their own CI job: pytest over HTTP to the API (the Lecture 21 tutorial's pattern: health, runs, review queue, a decision, the export; and the job flow: idempotency, the size limit, two jobs at once, a 3-chunk job, a Redis restart, a worker lost mid-job and Retry) and Playwright in the browser (health through `/api/`, accepting a value, downloading the CSV with provenance; the job flow from a CSV and from one company, a reload during a job, a failed job and Retry, the size limit); test counts and coverage on each CI run's summary page, with the JUnit and coverage reports uploaded; test documentation in [docs/testing.md](docs/testing.md) | 14 API system tests (pytest; 10 in an ordinary run and 4 restart tests that `check.sh` runs in three phases), 9 Playwright system tests; 326 worker tests |
 
 Details per part, the coverage numbers and a manual test script are in [docs/testing.md](docs/testing.md).
 

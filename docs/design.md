@@ -15,14 +15,7 @@ parts follow the course's list, in the course's order:
 6. [API Contract Summary](#6-api-contract-summary)
 7. [Code Organization](#7-code-organization)
 
-## What is built and what is in progress
-
-Two status words are used below.
-
-- **Built** means the code is in the repository and its tests run in CI.
-- **In progress** means another part of MS4 is building it now. It is described as planned. The release step
-  updates these status lines before we submit, and anything that did not land is named as cut in the
-  [README](../README.md#milestone-4-deliverables).
+## What is built
 
 | Piece | Status |
 |---|---|
@@ -33,7 +26,7 @@ Two status words are used below.
 | CI, lint, unit, integration and system tests, a 50% coverage floor (PR #44) | Built |
 | Job queue: Redis, RQ, a worker, uploads split into chunks, six job routes, job screens (MS4 phase B). Tested end to end in Compose by `scripts/check.sh e2e` | Built |
 | Matching `merge` step that combines the chunks' matches (MS4 phase B) | Built |
-| Jev as a matching and a fusion method (MS4 phase C). The code is merged and tested with fixtures. The end-to-end test against a fake service is not done, and live calls stay off until the team approves the key, the data and the budget | In progress |
+| Jev matching and fusion run in the worker. The full Compose suite exercises both through the job form using a local Jev service. Live provider calls need separate approval. | Built |
 
 ## 1. User Interface Mockups / Wireframes
 
@@ -243,7 +236,7 @@ Versions are the ones pinned in the lock files and Dockerfiles.
 | Cloud (MS3) | Cloud Run, Cloud Logging, Secret Manager, Artifact Registry, Vertex AI training and Pipelines, Kubeflow Pipelines 2.18 | The public app and API, the training pipeline and the upload pipeline. |
 | CI and tests | GitHub Actions, pytest and pytest-cov, Ruff, Vitest, ESLint, Playwright, httpx | Lint, tests, a 50% coverage floor and system tests on every pull request. See [testing](testing.md). |
 | Job queue | Redis 7.4, RQ 2, a `tm-worker` process | Background jobs and chunked uploads. |
-| Jev (in progress) | Jev model through OpenRouter's alpha endpoint | An extra matching method and an extra fusion method, run only in the worker. |
+| Jev | Jev model through OpenRouter's alpha endpoint | An extra matching method and an extra fusion method, run only in the worker. |
 
 ### Design patterns
 

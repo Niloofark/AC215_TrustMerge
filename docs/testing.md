@@ -50,7 +50,7 @@ code, tests excluded).
 | worker | 326 | 96.7% | The settings and their limits, the job and chunk formats against their JSON Schemas, the capabilities report, the RQ worker against a real `redis-server`, and the real job steps with fake stage commands: no Gemini call, chunk splitting, stage order, fan-in (two chunks finishing together queue the merge once), failures, timeouts that kill a stage and its children, atomic publish, lost workers marked failed, records surviving a Redis kill, `submit-local` and `tm-worker smoke`. Coverage is `tm_worker` only |
 | frontend | 280 | not measured | API client, routes and thresholds, queue and review helpers, keyboard shortcuts, the cell review card, provenance panel, review and export pages, the source catalog, the nginx configuration template, and the job screens: the new-job form and its mapping, the job page and its polling, the stage stepper, the error messages, the Recent jobs list |
 | e2e (system), API | 14 | n/a | Over HTTP to the API container: health, the sample run is listed, the review queue is least confident first, a decision is saved, counted, logged and exported, invalid requests are refused (5 tests); and the job flow on real jobs (5 tests, plus 4 restart tests that `check.sh` runs in 3 phases). All are skipped in `scripts/check.sh api`; the job tests also skip when jobs are off. [Details](#system-tests-of-the-job-flow) |
-| e2e (system), browser | 8 | n/a | `/api/health` answers through the app's `/api/` path; accepting a value on `p1_sample` saves it, the reviewed count goes up by one and the next value opens; the export page downloads the CSV with provenance, which includes the accepted value (3 tests); and the job flow: a CSV and one company turned into runs, a reload during a job, a failed job and Retry, a file over 25 MB (5 tests) |
+| e2e (system), browser | 9 | n/a | `/api/health` answers through the app's `/api/` path; accepting a value on `p1_sample` saves it, the reviewed count goes up by one and the next value opens; the export page downloads the CSV with provenance, which includes the accepted value (3 tests); and the job flow: a CSV and one company turned into runs, a reload during a job, a failed job and Retry, a file over 25 MB, and Jev matching and fusion through the local service (6 tests) |
 
 Fusion and evaluation coverage includes the vendored MaDI-Bench scorer (`_madi/`), which is only partly exercised
 here. The vendored files are excluded from Ruff, because they must stay byte-identical to the pinned clone.
@@ -79,8 +79,7 @@ What the worker's tests cover:
   stage that outlives its timeout being killed, a half-written run refusing to publish, a lost worker being marked
   failed, and the job records surviving a Redis restart;
 - `tm-worker smoke` on fake stage commands: the stage order, no credentials passed to a stage, a failing, missing or hanging stage, and a work folder that is not empty. The whole job flow in Compose is covered by the system tests in
-[the next section](#system-tests-of-the-job-flow). A Jev pass against a fake service (part JJ) is in progress and is
-not described here until it merges.
+[the next section](#system-tests-of-the-job-flow). The full Compose suite selects Jev for matching and fusion in Chromium. A local HTTP service answers the worker's requests with fixed probabilities and a zero cost. The test checks that both stages sent requests, the run opened for review and zero values were accepted automatically. The quick suite omits this test. A custom `TM_E2E_EXTRA_COMPOSE` uses its own provider settings and skips the built-in Jev test. The dummy key and cache belong to the test stack.
 
 ## System tests of the job flow
 
