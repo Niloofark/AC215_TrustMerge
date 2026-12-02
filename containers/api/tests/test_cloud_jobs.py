@@ -80,11 +80,14 @@ def test_public_demo_uses_fixed_synthetic_data_even_with_a_request_body(public, 
     assert accept.call_args.kwargs["csv_bytes"] == b"id,name,country\ndemo,Astral Orchard Demo 001,Canada\n"
     spec = accept.call_args.kwargs["spec"]
     assert (spec["source_name"], spec["matching_method"], spec["fusion_method"]) == ("jev_demo", "jev", "jev")
-    assert client.post(
-        "/api/jobs/single",
-        headers=headers,
-        json={"entry": {"name": "Private record"}, "matching_method": "jev", "fusion_method": "jev"},
-    ).status_code == 503
+    assert (
+        client.post(
+            "/api/jobs/single",
+            headers=headers,
+            json={"entry": {"name": "Private record"}, "matching_method": "jev", "fusion_method": "jev"},
+        ).status_code
+        == 503
+    )
     disabled = TestClient(create_app(public))
     assert disabled.post(endpoint, headers=headers).status_code == 503
     assert accept.call_count == 1

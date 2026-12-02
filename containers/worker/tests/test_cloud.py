@@ -196,6 +196,7 @@ def test_cloud_budget_includes_startup_and_reserves_publication(
     assert compute.call_args.kwargs["stop_at"] == expected_deadline - 120
     assert publish.call_args.kwargs["stop_at"] == expected_deadline - 10
 
+
 def test_jev_demo_refuses_uploaded_records_before_loading_a_key(tmp_path, monkeypatch):
     from tm_worker import cloud
 
