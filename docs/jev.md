@@ -31,7 +31,7 @@ state and named questions, and it answers each question with a probability. Trus
 
 ## The data rule
 
-For the MS4 demo, both the upload and the benchmark records sent to Jev must be synthetic.
+During MS4, every upload and benchmark record sent to live Jev must be synthetic. This applies to terminal trials, local Compose and the cloud demo.
 
 - Record IDs and cluster IDs are never sent. Forbes and DBpedia IDs contain the company name.
 - The matching request shows no source names, and only the target attributes (`name`, `founded`, `country`, `city`, `industry`, `assets`, `revenue`, `keypeople`) of each record. Any other column of an upload stays local. The fusion request shows each record's source name and date and its target attributes.

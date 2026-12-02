@@ -2,7 +2,7 @@
 
 On 1 December 2026, the course project's Cloud Run service list in `us-central1` showed `trustmerge-app`, `trustmerge-api` and `trustmerge-mcp-staging`. The public app served MS3. Its `/api/capabilities` route returned 404. The [Pulumi workload project](../infra/cloud-run/workloads/README.md) defines a separate private jobs API, worker pool and seed job.
 
-Keep the public review link. Give approved demo users a way to submit jobs. Use one synthetic company with Splink matching and tuned fusion for the release check. Live Jev use is approved for eligible demo data. Check the deployed worker and the provider spending limit before opening the demo.
+Keep the public review link. Give approved demo users a way to submit jobs. Use one synthetic company with Splink matching and tuned fusion for the release check. Live Jev use is approved for [eligible demo data](jev.md#the-data-rule). Check the deployed worker and the provider spending limit before opening the demo.
 
 ## Proposed on-demand demo and 30-day cost
 
