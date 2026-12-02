@@ -227,3 +227,13 @@ the first `up` of a clean clone is slower than before the worker existed. Docker
 | `tests/fixtures/` | `baseline_small/`, the small copy of the benchmark, and a sample upload ([README](tests/fixtures/baseline_small/README.md)) |
 | `tests/fake_stages/` | One script that stands in for ingestion, matching, the Jev matcher and fusion in the tests |
 | `Dockerfile` | Stages `base`, `stages` (the three environments), `dev` and `runtime` |
+
+### Process one staged job
+
+Run `tm-worker run-once /work/jobs/0123456789abcdef` in the worker runtime.
+The folder must hold the accepted `spec.json` and `input/upload.csv`. Use a
+private local folder on one filesystem. The worker uses the usual benchmark
+and frozen tuned rules. It runs Splink and tuned fusion without a queue.
+On success it prints the completed folder under `results/`. A failed attempt
+leaves no published result. Repeating a completed job returns a conflict.
+The caller handles cloud storage and job status.
