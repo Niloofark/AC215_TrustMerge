@@ -138,7 +138,7 @@ def jev_demo_settings(settings: Settings, job: Path, spec: dict[str, Any]) -> Se
         raise JobUnavailable("The Jev job must use the built-in synthetic company")
     version = os.getenv("TM_CLOUD_JEV_SECRET_VERSION", "")
     if not re.fullmatch(r"[1-9][0-9]*", version):
-        raise JobUnavailable("The Jev demo needs a numbered secret version")
+        raise StepFailed("jev_unavailable", "preparing", "The Jev demo needs a numbered secret version")
     try:
         credentials, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
         path = f"projects/{os.environ['TM_CLOUD_PROJECT']}/secrets/trustmerge-ms4-jev/versions/{version}"
@@ -149,7 +149,7 @@ def jev_demo_settings(settings: Settings, job: Path, spec: dict[str, Any]) -> Se
         if not key or any(char.isspace() or not char.isprintable() for char in key):
             raise ValueError("Invalid key")
     except (GoogleAuthError, RequestException, KeyError, ValueError):
-        raise JobUnavailable("The Jev demo key could not be loaded") from None
+        raise StepFailed("jev_unavailable", "preparing", "The Jev demo key could not be loaded") from None
     os.environ["OPENROUTER_API_KEY"] = key
     baseline = Path("/app/jev_demo")
     return replace(

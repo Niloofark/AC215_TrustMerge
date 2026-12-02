@@ -104,6 +104,8 @@ resources:
     options:
       dependsOn:
         - ${runApi}
+        - ${workerJob}
+        - ${workerJevSecretReader}
   workerJob:
     type: gcp:cloudrunv2:Job
     properties:

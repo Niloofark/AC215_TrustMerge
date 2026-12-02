@@ -134,6 +134,9 @@ class PublicJobsTests(unittest.TestCase):
         self.assertEqual(binding["member"], "serviceAccount:${workerServiceAccount.email}")
         self.assertEqual(binding["role"], "roles/secretmanager.secretAccessor")
         self.assertIn("${demoEndsAt}", binding["condition"]["expression"])
+        deploy_order = self._service()["options"]["dependsOn"]
+        self.assertIn("${workerJob}", deploy_order)
+        self.assertIn("${workerJevSecretReader}", deploy_order)
 
     def test_exactly_two_new_service_accounts(self):
         accounts = self._resources_of("gcp:serviceaccount:Account")
