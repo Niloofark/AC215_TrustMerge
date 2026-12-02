@@ -37,7 +37,9 @@ The first call can take 10 to 15 s while Cloud Run starts instances (both servic
 
 ### Jev in the frontend
 
-In the [local MS4 app](#run-the-app), open **New job**. Under **Matching**, Jev judges whether two records describe the same company. Under **Fusion**, Jev picks a value when sources disagree. The [method picker](containers/frontend/src/components/MethodPicker.tsx) shows the worker's reason when an option is disabled. Live Jev calls through OpenRouter are off by default. The [public review app](https://trustmerge-app-587577989771.us-central1.run.app) still serves MS3, which has no New job screen.
+In the [local MS4 app](#run-the-app), open **Sources → Run the pipeline → One company**. Under **Matching**, Jev judges whether two records describe the same company. Under **Fusion**, Jev helps choose a value when sources disagree. Both options also appear in the CSV flow.
+
+Live Jev calls through OpenRouter are off by default. The form shows why each option is disabled. The [Jev guide](docs/jev.md) covers setup, approved data and spending limits. The [public review app](https://trustmerge-app-587577989771.us-central1.run.app) still serves MS3, which has no job form.
 
 ### MCP server and company card
 
