@@ -40,7 +40,7 @@ TM_CLOUD_DATABASE     Firestore database id for the demo (default trustmerge-ms4
 TM_CLOUD_BUCKET       Cloud Storage bucket for jobs/{job_id}/ input and attempts
 TM_CLOUD_JOB_NAME     full regional Cloud Run Job resource name the API dispatches to
 TM_CLOUD_JOB_REGION   Cloud Run region for dispatch (default us-central1)
-TM_CLOUD_MAX_EXECUTIONS   cap on total jobs and dispatch attempts (default 30)
+TM_CLOUD_MAX_EXECUTIONS   cap on jobs accepted and on launches confirmed or unconfirmed (default and max 30)
 TM_DEMO_ENDS_AT       RFC3339 UTC wall time after which no new job is accepted
 TM_CLOUD_TRUSTED_ORIGINS  comma-separated browser origins allowed to write cross-site
                       (only checked in cloud mode; IAP must be required too)
