@@ -36,9 +36,9 @@ Keep the feature on a rollout branch until the pilot passes. The two wave 1 part
 
 ## Earlier always-on design
 
-The following map describes the original Redis and Filestore option. It is retained for comparison. The on-demand option above is the current proposal.
+The following map describes the original Redis and Filestore option. It is retained for comparison. The on-demand option above is the current proposal. Both designs need the signed-in browser check and a verified rollback to the public MS3 app. The Redis, Filestore and worker-pool release steps below apply only to the earlier design.
 
-## Parallel build map
+### Parallel build map for the earlier design
 
 Use one feature branch, `feat/ms4-public-rollout`. Each part gets a separate worktree outside the main clone (for example, `../trustmerge-worktrees/<part>`), a branch and a PR to that feature branch. Use its own Compose project for tests. Start commands in the part's worktree, stage files by exact path and leave other worktrees alone. Only the final PR targets `main`. Once the team agrees on access, the cloud backend and web proxy can be built at the same time.
 
@@ -49,13 +49,13 @@ Use one feature branch, `feat/ms4-public-rollout`. Each part gets a separate wor
 | 1 | B. Connect a protected web demo to a private API | New web proxy code and tests under `containers/frontend/`; frontend image and nginx config | Wave 0 | Proxy integration tests with a stub token issuer and a local jobs API; identity checks for anonymous and approved users |
 | 2 | Join and release | Web service wiring in `infra/cloud-run/workloads/`, release evidence and README | A and B reviewed on the feature branch | One browser job on a tagged candidate revision, a published run readable in Review, rollback rehearsal and release approval |
 
-### Contract for A and B
+#### Contract for A and B
 
 Keep the existing public MS3 review service available during the trial. Put the MS4 demo behind Google identity access for the approved group. All demo users share a workspace, so use approved demo records only. General public uploads would need a separate access and data-retention design.
 
 A exposes the private jobs API origin to B as `API_UPSTREAM`. A grants Cloud Run Invoker to the dedicated web proxy identity alongside the MCP identity. B forwards the browser's same-origin `/api/` calls to that origin and fetches a short-lived Google ID token on the server with the API origin as its audience. The current nginx proxy supplies an API key. The private service needs a valid ID token for Cloud Run IAM. The proxy overwrites incoming credentials, refreshes the token before expiry and fails closed if token acquisition fails. Keep tokens out of browser responses and logs. Test rejection of an anonymous demo request and a direct unauthenticated API request.
 
-### Release and rollback
+#### Release and rollback for the earlier design
 
 1. Record current traffic, revisions and image digests. Inventory the existing runs, model assets and saved review decisions. Verify those needed for the demo can be read from the new storage. Preserve the old deployment and its data.
 2. Review the foundation and workload previews with the project owner. After approval, apply through Pulumi, run the seed job and confirm its digest. Enable the worker and jobs API. Check Redis connectivity, shared storage, a fresh worker heartbeat and both default methods in `/api/capabilities`.
