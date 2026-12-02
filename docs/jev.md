@@ -3,7 +3,7 @@
 Jev is a decision model (`typesafe/jev-1.13`, reached through OpenRouter). It does not write text. We give it a
 state and named questions, and it answers each question with a probability. TrustMerge uses it in two places.
 
-**Live Jev use is approved for eligible demo records.** The [synthetic smoke check](shared_formats/jev/README.md#live-smoke-result) passed. Automated tests use a dummy key and a local service.
+**Live Jev use is approved for [eligible demo records](#the-data-rule).** The [synthetic smoke check](shared_formats/jev/README.md#live-smoke-result) passed. Automated tests use a dummy key and a local service.
 
 ## What Jev is asked
 
@@ -31,7 +31,7 @@ state and named questions, and it answers each question with a probability. Trus
 
 ## The data rule
 
-Only benchmark records and our own sample uploads go to Jev, never a user's private file during MS4.
+For the MS4 demo, both the upload and the benchmark records sent to Jev must be synthetic.
 
 - Record IDs and cluster IDs are never sent. Forbes and DBpedia IDs contain the company name.
 - The matching request shows no source names, and only the target attributes (`name`, `founded`, `country`, `city`, `industry`, `assets`, `revenue`, `keypeople`) of each record. Any other column of an upload stays local. The fusion request shows each record's source name and date and its target attributes.

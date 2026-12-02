@@ -177,7 +177,7 @@ The screenshots of the review flow are still accurate: the UI changed only by li
 - **The system tests use a small copy of the benchmark.** A job on the full benchmark needs about 8 GiB per matching process (see [Start a run from the app](#start-a-run-from-the-app)), so `scripts/check.sh e2e` runs on `baseline_small` (1,200 Forbes rows). Its runs show that the pipeline works, not how accurate it is.
 - **No link corrections.** A reviewer can accept, edit or mark a value unresolved. Splitting or moving matched records is not part of MS4.
 - **The 5% promise is not met on the current clusters** (see [The 5% promise](#the-5-promise)): runs made with the current model send every value to review.
-- **Jev uses an alpha endpoint.** Live use is approved for eligible demo data. The [synthetic smoke test](docs/shared_formats/jev/README.md#live-smoke-result) passed. The worker keeps Jev off by default.
+- **Jev uses an alpha endpoint.** Live use is approved for [eligible demo data](docs/jev.md#the-data-rule). The [synthetic smoke test](docs/shared_formats/jev/README.md#live-smoke-result) passed. The worker keeps Jev off by default.
 - **Public app.** The public MS3 app cannot submit MS4 jobs. Pulumi defines a separate, private MS4 jobs API and worker. See the [public rollout plan](docs/ms4-public-rollout.md) for deployment, verification and rollback.
 - **Held-out test set.** The team agreed to run it once in MS5 after freezing the rules, model and threshold. MS4 reports validation results ([decision 29](docs/decisions.md)).
 
