@@ -1,5 +1,6 @@
 """Opt-in SDK integration. Start both local emulators and set their endpoint variables."""
 
+import hashlib
 import json
 import os
 import uuid
@@ -66,8 +67,6 @@ def test_emulators_publish_one_result(tmp_path, monkeypatch):
     data = json.loads(manifest.download_as_bytes())
     assert set(data["files"]) == set(cloud.REQUIRED_FILES)
     for name, meta in data["files"].items():
-        import hashlib
-
         blob = bucket.blob(manifest.name.rsplit("/", 1)[0] + "/" + name, generation=int(meta["generation"]))
         blob.reload()
         assert abs((blob.custom_time - now).total_seconds()) < 0.001

@@ -7,7 +7,7 @@ import jsonschema
 import pytest
 
 SHARED = Path(__file__).resolve().parents[3] / "docs" / "shared_formats"
-FORMATS = ["job_spec", "job_record", "job_chunk"]
+FORMATS = ["job_spec", "job_record", "job_chunk", "cloud_job", "cloud_manifest"]
 
 
 def load_format(name: str) -> tuple[dict, dict]:
@@ -26,6 +26,9 @@ def test_the_example_matches_its_schema(name):
 @pytest.mark.parametrize(
     ("name", "change"),
     [
+        ("cloud_job", {"state": "failed"}),
+        ("cloud_job", {"errorCode": "unknown"}),
+        ("cloud_manifest", {"files": {}}),
         ("job_spec", {"job_id": "NOT-A-JOB-ID"}),
         ("job_spec", {"mappings": []}),
         ("job_spec", {"surprise": 1}),

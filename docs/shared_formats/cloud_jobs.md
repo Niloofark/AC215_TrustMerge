@@ -15,21 +15,12 @@ across claims. A terminal write sets `finishedAt`. Failure stores a job
 
 The manifest is stored at `jobs/{job_id}/attempts/{attemptId}/manifest.json`.
 Resolve this exact generation from the succeeded job document. Each entry
-names a result file in the same directory. The values below illustrate the
-format. Real SHA-256 values contain 64 lowercase hex characters.
-
-```json
-{
-  "version": 1,
-  "runId": "upload-20261202-050500-01234567",
-  "files": {
-    "fused.csv": {"generation": "123", "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}
-  }
-}
-```
+names a result file in the same directory. See the [complete example](examples/cloud_manifest.json).
 
 Every completed manifest includes `fused.csv`, `candidates.csv` and `run.json`.
 It can also include `membership.csv`, `metrics.json` and `tuned_rules.json`.
 Private objects use create-only writes and the root upload time as Custom-Time.
 
 [Job schema](cloud_job.schema.json) · [Manifest schema](cloud_manifest.schema.json)
+
+The signed-in API checks the owner and expiry on a status read. For an expired running lease, it re-reads the job in a transaction and sets `state: failed`, `errorCode: worker_lost` and `finishedAt`. A status read never dispatches. An already dispatched worker can claim the expired lease first. The transaction then sees the new lease and preserves it. After a terminal state commits, a worker cannot publish or reclaim it. [API adapter PR](https://github.com/Niloofark/AC215_TrustMerge/pull/76)

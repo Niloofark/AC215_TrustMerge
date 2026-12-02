@@ -59,6 +59,38 @@
     "expiresAt": {
       "type": "string",
       "format": "date-time"
+    },
+    "errorCode": {
+      "enum": [
+        "not_implemented",
+        "mapping_incomplete",
+        "ingestion_failed",
+        "matching_failed",
+        "merge_failed",
+        "fusion_failed",
+        "publish_failed",
+        "publish_conflict",
+        "stage_timeout",
+        "worker_lost",
+        "jev_unavailable",
+        "jev_budget_exceeded",
+        "jev_error"
+      ],
+      "description": "Set only when state is failed."
+    },
+    "startedAt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "finishedAt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
     }
   },
   "allOf": [
@@ -113,6 +145,27 @@
           "manifestGeneration": {
             "type": "string",
             "pattern": "^[1-9][0-9]*$"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "state": {
+            "const": "failed"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "errorCode",
+          "finishedAt"
+        ],
+        "properties": {
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       }
