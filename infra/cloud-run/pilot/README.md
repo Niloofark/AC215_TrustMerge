@@ -1,10 +1,10 @@
 # One-company Cloud Run pilot
 
-The pilot runs the existing worker's ingestion, Splink matching and tuned fusion on one fixed synthetic upload and the small benchmark used in worker CI. It checks for the synthetic company exactly once in the fused results. It publishes a ZIP with the fused rows, candidates, membership and run metadata. This pilot measures the Cloud Run execution and export path. The browser, job API, Firestore dispatch and Jev have separate release checks.
+The pilot runs the existing worker's ingestion, Splink matching and tuned fusion on one fixed synthetic upload and the small benchmark used in worker CI. It checks for the synthetic company exactly once in the fused results. It publishes a ZIP with the fused rows, candidates, membership and run metadata. This pilot measures the Cloud Run execution and export path. The browser, job API, Firestore dispatch and Jev have separate release checks. The pilot uses the fixed attempt name `pilot`. It has no Firestore job, lease or manifest pointer. The API should ignore this pilot prefix and let the bucket lifecycle remove it.
 
 ## Local preflight
 
-From the repository root, build and run the pilot with the network disabled. The build script sends only the files needed by the pilot when it builds the final image. The container prints the export checksum.
+From the repository root, build and run the pilot with the network disabled. The build script sends only the files needed by the pilot when it builds the final image. Both image stages use committed files from `HEAD`. The container prints the export checksum and discards its temporary ZIP on exit.
 
 ```bash
 infra/cloud-run/pilot/build.sh
@@ -28,7 +28,7 @@ For a new approved pilot, inspect existing executions before starting it. After 
 
 ## Verified cloud execution
 
-On 1 December 2026 (Vancouver), `trustmerge-ms4-pilot-gzgpc` in `us-central1` completed one task with zero retries. Cloud Run took 3 minutes 25 seconds from execution creation to completion. The first image import took 51 seconds. The execution's start-to-completion time was 2 minutes 28 seconds. Cloud Monitoring recorded 60 billable instance-seconds. At 4 vCPUs and 16 GiB, the published Iowa rates give **US$0.00624 for compute before credits**. The one memory sample was about 231 MiB. A single sample does not establish peak RAM. [Execution](https://console.cloud.google.com/run/jobs/executions/details/us-central1/trustmerge-ms4-pilot-gzgpc?project=trustmerge) · [Cloud Run pricing](https://cloud.google.com/run/pricing)
+On 1 December 2026 (Vancouver), `trustmerge-ms4-pilot-gzgpc` in `us-central1` completed one task with zero retries. Cloud Run took 3 minutes 25 seconds from execution creation to completion. The image built from the pilot files in `5fc7a1a` took 51 seconds to import. Later preflight guard changes were tested locally. The execution's start-to-completion time was 2 minutes 28 seconds. Cloud Monitoring recorded 60 billable instance-seconds. At 4 vCPUs and 16 GiB, the published Iowa rates give **US$0.00624 for compute before credits**. The one memory sample was about 231 MiB. A single sample does not establish peak RAM. [Execution](https://console.cloud.google.com/run/jobs/executions/details/us-central1/trustmerge-ms4-pilot-gzgpc?project=trustmerge) · [Cloud Run pricing](https://cloud.google.com/run/pricing)
 
 | Check | Result |
 |---|---|
