@@ -1,0 +1,16 @@
+# Full system suite only. The worker uses a fixed dummy key and a cache in the disposable volume.
+services:
+  worker:
+    environment:
+      TM_JEV_ENABLED: "true"
+      OPENROUTER_API_KEY: "local-system-test"
+      TM_JEV_BASE_URL: http://jev-stub:8080
+      TM_JEV_CACHE_DIR: /e2e/jev
+    depends_on:
+      jev-stub:
+        condition: service_started
+  jev-stub:
+    image: trustmerge-api
+    entrypoint: ["python", "/fixtures/jev_stub.py"]
+    volumes:
+      - ./containers/frontend/e2e/fixtures/jev_stub.py:/fixtures/jev_stub.py:ro

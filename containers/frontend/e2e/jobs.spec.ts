@@ -114,6 +114,35 @@ test("one company becomes a run, and an edited value is in the decision log", as
   expect(log.map((d: { action: string; value: string }) => [d.action, d.value])).toContainEqual(["edit", "Edited In The Browser Ltd"]);
 });
 
+test("Jev matches and fuses one company through the local test service", async ({ page, request }) => {
+  test.skip(process.env.TM_E2E_JEV_STUB !== "1", "Requires the full system test stack");
+  const counts = async () => {
+    const response = await request.get("http://jev-stub:8080/counts");
+    expect(response.ok()).toBe(true);
+    return await response.json() as { matching: number; fusion: number };
+  };
+  const before = await counts();
+  await page.goto("/jobs/new?kind=company");
+  await page.getByLabel("Company name (required)").fill("China Construction Bank");
+  await page.getByLabel("Country").fill("China");
+  await page.getByLabel("Source name").fill("ui_jev");
+  for (const name of ["Matching", "Fusion"]) {
+    await page.getByRole("group", { name, exact: true }).getByRole("radio", { name: /^Jev\b/ }).check();
+  }
+  await expect(page.getByRole("note")).toContainText("OpenRouter");
+  await page.getByRole("button", { name: "Start the job" }).click();
+  const runId = await openRun(page);
+  const summary = await request.get(`/api/runs/${runId}`);
+  expect(summary.ok()).toBe(true);
+  expect(await summary.json()).toMatchObject({
+    added_source: "ui_jev", started_from: "app", method: expect.stringContaining("Fusion jev"),
+    counts: { auto_accepted: 0 },
+  });
+  const after = await counts();
+  expect(after.matching).toBeGreaterThan(before.matching);
+  expect(after.fusion).toBeGreaterThan(before.fusion);
+});
+
 test("a page reload during a slow job keeps showing the job", async ({ page, request }) => {
   const jobId = await startJob(request, "slow_me");
   const heading = page.getByRole("heading", { name: `Job ${jobId.slice(0, 8)}` });
