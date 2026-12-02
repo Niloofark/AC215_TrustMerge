@@ -18,14 +18,15 @@ Ingestion (which also normalizes the source tables), matching, fusion, evaluatio
 
 ## Try it
 
-The review app is public: <https://trustmerge-app-587577989771.us-central1.run.app>. Its server adds the API key, so calls through its `/api/` path need no key (the answers are as of 12 November):
+The [public MS4 review app](https://trustmerge-app-587577989771.us-central1.run.app) lets you inspect saved runs, review values and download a CSV. Job submission and text extraction are disabled on the public site. The server adds the API key for calls through `/api/`.
 
 ```bash
 APP=https://trustmerge-app-587577989771.us-central1.run.app
-curl -s $APP/api/health    # {"status":"ok","version":"0.1.0","runs":4}
-curl -s $APP/api/runs      # the four runs the API serves; the app opens 20261109-2214_calibrated_validation_pipeline
+curl -s $APP/api/health    # reports API health, version and run count
+curl -s $APP/api/runs      # lists the saved runs
 curl -s "$APP/api/runs/20261109-2214_calibrated_validation_pipeline/cells?status=auto_accepted&limit=1"
                            # a model-scored prediction: total 2819, "confidence": 0.9572, "confidence_source": "model"
+curl -s $APP/api/capabilities  # jobs_enabled and jobs_available are false on the public site
 curl -s $APP/api/metrics   # the API's request counters since its instance started
 ```
 
@@ -39,7 +40,7 @@ The first call can take 10 to 15 s while Cloud Run starts instances (both servic
 
 In the [local MS4 app](#run-the-app), open **Sources → Run the pipeline → One company**. Under **Matching**, Jev judges whether two records describe the same company. Under **Fusion**, Jev helps choose a value when sources disagree. Both options also appear in the CSV flow.
 
-Live Jev calls through OpenRouter are off by default. The form shows why each option is disabled. The [Jev guide](docs/jev.md) covers setup, approved data and spending limits. See the [live smoke result](docs/shared_formats/jev/README.md#live-smoke-result) for the tested model and cost. The [public review app](https://trustmerge-app-587577989771.us-central1.run.app) still serves MS3, which has no job form.
+Live Jev calls through OpenRouter are off by default. The form shows why each option is disabled. The [Jev guide](docs/jev.md) covers setup, approved data and spending limits. See the [live smoke result](docs/shared_formats/jev/README.md#live-smoke-result) for the tested model and cost. The [public review app](https://trustmerge-app-587577989771.us-central1.run.app) serves MS4 with job submission off, so visitors cannot start Jev jobs there.
 
 ### MCP server and company card
 
@@ -90,7 +91,7 @@ scripts/app.sh down       # stop
 | Review app | <http://localhost:3000> |
 | API documentation (Swagger) | <http://localhost:9000/docs> |
 | API health check | <http://localhost:9000/api/health> |
-| The public MS3 deployment of the same app | <https://trustmerge-app-587577989771.us-central1.run.app> ([Try it](#try-it)) |
+| Public MS4 review app | <https://trustmerge-app-587577989771.us-central1.run.app> ([Try it](#try-it)) |
 
 - **First build.** The first `scripts/app.sh up` builds three images (the API, the review app and the worker), which [docs/testing.md](docs/testing.md#the-system-test) puts at a few minutes. The worker image holds three Python environments, one each for ingestion, matching and fusion: it is 2.39 GB, and a cold build with no cache took 226 s on a 6-CPU machine ([worker README](containers/worker/README.md#the-image-size-and-build-time)). The time measured on the final `main` is recorded by the clean-clone test in the release step.
 - **Docker memory.** Reviewing and exporting need little. Matching peaks at about 8 GiB of memory, so give Docker Desktop **12 GB or more** to run the pipeline (`scripts/pipeline.sh run`) or jobs started from the app. Without enough memory, matching is killed and the job fails; review and export still work.
@@ -178,7 +179,7 @@ The screenshots of the review flow are still accurate: the UI changed only by li
 - **No link corrections.** A reviewer can accept, edit or mark a value unresolved. Splitting or moving matched records is not part of MS4.
 - **The 5% promise is not met on the current clusters** (see [The 5% promise](#the-5-promise)): runs made with the current model send every value to review.
 - **Jev uses an alpha endpoint.** Live use is approved for [eligible demo data](docs/jev.md#the-data-rule). The [synthetic smoke test](docs/shared_formats/jev/README.md#live-smoke-result) passed. The worker keeps Jev off by default.
-- **Public app.** The public MS3 app cannot submit MS4 jobs. Pulumi defines a separate, private MS4 jobs API and worker. See the [public rollout plan](docs/ms4-public-rollout.md) for deployment, verification and rollback.
+- **Public app.** MS4 review and CSV export are live. Signed-in job submission still needs the cloud API and worker adapters. See the [public rollout plan](docs/ms4-public-rollout.md) for deployment, verification and rollback.
 - **Held-out test set.** The team agreed to run it once in MS5 after freezing the rules, model and threshold. MS4 reports validation results ([decision 29](docs/decisions.md)).
 
 ### Changes since Milestone 3

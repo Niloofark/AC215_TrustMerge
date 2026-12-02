@@ -1,12 +1,14 @@
 # Public MS4 rollout plan
 
-On 1 December 2026, the course project's Cloud Run service list in `us-central1` showed `trustmerge-app`, `trustmerge-api` and `trustmerge-mcp-staging`. The public app served MS3. Its `/api/capabilities` route returned 404. The [Pulumi workload project](../infra/cloud-run/workloads/README.md) defines a separate private jobs API, worker pool and seed job.
+On 1 December 2026 (Vancouver), the existing public URL switched to MS4 review mode. Both Cloud Run services in `us-central1` serve commit `91c62c2bc575`. The frontend revision is `trustmerge-app-ms4-91c62c2` and the API revision is `trustmerge-api-ms4-91c62c2`. Each received 100% of its service's traffic. The MCP service was outside this release.
+
+Chromium opened a sample review cell and downloaded a CSV with 39 entity rows through the public URL. All five existing runs were listed. The live browser bundle matched the release image. The public API reported jobs and extraction disabled. The prior revisions are `trustmerge-app-00002-brf` and `trustmerge-api-00006-lkv` if traffic needs to be restored. [Public review app](https://trustmerge-app-587577989771.us-central1.run.app)
 
 Keep the public review link. Give approved demo users a way to submit jobs. Use one synthetic company with Splink matching and tuned fusion for the release check. Live Jev use is approved for [eligible demo data](jev.md#the-data-rule). Check the deployed worker and the provider spending limit before opening the demo.
 
 ## Proposed on-demand demo and 30-day cost
 
-The project owner requested an on-demand quote before provisioning. Keep the current public MS3 review link. Limit the new job form to the four Google users with direct project access at rollout. The current form warns that records go to OpenRouter; it cannot identify private data in an upload. For this shared demo, expose Jev only for a server-selected synthetic upload paired with a synthetic benchmark. User-supplied uploads can use local matching and fusion methods. Stop submissions after 30 days and expire demo inputs, job records and results within the agreed retention window. Keep the separate private Pulumi state bucket and its project-owned KMS key for state and recovery.
+The project owner requested an on-demand quote before provisioning. Keep the current public MS4 review link. Limit the new job form to the four Google users with direct project access at rollout. The current form warns that records go to OpenRouter; it cannot identify private data in an upload. For this shared demo, expose Jev only for a server-selected synthetic upload paired with a synthetic benchmark. User-supplied uploads can use local matching and fusion methods. Stop submissions after 30 days and expire demo inputs, job records and results within the agreed retention window. Keep the separate private Pulumi state bucket and its project-owned KMS key for state and recovery.
 
 Use Cloud Run Jobs to start one worker execution per accepted job. Keep the API at zero minimum instances. Reuse the matching and fusion commands. Stage inputs into temporary local storage and publish results to private Cloud Storage only after success. Use Firestore for idempotent submissions, job status and review decisions. Link the protected MS4 app from the existing public review page after a signed-in user has submitted, reviewed and exported a sample. The current Redis/RQ and shared filesystem interfaces need adapters for this design. Applying the existing foundation or workload stack as written would create the always-on design.
 
@@ -30,7 +32,7 @@ At 100 ten-minute executions, compute is $6.24 and the same priced Google Cloud 
 | 0 | Contracts and bootstrap | Job/status schema, demo and state bucket rules, KMS and Pulumi config | Quote accepted | Preview creates no Redis, Filestore or always-on worker; default access is private |
 | 1 | Per-job execution | Worker entry point, staging inputs, atomic publication and worker tests | Wave 0 job ID, object paths and state transitions | Run a synthetic company, retry the same ID and verify one published result |
 | 1 | API and browser access | API job store, job form, Google sign-in and access tests | Wave 0 job contract and approved account list | Anonymous users cannot submit; a signed-in user can submit once and poll |
-| 2 | Join, retention and rollout | Pulumi service wiring, expiry, browser system tests and release evidence | Both wave 1 parts | Signed-in submit/review/export; expiry and rollback tested; public MS3 review remains reachable |
+| 2 | Join, retention and rollout | Pulumi service wiring, expiry, browser system tests and release evidence | Both wave 1 parts | Signed-in submit/review/export; expiry and rollback tested; public MS4 review remains reachable |
 
 Keep the feature on a rollout branch until the pilot passes. The two wave 1 parts can be built at the same time. Job submission must store a stable ID before dispatch, reconcile an interrupted dispatch, and reject duplicate publication. Keep the four-account list explicit and test that revoking access removes access to job routes.
 
