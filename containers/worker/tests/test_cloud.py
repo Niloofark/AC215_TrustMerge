@@ -1,12 +1,16 @@
+import base64
+import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 
 import jsonschema
 import pytest
 from google.cloud import firestore
 
-from tm_worker.cloud import JobUnavailable, claim, finish, stage_inputs
+from tm_worker.cloud import JobUnavailable, claim, finish, jev_demo_settings, stage_inputs
+from tm_worker.settings import load_settings
+from tm_worker.stages import StepFailed
 
 NOW = datetime.now(UTC)
 JOB = "0123456789abcdef"
@@ -195,3 +199,67 @@ def test_cloud_budget_includes_startup_and_reserves_publication(
     cloud.execute(Mock(), Mock(), Mock(), JOB, NOW + timedelta(days=1), task_start=80)
     assert compute.call_args.kwargs["stop_at"] == expected_deadline - 120
     assert publish.call_args.kwargs["stop_at"] == expected_deadline - 10
+
+
+@pytest.fixture
+def jev_demo_job(tmp_path):
+    (tmp_path / "input").mkdir()
+    fixture = Path(__file__).resolve().parents[3] / "docs/shared_formats/examples/jev_demo_upload.csv"
+    (tmp_path / "input/upload.csv").write_bytes(fixture.read_bytes())
+    columns = fixture.read_text().splitlines()[0].split(",")
+    spec = {
+        "source_name": "jev_demo",
+        "input_kind": "single",
+        "matching_method": "jev",
+        "fusion_method": "jev",
+        "mappings": [{"source_column": column, "target_column": column} for column in columns],
+    }
+    return tmp_path, spec
+
+
+def test_jev_demo_refuses_uploaded_records_before_loading_a_key(jev_demo_job, monkeypatch):
+    from tm_worker import cloud
+
+    job, spec = jev_demo_job
+    (job / "input/upload.csv").write_bytes(b"id,name,country\ndemo,Private Company,Canada\n")
+    adc = Mock()
+    monkeypatch.setattr(cloud.google.auth, "default", adc)
+    with pytest.raises(JobUnavailable, match="built-in synthetic company"):
+        jev_demo_settings(load_settings({}), job, spec)
+    adc.assert_not_called()
+
+
+def _mock_jev_secret(monkeypatch, key: bytes):
+    from tm_worker import cloud
+
+    monkeypatch.setenv("TM_CLOUD_PROJECT", "trustmerge")
+    monkeypatch.setenv("TM_CLOUD_JEV_SECRET_VERSION", "7")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "previous-test-key")
+    monkeypatch.setattr(cloud.google.auth, "default", Mock(return_value=(object(), "trustmerge")))
+    session = MagicMock()
+    get = session.__enter__.return_value.get
+    get.return_value.json.return_value = {"payload": {"data": base64.b64encode(key).decode()}}
+    monkeypatch.setattr(cloud, "AuthorizedSession", Mock(return_value=session))
+    return get
+
+
+def test_jev_demo_reads_pinned_key_and_selects_the_synthetic_benchmark(jev_demo_job, monkeypatch):
+    get = _mock_jev_secret(monkeypatch, b"test-jev-demo-key")
+    settings = jev_demo_settings(load_settings({}), *jev_demo_job)
+    get.assert_called_once_with(
+        "https://secretmanager.googleapis.com/v1/projects/trustmerge/secrets/trustmerge-ms4-jev/versions/7:access",
+        timeout=10,
+    )
+    assert os.environ["OPENROUTER_API_KEY"] == "test-jev-demo-key"
+    assert settings.jev_enabled
+    assert settings.jev_max_usd_per_run == 0.25
+    assert settings.baseline_data_dir == Path("/app/jev_demo/data")
+    assert settings.baseline_mapping == Path("/app/jev_demo/schema_mapping.csv")
+
+
+@pytest.mark.parametrize("key", [b"", b"\t", b"two words"])
+def test_jev_demo_rejects_an_invalid_secret_value(jev_demo_job, monkeypatch, key):
+    _mock_jev_secret(monkeypatch, key)
+    with pytest.raises(StepFailed, match="jev_unavailable"):
+        jev_demo_settings(load_settings({}), *jev_demo_job)
+    assert os.environ["OPENROUTER_API_KEY"] == "previous-test-key"

@@ -1720,6 +1720,18 @@
                         ],
                         "title": "Browser Jobs"
                     },
+                    "jev_demo": {
+                        "anyOf": [
+                            {
+                                "type": "boolean",
+                                "const": true
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "title": "Jev Demo"
+                    },
                     "job_form_url": {
                         "anyOf": [
                             {

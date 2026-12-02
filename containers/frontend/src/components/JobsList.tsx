@@ -52,7 +52,7 @@ export function JobEntryPoints({
             Run the pipeline with this file
           </Link>
         ) : (
-          <Link className="button" to={newJobPath("file")}>A CSV file</Link>
+          <Link className="button" to={capabilities.jev_demo ? "/jobs/new?kind=file" : newJobPath("file")}>A CSV file</Link>
         )}
         <Link className="button" to={newJobPath("company")}>One company</Link>
         {capabilities.extract.available && <Link className="button" to={newJobPath("text")}>Paste text</Link>}

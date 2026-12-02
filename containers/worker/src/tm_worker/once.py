@@ -14,10 +14,12 @@ from tempfile import TemporaryDirectory
 
 from . import publish, stages
 from .settings import Settings
-from .tasks import match_files, merge_files, prepare_files, run_id_of
+from .tasks import check_methods, match_files, merge_files, prepare_files, run_id_of
 
 
-def run_once(settings: Settings, job_dir: Path, *, stop_at: float | None = None) -> Path:
+def run_once(
+    settings: Settings, job_dir: Path, *, stop_at: float | None = None, synthetic_jev: bool = False
+) -> Path:
     def budget(timeout: int, stage: str) -> stages.Deadline:
         deadline = stages.Deadline(timeout)
         if stop_at is not None:
@@ -40,8 +42,11 @@ def run_once(settings: Settings, job_dir: Path, *, stop_at: float | None = None)
         or not re.fullmatch(r"[a-z0-9]+(?:_[a-z0-9]+)*", source)
     ):
         raise ValueError("invalid source name")
-    if (spec.get("matching_method"), spec.get("fusion_method")) != ("splink", "tuned"):
-        raise ValueError("run-once requires Splink matching and tuned fusion")
+    methods = ("jev", "jev") if synthetic_jev else ("splink", "tuned")
+    if (spec.get("matching_method"), spec.get("fusion_method")) != methods:
+        raise ValueError("Unexpected methods for the staged job")
+    check_methods(settings, spec)
+    fusion_method = methods[1]
     mappings = spec.get("mappings")
     if (
         not isinstance(mappings, list)
@@ -67,7 +72,9 @@ def run_once(settings: Settings, job_dir: Path, *, stop_at: float | None = None)
         job = Path(scratch)
         stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S.%fZ")
         logs = job_dir / "logs" / f"{stamp}-{job.name.removeprefix('.attempt-')}"
-        settings = replace(settings, model_store=job / "models")
+        settings = replace(settings, model_store=job / "models", jev_cache_dir=job / "jev")
+        if synthetic_jev:
+            settings.jev_cache_dir.mkdir()
         (job / "input").mkdir()
         shutil.copyfile(job_dir / "input" / "upload.csv", job / "input" / "upload.csv")
         sizes = prepare_files(
@@ -90,11 +97,13 @@ def run_once(settings: Settings, job_dir: Path, *, stop_at: float | None = None)
             )
         deadline = budget(settings.timeout_reduce_s, "merging")
         logfile = logs / "reduce.log"
-        merge_files(settings, job, source, len(sizes), jev_matching=False, deadline=deadline, logfile=logfile)
+        merge_files(
+            settings, job, source, len(sizes), jev_matching=synthetic_jev, deadline=deadline, logfile=logfile
+        )
         stages.run_stage(
-            stages.FUSE,
-            stages.fuse_cmd(settings, job, run_id, source, "tuned"),
-            stages.stage_env(os.environ),
+            stages.FUSE_JEV if synthetic_jev else stages.FUSE,
+            stages.fuse_cmd(settings, job, run_id, source, fusion_method),
+            stages.stage_env(os.environ, jev=synthetic_jev),
             deadline.left(),
             logfile,
         )

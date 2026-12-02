@@ -11,6 +11,9 @@ config:
   publicAccess:
     type: boolean
     default: false
+  jevSecretVersion:
+    type: string
+    default: ""
   demoEndsAt:
     type: string
   resultAccessEndsAt:
@@ -92,6 +95,8 @@ resources:
                 value: trustmerge-ms4-demo-587577989771
               - name: TM_CLOUD_JOB_NAME
                 value: projects/trustmerge/locations/us-central1/jobs/trustmerge-ms4-worker
+              - name: TM_CLOUD_JEV_SECRET_VERSION
+                value: ${jevSecretVersion}
               - name: TM_CLOUD_MAX_EXECUTIONS
                 value: "30"
               - name: TM_DEMO_ENDS_AT
@@ -99,6 +104,8 @@ resources:
     options:
       dependsOn:
         - ${runApi}
+        - ${workerJob}
+        - ${workerJevSecretReader}
   workerJob:
     type: gcp:cloudrunv2:Job
     properties:
@@ -133,6 +140,8 @@ resources:
                   value: trustmerge-ms4-demo-587577989771
                 - name: TM_DEMO_ENDS_AT
                   value: ${demoEndsAt}
+                - name: TM_CLOUD_JEV_SECRET_VERSION
+                  value: ${jevSecretVersion}
                 - name: TM_BENCH
                   value: /data/raw/madi
                 - name: TM_BASELINE_DATA_DIR
@@ -142,6 +151,25 @@ resources:
     options:
       dependsOn:
         - ${runApi}
+  jevSecret:
+    type: gcp:secretmanager:Secret
+    properties:
+      project: trustmerge
+      secretId: trustmerge-ms4-jev
+      replication:
+        userManaged:
+          replicas:
+            - location: us-central1
+  workerJevSecretReader:
+    type: gcp:secretmanager:SecretIamMember
+    properties:
+      project: trustmerge
+      secretId: ${jevSecret.secretId}
+      role: roles/secretmanager.secretAccessor
+      member: serviceAccount:${workerServiceAccount.email}
+      condition:
+        title: ms4-jev-demo-window
+        expression: request.time < timestamp("${demoEndsAt}")
   apiJobExecutor:
     type: gcp:cloudrunv2:JobIamMember
     properties:
