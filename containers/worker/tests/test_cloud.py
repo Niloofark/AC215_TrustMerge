@@ -105,10 +105,14 @@ def test_manifest_pins_files_and_checks_integrity(tmp_path, monkeypatch):
     assert fields["manifestGeneration"] == "42" and fields["manifestPath"] == manifest.name
     data = json.loads(manifest.upload_from_string.call_args.args[0])
     schema = Path(__file__).resolve().parents[3] / "docs/shared_formats/cloud_manifest.schema.json"
-    jsonschema.validate(data, json.loads(schema.read_text()))
+    jsonschema.validate(data, json.loads(schema.read_text()), format_checker=jsonschema.FormatChecker())
+    assert manifest.upload_from_string.call_args.kwargs["retry"] is None
+    assert manifest.upload_from_string.call_args.kwargs["timeout"] == 30
     assert set(data["files"]) == set(cloud.REQUIRED_FILES)
     for name, desc in data["files"].items():
         blob = blobs["prefix/" + name]
+        assert blob.upload_from_file.call_args.kwargs["retry"] is None
+        assert blob.upload_from_file.call_args.kwargs["timeout"] == 30
         assert blob.custom_time == NOW
         assert blob.upload_from_file.call_args.kwargs["if_generation_match"] == 0
         assert blob.upload_from_file.call_args.kwargs["checksum"] == "crc32c"
@@ -164,3 +168,25 @@ def test_invalid_cloud_config_never_creates_a_client(monkeypatch):
         } | bad
         assert cloud.run_cloud(Mock(), env) == 1
     client.assert_not_called()
+
+
+@pytest.mark.parametrize(("lease_seconds", "expected_deadline"), [(900, 650), (210, 310)])
+def test_cloud_budget_includes_startup_and_reserves_publication(
+    monkeypatch, tmp_path, lease_seconds, expected_deadline
+):
+    from tm_worker import cloud
+
+    state = {"leaseUntil": NOW + timedelta(seconds=lease_seconds), "rootCreatedAt": NOW, "sourceName": "demo"}
+    monkeypatch.setattr(cloud, "datetime", Mock(now=Mock(return_value=NOW)))
+    monkeypatch.setattr(cloud, "time", Mock(monotonic=Mock(return_value=100)))
+    monkeypatch.setattr(cloud, "claim", Mock(return_value=state))
+    monkeypatch.setattr(cloud, "stage_inputs", Mock())
+    monkeypatch.setattr(cloud, "require_lease", Mock())
+    compute = Mock(return_value=tmp_path)
+    publish = Mock(return_value={})
+    monkeypatch.setattr(cloud, "run_once", compute)
+    monkeypatch.setattr(cloud, "publish", publish)
+    monkeypatch.setattr(cloud, "finish", Mock())
+    cloud.execute(Mock(), Mock(), Mock(), JOB, NOW + timedelta(days=1), task_start=80)
+    assert compute.call_args.kwargs["stop_at"] == expected_deadline - 120
+    assert publish.call_args.kwargs["stop_at"] == expected_deadline - 10

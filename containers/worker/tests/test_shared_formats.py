@@ -28,6 +28,8 @@ def test_the_example_matches_its_schema(name):
     [
         ("cloud_job", {"state": "failed"}),
         ("cloud_job", {"errorCode": "unknown"}),
+        ("cloud_job", {"errorCode": "worker_lost"}),
+        ("cloud_job", {"createdAt": "yesterday"}),
         ("cloud_manifest", {"files": {}}),
         ("job_spec", {"job_id": "NOT-A-JOB-ID"}),
         ("job_spec", {"mappings": []}),
@@ -43,7 +45,7 @@ def test_the_example_matches_its_schema(name):
 def test_the_schemas_refuse_bad_values(name, change):
     schema, example = load_format(name)
     with pytest.raises(jsonschema.ValidationError):
-        jsonschema.validate({**example, **change}, schema)
+        jsonschema.validate({**example, **change}, schema, format_checker=jsonschema.FormatChecker())
 
 
 def test_a_record_needs_its_required_fields():
