@@ -120,7 +120,7 @@ There are 1,318 pytest tests (+17 skipped: 3 that need a full MaDI-Bench clone, 
 
 ### CI
 
-The workflow badges above are visible to readers with repository access. **Tests** shows the latest push to `main`. **Pre-merge** and **Claude PR Reviewer** each show the latest pull request run of that workflow. The Python coverage badge shows the configured minimum in [the test runner](scripts/check.sh).
+The workflow badges above are visible to readers with repository access. **Tests** shows the latest push to `main`. **Pre-merge** and **Claude PR Reviewer** each show the latest pull request run of that workflow. **Pulumi** shows the latest run on the default branch, or the latest run across branches until the default branch has one. The Python coverage badge shows the configured minimum in [the test runner](scripts/check.sh).
 
 The [Tests workflow](.github/workflows/tests.yml) selects affected checks on PR updates. Mark a draft PR ready to run the full [Pre-merge workflow](.github/workflows/pre-merge.yml). Pushes to `main` run the component checks. Pushes to `milestone4` and manual runs also run the full system suite. The repository is private, so its runs are at <https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/tests.yml> for team members. Each run's summary page shows the tests passed, failed and skipped, and the line coverage. The JUnit and coverage reports are uploaded as artifacts. The `milestone4` and manual triggers give the submitted commit a run of its own. [docs/testing.md](docs/testing.md#how-ci-reports-results) explains how to read the results.
 
