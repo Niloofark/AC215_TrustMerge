@@ -8,7 +8,7 @@ from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from .auth import REFUSED_ROUTE, REFUSED_SCOPE_KEY
+from .auth import IAP_UNAVAILABLE_ROUTE, REFUSED_ROUTE, REFUSED_SCOPE_KEY
 
 IAP_JWKS = "https://www.gstatic.com/iap/verify/public_key-jwk"
 IAP_ISSUER = "https://cloud.google.com/iap"
@@ -46,10 +46,12 @@ class IapMiddleware:
                     raise jwt.InvalidTokenError("Expected one assertion")
                 subject = await run_in_threadpool(self.subject, tokens[0])
             except jwt.PyJWKClientConnectionError:
-                scope[REFUSED_SCOPE_KEY] = "iap_unavailable"
-                await JSONResponse({"detail": "Sign-in verification unavailable"}, status_code=503)(
-                    scope, receive, send
-                )
+                scope[REFUSED_SCOPE_KEY] = IAP_UNAVAILABLE_ROUTE
+                await JSONResponse(
+                    {"detail": "Sign-in verification unavailable"},
+                    status_code=503,
+                    headers={"Retry-After": "5"},
+                )(scope, receive, send)
                 return
             except (jwt.PyJWTError, ValueError, TypeError, OverflowError):
                 status = 401

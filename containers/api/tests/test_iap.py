@@ -84,8 +84,14 @@ def test_key_service_unreachable_without_cached_keys(private, signing_key, monke
     def offline(self):
         raise jwt.PyJWKClientConnectionError("Offline")
 
-    monkeypatch.setattr(jwt.PyJWKClient, "fetch_data", offline)
-    assert private.get("/caller", headers={HEADER: token}).status_code == 503
+    with monkeypatch.context() as patch:
+        patch.setattr(jwt.PyJWKClient, "fetch_data", offline)
+        reply = private.get("/caller", headers={HEADER: token})
+        assert reply.status_code == 503
+        assert reply.headers["retry-after"] == "5"
+    metrics = private.get("/api/metrics", headers={HEADER: token}).json()
+    (outage,) = [r for r in metrics["routes"] if r["route"] == "iap_unavailable"]
+    assert (outage["method"], outage["requests"], outage["server_errors"]) == ("GET", 1, 1)
 
 
 def test_iap_settings(monkeypatch):

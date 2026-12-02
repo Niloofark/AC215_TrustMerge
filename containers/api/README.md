@@ -330,10 +330,12 @@ For a separate browser jobs service behind Google Identity-Aware Proxy (IAP), se
 `TM_IAP_REQUIRED=true`, `TM_IAP_AUDIENCE` to the exact IAP audience of the service,
 and `TM_IAP_ALLOWED_EMAILS` to a comma-separated list of approved Google accounts.
 The audience and account list enable the check together. The required flag makes
-startup fail if either is missing. With the policy set, the API verifies the signed assertion before reading a request
-body. Only the health probe and CORS preflights bypass this check. Handlers can read
-the verified Google subject from `request.state.iap_subject`. An existing API key
-check still applies when configured.
+startup fail if either is missing. The API verifies the signed assertion before
+reading a request body. Only the health probe and CORS preflights bypass this
+check. Handlers can read the verified Google subject from `request.state.iap_subject`.
+An existing API key check still applies when configured. If Google signing keys
+are unavailable and none are cached, the API returns 503 with a five-second
+`Retry-After` header.
 
 Leave these settings unset on the public review app and the private MCP service.
 Browser rollout also needs IAP on the frontend, a trusted path for its assertion
