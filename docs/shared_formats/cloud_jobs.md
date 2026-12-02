@@ -24,3 +24,5 @@ Private objects use create-only writes and the root upload time as Custom-Time.
 [Job schema](cloud_job.schema.json) · [Manifest schema](cloud_manifest.schema.json)
 
 The signed-in API checks the owner and expiry on a status read. For an expired running lease, it re-reads the job in a transaction and sets `state: failed`, `errorCode: worker_lost` and `finishedAt`. A status read never dispatches. An already dispatched worker can claim the expired lease first. The transaction then sees the new lease and preserves it. After a terminal state commits, a worker cannot publish or reclaim it. [API adapter PR](https://github.com/Niloofark/AC215_TrustMerge/pull/76)
+
+Both services use the Cloud Run host UTC clock for lease timestamps. The worker also uses a monotonic clock to budget its own execution. Publication uses create-only uploads with automatic retries disabled. If the response is lost, the attempt remains unpublished and expires with the job.
