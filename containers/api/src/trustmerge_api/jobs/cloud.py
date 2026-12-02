@@ -331,7 +331,7 @@ class CloudJobStore:
             gcp_exceptions.FailedPrecondition,
             gcp_exceptions.ResourceExhausted,
         ) as exc:
-            # Until this transaction commits, the slot stays reserved for the full grace period.
+            # If this write fails, the attempt stays charged. The same key can retry after the grace period.
             logger.error("Cloud Run refused an execution (%s)", type(exc).__name__)
             record_response(self.handles.firestore().transaction(), False)
             raise
