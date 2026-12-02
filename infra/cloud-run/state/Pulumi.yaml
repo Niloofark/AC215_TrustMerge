@@ -1,0 +1,65 @@
+name: trustmerge-state
+runtime: yaml
+description: Private state and encryption key for the TrustMerge on-demand rollout.
+resources:
+  course:
+    type: pulumi:providers:gcp
+    defaultProvider: true
+    options:
+      version: 10.5.0
+    properties:
+      project: trustmerge
+      region: us-central1
+  kmsApi:
+    type: gcp:projects:Service
+    properties:
+      project: trustmerge
+      service: cloudkms.googleapis.com
+      disableOnDestroy: false
+  keyRing:
+    type: gcp:kms:KeyRing
+    properties:
+      project: trustmerge
+      name: trustmerge-pulumi
+      location: us-central1
+    options:
+      protect: true
+      dependsOn:
+        - ${kmsApi}
+  stateKey:
+    type: gcp:kms:CryptoKey
+    properties:
+      name: state
+      keyRing: ${keyRing.id}
+      purpose: ENCRYPT_DECRYPT
+    options:
+      protect: true
+  storageKeyAccess:
+    type: gcp:kms:CryptoKeyIAMMember
+    properties:
+      cryptoKeyId: ${stateKey.id}
+      role: roles/cloudkms.cryptoKeyEncrypterDecrypter
+      member: serviceAccount:service-587577989771@gs-project-accounts.iam.gserviceaccount.com
+    options:
+      protect: true
+  stateBucket:
+    type: gcp:storage:Bucket
+    properties:
+      project: trustmerge
+      name: trustmerge-pulumi-state-587577989771
+      location: us-central1
+      storageClass: STANDARD
+      uniformBucketLevelAccess: true
+      publicAccessPrevention: enforced
+      forceDestroy: false
+      encryption:
+        defaultKmsKeyName: ${stateKey.id}
+      versioning:
+        enabled: true
+    options:
+      protect: true
+      dependsOn:
+        - ${storageKeyAccess}
+outputs:
+  backend: gs://${stateBucket.name}
+  secretsProvider: gcpkms://${stateKey.id}
