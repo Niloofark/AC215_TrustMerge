@@ -2,6 +2,13 @@
 
 What we have agreed on, newest first. "Proposed" means we still talk it through at the next meeting.
 
+## 2026-12-01 (MS4 demo, from Farzin)
+
+| # | Decision | Why |
+|---|---|---|
+| 31 | Live Jev use is approved for [eligible demo data](jev.md#the-data-rule). Only the worker may read the pinned provider secret in the cloud. This updates decision 27. | A synthetic provider check passed. The API and browser do not need the key. The public rollout needs a server-side sample restriction before users can select Jev. |
+| 32 | Quote a 30-day on-demand rollout for the four Google users with direct project access before provisioning. Use a private TrustMerge Pulumi state bucket and a project-owned encryption key. | The always-on worker, Redis and Filestore would incur charges while the demo is idle. See the [cost assumptions](ms4-public-rollout.md#proposed-on-demand-demo-and-30-day-cost). |
+
 ## 2026-11-29 (MS4 plan, from Farzin)
 
 | # | Decision | Why |

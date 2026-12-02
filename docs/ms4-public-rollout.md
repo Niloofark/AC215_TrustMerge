@@ -2,9 +2,43 @@
 
 On 1 December 2026, the course project's Cloud Run service list in `us-central1` showed `trustmerge-app`, `trustmerge-api` and `trustmerge-mcp-staging`. The public app served MS3. Its `/api/capabilities` route returned 404. The [Pulumi workload project](../infra/cloud-run/workloads/README.md) defines a separate private jobs API, worker pool and seed job.
 
-Keep the public review link. Give approved demo users a way to submit jobs. Use one synthetic company with Splink matching and tuned fusion for the release check. Live Jev use needs its own data and spending approval.
+Keep the public review link. Give approved demo users a way to submit jobs. Use one synthetic company with Splink matching and tuned fusion for the release check. Live Jev use is approved for [eligible demo data](jev.md#the-data-rule). Check the deployed worker and the provider spending limit before opening the demo.
 
-## Parallel build map
+## Proposed on-demand demo and 30-day cost
+
+The project owner requested an on-demand quote before provisioning. Keep the current public MS3 review link. Limit the new job form to the four Google users with direct project access at rollout. The current form warns that records go to OpenRouter; it cannot identify private data in an upload. For this shared demo, expose Jev only for a server-selected synthetic upload paired with a synthetic benchmark. User-supplied uploads can use local matching and fusion methods. Stop submissions after 30 days and expire demo inputs, job records and results within the agreed retention window. Keep the separate private Pulumi state bucket and its project-owned KMS key for state and recovery.
+
+Use Cloud Run Jobs to start one worker execution per accepted job. Keep the API at zero minimum instances. Reuse the matching and fusion commands. Stage inputs into temporary local storage and publish results to private Cloud Storage only after success. Use Firestore for idempotent submissions, job status and review decisions. Link the protected MS4 app from the existing public review page after a signed-in user has submitted, reviewed and exported a sample. The current Redis/RQ and shared filesystem interfaces need adapters for this design. Applying the existing foundation or workload stack as written would create the always-on design.
+
+**Estimate in USD for 30 days, before credits.** Assume 30 executions averaging 10 billed minutes each, 4 vCPUs and 16 GiB per execution, all in Iowa. A local benchmark completed in 4.3 minutes at about 8 GiB peak. Ten minutes is a planning assumption; verify it on an actual cloud execution before opening access. Count retries in the execution total. [Benchmark](evidence/ms4-throughput/README.md)
+
+| Item | Assumption | Estimated cost |
+|---|---|---:|
+| Job execution | 18,000 seconds × (4 × $0.000018 + 16 × $0.000002) | $1.87 |
+| Demo and state objects | 10 GiB average in regional Standard storage | $0.20 |
+| Container images | 10 GB-month of additional stored images | $1.00 |
+| State encryption | One active software KMS key version | $0.06 |
+| **Priced Google Cloud subtotal** | **30 jobs** | **$3.13** |
+| Approved Jev calls | Metered separately by OpenRouter | **Up to the [verified key limit](jev.md#the-limits)** |
+
+At 100 ten-minute executions, compute is $6.24 and the same priced Google Cloud subtotal is $7.50. API requests, database operations, storage operations, secrets, logs, data transfer, build usage and any Gemini extraction calls are additional. Existing MS3 charges and engineering time are outside these figures. A billing alert does not stop spending. Use an application quota, a job timeout and a limit on concurrent jobs. Price observed cold starts, worker RAM and actual model spend in a one-job pilot before raising the quota. [Cloud Run](https://cloud.google.com/run/pricing) · [Storage](https://cloud.google.com/storage/pricing) · [Registry](https://cloud.google.com/artifact-registry/pricing) · [KMS](https://cloud.google.com/kms/pricing) · [Firestore](https://cloud.google.com/firestore/pricing)
+
+### Parallel build map for the on-demand option
+
+| Wave | Part | Owns | Needs first | Proof |
+|---|---|---|---|---|
+| 0 | Contracts and bootstrap | Job/status schema, demo and state bucket rules, KMS and Pulumi config | Quote accepted | Preview creates no Redis, Filestore or always-on worker; default access is private |
+| 1 | Per-job execution | Worker entry point, staging inputs, atomic publication and worker tests | Wave 0 job ID, object paths and state transitions | Run a synthetic company, retry the same ID and verify one published result |
+| 1 | API and browser access | API job store, job form, Google sign-in and access tests | Wave 0 job contract and approved account list | Anonymous users cannot submit; a signed-in user can submit once and poll |
+| 2 | Join, retention and rollout | Pulumi service wiring, expiry, browser system tests and release evidence | Both wave 1 parts | Signed-in submit/review/export; expiry and rollback tested; public MS3 review remains reachable |
+
+Keep the feature on a rollout branch until the pilot passes. The two wave 1 parts can be built at the same time. Job submission must store a stable ID before dispatch, reconcile an interrupted dispatch, and reject duplicate publication. Keep the four-account list explicit and test that revoking access removes access to job routes.
+
+## Earlier always-on design
+
+The following map describes the original Redis and Filestore option. It is retained for comparison. The on-demand option above is the current proposal. Both designs need the signed-in browser check and a verified rollback to the public MS3 app. The Redis, Filestore and worker-pool release steps below apply only to the earlier design.
+
+### Parallel build map for the earlier design
 
 Use one feature branch, `feat/ms4-public-rollout`. Each part gets a separate worktree outside the main clone (for example, `../trustmerge-worktrees/<part>`), a branch and a PR to that feature branch. Use its own Compose project for tests. Start commands in the part's worktree, stage files by exact path and leave other worktrees alone. Only the final PR targets `main`. Once the team agrees on access, the cloud backend and web proxy can be built at the same time.
 
@@ -15,13 +49,13 @@ Use one feature branch, `feat/ms4-public-rollout`. Each part gets a separate wor
 | 1 | B. Connect a protected web demo to a private API | New web proxy code and tests under `containers/frontend/`; frontend image and nginx config | Wave 0 | Proxy integration tests with a stub token issuer and a local jobs API; identity checks for anonymous and approved users |
 | 2 | Join and release | Web service wiring in `infra/cloud-run/workloads/`, release evidence and README | A and B reviewed on the feature branch | One browser job on a tagged candidate revision, a published run readable in Review, rollback rehearsal and release approval |
 
-### Contract for A and B
+#### Contract for A and B
 
 Keep the existing public MS3 review service available during the trial. Put the MS4 demo behind Google identity access for the approved group. All demo users share a workspace, so use approved demo records only. General public uploads would need a separate access and data-retention design.
 
 A exposes the private jobs API origin to B as `API_UPSTREAM`. A grants Cloud Run Invoker to the dedicated web proxy identity alongside the MCP identity. B forwards the browser's same-origin `/api/` calls to that origin and fetches a short-lived Google ID token on the server with the API origin as its audience. The current nginx proxy supplies an API key. The private service needs a valid ID token for Cloud Run IAM. The proxy overwrites incoming credentials, refreshes the token before expiry and fails closed if token acquisition fails. Keep tokens out of browser responses and logs. Test rejection of an anonymous demo request and a direct unauthenticated API request.
 
-### Release and rollback
+#### Release and rollback for the earlier design
 
 1. Record current traffic, revisions and image digests. Inventory the existing runs, model assets and saved review decisions. Verify those needed for the demo can be read from the new storage. Preserve the old deployment and its data.
 2. Review the foundation and workload previews with the project owner. After approval, apply through Pulumi, run the seed job and confirm its digest. Enable the worker and jobs API. Check Redis connectivity, shared storage, a fresh worker heartbeat and both default methods in `/api/capabilities`.

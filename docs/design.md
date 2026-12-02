@@ -26,7 +26,7 @@ parts follow the course's list, in the course's order:
 | CI, lint, unit, integration and system tests, a 50% coverage floor (PR #44) | Built |
 | Job queue: Redis, RQ, a worker, uploads split into chunks, six job routes, job screens (MS4 phase B). Tested end to end in Compose by `scripts/check.sh e2e` | Built |
 | Matching `merge` step that combines the chunks' matches (MS4 phase B) | Built |
-| Jev matching and fusion run in the worker. The full Compose suite exercises both through the job form using a local Jev service. Live provider calls need separate approval. | Built |
+| Jev matching and fusion run in the worker. The full Compose suite exercises both through the job form using a local Jev service. The synthetic live provider check passed on 1 December 2026. | Built |
 
 ## 1. User Interface Mockups / Wireframes
 
@@ -210,8 +210,7 @@ The design choices, in short:
 - **No gold labels in a user job.** Matching gets an empty labels folder and fusion runs with `--split none`.
   The benchmark's test set is never touched.
 - **Jev runs only in the worker.** In the app, the key for it (`OPENROUTER_API_KEY`) is passed to the worker only;
-  the fusion dev shell also reads it from `.env` for terminal trials. Live calls stay off until the team approves the
-  key, data and budget.
+  the fusion dev shell also reads it from `.env` for terminal trials. Live use is approved for [eligible demo records](jev.md#the-data-rule). The [Cloud Run worker](../infra/cloud-run/workloads/README.md) reads a pinned secret version when enabled.
 
 On Google Cloud (MS3), the API and the review app run as two Cloud Run services, and two pipelines run the same
 containers on Vertex AI. See the README's [Milestone 3 deliverables](../README.md#milestone-3-deliverables).
