@@ -1,0 +1,84 @@
+"""Verify that a merged release tree passed the full pre-merge suite."""
+
+import json
+import os
+import subprocess
+import tempfile
+from pathlib import Path
+
+
+def merged_pull_request(pulls, commit):
+    matches = [
+        pull
+        for pull in pulls
+        if pull["base"]["ref"] == "main"
+        and pull["merged_at"]
+        and pull["merge_commit_sha"] == commit
+    ]
+    if len(matches) != 1:
+        raise ValueError("The tested commit must be the result of a PR merged into main.")
+    return matches[0]
+
+
+def expected_proof(pull, tree):
+    return {"pr": pull["number"], "head": pull["head"]["sha"], "tree": tree}
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args], text=True).strip()
+
+
+def api(*args):
+    return json.loads(subprocess.check_output(["gh", "api", *args], text=True))
+
+
+def artifact_matches(repository, run_id, expected):
+    with tempfile.TemporaryDirectory() as directory:
+        download = subprocess.run(
+            [
+                "gh", "run", "download", str(run_id), "--repo", repository,
+                "--name", "tested-merge-tree", "--dir", directory,
+            ],
+            capture_output=True,
+            check=False,
+        )
+        if download.returncode:
+            return False
+        proof = Path(directory) / "tested-merge-tree.json"
+        try:
+            return json.loads(proof.read_text()) == expected
+        except (OSError, ValueError):
+            return False
+
+
+def verify(repository, commit):
+    root = f"repos/{repository}"
+    current = api(f"{root}/git/ref/heads/main")["object"]["sha"]
+    if commit != git("rev-parse", "HEAD") or commit != current:
+        raise ValueError("The checked out commit must be the tested tip of main.")
+
+    pages = api(f"{root}/commits/{commit}/pulls", "--paginate", "--slurp")
+    pull = merged_pull_request([pull for page in pages for pull in page], commit)
+    expected = expected_proof(pull, git("rev-parse", "HEAD^{tree}"))
+    runs = api(
+        f"{root}/actions/workflows/pre-merge.yml/runs",
+        "-X", "GET", "-f", "event=pull_request", "-f", "status=success",
+        "-f", f"head_sha={expected['head']}", "-f", "per_page=20",
+    )["workflow_runs"]
+    for run in runs:
+        if (
+            run["conclusion"] == "success"
+            and run["event"] == "pull_request"
+            and run["head_sha"] == expected["head"]
+            and artifact_matches(repository, run["id"], expected)
+        ):
+            print(f"PR #{expected['pr']} passed full pre-merge tests in run {run['id']}.")
+            return
+    raise ValueError("Full pre-merge tests must pass on the exact tree merged into main.")
+
+
+if __name__ == "__main__":
+    try:
+        verify(os.environ["GITHUB_REPOSITORY"], os.environ["RELEASE_SHA"])
+    except (ValueError, subprocess.CalledProcessError) as error:
+        raise SystemExit(str(error)) from error

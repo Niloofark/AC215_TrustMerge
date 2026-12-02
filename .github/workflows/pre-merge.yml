@@ -11,9 +11,12 @@ jobs:
   tests:
     uses: ./.github/workflows/tests.yml
 
+  infrastructure:
+    uses: ./.github/workflows/pulumi.yml
+
   pre-merge:
     name: Pre-merge tests
-    needs: tests
+    needs: [tests, infrastructure]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -21,4 +24,24 @@ jobs:
         env:
           RESULT: ${{ needs.tests.result }}
           SUITE: ${{ needs.tests.outputs.system }}
-        run: '[[ "$RESULT" == success && "$SUITE" == full ]]'
+          INFRASTRUCTURE: ${{ needs.infrastructure.result }}
+        run: '[[ "$RESULT" == success && "$SUITE" == full && "$INFRASTRUCTURE" == success ]]'
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Record the tested merge tree
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          jq -n --argjson pr "$PR_NUMBER" --arg head "$PR_HEAD" \
+            --arg tree "$(git rev-parse HEAD^{tree})" \
+            '{pr: $pr, head: $head, tree: $tree}' > "$RUNNER_TEMP/tested-merge-tree.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tested-merge-tree
+          path: ${{ runner.temp }}/tested-merge-tree.json
+          if-no-files-found: error
+          overwrite: true

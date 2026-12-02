@@ -1,0 +1,71 @@
+name: Deploy to Cloud Run
+
+on:
+  workflow_run:
+    workflows: [Tests]
+    branches: [main]
+    types: [completed]
+
+permissions:
+  contents: read
+
+env:
+  RELEASE_SHA: ${{ github.event.workflow_run.head_sha }}
+
+jobs:
+  verify:
+    name: Verify production merge and tests
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.path == '.github/workflows/tests.yml' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.id == github.event.repository.id
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_SHA }}
+          persist-credentials: false
+      - name: Check full tests passed for the released tree
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/cloud_release_gate.py
+
+  deploy:
+    name: Publish and deploy the tested images
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: trustmerge-production-release
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_SHA }}
+          persist-credentials: false
+      - name: Make room for the worker image
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      - name: Build release images
+        run: bash scripts/cloud-release.sh build
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: projects/587577989771/locations/global/workloadIdentityPools/trustmerge-github/providers/production-release
+          service_account: tm-github-release@trustmerge.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@v3
+      - uses: pulumi/actions@v6
+        with:
+          pulumi-version: '3.277.0'
+      - name: Release and verify Cloud Run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JEV_SECRET_VERSION: ${{ vars.TRUSTMERGE_JEV_SECRET_VERSION }}
+        run: bash scripts/cloud-release.sh deploy

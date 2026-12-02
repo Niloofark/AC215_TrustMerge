@@ -1,0 +1,171 @@
+name: trustmerge-cloud-run-release
+runtime: yaml
+description: Keyless GitHub identity for production Cloud Run releases.
+resources:
+  course:
+    type: pulumi:providers:gcp
+    defaultProvider: true
+    options:
+      version: 10.5.0
+    properties:
+      project: trustmerge
+      region: us-central1
+  credentialsApi:
+    type: gcp:projects:Service
+    properties:
+      project: trustmerge
+      service: iamcredentials.googleapis.com
+      disableOnDestroy: false
+  tokenApi:
+    type: gcp:projects:Service
+    properties:
+      project: trustmerge
+      service: sts.googleapis.com
+      disableOnDestroy: false
+  releaseAccount:
+    type: gcp:serviceaccount:Account
+    properties:
+      project: trustmerge
+      accountId: tm-github-release
+      displayName: TrustMerge GitHub Cloud Run release
+  pool:
+    type: gcp:iam:WorkloadIdentityPool
+    properties:
+      project: trustmerge
+      workloadIdentityPoolId: trustmerge-github
+    options:
+      dependsOn:
+        - ${credentialsApi}
+        - ${tokenApi}
+  provider:
+    type: gcp:iam:WorkloadIdentityPoolProvider
+    properties:
+      project: trustmerge
+      workloadIdentityPoolId: ${pool.workloadIdentityPoolId}
+      workloadIdentityPoolProviderId: production-release
+      oidc:
+        issuerUri: https://token.actions.githubusercontent.com
+      attributeMapping:
+        google.subject: assertion.sub
+        attribute.repository_id: assertion.repository_id
+      attributeCondition: >-
+        assertion.repository_id == '1404811636' &&
+        assertion.repository_owner_id == '77537441' &&
+        assertion.ref == 'refs/heads/main' &&
+        assertion.event_name == 'workflow_run' &&
+        assertion.workflow_ref == 'Niloofark/AC215_TrustMerge/.github/workflows/cloud-run-release.yml@refs/heads/main'
+  githubReleaseIdentity:
+    type: gcp:serviceaccount:IAMMember
+    properties:
+      serviceAccountId: ${releaseAccount.name}
+      role: roles/iam.workloadIdentityUser
+      member: principalSet://iam.googleapis.com/${pool.name}/attribute.repository_id/1404811636
+    options:
+      dependsOn:
+        - ${provider}
+  registryWriter:
+    type: gcp:artifactregistry:RepositoryIamMember
+    properties:
+      project: trustmerge
+      location: us-central1
+      repository: trustmerge
+      role: roles/artifactregistry.writer
+      member: serviceAccount:${releaseAccount.email}
+  cloudRunViewer:
+    type: gcp:projects:IAMMember
+    properties:
+      project: trustmerge
+      role: roles/run.viewer
+      member: serviceAccount:${releaseAccount.email}
+  reviewApiDeploy:
+    type: gcp:cloudrunv2:ServiceIamMember
+    properties:
+      project: trustmerge
+      location: us-central1
+      name: trustmerge-api
+      role: roles/run.developer
+      member: serviceAccount:${releaseAccount.email}
+  reviewAppDeploy:
+    type: gcp:cloudrunv2:ServiceIamMember
+    properties:
+      project: trustmerge
+      location: us-central1
+      name: trustmerge-app
+      role: roles/run.developer
+      member: serviceAccount:${releaseAccount.email}
+  publicJobsDeploy:
+    type: gcp:cloudrunv2:ServiceIamMember
+    properties:
+      project: trustmerge
+      location: us-central1
+      name: trustmerge-ms4-jobs
+      role: roles/run.developer
+      member: serviceAccount:${releaseAccount.email}
+  mcpDeploy:
+    type: gcp:cloudrunv2:ServiceIamMember
+    properties:
+      project: trustmerge
+      location: us-central1
+      name: trustmerge-mcp-staging
+      role: roles/run.developer
+      member: serviceAccount:${releaseAccount.email}
+  workerDeploy:
+    type: gcp:cloudrunv2:JobIamMember
+    properties:
+      project: trustmerge
+      location: us-central1
+      name: trustmerge-ms4-worker
+      role: roles/run.developer
+      member: serviceAccount:${releaseAccount.email}
+  reviewApiRuntime:
+    type: gcp:serviceaccount:IAMMember
+    properties:
+      serviceAccountId: projects/trustmerge/serviceAccounts/tm-run@trustmerge.iam.gserviceaccount.com
+      role: roles/iam.serviceAccountUser
+      member: serviceAccount:${releaseAccount.email}
+  reviewAppRuntime:
+    type: gcp:serviceaccount:IAMMember
+    properties:
+      serviceAccountId: projects/trustmerge/serviceAccounts/tm-app@trustmerge.iam.gserviceaccount.com
+      role: roles/iam.serviceAccountUser
+      member: serviceAccount:${releaseAccount.email}
+  publicJobsRuntime:
+    type: gcp:serviceaccount:IAMMember
+    properties:
+      serviceAccountId: projects/trustmerge/serviceAccounts/trustmerge-ms4-jobs@trustmerge.iam.gserviceaccount.com
+      role: roles/iam.serviceAccountUser
+      member: serviceAccount:${releaseAccount.email}
+  workerRuntime:
+    type: gcp:serviceaccount:IAMMember
+    properties:
+      serviceAccountId: projects/trustmerge/serviceAccounts/trustmerge-ms4-worker@trustmerge.iam.gserviceaccount.com
+      role: roles/iam.serviceAccountUser
+      member: serviceAccount:${releaseAccount.email}
+  stateObjects:
+    type: gcp:storage:BucketIAMMember
+    properties:
+      bucket: trustmerge-pulumi-state-587577989771
+      role: roles/storage.objectAdmin
+      member: serviceAccount:${releaseAccount.email}
+  stateBucket:
+    type: gcp:storage:BucketIAMMember
+    properties:
+      bucket: trustmerge-pulumi-state-587577989771
+      role: roles/storage.legacyBucketReader
+      member: serviceAccount:${releaseAccount.email}
+  stateEncryption:
+    type: gcp:kms:CryptoKeyIAMMember
+    properties:
+      cryptoKeyId: projects/trustmerge/locations/us-central1/keyRings/trustmerge-pulumi/cryptoKeys/state
+      role: roles/cloudkms.cryptoKeyEncrypterDecrypter
+      member: serviceAccount:${releaseAccount.email}
+  jevVersionReader:
+    type: gcp:secretmanager:SecretIamMember
+    properties:
+      project: trustmerge
+      secretId: trustmerge-ms4-jev
+      role: roles/secretmanager.viewer
+      member: serviceAccount:${releaseAccount.email}
+outputs:
+  identityProvider: ${provider.name}
+  serviceAccount: ${releaseAccount.email}

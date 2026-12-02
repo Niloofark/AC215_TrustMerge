@@ -38,6 +38,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           git log -1 --format='Tested %H (parents: %P)' >> "$GITHUB_STEP_SUMMARY"
       - run: python3 -m unittest discover -s scripts -p 'test_ci_select.py'
+      - run: python3 -m unittest discover -s scripts -p 'test_cloud_release_gate.py'
       - id: plan
         run: python3 scripts/ci_select.py
 
@@ -181,9 +182,13 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  infrastructure:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/pulumi.yml
+
   result:
     name: Selected tests
-    needs: [select, check, e2e]
+    needs: [select, check, e2e, infrastructure]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -194,6 +199,8 @@ jobs:
           SYSTEM: ${{ needs.e2e.result }}
           MATRIX: ${{ needs.select.outputs.checks }}
           SUITE: ${{ needs.select.outputs.system }}
+          INFRASTRUCTURE: ${{ needs.infrastructure.result }}
+          PRODUCTION_PUSH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         run: |
           [[ "$SELECT" == success ]]
           if [[ "$MATRIX" == '[]' ]]; then
@@ -205,4 +212,7 @@ jobs:
             [[ "$SYSTEM" == skipped ]]
           else
             [[ "$SYSTEM" == success ]]
+          fi
+          if [[ "$PRODUCTION_PUSH" == true ]]; then
+            [[ "$INFRASTRUCTURE" == success ]]
           fi

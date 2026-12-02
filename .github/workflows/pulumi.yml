@@ -1,12 +1,8 @@
 name: Pulumi
 
 on:
+  workflow_call:
   pull_request:
-    paths:
-      - infra/cloud-run/**
-      - .github/workflows/pulumi.yml
-  push:
-    branches: [main]
     paths:
       - infra/cloud-run/**
       - .github/workflows/pulumi.yml
