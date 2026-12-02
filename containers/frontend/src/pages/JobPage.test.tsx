@@ -31,6 +31,7 @@ function job(override: Partial<Job> = {}): Job {
     finished_at: null,
     run_id: null,
     retry_of: null,
+    retry_available: true,
     error: null,
     ...override,
   };
@@ -151,6 +152,13 @@ describe("JobPage after the job failed", () => {
     const states: Job["state"][] = ["queued", "running", "succeeded", "failed"];
     const withRetry = states.filter((state) => render({ job: job({ state, run_id: state === "succeeded" ? "upload-1" : null }), loading: false }).includes(">Retry</button>"));
     expect(withRetry).toEqual(["failed"]);
+  });
+
+  it("hides Retry when the backend offers no retry", () => {
+    const html = render({ job: failed("fusion_failed"), loading: false });
+    expect(html).toContain(">Retry</button>");
+    const noRetry = render({ job: { ...failed("fusion_failed"), retry_available: false }, loading: false });
+    expect(noRetry).not.toContain("Retry");
   });
 
   it("links to the job that was retried", () => {

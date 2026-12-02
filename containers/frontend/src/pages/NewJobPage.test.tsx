@@ -144,6 +144,20 @@ describe("NewJobPage, CSV file tab", () => {
   });
 });
 
+describe("NewJobPage, public demo", () => {
+  it("links to the job form from the public review site", () => {
+    const url = "https://jobs.example.org/jobs/new";
+    const html = render(undefined, { caps: caps({ jobs_available: false, job_form_url: url }) });
+    expect(html).toContain(`href="${url}">Open job form`);
+  });
+
+  it("explains how to reopen your job and when records expire", () => {
+    const html = render(undefined, { caps: caps({ browser_jobs: true }) });
+    expect(html).toContain("Use this browser to reopen your job");
+    expect(html).toContain("Uploads and results expire after 30 days.");
+  });
+});
+
 describe("NewJobPage, One company tab", () => {
   it("shows the entry form and keeps submit off until there is a name", () => {
     const html = render(undefined, { caps: caps() }, "?kind=company");

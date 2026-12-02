@@ -218,6 +218,25 @@ def prepare_body(ctx: Ctx, job_id: str) -> None:
     source, mappings = spec["source_name"], spec["mappings"]
     check_methods(settings, spec)
 
+    sizes = prepare_files(
+        settings, job, source, mappings, deadline, job_log_path(settings, job_id, "prepare")
+    )
+    # Before the first enqueue, so reduce can never write `merging` before `matching`.
+    if not record_split(ctx, job_id, sizes):
+        log.warning("job %s is no longer running; prepare stops before queueing the chunks", job_id)
+        return
+    for k in range(len(sizes)):
+        enqueue_chunk(ctx, job_id, k)
+
+
+def prepare_files(
+    settings: Settings,
+    job: Path,
+    source: str,
+    mappings: list[dict[str, str]],
+    deadline: stages.Deadline,
+    logfile: Path,
+) -> list[int]:
     data = job / "input" / "data"
     benchmark = inputs.copy_benchmark(settings.baseline_data_dir, data)
     if source in benchmark:
@@ -235,17 +254,12 @@ def prepare_body(ctx: Ctx, job_id: str) -> None:
         stages.ingest_cmd(settings, job),
         env,
         deadline.left(),
-        job_log_path(settings, job_id, "prepare"),
+        logfile,
     )
     sizes = inputs.split_chunks(job / "normalized", source, job, settings.chunk_rows)
     if not sizes:
         raise inputs.InputError("ingestion_failed", "no upload rows after ingestion")
-    # Before the first enqueue, so reduce can never write `merging` before `matching`.
-    if not record_split(ctx, job_id, sizes):
-        log.warning("job %s is no longer running; prepare stops before queueing the chunks", job_id)
-        return
-    for k in range(len(sizes)):
-        enqueue_chunk(ctx, job_id, k)
+    return sizes
 
 
 # ---- match_chunk ------------------------------------------------------------------------------------------
@@ -285,6 +299,18 @@ def match_body(ctx: Ctx, job_id: str, k: int, prog: Progress) -> None:
     if settings.test_hooks and settings.test_slow_source == spec["source_name"] and settings.test_delay_s:
         hook_delay(settings.test_delay_s)
     logfile = job_log_path(settings, job_id, chunk_step(k))
+    match_files(settings, job, k, spec, total, deadline, logfile)
+
+
+def match_files(
+    settings: Settings,
+    job: Path,
+    k: int,
+    spec: dict[str, Any],
+    total: int,
+    deadline: stages.Deadline,
+    logfile: Path,
+) -> None:
     stages.run_stage(
         stages.MATCH,
         stages.match_cmd(settings, job, k),
@@ -362,22 +388,11 @@ def reduce_body(ctx: Ctx, job_id: str, prog: Progress) -> None:
     total = int(record["chunks_total"])
     jev_matching = spec["matching_method"] == "jev"
     logfile = job_log_path(settings, job_id, "reduce")
-    env = stages.stage_env(os.environ)
     run_id = run_id_of(record["created_at"], job_id)
 
     if not set_stage(ctx, job_id, "merging"):
         return
-    merged = job / "matching"
-    if total > 1 or jev_matching:
-        merge_cmd = stages.merge_cmd(settings, job, total, source, jev_matching)
-        stages.run_stage(stages.MERGE, merge_cmd, env, deadline.left(), logfile)
-    else:
-        merged.mkdir(parents=True, exist_ok=True)
-        for name in ("membership.csv", "pairs.csv", "metrics.json"):
-            shutil.copy2(job / "chunks" / "000" / "matching" / name, merged / name)
-    missing = [name for name in MERGED_OUTPUTS if not (merged / name).is_file()]
-    if missing:
-        raise StepFailed("merge_failed", "merging", f"merge wrote no {', '.join(missing)}")
+    merge_files(settings, job, source, total, jev_matching, deadline, logfile)
 
     prog.stage = "fusing"
     if not set_stage(ctx, job_id, "fusing"):
@@ -415,3 +430,25 @@ def reduce_body(ctx: Ctx, job_id: str, prog: Progress) -> None:
     publish.cleanup_job(job, settings.model_store, source)
     if succeeded:
         publish.clear_marker(job)  # last, so a crash during cleanup is finished by reconcile
+
+
+def merge_files(
+    settings: Settings,
+    job: Path,
+    source: str,
+    total: int,
+    jev_matching: bool,
+    deadline: stages.Deadline,
+    logfile: Path,
+) -> None:
+    merged = job / "matching"
+    if total > 1 or jev_matching:
+        merge_cmd = stages.merge_cmd(settings, job, total, source, jev_matching)
+        stages.run_stage(stages.MERGE, merge_cmd, stages.stage_env(os.environ), deadline.left(), logfile)
+    else:
+        merged.mkdir(parents=True, exist_ok=True)
+        for name in ("membership.csv", "pairs.csv", "metrics.json"):
+            shutil.copy2(job / "chunks" / "000" / "matching" / name, merged / name)
+    missing = [name for name in MERGED_OUTPUTS if not (merged / name).is_file()]
+    if missing:
+        raise StepFailed("merge_failed", "merging", f"merge wrote no {', '.join(missing)}")

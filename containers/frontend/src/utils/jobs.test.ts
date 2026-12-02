@@ -72,6 +72,7 @@ function job(override: Partial<Job> = {}): Job {
     finished_at: null,
     run_id: null,
     retry_of: null,
+    retry_available: true,
     error: null,
     ...override,
   };
