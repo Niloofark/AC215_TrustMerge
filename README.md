@@ -8,6 +8,7 @@
 [![Open the review app](https://img.shields.io/badge/Open-review_app-blue)](https://trustmerge-app-587577989771.us-central1.run.app)
 [![MCP server setup for Claude Desktop](https://img.shields.io/badge/MCP-Claude_Desktop-blue)](containers/mcp/README.md)
 [![Company card widget disabled in MS4](https://img.shields.io/badge/Company_card-disabled_in_MS4-lightgrey)](#mcp-server-and-company-card)
+[![Jev matching and fusion off by default](https://img.shields.io/badge/Jev-off_by_default-lightgrey)](#jev-in-the-frontend)
 
 AC215 Fall 2026 project by Niloofar Karimi, Farzin Golkhosh, and Andrew Russo.
 
@@ -33,6 +34,10 @@ The first call can take 10 to 15 s while Cloud Run starts instances (both servic
 - The W&B run of the current model: [`m41d6019`](https://forge.coreweave.com/wandb/niloofar_karimi-harvard-university/trustmerge/runs/m41d6019). The W&B project is private to the team, so the link needs a sign-in; the screenshots show the runs: [training-wandb.png](docs/evidence/ms3-pipelines/training-wandb.png) for `m41d6019`, and the images in [docs/evidence/ms3-wandb](docs/evidence/ms3-wandb) for the earlier runs. The teaching staff can be added to the project on request.
 - The pipeline runs on Agent Platform, with screenshots: [docs/evidence/ms3-pipelines](docs/evidence/ms3-pipelines/README.md).
 - How the services are deployed and redeployed: [Deploy the API to Cloud Run](#deploy-the-api-to-cloud-run).
+
+### Jev in the frontend
+
+In the [local MS4 app](#run-the-app), open **New job**. Under **Matching**, Jev judges whether two records describe the same company. Under **Fusion**, Jev picks a value when sources disagree. The [method picker](containers/frontend/src/components/MethodPicker.tsx) shows the worker's reason when an option is disabled. Live Jev calls through OpenRouter are off by default. The [public review app](https://trustmerge-app-587577989771.us-central1.run.app) still serves MS3, which has no New job screen.
 
 ### MCP server and company card
 
