@@ -117,6 +117,11 @@ def test_manifest_pins_files_and_checks_integrity(tmp_path, monkeypatch):
         assert blob.upload_from_file.call_args.kwargs["if_generation_match"] == 0
         assert blob.upload_from_file.call_args.kwargs["checksum"] == "crc32c"
         assert desc == {"generation": "42", "sha256": hashlib.sha256((run / name).read_bytes()).hexdigest()}
+    monkeypatch.setattr(cloud, "time", Mock(monotonic=Mock(return_value=50)))
+    cloud.publish(bucket, "short", run, "upload", NOW, stop_at=55)
+    for name in cloud.REQUIRED_FILES:
+        assert blobs["short/" + name].upload_from_file.call_args.kwargs["timeout"] == 5
+    assert blobs["short/manifest.json"].upload_from_string.call_args.kwargs["timeout"] == 5
     with pytest.raises(JobUnavailable, match="deadline"):
         cloud.publish(bucket, "expired", run, "upload", NOW, stop_at=0)
     monkeypatch.setattr(cloud, "MAX_RESULT_BYTES", 1)

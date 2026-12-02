@@ -11,6 +11,7 @@ FORMATS = ["job_spec", "job_record", "job_chunk", "cloud_job", "cloud_manifest"]
 
 
 def load_format(name: str) -> tuple[dict, dict]:
+    # The timestamp pattern also runs when jsonschema lacks its optional RFC3339 checker.
     schema = json.loads((SHARED / f"{name}.schema.json").read_text())
     example = json.loads((SHARED / "examples" / f"{name}.json").read_text())
     return schema, example

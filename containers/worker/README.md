@@ -262,8 +262,9 @@ The worker copies the root job’s creation time to each object's retention meta
 
 The worker starts its clock before it creates the Google clients. It allows 30 seconds
 for process startup and shutdown, then reserves 120 seconds for publication and the
-terminal status write. Every pipeline stage shares the remaining budget. Each upload sets a per-request timeout from the time left on that clock. A hard kill can still leave an expired lease. Its terminal
-status depends on the [pending signed-in API](https://github.com/Niloofark/AC215_TrustMerge/pull/76).
+terminal status write. Every pipeline stage shares the remaining budget. Each upload
+sets a per-request timeout from the time left on that clock. A hard kill can leave
+an expired lease. Its terminal status depends on the [pending signed-in API](https://github.com/Niloofark/AC215_TrustMerge/pull/76).
 See the [Firestore and manifest contract](../../docs/shared_formats/cloud_jobs.md).
 
 To run the opt-in SDK test, start a Firestore emulator and a local Storage emulator
