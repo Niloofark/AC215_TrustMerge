@@ -1,5 +1,12 @@
 # TrustMerge: Knowing When to Trust the Merge
 
+[![Tests on main](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/tests.yml/badge.svg?branch=main&event=push)](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/tests.yml?query=branch%3Amain+event%3Apush)
+[![Full pre-merge tests](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/pre-merge.yml/badge.svg?event=pull_request)](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/pre-merge.yml?query=event%3Apull_request)
+[![Claude PR Reviewer](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/pr-reviewer.yml/badge.svg?event=pull_request)](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/pr-reviewer.yml?query=event%3Apull_request)
+[![Pulumi infrastructure checks](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/pulumi.yml/badge.svg)](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/pulumi.yml)
+[![Python coverage floor of 50%](https://img.shields.io/badge/Python_coverage_floor-50%25-blue)](scripts/check.sh)
+[![Open the review app](https://img.shields.io/badge/Open-review_app-blue)](https://trustmerge-app-587577989771.us-central1.run.app)
+
 AC215 Fall 2026 project by Niloofar Karimi, Farzin Golkhosh, and Andrew Russo.
 
 Organizations hold the same company under different names across systems, and the copies disagree. TrustMerge fuses company records from Forbes, DBpedia, and FullContact (the Companies task of [MaDI-Bench](https://github.com/wbsg-uni-mannheim/MaDI-Bench)) and gives every fused value a confidence. Values above a threshold are accepted automatically. The rest go to a reviewer with the candidate values and their sources. The goal is to raise the share of values accepted automatically while keeping the error rate of accepted values below a chosen tolerance.
