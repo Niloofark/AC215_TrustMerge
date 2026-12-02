@@ -39,7 +39,7 @@ The first call can take 10 to 15 s while Cloud Run starts instances (both servic
 
 In the [local MS4 app](#run-the-app), open **Sources → Run the pipeline → One company**. Under **Matching**, Jev judges whether two records describe the same company. Under **Fusion**, Jev helps choose a value when sources disagree. Both options also appear in the CSV flow.
 
-Live Jev calls through OpenRouter are off by default. The form shows why each option is disabled. The [Jev guide](docs/jev.md) covers setup, approved data and spending limits. The [public review app](https://trustmerge-app-587577989771.us-central1.run.app) still serves MS3, which has no job form.
+Live Jev calls through OpenRouter are off by default. The form shows why each option is disabled. The [Jev guide](docs/jev.md) covers setup, approved data and spending limits. See the [live smoke result](docs/shared_formats/jev/README.md#live-smoke-result) for the tested model and cost. The [public review app](https://trustmerge-app-587577989771.us-central1.run.app) still serves MS3, which has no job form.
 
 ### MCP server and company card
 

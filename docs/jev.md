@@ -92,15 +92,13 @@ change both together.
 
 1. Use an OpenRouter key with the approved demo spending limit and put `OPENROUTER_API_KEY=<key>` in the repo's
    git-ignored `.env`.
-2. Farzin runs `scripts/jev_smoke.sh` once (under $0.01). It prints the model in the reply, the tokens and the cost.
-   Record them in [`docs/shared_formats/jev/README.md`](shared_formats/jev/README.md) and change its status to
-   verified. If the field names differ, change the clients' parsing before anything else.
+2. The [smoke result](shared_formats/jev/README.md#live-smoke-result) records the verified reply. Repeat `scripts/jev_smoke.sh` with the synthetic example when the model or endpoint changes, and compare the answer fields before enabling it.
 3. For the app, set `TM_JEV_ENABLED=true` in `.env` next to the key. Compose passes both to the worker only, and
    Jev counts as available only when both are set.
 4. Trial from a terminal before a full run: `fusion-run --method jev --limit 100 ...` sends at most 100 new requests
    and keeps the tuned value, with confidence 0.0, for the other companies.
 
-The deployed Cloud Run API never gets the key. In the app, Jev runs only in the local worker. From a terminal,
+The deployed Cloud Run API never gets the key. In the app, Jev runs in the local worker or a configured Cloud Run worker. The [workload guide](../infra/cloud-run/workloads/README.md) explains how to select the Secret Manager version. From a terminal,
 `containers/fusion/docker-shell.sh` passes the key from `.env` into the fusion container for `fusion-run --method jev`
 trials.
 
