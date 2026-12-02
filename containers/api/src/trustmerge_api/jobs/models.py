@@ -64,11 +64,9 @@ ApiErrorCode = Literal[
     "extract_failed",
     "demo_closed",
     "quota_exceeded",
-    "storage_failed",
     "storage_unavailable",
     "missing_subject",
     "origin_forbidden",
-    "cloud_unavailable",
 ]
 
 
@@ -137,6 +135,7 @@ class JobStatus(BaseModel):  # what every job route returns
     finished_at: datetime | None
     run_id: str | None  # set only when state == "succeeded"
     retry_of: str | None
+    retry_available: bool = True  # False where the backend offers no retry (the on-demand cloud backend)
     error: JobError | None  # set only when state == "failed"
 
 

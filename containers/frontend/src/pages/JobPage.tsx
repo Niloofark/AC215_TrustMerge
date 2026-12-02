@@ -139,11 +139,13 @@ function JobDetails({
         <div className="notice notice-error job-failure" role="alert">
           <strong>The job failed while it was {job.stage === "queued" ? "waiting to start" : STAGE_LABEL[job.stage].toLowerCase()}.</strong>
           <span>{jobErrorText(job.error)}</span>
-          <div className="actions">
-            <button type="button" className="button primary" onClick={onRetry} disabled={retrying}>
-              {retrying ? "Retrying…" : "Retry"}
-            </button>
-          </div>
+          {job.retry_available !== false && (
+            <div className="actions">
+              <button type="button" className="button primary" onClick={onRetry} disabled={retrying}>
+                {retrying ? "Retrying…" : "Retry"}
+              </button>
+            </div>
+          )}
           {retryError && <span role="alert">Could not retry: {retryError}</span>}
         </div>
       )}

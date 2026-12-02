@@ -588,6 +588,12 @@ def create_app(
     app.include_router(api)
     app.include_router(build_extract_router(services.settings, extractor, clock))
     if services.settings.cloud_project:
+        if not (
+            services.settings.jobs_enabled
+            and services.settings.iap_audience
+            and services.settings.iap_allowed_emails
+        ):
+            raise ValueError("Cloud job submission requires jobs to be enabled and IAP accounts configured")
         from .jobs.cloud_routes import build_cloud_jobs_router
 
         # The protected, on-demand jobs service: Firestore + Storage + Cloud Run, IAP required.

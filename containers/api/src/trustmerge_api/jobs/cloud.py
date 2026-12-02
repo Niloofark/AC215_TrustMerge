@@ -12,20 +12,22 @@ from typing import Any
 from google.api_core import exceptions as gcp_exceptions
 from google.cloud import firestore, storage
 from google.cloud.firestore_v1 import Client as FirestoreClient
+from google.cloud.firestore_v1.base_query import FieldFilter
 from google.cloud.run_v2 import JobsClient
 from google.cloud.run_v2.types import RunJobRequest
 
 from ..config import Settings
-from .models import JobPage, JobState, JobStatus
+from .models import JobError, JobPage, JobState, JobStatus
 
 logger = logging.getLogger("trustmerge.api")
 
 DEMO_RETENTION_DAYS = 30
 DISPATCH_GRACE = timedelta(minutes=12)
-QUOTA_KEY = "quota:active"
+QUOTA_KEY = "active"
 
-# Google client failures that mean "the backend is unreachable" rather than "the request was wrong".
-TRANSIENT = (gcp_exceptions.ServiceUnavailable, gcp_exceptions.Aborted, gcp_exceptions.DeadlineExceeded)
+# How long a queued job may sit unstaged, or a running job without a refreshed lease, before the next read
+# reconciles it. A worker that died mid-job marks the job failed within this window.
+STALE_QUEUED_GRACE = timedelta(hours=1)
 
 
 class CloudError(Exception):
@@ -65,12 +67,15 @@ def _ts_sort(value: Any) -> float:
     return dt.timestamp() if dt else 0.0
 
 
-def _error_from_job(data: dict[str, Any]) -> Any | None:
+def _error_from_job(data: dict[str, Any]) -> JobError | None:
     if data.get("state") != "failed" or not data.get("errorCode"):
         return None
-    from .models import JobError
-
     return JobError(code=data["errorCode"], message=(data.get("errorMessage") or "")[:500])
+
+
+def _seconds(moment: datetime) -> int:
+    """A datetime truncated to whole seconds, for comparing with GCS Custom-Time (second precision)."""
+    return int(moment.timestamp())
 
 
 class CloudHandles:
@@ -118,14 +123,15 @@ class CloudJobStore:
 
     # -- accessors ----------------------------------------------------------
 
-    def _job_ref(self, job_id: str):
+    def _job_ref(self, job_id: str) -> firestore.DocumentReference:
         return self.handles.firestore().collection("jobs").document(job_id)
 
-    def _submission_ref(self, digest: str):
+    def _submission_ref(self, digest: str) -> firestore.DocumentReference:
         return self.handles.firestore().collection("submissions").document(digest)
 
-    def _quota_ref(self):
-        return self.handles.firestore().collection("jobs").document(QUOTA_KEY)
+    def _quota_ref(self) -> firestore.DocumentReference:
+        # Kept in its own collection so the `jobs.expiresAt` TTL policy cannot delete it.
+        return self.handles.firestore().collection("quota").document(QUOTA_KEY)
 
     def bucket(self) -> storage.Bucket:
         return self.handles.bucket()
@@ -138,32 +144,46 @@ class CloudJobStore:
 
     # -- reads --------------------------------------------------------------
 
-    def record(self, job_id: str) -> dict[str, Any] | None:
-        doc = self._job_ref(job_id).get()
-        return doc.to_dict() if doc.exists else None
-
     def status(self, job_id: str, subject: str | None) -> JobStatus | None:
-        doc = self._job_ref(job_id).get()
-        if not doc.exists:
-            return None
-        data = doc.to_dict() or {}
-        if not subject or data.get("ownerSubject") != subject or self._now() >= data["expiresAt"]:
-            return None
+        ref = self._job_ref(job_id)
         now = self._now()
-        if (
-            self.demo_open()
-            and data["state"] in ("running", "queued")
-            and data.get("inputsReady")
-            and data.get("nextDispatchAt", now) <= now
-        ):
-            self._mark_ready_and_dispatch(job_id)
-        return _job_doc_to_status(data)
 
-    def submission(self, digest: str) -> dict[str, Any] | None:
-        doc = self._submission_ref(digest).get()
-        return doc.to_dict() if doc.exists else None
+        def visible(doc):
+            return bool(doc and subject and doc.get("ownerSubject") == subject and now < doc["expiresAt"])
 
-    # -- create / replay ----------------------------------------------------
+        def stale(doc):
+            if doc["state"] == "running":
+                lease = doc.get("leaseUntil")
+                return lease is None or lease <= now
+            return doc["state"] == "queued" and now >= doc["createdAt"] + STALE_QUEUED_GRACE
+
+        data = ref.get().to_dict()
+        if not visible(data):
+            return None
+        if stale(data):
+
+            @firestore.transactional
+            def reconcile(tx):
+                current = ref.get(transaction=tx).to_dict()
+                if not visible(current):
+                    return None
+                if stale(current):
+                    terminal = {
+                        "state": "failed",
+                        "finishedAt": now,
+                        "errorCode": "worker_lost",
+                        "errorMessage": "The worker did not finish this job in time.",
+                        "leaseUntil": None,
+                    }
+                    tx.update(ref, terminal)
+                    return {**current, **terminal}
+                return current
+
+            data = reconcile(self.handles.firestore().transaction())
+        return _job_doc_to_status(data) if data else None
+
+    def usage(self) -> dict[str, int]:
+        return self._quota_ref().get(timeout=2, retry=None).to_dict() or {}
 
     def create_job(
         self,
@@ -179,7 +199,7 @@ class CloudJobStore:
         Returns ``(status, created)`` where ``created`` is False when the request is a replay of an existing
         submission (the status is that job's). Raises ``CloudError`` for conflicts and closed/quota states.
         """
-        now = self._now()
+        now = self._now().replace(microsecond=0)
         digest = submission_digest(subject, key)
         request_digest = hashlib.sha256(
             json.dumps(spec, sort_keys=True).encode() + b"\0" + csv_bytes
@@ -190,31 +210,37 @@ class CloudJobStore:
 
         @firestore.transactional
         def reserve(tx: firestore.Transaction) -> tuple[dict[str, Any], bool]:
-            if not self.demo_open():
-                raise CloudError("demo_closed")
             previous = submission.get(transaction=tx).to_dict()
             if previous:
+                # A replay is answered before the demo-closed check, so the owner can still read the returned
+                # job (and recover a lost dispatch below) after the window has ended.
                 if previous["requestDigest"] != request_digest:
                     raise CloudError("idempotency_conflict")
                 doc = job_ref.get(transaction=tx).to_dict()
                 if not doc or doc["ownerSubject"] != subject or self._now() >= doc["expiresAt"]:
                     raise CloudError("job_not_found")
                 return doc, False
+            if not self.demo_open():
+                raise CloudError("demo_closed")
             usage = quota.get(transaction=tx).to_dict() or {}
-            if usage.get("reserved", 0) >= self.settings.cloud_max_executions:
+            reserved = usage.get("reserved", 0)
+            dispatched = usage.get("dispatches", 0)
+            limit = self.settings.cloud_max_executions
+            if reserved >= limit or dispatched >= limit:
                 raise CloudError("quota_exceeded")
             expires_at = now + timedelta(days=DEMO_RETENTION_DAYS)
             doc = _job_document(subject, job_id, spec, now, expires_at)
             tx.create(submission, {"jobId": job_id, "requestDigest": request_digest, "expiresAt": expires_at})
             tx.create(job_ref, doc)
-            tx.set(quota, {"reserved": firestore.Increment(1), "expiresAt": expires_at}, merge=True)
+            tx.set(quota, {"reserved": firestore.Increment(1)}, merge=True)
             return doc, True
 
         doc, created = reserve(self.handles.firestore().transaction())
-        if not doc["inputsReady"]:
-            saved_spec = {**spec, "job_id": job_id, "created_at": _utc(doc["createdAt"])}
-            self._stage_inputs(job_id, saved_spec, csv_bytes, doc["rootCreatedAt"])
-        self._mark_ready_and_dispatch(job_id)
+        if doc["state"] == "queued" and self.demo_open():
+            if not doc.get("inputsReady"):
+                saved_spec = {**spec, "job_id": job_id, "created_at": _utc(doc["createdAt"])}
+                self._stage_inputs(job_id, saved_spec, csv_bytes, doc["rootCreatedAt"])
+            self._mark_ready_and_dispatch(job_id)
         status = self.status(job_id, subject)
         if status is None:
             raise CloudError("job_not_found")
@@ -224,14 +250,18 @@ class CloudJobStore:
         content = json.dumps(spec, sort_keys=True, separators=(",", ":")).encode()
         for name, data in (("spec.json", content), ("upload.csv", csv_bytes)):
             blob = self.bucket().blob(f"jobs/{job_id}/input/{name}")
-            blob.custom_time = created
+            # GCS Custom-Time keeps second precision, so round to whole seconds to compare like-for-like
+            # on a replay (a truncated read-back would otherwise read as a storage mismatch).
+            blob.custom_time = datetime.fromtimestamp(_seconds(created), tz=UTC)
             try:
                 blob.upload_from_string(data, if_generation_match=0, timeout=30)
             except gcp_exceptions.PreconditionFailed:
                 # A prior attempt might have written either object before losing its response.
                 blob.reload(timeout=10)
+                stored = _ts_to_datetime(blob.custom_time)
                 if (
-                    blob.custom_time != created
+                    stored is None
+                    or _seconds(stored) != _seconds(created)
                     or blob.size != len(data)
                     or blob.download_as_bytes(if_generation_match=blob.generation, timeout=30) != data
                 ):
@@ -244,12 +274,12 @@ class CloudJobStore:
         def reserve_dispatch(tx: firestore.Transaction) -> bool:
             doc = ref.get(transaction=tx).to_dict()
             now = self._now()
-            if not self.demo_open() or now >= doc["expiresAt"]:
+            if now >= doc["expiresAt"]:
+                return False
+            if doc["state"] != "queued" or now >= doc["createdAt"] + STALE_QUEUED_GRACE:
+                return False
+            if not self.demo_open():
                 raise CloudError("demo_closed")
-            if doc["state"] not in ("queued", "running"):
-                return False
-            if doc["state"] == "running" and doc["leaseUntil"] > now:
-                return False
             if doc.get("nextDispatchAt", now) > now:
                 return False
             used = quota.get(transaction=tx).to_dict() or {}
@@ -279,11 +309,15 @@ class CloudJobStore:
     # -- listing ------------------------------------------------------------
 
     def page(self, limit: int, offset: int, state: JobState | None, subject: str) -> JobPage:
-        query = self.handles.firestore().collection("jobs").where("ownerSubject", "==", subject)
-        docs = [d.to_dict() for d in query.stream() if d.id != QUOTA_KEY]
-        visible = [
-            d for d in docs if isinstance(d.get("expiresAt"), datetime) and self._now() < d["expiresAt"]
-        ]
+        query = (
+            self.handles.firestore()
+            .collection("jobs")
+            .where(filter=FieldFilter("ownerSubject", "==", subject))
+        )
+        docs = [d.to_dict() for d in query.stream()]
+        now = self._now()
+        visible = [d for d in docs if isinstance(d.get("expiresAt"), datetime) and now < d["expiresAt"]]
+
         if state is not None:
             visible = [d for d in visible if d.get("state") == state]
         visible.sort(key=lambda d: _ts_sort(d.get("createdAt")), reverse=True)
@@ -339,6 +373,7 @@ def _job_doc_to_status(data: dict[str, Any]) -> JobStatus:
         finished_at=_ts_to_datetime(data.get("finishedAt")),
         run_id=data.get("runId"),
         retry_of=data.get("retryOf"),
+        retry_available=False,
         error=_error_from_job(data),
     )
 

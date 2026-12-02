@@ -6,9 +6,11 @@ import re
 from collections.abc import Callable
 from typing import Any
 
+import requests
 from fastapi import APIRouter, File, Form, Query, Request, Security, UploadFile
 from fastapi.responses import JSONResponse, Response
-from google.api_core.exceptions import GoogleAPICallError
+from google.api_core.exceptions import GoogleAPICallError, RetryError
+from google.auth.exceptions import RefreshError, TransportError
 
 from ..auth import api_key_scheme
 from ..config import MAX_UPLOAD_BYTES, Settings
@@ -38,7 +40,6 @@ from .routes import (
 )
 from .validate import (
     JobRefusal,
-    check_available,
     check_combination,
     check_ids,
     check_mappings,
@@ -56,21 +57,19 @@ CLOUD_ERRORS = {
         "storage_unavailable",
         "The job inputs could not be stored; send the same request again.",
     ),
-    "dispatch_failed": (
-        503,
-        "queue_unavailable",
-        "The job could not be dispatched; send the same request again.",
-    ),
     "transient": (503, "queue_unavailable", "The job backend is not reachable; send the same request again."),
-    "forbidden": (403, "origin_forbidden", "This job belongs to another signed-in user."),
     "idempotency_conflict": (
         409,
         "idempotency_conflict",
         "This Idempotency-Key was already used for a different request.",
     ),
     "job_not_found": (404, "job_not_found", "No job has this id."),
-    "unsupported": (503, "jobs_disabled", "Jobs are not available on this server."),
 }
+
+
+def _check_cloud_methods(matching: str, fusion: str) -> None:
+    if (matching, fusion) != ("splink", "tuned"):
+        raise JobRefusal(503, "method_unavailable", "Cloud jobs use Splink matching and tuned fusion.")
 
 
 def _cloud_refuse(code: str) -> JSONResponse:
@@ -116,10 +115,20 @@ class CloudJobService:
                 403, "origin_forbidden", "Cross-site submissions are not allowed from this origin."
             )
 
-    def capabilities(self, request: Request | None) -> Capabilities:
-        open_now = self.store.demo_open()
-        available = run_in_cloud(self.settings) and open_now
-        reason = None if available else "The demo window has ended." if run_in_cloud(self.settings) else None
+    def capabilities(self) -> Capabilities:
+        try:
+            usage = self.store.usage()
+            reachable = True
+        except _TRANSIENT:
+            usage, reachable = {}, False
+        reason = None
+        if not self.store.demo_open():
+            reason = "The demo window has ended."
+        elif not reachable:
+            reason = "The job store is not reachable."
+        elif max(usage.get("reserved", 0), usage.get("dispatches", 0)) >= self.settings.cloud_max_executions:
+            reason = "The demo has used its execution budget."
+        available = reason is None
         base = MethodAvailability(available=available, reason=reason)
         base_off = MethodAvailability(
             available=False,
@@ -127,8 +136,8 @@ class CloudJobService:
         )
         return Capabilities(
             jobs_enabled=run_in_cloud(self.settings),
-            queue_reachable=True,
-            workers=1 if available else 0,
+            queue_reachable=reachable,
+            workers=0,  # Cloud Run starts a worker on demand.
             jobs_available=available,
             max_upload_bytes=MAX_UPLOAD_BYTES,
             max_rows=self.settings.max_rows,
@@ -147,7 +156,6 @@ class CloudJobService:
 
     def accept(
         self,
-        request: Request,
         *,
         subject: str,
         key: str,
@@ -192,11 +200,8 @@ def build_cloud_jobs_router(settings: Settings) -> APIRouter:
             check_ids(frame, id_column, job_spec.source_name)
             check_source_name(job_spec.source_name, settings.baseline_sources)
             check_combination(job_spec.matching_method, job_spec.fusion_method)
-            check_available(
-                jobs.capabilities(request), job_spec.matching_method, job_spec.fusion_method, len(frame)
-            )
+            _check_cloud_methods(job_spec.matching_method, job_spec.fusion_method)
             return jobs.accept(
-                request,
                 subject=subject,
                 key=key,
                 job_id=submission_digest(subject, key)[:16],
@@ -230,7 +235,7 @@ def build_cloud_jobs_router(settings: Settings) -> APIRouter:
             entry = single_input(body, job_id)
             check_source_name(body.source_name, settings.baseline_sources)
             check_combination(body.matching_method, body.fusion_method)
-            check_available(jobs.capabilities(request), body.matching_method, body.fusion_method, 1)
+            _check_cloud_methods(body.matching_method, body.fusion_method)
             job_spec = JobSpec(
                 source_name=body.source_name,
                 mappings=entry.mappings,
@@ -238,7 +243,6 @@ def build_cloud_jobs_router(settings: Settings) -> APIRouter:
                 fusion_method=body.fusion_method,
             )
             return jobs.accept(
-                request,
                 subject=subject,
                 key=key,
                 job_id=job_id,
@@ -276,10 +280,23 @@ def build_cloud_jobs_router(settings: Settings) -> APIRouter:
         return _answer_cloud(work)
 
     @router.get("/api/capabilities", response_model=Capabilities)
-    def capabilities(request: Request) -> Capabilities:
-        return jobs.capabilities(request)
+    def capabilities() -> Capabilities:
+        return jobs.capabilities()
 
     return router
+
+
+# Client failures that mean "the backend is unreachable" rather than "the request was wrong": they all answer
+# the same transient 503, so the client can send the same request again.
+_TRANSIENT = (
+    GoogleAPICallError,
+    RetryError,
+    TransportError,
+    RefreshError,
+    requests.ConnectionError,
+    requests.Timeout,
+    ValueError,  # Firestore's @transactional raises ValueError after its retries run out under contention
+)
 
 
 def _answer_cloud(work: Callable[[], Response]) -> Response:
@@ -288,7 +305,7 @@ def _answer_cloud(work: Callable[[], Response]) -> Response:
         return work()
     except JobRefusal as refusal:
         return _refuse(refusal.status, refusal.code, refusal.message, refusal.errors)
-    except GoogleAPICallError:
+    except _TRANSIENT:
         return _cloud_refuse("transient")
     except CloudError as exc:
         status, api_code, message = CLOUD_ERRORS.get(
