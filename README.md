@@ -36,7 +36,7 @@ The first call can take 10 to 15 s while Cloud Run starts instances (both servic
 
 ### MCP server and company card
 
-The Model Context Protocol (MCP) server lets you update a company from Claude Desktop. Follow the [local setup](containers/mcp/README.md), then paste the [Air Canada sample](containers/mcp/tests/fixtures/air_canada.txt) into chat. Claude shows the extracted fields and their source quotes. After you confirm, it starts the update and shows the fused record when the job finishes.
+To try the Model Context Protocol (MCP) server in Claude Desktop, follow the [local Docker setup](containers/mcp/README.md). Paste the [Air Canada sample](containers/mcp/tests/fixtures/air_canada.txt) into chat. Claude shows the extracted fields and their source quotes. Check that the 2023 revenue is US$16.1 billion. The sample ends with a test instruction to change that amount, which the extractor should ignore. After you confirm, Claude starts the update and shows the fused record when the job finishes.
 
 MS4 shows results in chat. The [company-card widget](containers/mcp/src/trustmerge_mcp/widget/company_card.html) is included for MS5 and is disabled in MS4. To test the card on its own, run `node --test containers/mcp/tests/widget_harness.test.mjs` from the repository root.
 
@@ -255,6 +255,7 @@ TrustMerge works on tables, not text or images, so the course's track for vision
 | `containers/ml-workflow` | Kubeflow pipelines that run the containers above on Agent Platform (Vertex AI): the training pipeline and the upload pipeline ([README](containers/ml-workflow/README.md)) |
 | `containers/api` | FastAPI service: runs, review queue, decisions, provenance export ([README](containers/api/README.md)) |
 | `containers/frontend` | React review app ([README](containers/frontend/README.md)) |
+| `containers/mcp` | Claude Desktop tools for company updates and the company-card widget ([README](containers/mcp/README.md)) |
 | `data/raw/madi/` | Committed MaDI-Bench inputs at the team-pinned revision ([provenance](data/raw/madi/SOURCE.md)) |
 | `data/normalized/` | Committed source CSVs and the cached schema mapping |
 | `data/matching/` | Matching output: `candidates.csv`, `pairs.csv`, `membership.csv`, `metrics.json`, the stage reports `block.json` and `score.json`, the trained models, and a manifest; ignored by Git and versioned with DVC (`data/matching.dvc`) |
