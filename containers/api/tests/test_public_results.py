@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 from trustmerge_api.jobs import results
 from trustmerge_api.jobs.browser import COOKIE_NAME
 from trustmerge_api.jobs.cloud import CloudHandles
-from trustmerge_api.jobs.results import CloudResults, PublishedResult
+from trustmerge_api.jobs.results import CloudResults, CloudResultUnavailable, PublishedResult
 from trustmerge_api.main import create_app
 from trustmerge_api.runs import InvalidRun
 
@@ -162,3 +162,20 @@ def test_waiting_result_reader_sees_load_failure_then_can_retry(monkeypatch):
     recovered = Mock()
     monkeypatch.setattr(reader, "_load", lambda _: recovered)
     assert reader._get_parsed(result) is recovered
+
+
+def test_result_download_timeout_is_retryable(result_client):
+    client, _, bucket = result_client
+    bucket.blob.side_effect = TimeoutError("storage request timed out")
+    assert client.get(RUN_PATH).status_code == 503
+
+
+def test_waiting_reader_has_a_time_limit():
+    reader = CloudResults(Mock(), ())
+    result = PublishedResult(JOB, "job-first", "worker-run", PREFIX, 11, datetime.now(UTC))
+    pending = Mock()
+    pending.result.side_effect = TimeoutError("waiting for another reader")
+    reader._loading[result] = pending
+    with pytest.raises(CloudResultUnavailable):
+        reader._get_parsed(result)
+    pending.result.assert_called_once_with(timeout=60)

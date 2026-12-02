@@ -42,7 +42,7 @@ class CloudResultUnavailable(Exception):
 def cloud_io() -> Iterator[None]:
     try:
         yield
-    except (GoogleAPIError, GoogleAuthError, RequestException) as exc:
+    except (GoogleAPIError, GoogleAuthError, RequestException, TimeoutError) as exc:
         raise CloudResultUnavailable from exc
     except ValueError as exc:
         if not isinstance(exc.__cause__, Aborted):
