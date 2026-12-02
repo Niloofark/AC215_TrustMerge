@@ -1543,11 +1543,9 @@
                             "extract_failed",
                             "demo_closed",
                             "quota_exceeded",
-                            "storage_failed",
                             "storage_unavailable",
                             "missing_subject",
-                            "origin_forbidden",
-                            "cloud_unavailable"
+                            "origin_forbidden"
                         ],
                         "title": "Code"
                     },
@@ -2967,6 +2965,11 @@
                             }
                         ],
                         "title": "Retry Of"
+                    },
+                    "retry_available": {
+                        "type": "boolean",
+                        "title": "Retry Available",
+                        "default": true
                     },
                     "error": {
                         "anyOf": [

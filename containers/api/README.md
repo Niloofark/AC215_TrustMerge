@@ -356,3 +356,14 @@ tuned fusion are available. `TM_CLOUD_MAX_EXECUTIONS` caps the total number of
 accepted jobs and dispatch attempts for this demo, with a maximum of 30. Every
 dispatch reservation counts, even when Cloud Run's reply is lost. After twelve
 minutes a replay can dispatch an unclaimed job again within that budget.
+
+Reading a job never starts a worker. If its lease expires, the next owner status
+read marks it failed. A queued job without a worker fails after an hour.
+Cloud mode hides the Retry button on failed jobs. A matching submission can
+still be read after the demo closes until its original retention deadline.
+
+To test recovery after a lost upload response, start the local Firestore and
+Storage emulators. Set `FIRESTORE_EMULATOR_HOST` and `STORAGE_EMULATOR_HOST` to
+their loopback addresses. In the API container environment run
+`pytest tests/integration/test_cloud_submissions_emulators.py`. This test uses
+anonymous emulator credentials and a fake dispatcher.

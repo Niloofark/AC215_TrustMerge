@@ -158,21 +158,29 @@ def load_settings() -> Settings:
             or not _flag("TM_JOBS_ENABLED", "false")
         ):
             raise ValueError(
-                "The cloud backend needs TM_CLOUD_PROJECT, TM_CLOUD_BUCKET and TM_CLOUD_JOB_NAME"
+                "The cloud backend needs TM_CLOUD_PROJECT, TM_CLOUD_BUCKET, TM_CLOUD_DATABASE, "
+                "TM_CLOUD_JOB_NAME and TM_JOBS_ENABLED=true"
             )
         if not iap_audience:
             raise ValueError("The cloud backend requires IAP (TM_IAP_AUDIENCE and TM_IAP_ALLOWED_EMAILS)")
+        if not demo_ends_at:
+            raise ValueError("TM_DEMO_ENDS_AT is required in cloud mode")
         if datetime.fromisoformat(demo_ends_at).tzinfo is None:
             raise ValueError("TM_DEMO_ENDS_AT needs a timezone")
         if not cloud_origins or cloud_max_executions > 30:
             raise ValueError(
                 "Cloud jobs need an explicit browser origin and a limit of at most 30 executions"
             )
+        if not re.fullmatch(
+            rf"projects/{re.escape(cloud_project)}/locations/{re.escape(cloud_job_region)}/jobs/[a-z][a-z0-9-]*",
+            cloud_job_name,
+        ):
+            raise ValueError("TM_CLOUD_JOB_NAME must match TM_CLOUD_PROJECT and TM_CLOUD_JOB_REGION")
         if _flag("TM_EXTRACT_ENABLED", "false"):
             raise ValueError("The cloud submission service does not enable text extraction")
         for origin in cloud_origins:
             if not re.fullmatch(r"https://[A-Za-z0-9.-]+(?::[0-9]+)?", origin):
-                raise ValueError("TM_CLOUD_TRUSTED_ORIGINS must be http(s) origins without paths")
+                raise ValueError("TM_CLOUD_TRUSTED_ORIGINS must be https:// origins without paths")
 
     return Settings(
         iap_audience=iap_audience,
