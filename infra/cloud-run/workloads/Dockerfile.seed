@@ -1,0 +1,6 @@
+FROM python:3.12-slim-bookworm
+COPY ["data/raw/madi/use cases/companies/base/input/data/", "/seed/raw/madi/use cases/companies/base/input/data/"]
+COPY ["data/raw/madi/use cases/companies/base/input/schemamatching/", "/seed/raw/madi/use cases/companies/base/input/schemamatching/"]
+COPY data/normalized/schema_mapping.csv /seed/normalized/schema_mapping.csv
+COPY infra/cloud-run/workloads/seed.py /seed.py
+ENTRYPOINT ["python", "/seed.py"]
