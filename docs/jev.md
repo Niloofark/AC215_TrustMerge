@@ -36,7 +36,7 @@ Only benchmark records and our own sample uploads go to Jev, never a user's priv
 - Record IDs and cluster IDs are never sent. Forbes and DBpedia IDs contain the company name.
 - The matching request shows no source names, and only the target attributes (`name`, `founded`, `country`, `city`, `industry`, `assets`, `revenue`, `keypeople`) of each record. Any other column of an upload stays local. The fusion request shows each record's source name and date and its target attributes.
 - OpenRouter's Jev endpoint (`/api/alpha/decisions`) is alpha, and the model page states no retention policy.
-  Check that the benchmark's licenses allow sending the records to a third party before approving.
+  The smoke check used synthetic records. Source-by-source permission to send MaDI-Bench records to OpenRouter has not been verified here. Use synthetic uploads **and synthetic benchmark records** for the live demo until permissions for the relevant sources are documented: matching sends benchmark candidates and fusion sends cluster members.
 
 ## The limits
 
