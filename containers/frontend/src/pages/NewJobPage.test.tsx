@@ -278,9 +278,16 @@ it("starts public company jobs and eligible CSVs with Jev and keeps the fixed ex
   for (const html of [company, file]) {
     expect(radio(html, "matching-method", "jev")).toContain('checked=""');
     expect(radio(html, "fusion-method", "jev")).toContain('checked=""');
+    expect(html).toContain("up to US$0.25 per job");
   }
   const large = render({ file: FILE, preview: { ...WITH_ID, n_rows: 2001 } }, data);
   expect(radio(large, "matching-method", "splink")).toContain('checked=""');
   expect(radio(large, "fusion-method", "tuned")).toContain('checked=""');
+  const longRows = new File([new Uint8Array(7_200_000)], "long-rows.csv", { type: "text/csv" });
+  const costly = render({ file: longRows, preview: WITH_ID }, data);
+  expect(costly).toContain("This CSV may exceed the public Jev budget.");
+  expect(radio(costly, "matching-method", "splink")).toContain('checked=""');
+  expect(radio(costly, "fusion-method", "tuned")).toContain('checked=""');
+  expect(radio(costly, "fusion-method", "jev")).not.toContain("disabled");
   expect(render(undefined, data, "?kind=demo")).toContain('aria-label="Run the Jev demo"');
 });

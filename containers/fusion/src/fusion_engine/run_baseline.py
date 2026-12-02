@@ -454,7 +454,9 @@ def main(argv: list[str] | None = None, *, jev_transport: Transport | None = Non
         )
         upload_clusters = None
         if args.jev_upload_only:
-            upload_clusters = set(membership.loc[membership["source"] == args.added_source, "cluster_id"])
+            upload_clusters = set(
+                membership.loc[membership["source"] == args.added_source, "cluster_id"].astype(str)
+            )
             order = sorted(upload_clusters)
         else:
             order = graded + sorted(set(membership["cluster_id"].astype(str)) - set(graded))

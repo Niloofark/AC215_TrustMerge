@@ -95,7 +95,7 @@ account, so rotating the key needs no rebuild, and the key is never a job argume
 
 Jev is a decision model (`typesafe/jev-1.13` on OpenRouter). It answers one question per attribute of each cluster
 and gives a probability for each answer. What it is asked, the data rule, the limits and how to turn on live calls
-are in the Jev guide. Live calls are approved for real company and MaDI-Bench records. The tests use a local service. [Jev guide](../../docs/jev.md)
+are in the [Jev guide](../../docs/jev.md). Live calls are approved for real company and MaDI-Bench records. The tests use a local service.
 
 ```bash
 # inside ./docker-shell.sh the key comes from the repo's .env; otherwise export it

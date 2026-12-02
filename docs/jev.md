@@ -53,6 +53,16 @@ only for what is new.
 
 The synthetic smoke request used 564 input tokens and 49 output tokens. Actual job costs depend on the records and questions.
 
+We ran three CSVs drawn from the packaged MaDI-Bench companies through the public worker with a local provider. The matching test double linked exact company names. These are the worker's estimates for the actual requests at US$0.042 per million input tokens. The offline runs incurred no provider charge.
+
+| CSV rows | Matching estimate | Fusion estimate | Offline worker time |
+|---:|---:|---:|---:|
+| 100 | US$0.002600 | US$0.002017 | 37.6 s |
+| 500 | US$0.013401 | US$0.009839 | 38.4 s |
+| 2,000 | US$0.051275 | US$0.034821 | 63.8 s |
+
+Before submission, the form uses the CSV byte count and row count to estimate cost. It allows 3,000 bytes per row for matching and 2,000 for fusion, rounded up from these trials. It adds the whole file once for matching and twice for fusion, where a value can appear in both the records and the questions. It uses the worker's estimate of four bytes per token. If either stage is over its US$0.10 or US$0.15 share, the form shows the estimates and starts with Splink and tuned rules. Users can still select Jev within the row limit. The worker checks the actual requests and the provider's reported charges.
+
 ## Exit codes
 
 Both commands print the reason on stderr and write no output file.
@@ -102,7 +112,7 @@ The deployed Cloud Run API never gets the key. In the app, Jev runs in the local
 trials.
 
 The public form opens on **One company** when the worker has a Jev secret version.
-That form and CSVs up to 2,000 rows start with Jev for both stages. Users can
+That form and CSVs up to 2,000 rows within the estimated budget start with Jev for both stages. Users can
 choose Splink for matching or tuned rules for fusion. Larger CSVs start with both
 of those alternatives. The **Jev demo** tab opens the fictional example. [Public jobs runbook](../infra/cloud-run/public-jobs/README.md)
 

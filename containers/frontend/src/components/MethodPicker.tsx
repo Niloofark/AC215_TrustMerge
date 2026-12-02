@@ -50,7 +50,7 @@ export function MethodPicker({
         }}
         onPick={(fusion) => onChange({ ...value, fusion })}
       />
-      {usesJev(value) && <JevNotice maxRows={capabilities?.jev_max_rows} />}
+      {usesJev(value) && <JevNotice maxRows={capabilities?.jev_max_rows} publicJob={capabilities?.browser_jobs} />}
     </div>
   );
 }
@@ -99,10 +99,13 @@ function Group<M extends string>({
 }
 
 /** Shown when Jev is chosen: what leaves this computer, and the cap on a job's size. */
-export function JevNotice({ maxRows }: { maxRows?: number }) {
+export function JevNotice({ maxRows, publicJob }: { maxRows?: number; publicJob?: boolean | null }) {
   return (
     <p className="notice notice-warn jev-notice" role="note">
-      Jev sends mapped company fields and benchmark records to OpenRouter. Each run has a spending cap.
+      Jev sends mapped company fields and benchmark records to OpenRouter.
+      {publicJob
+        ? " The public worker budgets up to US$0.25 per job. A large CSV can reach that budget even within the row limit. Splink matching and tuned rules use no Jev credits."
+        : " Each run has a spending cap."}
       {maxRows ? ` A job that uses Jev takes up to ${formatCount(maxRows)} rows.` : ""}
     </p>
   );
