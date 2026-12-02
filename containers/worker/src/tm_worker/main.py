@@ -127,6 +127,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     once = sub.add_parser("run-once", help="process one staged Splink and tuned fusion job without Redis")
     once.add_argument("job_dir", type=Path, help="staged folder named for the job ID")
+    sub.add_parser("run-cloud", help="process one accepted job from private cloud storage")
     local = sub.add_parser(
         "submit-local", help="start a job without the API: tm-worker submit-local <csv> <mapping csv>"
     )
@@ -160,6 +161,10 @@ def main(argv: list[str] | None = None, env: Mapping[str, str] | None = None) ->
         return 0
     if args.command == "submit-local":
         return submit_local_command(settings, args)
+    if args.command == "run-cloud":
+        from .cloud import run_cloud
+
+        return run_cloud(settings, env)
     return run_worker(settings, env)
 
 

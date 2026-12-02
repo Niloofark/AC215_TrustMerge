@@ -7,6 +7,10 @@ dependencies = [
     # the job queue and its Redis client (the same pins as the API)
     "rq>=2,<3",
     "redis>=5",
+    # the Cloud Run adapter uses the official Google clients against the demo
+    # Firestore database and Cloud Storage bucket (no credentials in tests).
+    "google-cloud-firestore>=2.34,<3",
+    "google-cloud-storage>=2.18,<3",
 ]
 
 # Dev-only tools (not installed in the runtime image): tests, Redis-backed fixtures and JSON Schema checks.
