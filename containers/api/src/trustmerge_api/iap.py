@@ -45,6 +45,12 @@ class IapMiddleware:
                 if len(tokens) != 1 or not tokens[0]:
                     raise jwt.InvalidTokenError("Expected one assertion")
                 subject = await run_in_threadpool(self.subject, tokens[0])
+            except jwt.PyJWKClientConnectionError:
+                scope[REFUSED_SCOPE_KEY] = "iap_unavailable"
+                await JSONResponse({"detail": "Sign-in verification unavailable"}, status_code=503)(
+                    scope, receive, send
+                )
+                return
             except (jwt.PyJWTError, ValueError, TypeError, OverflowError):
                 status = 401
             except PermissionError:

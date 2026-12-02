@@ -85,13 +85,18 @@ def test_key_service_unreachable_without_cached_keys(private, signing_key, monke
         raise jwt.PyJWKClientConnectionError("Offline")
 
     monkeypatch.setattr(jwt.PyJWKClient, "fetch_data", offline)
-    assert private.get("/caller", headers={HEADER: token}).status_code == 401
+    assert private.get("/caller", headers={HEADER: token}).status_code == 503
 
 
 def test_iap_settings(monkeypatch):
+    # The machine-only MCP API already uses Cloud Run IAM and can run jobs without browser IAP.
     monkeypatch.setenv("K_SERVICE", "machine-only")
     monkeypatch.setenv("TM_JOBS_ENABLED", "true")
     assert not load_settings().iap_audience
+    monkeypatch.setenv("TM_IAP_ALLOWED_EMAILS", EMAIL)
+    with pytest.raises(ValueError, match="requires both"):
+        load_settings()
+    monkeypatch.delenv("TM_IAP_ALLOWED_EMAILS")
     monkeypatch.setenv("TM_IAP_REQUIRED", "true")
     with pytest.raises(ValueError, match="requires both"):
         load_settings()
@@ -104,3 +109,24 @@ def test_iap_settings(monkeypatch):
             load_settings()
     monkeypatch.setenv("TM_IAP_ALLOWED_EMAILS", EMAIL.upper())
     assert load_settings().iap_allowed_emails == {EMAIL}
+
+
+def test_preflight_and_combined_auth(settings, signing_key):
+    app = create_app(
+        replace(
+            settings,
+            api_key="test-api-key",
+            iap_audience=AUDIENCE,
+            iap_allowed_emails=frozenset([EMAIL]),
+            cors_origins=("https://example.org",),
+        )
+    )
+    client = TestClient(app)
+    preflight = client.options(
+        "/api/runs", headers={"origin": "https://example.org", "access-control-request-method": "POST"}
+    )
+    assert preflight.status_code == 200
+    assert preflight.headers["access-control-allow-origin"] == "https://example.org"
+    headers = {HEADER: assertion(signing_key)}
+    assert client.get("/api/runs", headers=headers).status_code == 401
+    assert client.get("/api/runs", headers=headers | {"X-API-Key": "test-api-key"}).status_code == 200
