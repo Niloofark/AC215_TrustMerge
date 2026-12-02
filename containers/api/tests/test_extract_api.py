@@ -119,6 +119,12 @@ def test_extract_credentials_edge_cases(settings, monkeypatch, tmp_path):
     assert client.get("/api/capabilities").json()["extract"]["available"] is True
 
 
+def test_extract_adc_is_available_without_a_key_file(settings, monkeypatch):
+    monkeypatch.delenv("GOOGLE_APPLICATION_CREDENTIALS", raising=False)
+    client = TestClient(create_app(replace(settings, extract_enabled=True, extract_auth="adc")))
+    assert client.get("/api/capabilities").json()["extract"]["available"] is True
+
+
 def test_bad_model_envelope_is_safe_and_logs_no_text(settings, caplog):
     class Bad:
         def generate(self, text):
@@ -169,16 +175,21 @@ def test_extract_success_logs_counts_without_pasted_values(settings, caplog):
 
 
 def test_default_extract_settings_and_invalid_thinking_level(monkeypatch):
-    keys = ("ENABLED", "PROJECT", "MODEL", "LOCATION", "THINKING", "PER_MINUTE", "TIMEOUT_S")
+    keys = ("ENABLED", "AUTH", "PROJECT", "MODEL", "LOCATION", "THINKING", "PER_MINUTE", "TIMEOUT_S")
     for key in keys:
         monkeypatch.delenv(f"TM_EXTRACT_{key}", raising=False)
     settings = load_settings()
     assert not settings.extract_enabled
+    assert settings.extract_auth == "file"
     assert settings.extract_model == "gemini-3.8-flash"
     assert settings.extract_location == "global"
     assert settings.extract_thinking == "LOW"
     monkeypatch.setenv("TM_EXTRACT_THINKING", "MINIMAL")
     with pytest.raises(ValueError, match="TM_EXTRACT_THINKING"):
+        load_settings()
+    monkeypatch.setenv("TM_EXTRACT_THINKING", "LOW")
+    monkeypatch.setenv("TM_EXTRACT_AUTH", "metadata")
+    with pytest.raises(ValueError, match="TM_EXTRACT_AUTH"):
         load_settings()
 
 

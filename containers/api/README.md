@@ -136,17 +136,22 @@ nothing else.
 `POST /api/extract` reads one pasted company description and returns suggested form values with quotes from that text.
 For assets and revenue, the API checks nearby currency and scale text and common standalone report notes. If the
 amount is unclear, it keeps the quote and leaves `number` empty. A person can verify the amount and enter it.
-It is off by default. Turn it on only with a readable Google service-account file:
+It is off by default. Local runs keep the existing readable Google service-account file mode:
 
 `TM_EXTRACT_ENABLED=true TM_EXTRACT_KEY_FILE="$GOOGLE_APPLICATION_CREDENTIALS" scripts/app.sh up`
 
 The API sends the pasted text to Google Vertex AI. The Compose API user is UID 1000, so a key file it cannot read
 keeps extraction unavailable. The worker never receives this key. `GET /api/capabilities` reports whether extraction
-is available. `GET /api/runs/{run_id}/entity?record_id=...` returns one entity and its candidates.
+is available. On Cloud Run, set `TM_EXTRACT_AUTH=adc` to use its service identity through Application Default
+Credentials instead of a key file. In ADC mode, `available: true` means extraction is enabled and configured to ask
+Google for runtime credentials. It does not test credentials or Vertex permissions. A missing identity or permission
+still makes the extraction request fail safely. `GET /api/runs/{run_id}/entity?record_id=...` returns one entity and
+its candidates.
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `TM_EXTRACT_ENABLED` | `false` | Turns pasted-text reading on |
+| `TM_EXTRACT_AUTH` | `file` | `file` requires the existing readable service-account file. `adc` uses Application Default Credentials, such as the Cloud Run service identity, without a key file |
 | `TM_EXTRACT_MODEL` | `gemini-3.8-flash` | Vertex model id |
 | `TM_EXTRACT_PROJECT` | `trustmerge` | Vertex project |
 | `TM_EXTRACT_LOCATION` | `global` | Vertex location |

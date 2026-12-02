@@ -26,6 +26,8 @@ TM_JEV_MAX_ROWS       most rows in a job that uses Jev (default 2000)
 TM_BASELINE_SOURCES   comma-separated benchmark source names a new source can't take
                       (default forbes,dbpedia,fullcontact)
 TM_EXTRACT_ENABLED    "true" turns on pasted-text reading (default false)
+TM_EXTRACT_AUTH       "file" requires a readable service-account file (default); "adc" uses
+                      Application Default Credentials, such as a Cloud Run service identity
 TM_EXTRACT_MODEL      Vertex model id (default gemini-3.8-flash)
 TM_EXTRACT_PROJECT    Vertex project (default trustmerge)
 TM_EXTRACT_LOCATION   Vertex location (default global)
@@ -82,6 +84,7 @@ class Settings:
     jev_max_rows: int = 2_000
     baseline_sources: tuple[str, ...] = ("forbes", "dbpedia", "fullcontact")
     extract_enabled: bool = False
+    extract_auth: Literal["file", "adc"] = "file"
     extract_model: str = "gemini-3.8-flash"
     extract_project: str = "trustmerge"
     extract_location: str = "global"
@@ -102,6 +105,9 @@ def load_settings() -> Settings:
     extract_thinking = os.environ.get("TM_EXTRACT_THINKING", "LOW").strip().upper()
     if extract_thinking not in {"", "LOW", "MEDIUM", "HIGH"}:
         raise ValueError("TM_EXTRACT_THINKING must be LOW, MEDIUM, HIGH, or empty")
+    extract_auth = os.environ.get("TM_EXTRACT_AUTH", "file").strip().lower()
+    if extract_auth not in {"file", "adc"}:
+        raise ValueError("TM_EXTRACT_AUTH must be file or adc")
     return Settings(
         runs_dir=Path(os.environ.get("TM_RUNS_DIR", "/data/runs")),
         reviews_dir=Path(os.environ.get("TM_REVIEWS_DIR", "/data/reviews")),
@@ -127,6 +133,7 @@ def load_settings() -> Settings:
             if s.strip()
         ),
         extract_enabled=_flag("TM_EXTRACT_ENABLED", "false"),
+        extract_auth=extract_auth,
         extract_model=os.environ.get("TM_EXTRACT_MODEL", "gemini-3.8-flash").strip() or "gemini-3.8-flash",
         extract_project=os.environ.get("TM_EXTRACT_PROJECT", "trustmerge").strip() or "trustmerge",
         extract_location=os.environ.get("TM_EXTRACT_LOCATION", "global").strip() or "global",

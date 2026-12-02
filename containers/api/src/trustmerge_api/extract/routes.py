@@ -55,6 +55,8 @@ class ExtractBodyMiddleware:
 def extract_available(settings: Settings) -> bool:
     if not settings.extract_enabled:
         return False
+    if settings.extract_auth == "adc":
+        return True
     path = Path(os.environ.get("GOOGLE_APPLICATION_CREDENTIALS", ""))
     try:
         if not path.is_file():

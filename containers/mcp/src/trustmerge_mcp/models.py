@@ -62,7 +62,7 @@ class UpdateStarted(BaseModel):
     retry_of: str | None
     source_name: str
     record_id: str
-    job_url: str
+    job_url: str | None
 
 
 class Candidate(BaseModel):
@@ -105,6 +105,6 @@ class UpdateStatus(BaseModel):
     error: JobProblem | None
     run_id: str | None
     record: FusedRecord | None
-    job_url: str
+    job_url: str | None
     card_polls: bool
     note: str

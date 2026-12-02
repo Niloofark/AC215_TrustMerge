@@ -14,7 +14,11 @@ Claude Desktop runs `docker run -i --rm --network trustmerge_default -e TM_API_U
 | --- | --- |
 | `TM_API_URL` | `http://localhost:9000` |
 | `TM_API_KEY` | unset |
+| `TM_API_CLOUD_RUN_AUDIENCE` | unset; when set to the exact HTTPS `TM_API_URL` service origin, use the MCP service identity to send a Google ID token to Cloud Run |
 | `TM_APP_URL` | `http://localhost:3000` |
+
+Set `TM_APP_URL` to an empty value when no browser app can accept the generated review link. The tool results then
+return `job_url: null`; leaving the variable unset keeps the existing local link.
 
 For local use, the HTTP transport binds to loopback by default. In MS4, the tools answer in chat. Claude shows the fields and quotes, then waits for your confirmation before calling `update_company`. A repeated request uses the same idempotency key; a conflicting reuse is safely refused by the API.
 

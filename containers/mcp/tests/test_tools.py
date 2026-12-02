@@ -46,6 +46,12 @@ def test_update_uses_stable_idempotency_key_and_plain_numbers():
     assert b'"revenue"' not in bodies[0]
 
 
+def test_update_omits_review_link_when_app_url_is_deliberately_empty():
+    update = _update(build_server(Settings(app_url=""), httpx.MockTransport(_job)))
+    result = asyncio.run(update(CompanyFields(name="Air Canada")))
+    assert result.job_url is None
+
+
 def test_update_rejects_bad_numbers_without_a_request():
     called = False
 
