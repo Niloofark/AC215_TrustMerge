@@ -1,0 +1,297 @@
+"""The signed-in web service serves jobs from the on-demand cloud backend."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable
+from typing import Any
+
+from fastapi import APIRouter, File, Form, Query, Request, Security, UploadFile
+from fastapi.responses import JSONResponse, Response
+from google.api_core.exceptions import GoogleAPICallError
+
+from ..auth import api_key_scheme
+from ..config import MAX_UPLOAD_BYTES, Settings
+from ..extract.models import EXTRACT_MAX_CHARS
+from .cloud import CloudError, CloudHandles, CloudJobStore, run_in_cloud, submission_digest
+from .models import (
+    IDEMPOTENCY_KEY,
+    Capabilities,
+    ExtractAvailability,
+    FusionMethods,
+    JobPage,
+    JobSpec,
+    JobState,
+    JobStatus,
+    MatchingMethods,
+    MethodAvailability,
+    SingleJobRequest,
+)
+from .routes import (
+    IdempotencyKeyHeader,
+    JobIdPath,
+    _clean_filename,
+    _errors,
+    _refuse,
+    _spec_json,
+    _status_response,
+)
+from .validate import (
+    JobRefusal,
+    check_available,
+    check_combination,
+    check_ids,
+    check_mappings,
+    check_source_name,
+    parse_spec,
+    read_csv,
+    single_input,
+)
+
+CLOUD_ERRORS = {
+    "demo_closed": (503, "demo_closed", "The demo window has ended; no new jobs are accepted."),
+    "quota_exceeded": (503, "quota_exceeded", "The demo execution quota is reached; try again later."),
+    "storage_failed": (
+        503,
+        "storage_unavailable",
+        "The job inputs could not be stored; send the same request again.",
+    ),
+    "dispatch_failed": (
+        503,
+        "queue_unavailable",
+        "The job could not be dispatched; send the same request again.",
+    ),
+    "transient": (503, "queue_unavailable", "The job backend is not reachable; send the same request again."),
+    "forbidden": (403, "origin_forbidden", "This job belongs to another signed-in user."),
+    "idempotency_conflict": (
+        409,
+        "idempotency_conflict",
+        "This Idempotency-Key was already used for a different request.",
+    ),
+    "job_not_found": (404, "job_not_found", "No job has this id."),
+    "unsupported": (503, "jobs_disabled", "Jobs are not available on this server."),
+}
+
+
+def _cloud_refuse(code: str) -> JSONResponse:
+    status, api_code, message = CLOUD_ERRORS[code]
+    return _refuse(status, api_code, message)
+
+
+class CloudJobService:
+    """The routes' cloud path: validation plus the Firestore/Storage/Run dispatch backend."""
+
+    def __init__(self, settings: Settings):
+        self.settings = settings
+        self.handles = CloudHandles(settings)
+        self._store: CloudJobStore | None = None
+
+    @property
+    def store(self) -> CloudJobStore:
+        if self._store is None:
+            self._store = CloudJobStore(self.settings, self.handles)
+        return self._store
+
+    def subject_of(self, request: Request) -> str:
+        """The verified Google subject. Missing is a refusal, not a fallback to a header."""
+        subject = getattr(request.state, "iap_subject", None)
+        if not subject:
+            raise JobRefusal(401, "missing_subject", "A signed-in Google account is required for jobs.")
+        return subject
+
+    def gate_key(self, key: str | None) -> str:
+        """Cloud jobs need the same Idempotency-Key header; malformed is a 400."""
+        if not (key and re.fullmatch(IDEMPOTENCY_KEY, key)):
+            raise JobRefusal(
+                400, "idempotency_key_required", "Send an Idempotency-Key header (8 to 128 characters)."
+            )
+        return key
+
+    def check_origin(self, request: Request) -> None:
+        """Require an approved browser origin for each write to the signed-in service."""
+        if request.method not in {"POST", "PUT", "PATCH", "DELETE"}:
+            return
+        if request.headers.get("origin") not in self.settings.cloud_trusted_origins:
+            raise JobRefusal(
+                403, "origin_forbidden", "Cross-site submissions are not allowed from this origin."
+            )
+
+    def capabilities(self, request: Request | None) -> Capabilities:
+        open_now = self.store.demo_open()
+        available = run_in_cloud(self.settings) and open_now
+        reason = None if available else "The demo window has ended." if run_in_cloud(self.settings) else None
+        base = MethodAvailability(available=available, reason=reason)
+        base_off = MethodAvailability(
+            available=False,
+            reason="The on-demand cloud backend does not expose Jev matching or extraction.",
+        )
+        return Capabilities(
+            jobs_enabled=run_in_cloud(self.settings),
+            queue_reachable=True,
+            workers=1 if available else 0,
+            jobs_available=available,
+            max_upload_bytes=MAX_UPLOAD_BYTES,
+            max_rows=self.settings.max_rows,
+            max_columns=self.settings.max_columns,
+            chunk_rows=None,
+            jev_max_rows=self.settings.jev_max_rows,
+            matching=MatchingMethods(splink=base, jev=base_off),
+            fusion=FusionMethods(tuned=base, calibrated=base_off, jev=base_off),
+            extract=ExtractAvailability(
+                available=False,
+                reason="Text extraction is off for cloud jobs.",
+                model=None,
+                max_chars=EXTRACT_MAX_CHARS,
+            ),
+        )
+
+    def accept(
+        self,
+        request: Request,
+        *,
+        subject: str,
+        key: str,
+        job_id: str,
+        spec: dict[str, Any],
+        csv_bytes: bytes,
+    ) -> JSONResponse:
+        status, created = self.store.create_job(
+            subject=subject, key=key, job_id=job_id, spec=spec, csv_bytes=csv_bytes
+        )
+        return JSONResponse(status_code=201 if created else 200, content=status.model_dump(mode="json"))
+
+
+def build_cloud_jobs_router(settings: Settings) -> APIRouter:
+    router = APIRouter(dependencies=[Security(api_key_scheme)], tags=["jobs"])
+    jobs = CloudJobService(settings)
+
+    @router.post(
+        "/api/jobs/batch",
+        response_model=JobStatus,
+        status_code=201,
+        responses={200: {"model": JobStatus, "description": "The same request again: the first job."}}
+        | _errors(400, 403, 404, 409, 413, 422, 503),
+    )
+    def create_batch_job(
+        request: Request,
+        file: UploadFile = File(..., description="The CSV."),
+        spec: str = Form(..., description="A JobSpec as JSON text: source name, column mapping, methods."),
+        idempotency_key: str | None = IdempotencyKeyHeader,
+    ) -> Response:
+        def work() -> Response:
+            jobs.check_origin(request)
+            subject = jobs.subject_of(request)
+            key = jobs.gate_key(idempotency_key)
+            raw = file.file.read(MAX_UPLOAD_BYTES + 1)
+            if len(raw) > MAX_UPLOAD_BYTES:
+                raise JobRefusal(413, "file_too_large", "The file is larger than 25 MB.")
+            frame = read_csv(raw, settings.max_rows, settings.max_columns)
+            job_spec = parse_spec(spec)
+            check_mappings(job_spec.mappings, list(frame.columns))
+            id_column = next(m.source_column for m in job_spec.mappings if m.target_column == "id")
+            check_ids(frame, id_column, job_spec.source_name)
+            check_source_name(job_spec.source_name, settings.baseline_sources)
+            check_combination(job_spec.matching_method, job_spec.fusion_method)
+            check_available(
+                jobs.capabilities(request), job_spec.matching_method, job_spec.fusion_method, len(frame)
+            )
+            return jobs.accept(
+                request,
+                subject=subject,
+                key=key,
+                job_id=submission_digest(subject, key)[:16],
+                spec=_spec_json(
+                    job_spec,
+                    input_kind="batch",
+                    filename=_clean_filename(file.filename),
+                    n_rows=len(frame),
+                    n_columns=len(frame.columns),
+                ),
+                csv_bytes=raw,
+            )
+
+        return _answer_cloud(work)
+
+    @router.post(
+        "/api/jobs/single",
+        response_model=JobStatus,
+        status_code=201,
+        responses={200: {"model": JobStatus, "description": "The same request again: the first job."}}
+        | _errors(400, 403, 409, 422, 503),
+    )
+    def create_single_job(
+        request: Request, body: SingleJobRequest, idempotency_key: str | None = IdempotencyKeyHeader
+    ) -> Response:
+        def work() -> Response:
+            jobs.check_origin(request)
+            subject = jobs.subject_of(request)
+            key = jobs.gate_key(idempotency_key)
+            job_id = submission_digest(subject, key)[:16]
+            entry = single_input(body, job_id)
+            check_source_name(body.source_name, settings.baseline_sources)
+            check_combination(body.matching_method, body.fusion_method)
+            check_available(jobs.capabilities(request), body.matching_method, body.fusion_method, 1)
+            job_spec = JobSpec(
+                source_name=body.source_name,
+                mappings=entry.mappings,
+                matching_method=body.matching_method,
+                fusion_method=body.fusion_method,
+            )
+            return jobs.accept(
+                request,
+                subject=subject,
+                key=key,
+                job_id=job_id,
+                spec=_spec_json(
+                    job_spec, input_kind="single", filename=None, n_rows=1, n_columns=entry.n_columns
+                ),
+                csv_bytes=entry.csv_bytes,
+            )
+
+        return _answer_cloud(work)
+
+    @router.get("/api/jobs", response_model=JobPage, responses=_errors(401, 403, 422, 503))
+    def list_jobs(
+        request: Request,
+        limit: int = Query(default=20, ge=1, le=100),
+        offset: int = Query(default=0, ge=0),
+        state: JobState | None = Query(default=None, description="Only jobs in this state."),
+    ) -> Response:
+        def work() -> Response:
+            subject = jobs.subject_of(request)
+            page = jobs.store.page(limit, offset, state, subject)
+            return JSONResponse(content=page.model_dump(mode="json"))
+
+        return _answer_cloud(work)
+
+    @router.get("/api/jobs/{job_id}", response_model=JobStatus, responses=_errors(401, 403, 404, 422, 503))
+    def get_job(request: Request, job_id: JobIdPath) -> Response:
+        def work() -> Response:
+            subject = jobs.subject_of(request)
+            status = jobs.store.status(job_id, subject)
+            if status is None:
+                raise JobRefusal(404, "job_not_found", "No job has this id.")
+            return _status_response(status, 200)
+
+        return _answer_cloud(work)
+
+    @router.get("/api/capabilities", response_model=Capabilities)
+    def capabilities(request: Request) -> Capabilities:
+        return jobs.capabilities(request)
+
+    return router
+
+
+def _answer_cloud(work: Callable[[], Response]) -> Response:
+    """Run a cloud route's work; a refusal or a backend error becomes the matching error answer."""
+    try:
+        return work()
+    except JobRefusal as refusal:
+        return _refuse(refusal.status, refusal.code, refusal.message, refusal.errors)
+    except GoogleAPICallError:
+        return _cloud_refuse("transient")
+    except CloudError as exc:
+        status, api_code, message = CLOUD_ERRORS.get(
+            exc.args[0], (503, "queue_unavailable", "The job backend failed.")
+        )
+        return _refuse(status, api_code, message)

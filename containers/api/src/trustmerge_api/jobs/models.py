@@ -62,6 +62,13 @@ ApiErrorCode = Literal[
     "extract_unavailable",
     "extract_rate_limited",
     "extract_failed",
+    "demo_closed",
+    "quota_exceeded",
+    "storage_failed",
+    "storage_unavailable",
+    "missing_subject",
+    "origin_forbidden",
+    "cloud_unavailable",
 ]
 
 

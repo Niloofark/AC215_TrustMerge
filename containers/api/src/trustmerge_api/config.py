@@ -34,6 +34,16 @@ TM_EXTRACT_LOCATION   Vertex location (default global)
 TM_EXTRACT_PER_MINUTE calls allowed per API process per minute (default 10)
 TM_EXTRACT_TIMEOUT_S  one Vertex call timeout in seconds (default 30)
 TM_EXTRACT_THINKING   LOW, MEDIUM, HIGH, or empty to omit thinking config (default LOW)
+TM_CLOUD_PROJECT      Google Cloud project id; set to turn on the on-demand cloud backend
+                      (Firestore + Cloud Storage + Cloud Run Jobs) instead of Redis/RQ
+TM_CLOUD_DATABASE     Firestore database id for the demo (default trustmerge-ms4-demo)
+TM_CLOUD_BUCKET       Cloud Storage bucket for jobs/{job_id}/ input and attempts
+TM_CLOUD_JOB_NAME     full regional Cloud Run Job resource name the API dispatches to
+TM_CLOUD_JOB_REGION   Cloud Run region for dispatch (default us-central1)
+TM_CLOUD_MAX_EXECUTIONS   cap on total jobs and dispatch attempts (default 30)
+TM_DEMO_ENDS_AT       RFC3339 UTC wall time after which no new job is accepted
+TM_CLOUD_TRUSTED_ORIGINS  comma-separated browser origins allowed to write cross-site
+                      (only checked in cloud mode; IAP must be required too)
 """
 
 from __future__ import annotations
@@ -41,6 +51,7 @@ from __future__ import annotations
 import os
 import re
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Literal
 
@@ -94,6 +105,14 @@ class Settings:
     extract_per_minute: int = 10
     extract_timeout_s: int = 30
     extract_thinking: Literal["LOW", "MEDIUM", "HIGH"] | None = "LOW"
+    cloud_project: str = ""
+    cloud_database: str = "trustmerge-ms4-demo"
+    cloud_bucket: str = ""
+    cloud_job_name: str = ""
+    cloud_job_region: str = "us-central1"
+    cloud_max_executions: int = 30
+    demo_ends_at: str = ""
+    cloud_trusted_origins: tuple[str, ...] = ()
 
 
 def load_settings() -> Settings:
@@ -120,6 +139,40 @@ def load_settings() -> Settings:
         raise ValueError("Signed-in access requires both TM_IAP_AUDIENCE and TM_IAP_ALLOWED_EMAILS")
     if any(not re.fullmatch(r"[^@*,\s]+@[^@*,\s]+", email) for email in emails):
         raise ValueError("TM_IAP_ALLOWED_EMAILS must contain explicit email addresses")
+
+    cloud_project = os.environ.get("TM_CLOUD_PROJECT", "").strip()
+    cloud_database = os.environ.get("TM_CLOUD_DATABASE", "trustmerge-ms4-demo").strip()
+    cloud_bucket = os.environ.get("TM_CLOUD_BUCKET", "").strip()
+    cloud_job_name = os.environ.get("TM_CLOUD_JOB_NAME", "").strip()
+    cloud_job_region = os.environ.get("TM_CLOUD_JOB_REGION", "us-central1").strip()
+    cloud_max_executions = _positive_int("TM_CLOUD_MAX_EXECUTIONS", 30)
+    demo_ends_at = os.environ.get("TM_DEMO_ENDS_AT", "").strip()
+    cloud_origins = tuple(
+        o.strip() for o in os.environ.get("TM_CLOUD_TRUSTED_ORIGINS", "").split(",") if o.strip()
+    )
+    if cloud_project:
+        if (
+            not cloud_bucket
+            or not cloud_database
+            or not cloud_job_name
+            or not _flag("TM_JOBS_ENABLED", "false")
+        ):
+            raise ValueError(
+                "The cloud backend needs TM_CLOUD_PROJECT, TM_CLOUD_BUCKET and TM_CLOUD_JOB_NAME"
+            )
+        if not iap_audience:
+            raise ValueError("The cloud backend requires IAP (TM_IAP_AUDIENCE and TM_IAP_ALLOWED_EMAILS)")
+        if datetime.fromisoformat(demo_ends_at).tzinfo is None:
+            raise ValueError("TM_DEMO_ENDS_AT needs a timezone")
+        if not cloud_origins or cloud_max_executions > 30:
+            raise ValueError(
+                "Cloud jobs need an explicit browser origin and a limit of at most 30 executions"
+            )
+        if _flag("TM_EXTRACT_ENABLED", "false"):
+            raise ValueError("The cloud submission service does not enable text extraction")
+        for origin in cloud_origins:
+            if not re.fullmatch(r"https://[A-Za-z0-9.-]+(?::[0-9]+)?", origin):
+                raise ValueError("TM_CLOUD_TRUSTED_ORIGINS must be http(s) origins without paths")
 
     return Settings(
         iap_audience=iap_audience,
@@ -155,4 +208,12 @@ def load_settings() -> Settings:
         extract_per_minute=_positive_int("TM_EXTRACT_PER_MINUTE", 10),
         extract_timeout_s=_positive_int("TM_EXTRACT_TIMEOUT_S", 30),
         extract_thinking=extract_thinking or None,
+        cloud_project=cloud_project,
+        cloud_database=cloud_database,
+        cloud_bucket=cloud_bucket,
+        cloud_job_name=cloud_job_name,
+        cloud_job_region=cloud_job_region,
+        cloud_max_executions=cloud_max_executions,
+        demo_ends_at=demo_ends_at,
+        cloud_trusted_origins=cloud_origins,
     )
