@@ -17,7 +17,7 @@ import {
 } from "../api/jobs";
 
 export const jobPath = (jobId: string) => `/jobs/${encodeURIComponent(jobId)}`;
-export const newJobPath = (kind: "file" | "company" | "text" = "file") =>
+export const newJobPath = (kind: "file" | "company" | "text" | "demo" = "file") =>
   kind === "file" ? "/jobs/new" : `/jobs/new?kind=${kind}`;
 
 type PendingFile = { file: File; preview: SourcePreview };

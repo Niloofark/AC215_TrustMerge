@@ -151,11 +151,11 @@ Use draft PRs while you work. Mark the PR ready when you want the full pre-merge
 | Ordinary PR update that changes only MCP | MCP Python, fake API stdio, and widget tests |
 | Ordinary PR update that changes only the Cloud Run Pulumi stack | Pulumi type checks and mock tests |
 | Ordinary PR update that changes only docs or screenshots | Tests for the workflow's file selection. Shared formats and unknown paths get all component checks and a quick system test |
-| Mark a draft PR ready for review | All x64 component checks, worker smoke, and the full system suite on GitHub's merge candidate |
-| Merge or push to `main` | All x64 component checks |
+| Mark a draft PR ready for review | All x64 component checks, worker smoke, infrastructure tests, and the full system suite on GitHub's merge candidate |
+| Merge or push to `main` | All x64 component checks and infrastructure tests. An exact, tested PR merge can then deploy to Cloud Run |
 | Push to `milestone4` or start the Tests workflow by hand | All x64 component checks, worker smoke, and the full system suite |
 
-The separate Pulumi workflow runs infrastructure tests on changes to the stack. Marking a PR ready starts the app pre-merge suite.
+The Pulumi workflow runs on PRs that change the stack. The pre-merge suite and `main` checks also call it. Before release, the [Cloud Run workflow](../infra/cloud-run/release/README.md) compares the merged Git tree with the tree recorded by the full pre-merge run.
 
 The system job uses Docker Buildx to cache the API, frontend, and worker separately. It builds and loads
 the three images one at a time to fit the runner's disk.

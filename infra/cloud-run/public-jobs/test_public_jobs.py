@@ -123,6 +123,21 @@ class PublicJobsTests(unittest.TestCase):
             env["TM_BASELINE_MAPPING"], "/fixtures/baseline_small/schema_mapping.csv"
         )
 
+    def test_jev_secret_is_bound_only_to_the_worker(self):
+        self.assertEqual(PROGRAM["config"]["jevSecretVersion"]["default"], "")
+        key = RESOURCES["jevSecret"]["properties"]
+        self.assertEqual(key["secretId"], "trustmerge-ms4-jev")
+        readers = self._resources_of("gcp:secretmanager:SecretIamMember")
+        self.assertEqual(len(readers), 1)
+        binding = readers[0]["properties"]
+        self.assertEqual(binding["secretId"], "${jevSecret.secretId}")
+        self.assertEqual(binding["member"], "serviceAccount:${workerServiceAccount.email}")
+        self.assertEqual(binding["role"], "roles/secretmanager.secretAccessor")
+        self.assertIn("${demoEndsAt}", binding["condition"]["expression"])
+        deploy_order = self._service()["options"]["dependsOn"]
+        self.assertIn("${workerJob}", deploy_order)
+        self.assertIn("${workerJevSecretReader}", deploy_order)
+
     def test_exactly_two_new_service_accounts(self):
         accounts = self._resources_of("gcp:serviceaccount:Account")
         self.assertEqual(

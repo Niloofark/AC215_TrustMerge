@@ -110,6 +110,7 @@ class Settings:
     cloud_bucket: str = ""
     cloud_job_name: str = ""
     cloud_job_region: str = "us-central1"
+    cloud_jev_demo: bool = False
     cloud_max_executions: int = 30
     demo_ends_at: str = ""
     cloud_trusted_origins: tuple[str, ...] = ()
@@ -141,6 +142,9 @@ def load_settings() -> Settings:
     cloud_job_region = os.environ.get("TM_CLOUD_JOB_REGION", "us-central1").strip()
     cloud_max_executions = _positive_int("TM_CLOUD_MAX_EXECUTIONS", 30)
     demo_ends_at = os.environ.get("TM_DEMO_ENDS_AT", "").strip()
+    jev_version = os.environ.get("TM_CLOUD_JEV_SECRET_VERSION", "").strip()
+    if jev_version and not re.fullmatch(r"[1-9][0-9]*", jev_version):
+        raise ValueError("TM_CLOUD_JEV_SECRET_VERSION must be a numbered secret version")
     cloud_origins = tuple(
         o.strip() for o in os.environ.get("TM_CLOUD_TRUSTED_ORIGINS", "").split(",") if o.strip()
     )
@@ -212,6 +216,7 @@ def load_settings() -> Settings:
         cloud_bucket=cloud_bucket,
         cloud_job_name=cloud_job_name,
         cloud_job_region=cloud_job_region,
+        cloud_jev_demo=bool(jev_version),
         cloud_max_executions=cloud_max_executions,
         demo_ends_at=demo_ends_at,
         cloud_trusted_origins=cloud_origins,

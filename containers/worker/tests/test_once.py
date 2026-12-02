@@ -6,6 +6,9 @@ from redis import Redis
 
 from tm_worker import publish
 from tm_worker.main import main
+from tm_worker.once import run_once
+from tm_worker.settings import load_settings
+from tm_worker.stages import StepFailed
 
 
 @pytest.mark.parametrize(("rows", "chunks"), [(1, 1), (201, 2)])
@@ -31,6 +34,34 @@ def test_run_once_uses_only_staged_files(world, rows, chunks, monkeypatch):
     assert main(["run-once", str(job)], world.env) == 3
     assert len(world.calls("fusion")) == 1
     assert (result / "fused.csv").read_bytes() == before
+
+
+def test_synthetic_jev_run_uses_jev_matching_and_fusion(world, monkeypatch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "fake-demo-key")
+    job = world.jobs / world.make_job(rows=1, matching="jev", fusion="jev", enqueue=False)
+    settings = load_settings(world.env | {"TM_JEV_ENABLED": "true", "TM_JEV_MAX_USD_PER_RUN": "0.25"})
+    with pytest.raises(ValueError, match="Unexpected methods"):
+        run_once(settings, job)
+    assert not world.calls()
+
+    world.set_control(exit={"fusion": 3})
+    with pytest.raises(StepFailed, match="jev_budget_exceeded"):
+        run_once(settings, job, synthetic_jev=True)
+    assert not (job / "results").exists()
+
+    world.set_control()
+    result = run_once(settings, job, synthetic_jev=True)
+    assert (result / "fused.csv").is_file()
+    matching = world.calls("jev-match")[-1]
+    merge = world.calls("merge")[-1]
+    fusion = world.calls("fusion")[-1]
+    assert "0.100000" in matching["args"]
+    assert "--jev-cutoff" in merge["args"]
+    assert fusion["args"][:2] == ["--method", "jev"]
+    assert "0.150000" in fusion["args"]
+    assert "OPENROUTER_API_KEY" in matching["env"] and "OPENROUTER_API_KEY" in fusion["env"]
+    assert "OPENROUTER_API_KEY" not in merge["env"]
+    assert "fake-demo-key" not in json.dumps([call["args"] for call in world.calls()])
 
 
 def test_failure_then_retry(world):

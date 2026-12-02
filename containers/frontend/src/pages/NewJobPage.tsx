@@ -48,7 +48,15 @@ export function NewJobPage() {
   const caps = capabilities.data;
   const textAvailable = !!caps?.jobs_available && !!caps.extract.available;
   const textRequestedUnavailable = requestedKind === "text" && !!caps?.jobs_available && !caps.extract.available;
-  const kind = requestedKind === "company" ? "company" : requestedKind === "text" && textAvailable ? "text" : "file";
+  const demoAvailable = !!caps?.jev_demo;
+  const tabs = [
+    ...(demoAvailable ? [{ kind: "demo", label: "Jev demo" }] as const : []),
+    { kind: "file", label: "CSV file" },
+    { kind: "company", label: "One company" },
+    ...(textAvailable ? [{ kind: "text", label: "Paste text" }] as const : []),
+  ] as const;
+  const defaultKind = demoAvailable && !requestedKind && !chosen.file ? "demo" : "file";
+  const kind = tabs.find((tab) => tab.kind === requestedKind)?.kind ?? defaultKind;
 
   return (
     <section className="new-job panel" aria-labelledby="new-job-title">
@@ -73,7 +81,7 @@ export function NewJobPage() {
             )}
             {textRequestedUnavailable && <p className="notice notice-warn" role="status">{caps.extract.reason ?? "Reading pasted text is not available on this server."}</p>}
             <div className="tabs" role="tablist" aria-label="What to run">
-              {(["file", "company", ...(textAvailable ? ["text"] as const : [])] as const).map((value) => (
+              {tabs.map(({ kind: value, label }) => (
                 <button
                   key={value}
                   type="button"
@@ -82,14 +90,16 @@ export function NewJobPage() {
                   aria-selected={kind === value}
                   aria-controls="job-form"
                   className={`tab${kind === value ? " is-selected" : ""}`}
-                  onClick={() => navigate(newJobPath(value), { replace: true })}
+                  onClick={() => navigate(value === "file" && demoAvailable ? "/jobs/new?kind=file" : newJobPath(value), { replace: true })}
                 >
-                  {value === "file" ? "CSV file" : value === "company" ? "One company" : "Paste text"}
+                  {label}
                 </button>
               ))}
             </div>
             <div id="job-form" role="tabpanel" aria-labelledby={`tab-${kind}`} className="job-form">
-              {kind === "company" ? (
+              {kind === "demo" ? (
+                <JevDemo />
+              ) : kind === "company" ? (
                 <CompanyJob caps={caps} />
               ) : kind === "text" ? (
                 extracted ? (
@@ -116,6 +126,36 @@ export function NewJobPage() {
         )}
       </div>
     </section>
+  );
+}
+
+function JevDemo() {
+  const navigate = useNavigate();
+  const requestKey = useRequestKey();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>();
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError(undefined);
+    try {
+      const job = await jobsApi.createJevDemo(requestKey.keyFor("jev-demo"));
+      requestKey.done();
+      navigate(jobPath(job.job_id));
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="job-form-body" onSubmit={(event) => void submit(event)} aria-label="Run the Jev demo">
+      <p>Match and combine records for a fictional company. The demo sends only built-in sample data to OpenRouter for Jev matching and fusion.</p>
+      <SubmitRow busy={busy} error={error} />
+    </form>
   );
 }
 

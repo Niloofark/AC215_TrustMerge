@@ -7,7 +7,7 @@ Tell the user that the text goes to Google Gemini on Vertex AI. Call `extract_co
 
 Show the card. Its Confirm button submits the validated fields directly and reports only the job id to chat. Without a card, show each field, value, and quote, wait for chat confirmation, then call `update_company` once. Apply edits and cleared fields. Never do both paths.
 
-Call `update_company` only with confirmed values. For assets and revenue send the plain `number`, not the stated text. Call `get_update` once with `wait_seconds` 50 and follow its note. If the card polls, wait. Otherwise poll until finished.
+Call `update_company` only with confirmed values. For assets and revenue send the plain `number`, not the stated text. Call `get_update` once with `wait_seconds` 50 and follow its note. If the user can see the card, let it follow the job. In chat-only mode, call get_update again until the job finishes.
 
 When asked for the result, call `get_update` with `wait_seconds` 0. Show every value, confidence, status, source, and conflict. Only after approval, write to the CRM using its own MCP tools. Add `TrustMerge run <run_id>, job <job_id>` to its notes. If no CRM tools are connected, say `no CRM connected` and stop.
 

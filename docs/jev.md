@@ -102,6 +102,12 @@ The deployed Cloud Run API never gets the key. In the app, Jev runs in the local
 `containers/fusion/docker-shell.sh` passes the key from `.env` into the fusion container for `fusion-run --method jev`
 trials.
 
+The public on-demand app opens the Jev demo first when its Secret Manager version
+is configured. The demo sends a fixed, fictional company and a generated
+benchmark to Jev for matching and fusion. The regular CSV and single-company
+forms use Splink and tuned fusion. The [public jobs runbook](../infra/cloud-run/public-jobs/README.md)
+covers setup and rollback.
+
 ## Running it from a terminal
 
 ```bash

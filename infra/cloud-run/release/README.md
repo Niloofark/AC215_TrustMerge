@@ -1,0 +1,26 @@
+# Automatic Cloud Run releases
+
+Mark the production PR ready for review after its last change. The full pre-merge run tests GitHub's merge candidate and records its Git tree. If `main` advances before merge, move the PR to draft and mark it ready again so tests cover the new candidate.
+
+A merge to `main` starts the release after the post-merge Tests workflow passes. The release checks that the commit came from a PR and that its tree matches the full pre-merge run. It publishes images for the tested commit and deploys by image digest. Check the [Deploy to Cloud Run runs](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/cloud-run-release.yml) for the result.
+
+The release updates the review API and web app, the public job service and worker, and the private MCP staging service. It previews the two existing public jobs resources through Pulumi and keeps the current demo cutoff and retention settings. Apply new infrastructure resources through the public jobs stack before release. The Jev secret and its worker grant already exist in that stack.
+
+The review services use preview revisions before they receive traffic. The frontend preview calls the live API. The release checks the new frontend and API together after promotion. Cloud Run must accept the MCP revision before it receives traffic. The manual deploy script also promotes the revision it deploys.
+
+The release reads the live public job form, its capabilities, and the review API through the web app. This check uses the existing sample runs and submits no jobs. If a release fails after traffic changes, the workflow tries to restore the previous traffic and public job configuration. Its log shows whether each restore succeeded.
+
+## Configure GitHub access once
+
+Use the existing private Pulumi state backend. From this directory, create the `production` stack once. Preview and apply it with a TrustMerge administrator identity.
+
+```bash
+export PULUMI_BACKEND_URL=gs://trustmerge-pulumi-state-587577989771
+pulumi stack init production --secrets-provider gcpkms://projects/trustmerge/locations/us-central1/keyRings/trustmerge-pulumi/cryptoKeys/state
+pulumi preview --stack production
+pulumi up --stack production
+```
+
+The stack lets the release workflow on `main` use short-lived credentials. It grants access to the existing Cloud Run services, worker job, image registry, and production public jobs state. Secret Manager access in CI covers Jev version status. The worker reads the key at runtime.
+
+Set the repository variable `TRUSTMERGE_JEV_SECRET_VERSION` to an enabled version of `trustmerge-ms4-jev`. The value is the version number. Leave the variable empty to keep the stack's Jev setting, or set it to `off` to disable Jev on the next release. For an immediate change, use the public jobs rollback steps and update the variable before the next release. [Public jobs runbook](../public-jobs/README.md#rollback)
