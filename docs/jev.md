@@ -36,7 +36,7 @@ During MS4, every upload and benchmark record sent to live Jev must be synthetic
 - Record IDs and cluster IDs are never sent. Forbes and DBpedia IDs contain the company name.
 - The matching request shows no source names, and only the target attributes (`name`, `founded`, `country`, `city`, `industry`, `assets`, `revenue`, `keypeople`) of each record. Any other column of an upload stays local. The fusion request shows each record's source name and date and its target attributes.
 - OpenRouter's Jev endpoint (`/api/alpha/decisions`) is alpha, and the model page states no retention policy.
-  The smoke check used synthetic records. Source-by-source permission to send MaDI-Bench records to OpenRouter has not been verified here. Use synthetic uploads **and synthetic benchmark records** for the live demo until permissions for the relevant sources are documented: matching sends benchmark candidates and fusion sends cluster members.
+  The smoke check used synthetic records. Source-by-source permission to send MaDI-Bench records to OpenRouter has not been verified here. Use synthetic uploads **and synthetic benchmark records** for any live call until permissions for the relevant sources are documented: matching sends benchmark candidates and fusion sends cluster members.
 
 ## The limits
 
@@ -93,9 +93,9 @@ change both together.
 1. Use an OpenRouter key with the approved demo spending limit and put `OPENROUTER_API_KEY=<key>` in the repo's
    git-ignored `.env`.
 2. The [smoke result](shared_formats/jev/README.md#live-smoke-result) records the verified reply. Repeat `scripts/jev_smoke.sh` with the synthetic example when the model or endpoint changes, and compare the answer fields before enabling it.
-3. For the app, set `TM_JEV_ENABLED=true` in `.env` next to the key. Compose passes both to the worker only, and
+3. For a local app using a prepared synthetic benchmark and synthetic uploads, set `TM_JEV_ENABLED=true` in `.env` next to the key. Compose passes both to the worker only, and
    Jev counts as available only when both are set.
-4. Trial from a terminal before a full run: `fusion-run --method jev --limit 100 ...` sends at most 100 new requests
+4. Trial on a synthetic benchmark and synthetic job directory before a full run: `fusion-run --method jev --limit 100 ...` sends at most 100 new requests
    and keeps the tuned value, with confidence 0.0, for the other companies.
 
 The deployed Cloud Run API never gets the key. In the app, Jev runs in the local worker or a configured Cloud Run worker. The [workload guide](../infra/cloud-run/workloads/README.md) explains how to select the Secret Manager version. From a terminal,
@@ -105,14 +105,16 @@ trials.
 ## Running it from a terminal
 
 ```bash
-# fusion: tuned rules from a validation run, no gold (--split none)
-# inside containers/fusion/docker-shell.sh the key comes from .env; otherwise export it
-export OPENROUTER_API_KEY=...        # never on the command line
-fusion-run --method jev --split none --clusters pipeline --from-run /data/runs/<tuned validation run> \
-    --jev-max-usd 0.60 --jev-cache /data/jev/fusion-cache.jsonl
+# Set these paths to a prepared, fully synthetic run inside the dev shell.
+: "${SYNTHETIC_BENCH:?path to synthetic benchmark}" "${SYNTHETIC_JOB:?path to synthetic job}" "${TUNED_RUN:?path to frozen rules}"
+fusion-run --method jev --split none --clusters pipeline --from-run "$TUNED_RUN" \
+    --bench "$SYNTHETIC_BENCH" --normalized-dir "$SYNTHETIC_JOB/normalized" \
+    --membership "$SYNTHETIC_JOB/matching/membership.csv" --pairs "$SYNTHETIC_JOB/matching/pairs.csv" \
+    --limit 100 --jev-max-usd 0.60 --jev-cache "$SYNTHETIC_JOB/jev/fusion-cache.jsonl"
 
-# matching, one chunk (the worker makes the chunk folders)
-python jev_match.py --chunk-dir <job>/chunks/000 --added-source acme --max-usd 0.10 --cache <job>/jev/matching-cache-000.jsonl
+# Matching input for the synthetic upload and synthetic candidates.
+python jev_match.py --chunk-dir "$SYNTHETIC_JOB/chunks/000" --added-source acme --max-usd 0.10 \
+    --cache "$SYNTHETIC_JOB/jev/matching-cache-000.jsonl"
 ```
 
 `--from-run` supplies the tuned rules only. A Jev run never reads its thresholds, and `threshold` is always `null`.
