@@ -1,10 +1,28 @@
 # Public MS4 rollout plan
 
-On 1 December 2026 (Vancouver), the existing public URL switched to MS4 review mode. Both Cloud Run services in `us-central1` serve commit `91c62c2bc575`. The frontend revision is `trustmerge-app-ms4-91c62c2` and the API revision is `trustmerge-api-ms4-91c62c2`. Each received 100% of its service's traffic. The MCP service was outside this release.
+On 1 December 2026 (Vancouver), the [public review app](https://trustmerge-app-587577989771.us-central1.run.app) switched to MS4 review mode. Both Cloud Run services in `us-central1` serve commit `91c62c2bc575`. The frontend revision is `trustmerge-app-ms4-91c62c2` and the API revision is `trustmerge-api-ms4-91c62c2`. Each received 100% of its service's traffic. The MCP service was outside this release.
 
-Chromium opened a sample review cell and downloaded a CSV with 39 entity rows through the public URL. All five existing runs were listed. The live browser bundle matched the release image. The public API reported jobs and extraction disabled. The prior revisions are `trustmerge-app-00002-brf` and `trustmerge-api-00006-lkv` if traffic needs to be restored. [Public review app](https://trustmerge-app-587577989771.us-central1.run.app)
+Chromium opened a sample review cell and downloaded a CSV with 39 entity rows through the public URL. All five existing runs were listed. The live browser bundle matched the release image. The public API reported jobs and extraction disabled. The prior revisions are `trustmerge-app-00002-brf` and `trustmerge-api-00006-lkv` if traffic needs to be restored.
 
 Keep the public review link. Give approved demo users a way to submit jobs. Use one synthetic company with Splink matching and tuned fusion for the release check. Live Jev use is approved for [eligible demo data](jev.md#the-data-rule). Check the deployed worker and the provider spending limit before opening the demo.
+
+### Revisions and rollback
+
+The API revision was created on 2 December at 04:32:49 UTC and the frontend at 04:33:03 UTC. Both use images from the `us-central1-docker.pkg.dev/trustmerge/trustmerge` registry.
+
+| Image | Released digest |
+|---|---|
+| `api` | `sha256:e7db70f05399ab032e5908f218bfcf94a4871ca30fc08951c1094665743b97ce` |
+| `frontend` | `sha256:d979d7bb4b345902fb6ae15c23e20a80cf7a780dd47aabdcc64005a7088522da` |
+
+The release used `gcloud run services update` with the image digest, `--no-traffic --tag ms4-review --revision-suffix ms4-91c62c2`, and the existing service settings. The public API leaves `TM_JOBS_ENABLED` and `TM_EXTRACT_ENABLED` unset. Both default to false. The frontend reads the capability flags at runtime. Keep these features off on the public API when connecting a separate signed-in job service.
+
+Restore both previous revisions if the public review flow breaks. Then open the public site and check the sample run and CSV export.
+
+```bash
+gcloud run services update-traffic trustmerge-app --project=trustmerge --region=us-central1 --to-revisions=trustmerge-app-00002-brf=100
+gcloud run services update-traffic trustmerge-api --project=trustmerge --region=us-central1 --to-revisions=trustmerge-api-00006-lkv=100
+```
 
 ## Proposed on-demand demo and 30-day cost
 
@@ -38,7 +56,7 @@ Keep the feature on a rollout branch until the pilot passes. The two wave 1 part
 
 ## Earlier always-on design
 
-The following map describes the original Redis and Filestore option. It is retained for comparison. The on-demand option above is the current proposal. Both designs need the signed-in browser check and a verified rollback to the public MS3 app. The Redis, Filestore and worker-pool release steps below apply only to the earlier design.
+The following map describes the original Redis and Filestore option. It is retained for comparison. The on-demand option above is the current proposal. Both designs need the signed-in browser check and a verified rollback to the public MS4 review app. The Redis, Filestore and worker-pool release steps below apply only to the earlier design.
 
 ### Parallel build map for the earlier design
 
@@ -53,7 +71,7 @@ Use one feature branch, `feat/ms4-public-rollout`. Each part gets a separate wor
 
 #### Contract for A and B
 
-Keep the existing public MS3 review service available during the trial. Put the MS4 demo behind Google identity access for the approved group. All demo users share a workspace, so use approved demo records only. General public uploads would need a separate access and data-retention design.
+The earlier design kept the existing public review service available during the trial. That service now runs MS4. Put the MS4 demo behind Google identity access for the approved group. All demo users share a workspace, so use approved demo records only. General public uploads would need a separate access and data-retention design.
 
 A exposes the private jobs API origin to B as `API_UPSTREAM`. A grants Cloud Run Invoker to the dedicated web proxy identity alongside the MCP identity. B forwards the browser's same-origin `/api/` calls to that origin and fetches a short-lived Google ID token on the server with the API origin as its audience. The current nginx proxy supplies an API key. The private service needs a valid ID token for Cloud Run IAM. The proxy overwrites incoming credentials, refreshes the token before expiry and fails closed if token acquisition fails. Keep tokens out of browser responses and logs. Test rejection of an anonymous demo request and a direct unauthenticated API request.
 
