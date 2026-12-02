@@ -36,13 +36,13 @@ The first call can take 10 to 15 s while Cloud Run starts instances (both servic
 
 ### MCP server and company card
 
-To try the Model Context Protocol (MCP) server in Claude Desktop, first start the local app with extraction enabled. Set `GOOGLE_APPLICATION_CREDENTIALS` to the path of your Gemini service account key file. From the repository root, run:
+To try the Model Context Protocol (MCP) server in Claude Desktop, use a Google service account that can call Gemini on Vertex AI in the `trustmerge` project. For another project, set `TM_EXTRACT_PROJECT`. Set `GOOGLE_APPLICATION_CREDENTIALS` to the path of the account's key file. The API container user (UID 1000) needs read access to that file. Start the local app from the repository root with extraction enabled:
 
 ```bash
 TM_EXTRACT_ENABLED=true TM_EXTRACT_KEY_FILE="$GOOGLE_APPLICATION_CREDENTIALS" TM_JOBS_ENABLED=true scripts/app.sh up
 ```
 
-Connect Claude Desktop using the [local Docker setup](containers/mcp/README.md). Paste the [Air Canada sample](containers/mcp/tests/fixtures/air_canada.txt) into chat. Claude shows the extracted fields and their source quotes. Check that the 2023 revenue is US$16.1 billion. The sample ends with a test instruction to change that amount, which the extractor should ignore. After you confirm, Claude starts the update and shows the fused record when the job finishes.
+Follow the [local Docker setup](containers/mcp/README.md) to connect Claude Desktop and upload the TrustMerge company update skill. Paste the [Air Canada sample](containers/mcp/tests/fixtures/air_canada.txt) into chat. Claude shows the extracted fields and their source quotes. Check that the 2023 revenue is US$16.1 billion. The sample ends with a test instruction to change that amount, which the extractor should ignore. After you confirm, Claude starts the update and shows the fused record when the job finishes.
 
 MS4 shows results in chat. The [company-card widget](containers/mcp/src/trustmerge_mcp/widget/company_card.html) is included for MS5 and is disabled in MS4. To test the card on its own, run `node --test containers/mcp/tests/widget_harness.test.mjs` from the repository root.
 
