@@ -268,6 +268,7 @@ def build_cloud_jobs_router(settings: Settings, handles: CloudHandles) -> APIRou
             if not settings.cloud_jev_demo:
                 raise JobRefusal(503, "method_unavailable", "The Jev demo is off.")
             job_id = submission_digest(subject, key)[:16]
+            # Keep this company aligned with the Jev demo upload fixture and the worker.
             body = SingleJobRequest(
                 source_name="jev_demo",
                 entry=SingleEntry(id="demo", name="Astral Orchard Demo 001", country="Canada"),

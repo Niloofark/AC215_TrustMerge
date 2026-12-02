@@ -127,6 +127,7 @@ def stage_inputs(bucket: storage.Bucket, job: Path, source_name: str) -> dict[st
 def jev_demo_settings(settings: Settings, job: Path, spec: dict[str, Any]) -> Settings:
     columns = ["id", "name", "country"]
     mapping = [{"source_column": column, "target_column": column} for column in columns]
+    # The API produces these bytes. Both tests use the shared Jev demo upload fixture.
     synthetic_csv = b"id,name,country\ndemo,Astral Orchard Demo 001,Canada\n"
     if (
         spec["source_name"] != "jev_demo"

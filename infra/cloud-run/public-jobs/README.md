@@ -51,10 +51,13 @@ example once and verify that both matching and fusion used Jev.
 
 The demo uses the shared 30-execution quota and a US$0.25 per-run cap.
 Both the company and the benchmark are fictional. User uploads use Splink and
-tuned fusion. Clear `jevSecretVersion` and apply again to remove the Jev option.
-
+tuned fusion.
 
 ## Rollback
+
+Clear `jevSecretVersion` and apply to close Jev submissions. Let active Jev jobs
+finish, then disable the Secret Manager version. Do the same at the end of the
+demo. The worker's read grant also expires at `demoEndsAt`.
 
 Clear `TM_JOB_FORM_URL` on the review API. If submissions need to close at once,
 set `publicAccess=false` and apply the stack. Keep the data and encrypted deployment

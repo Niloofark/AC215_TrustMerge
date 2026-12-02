@@ -263,6 +263,9 @@ it("opens the built-in Jev demo by default when available and keeps the upload r
   const data = { caps: caps({ jev_demo: true }) };
   expect(render(undefined, data)).toContain('aria-label="Run the Jev demo"');
   expect(render(undefined, data, "?kind=file")).toContain('type="file"');
+  const unavailableText = render(undefined, data, "?kind=text");
+  expect(unavailableText).toContain('type="file"');
+  expect(unavailableText).not.toContain('aria-label="Run the Jev demo"');
   expect(render({ file: FILE, preview: WITH_ID }, data)).toContain("Acme List.csv");
   expect(render(undefined, data, "?kind=company")).toContain('aria-label="Run the pipeline with one company"');
 });

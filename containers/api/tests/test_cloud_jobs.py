@@ -5,6 +5,7 @@ import json
 import secrets
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
@@ -77,8 +78,11 @@ def test_public_demo_uses_fixed_synthetic_data_even_with_a_request_body(public, 
     assert client.post(endpoint, headers={**headers, "origin": "https://other.invalid"}).status_code == 403
     reply = client.post(endpoint, headers=headers, json={"entry": {"name": "Private record"}})
     assert reply.status_code == 201
-    assert accept.call_args.kwargs["csv_bytes"] == b"id,name,country\ndemo,Astral Orchard Demo 001,Canada\n"
+    fixture = Path(__file__).resolve().parents[3] / "docs/shared_formats/examples/jev_demo_upload.csv"
+    assert accept.call_args.kwargs["csv_bytes"] == fixture.read_bytes()
+    columns = fixture.read_text().splitlines()[0].split(",")
     spec = accept.call_args.kwargs["spec"]
+    assert spec["mappings"] == [{"source_column": column, "target_column": column} for column in columns]
     assert (spec["source_name"], spec["matching_method"], spec["fusion_method"]) == ("jev_demo", "jev", "jev")
     assert (
         client.post(

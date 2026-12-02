@@ -55,7 +55,7 @@ export function NewJobPage() {
     { kind: "company", label: "One company" },
     ...(textAvailable ? [{ kind: "text", label: "Paste text" }] as const : []),
   ] as const;
-  const defaultKind = demoAvailable && !chosen.file ? "demo" : "file";
+  const defaultKind = demoAvailable && !requestedKind && !chosen.file ? "demo" : "file";
   const kind = tabs.find((tab) => tab.kind === requestedKind)?.kind ?? defaultKind;
 
   return (
