@@ -130,7 +130,10 @@ class CloudResults:
                 created: Future[Run] = Future()
                 self._loading[result] = created
         if pending is not None:
-            return pending.result()
+            try:
+                return pending.result(timeout=60)
+            except TimeoutError as exc:
+                raise CloudResultUnavailable from exc
 
         # Concurrent reads of this result share the download. Other jobs can load in parallel.
         try:

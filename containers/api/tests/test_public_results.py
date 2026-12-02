@@ -2,18 +2,23 @@
 
 import hashlib
 import json
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from secrets import token_urlsafe
+from threading import Event
 from unittest.mock import Mock
 
 import pytest
 from fastapi.testclient import TestClient
 
+from trustmerge_api.jobs import results
 from trustmerge_api.jobs.browser import COOKIE_NAME
 from trustmerge_api.jobs.cloud import CloudHandles
+from trustmerge_api.jobs.results import CloudResults, PublishedResult
 from trustmerge_api.main import create_app
+from trustmerge_api.runs import InvalidRun
 
 ORIGIN = "https://jobs.example.org"
 JOB = "a" * 16
@@ -106,3 +111,54 @@ def test_result_file_checksum_is_verified_before_parsing(result_client):
     assert bucket.blob.call_args.args == (f"{PREFIX}/fused.csv",)
     assert bucket.blob.call_args.kwargs == {"generation": 20}
     assert changed.download_to_filename.call_args.kwargs["if_generation_match"] == 20
+
+
+def test_two_results_can_stay_in_cache_and_the_third_evicts_the_oldest(monkeypatch):
+    reader = CloudResults(Mock(), ())
+    first = PublishedResult(JOB, "job-first", "worker-run", PREFIX, 11, datetime.now(UTC))
+    second = replace(first, run_id="job-second")
+    third = replace(first, run_id="job-third")
+    loader = Mock(side_effect=lambda _: Mock())
+    monkeypatch.setattr(reader, "_load", loader)
+
+    expected_first = reader._get_parsed(first)
+    expected_second = reader._get_parsed(second)
+    assert reader._get_parsed(first) is expected_first  # first is now the newest
+    reader._get_parsed(third)
+    assert reader._get_parsed(first) is expected_first
+    assert reader._get_parsed(second) is not expected_second  # second was evicted
+    assert loader.call_count == 4
+
+
+def test_waiting_result_reader_sees_load_failure_then_can_retry(monkeypatch):
+    reader = CloudResults(Mock(), ())
+    result = PublishedResult(JOB, "job-first", "worker-run", PREFIX, 11, datetime.now(UTC))
+    started, waiting, release = Event(), Event(), Event()
+
+    class ObservedFuture(Future):
+        def result(self, timeout=None):
+            waiting.set()
+            return super().result(timeout)
+
+    def fail(_result):
+        started.set()
+        assert release.wait(5)
+        raise InvalidRun("Storage read failed")
+
+    monkeypatch.setattr(results, "Future", ObservedFuture)
+    monkeypatch.setattr(reader, "_load", fail)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(reader._get_parsed, result)
+        try:
+            assert started.wait(5)
+            second = pool.submit(reader._get_parsed, result)
+            assert waiting.wait(5)
+        finally:
+            release.set()
+        for requested in (first, second):
+            with pytest.raises(InvalidRun, match="Storage read failed"):
+                requested.result(timeout=5)
+
+    recovered = Mock()
+    monkeypatch.setattr(reader, "_load", lambda _: recovered)
+    assert reader._get_parsed(result) is recovered
