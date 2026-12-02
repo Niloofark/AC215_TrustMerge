@@ -9,7 +9,7 @@
 [![Open the public job form](https://img.shields.io/badge/Open-job_form-blue)](https://trustmerge-ms4-jobs-587577989771.us-central1.run.app/jobs/new)
 [![MCP server setup for Claude Desktop](https://img.shields.io/badge/MCP-Claude_Desktop-blue)](containers/mcp/README.md)
 [![Company card for MCP Apps](https://img.shields.io/badge/Company_card-MCP_Apps-blue)](#mcp-server-and-company-card)
-[![Jev synthetic demo](https://img.shields.io/badge/Jev-synthetic_demo-blue)](#jev-in-the-frontend)
+[![Jev demo in the rollout build](https://img.shields.io/badge/Jev-rollout_demo-blue)](#jev-in-the-frontend)
 
 AC215 Fall 2026 project by Niloofar Karimi, Farzin Golkhosh, and Andrew Russo.
 
@@ -39,7 +39,7 @@ The review app's first API call can take 10 to 15 seconds while Cloud Run starts
 
 - The W&B run of the current model: [`m41d6019`](https://forge.coreweave.com/wandb/niloofar_karimi-harvard-university/trustmerge/runs/m41d6019). The W&B project is private to the team, so the link needs a sign-in; the screenshots show the runs: [training-wandb.png](docs/evidence/ms3-pipelines/training-wandb.png) for `m41d6019`, and the images in [docs/evidence/ms3-wandb](docs/evidence/ms3-wandb) for the earlier runs. The teaching staff can be added to the project on request.
 - The pipeline runs on Agent Platform, with screenshots: [docs/evidence/ms3-pipelines](docs/evidence/ms3-pipelines/README.md).
-- Deployment guides for the [review API](#deploy-the-api-to-cloud-run) and [public job service](infra/cloud-run/public-jobs/README.md).
+- Deployment guides for the [review API](#deploy-the-api-to-cloud-run) and [public job service](infra/cloud-run/public-jobs/README.md). The [rollout plan](docs/ms4-public-rollout.md) records the earlier review release and its rollback steps.
 
 ### Jev in the frontend
 
@@ -47,7 +47,7 @@ In the [local MS4 app](#run-the-app), open **Sources → Run the pipeline → On
 
 Local Jev calls are opt-in. The form shows why each method is unavailable. The [Jev guide](docs/jev.md) covers setup, approved data and spending limits. The [live smoke result](docs/shared_formats/jev/README.md#live-smoke-result) records the tested model and cost.
 
-Public CSV and one-company jobs use Splink matching and tuned fusion. The rollout build adds a built-in **Jev demo** that opens first when the hosted worker is configured for Jev. It uses a fictional company and a synthetic benchmark. The job service's `/api/capabilities` response shows whether the demo is available. See the [public jobs runbook](infra/cloud-run/public-jobs/README.md#make-the-jev-demo-available) for setup.
+The live form uses Splink matching and tuned fusion for CSV and one-company jobs. The built-in **Jev demo** awaits deployment. Once enabled, it opens first on the job form and uses a fictional company and a synthetic benchmark. The job service's `/api/capabilities` response shows whether the demo is available. See the [public jobs runbook](infra/cloud-run/public-jobs/README.md#make-the-jev-demo-available) for setup.
 
 ### MCP server and company card
 
@@ -174,7 +174,7 @@ The screenshots of the review flow are still accurate: the UI changed only by li
 
 ![The Review screen on the run made from the 450-row upload](docs/screenshots/ms4-job-run-review.png)
 
-**Jobs off in a review-only setup.** This screenshot shows Sources before a job form is linked.
+**Default Sources screen for a standalone API**, with `TM_JOBS_ENABLED` and `TM_JOB_FORM_URL` unset.
 
 ![The Sources screen with jobs off: Running the pipeline from the app is off. Background jobs are turned off on this server.](docs/screenshots/ms4-sources-jobs-off.png)
 
@@ -186,8 +186,8 @@ The screenshots of the review flow are still accurate: the UI changed only by li
 - **The system tests use a small copy of the benchmark.** A job on the full benchmark needs about 8 GiB per matching process (see [Start a run from the app](#start-a-run-from-the-app)), so `scripts/check.sh e2e` runs on `baseline_small` (1,200 Forbes rows). Its runs show that the pipeline works, not how accurate it is.
 - **No link corrections.** A reviewer can accept, edit or mark a value unresolved. Splitting or moving matched records is not part of MS4.
 - **The 5% promise is not met on the current clusters** (see [The 5% promise](#the-5-promise)): runs made with the current model send every value to review.
-- **Jev uses an alpha endpoint.** MS4 sends only synthetic demo records to Jev. See the [data rule](docs/jev.md#the-data-rule).
-- **Public jobs.** The hosted form runs on a small copy of the benchmark. Visitors share a budget of 30 worker executions. Uploads and results expire 30 days after submission. Use the local setup for text extraction.
+- **Jev uses an alpha endpoint.** The hosted demo sends only its built-in synthetic records. For local Jev runs, use only synthetic uploads and benchmark records. See the [data rule](docs/jev.md#the-data-rule).
+- **Public jobs.** The hosted form runs on a small copy of the benchmark. Visitors share a limit of 30 accepted jobs and a separate limit of 30 paid or unconfirmed worker starts. Submissions are scheduled to close on December 31, 2026 (Pacific time). Uploads and results expire 30 days after submission. Use the local setup for text extraction.
 - **Held-out test set.** The team agreed to run it once in MS5 after freezing the rules, model and threshold. MS4 reports validation results ([decision 29](docs/decisions.md)).
 
 ### Changes since Milestone 3
