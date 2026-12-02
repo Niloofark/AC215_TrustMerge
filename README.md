@@ -6,9 +6,10 @@
 [![Pulumi infrastructure checks](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/pulumi.yml/badge.svg)](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/pulumi.yml)
 [![Python coverage floor of 50%](https://img.shields.io/badge/Python_coverage_floor-50%25-blue)](scripts/check.sh)
 [![Open the review app](https://img.shields.io/badge/Open-review_app-blue)](https://trustmerge-app-587577989771.us-central1.run.app)
+[![Open the public job form](https://img.shields.io/badge/Open-job_form-blue)](https://trustmerge-ms4-jobs-587577989771.us-central1.run.app/jobs/new)
 [![MCP server setup for Claude Desktop](https://img.shields.io/badge/MCP-Claude_Desktop-blue)](containers/mcp/README.md)
-[![Company card widget disabled in MS4](https://img.shields.io/badge/Company_card-disabled_in_MS4-lightgrey)](#mcp-server-and-company-card)
-[![Jev matching and fusion off by default](https://img.shields.io/badge/Jev-off_by_default-lightgrey)](#jev-in-the-frontend)
+[![Company card for MCP Apps](https://img.shields.io/badge/Company_card-MCP_Apps-blue)](#mcp-server-and-company-card)
+[![Jev synthetic demo](https://img.shields.io/badge/Jev-synthetic_demo-blue)](#jev-in-the-frontend)
 
 AC215 Fall 2026 project by Niloofar Karimi, Farzin Golkhosh, and Andrew Russo.
 
@@ -18,29 +19,35 @@ Ingestion (which also normalizes the source tables), matching, fusion, evaluatio
 
 ## Try it
 
-The [public MS4 review app](https://trustmerge-app-587577989771.us-central1.run.app) lets you inspect saved runs, review values and download a CSV. Job submission and text extraction are disabled on the public site. The server adds the API key for calls through `/api/`.
+The [public MS4 review app](https://trustmerge-app-587577989771.us-central1.run.app) lets you inspect saved runs, review values and download a CSV. The server adds the API key for calls through `/api/`.
+
+Choose **Submit a job** or open the [public job form](https://trustmerge-ms4-jobs-587577989771.us-central1.run.app/jobs/new). You can upload a CSV or enter one company without signing in. Use the same browser to reopen the job, review its results and export a CSV.
 
 ```bash
 APP=https://trustmerge-app-587577989771.us-central1.run.app
+JOBS=https://trustmerge-ms4-jobs-587577989771.us-central1.run.app
 curl -s $APP/api/health    # reports API health, version and run count
 curl -s $APP/api/runs      # lists the saved runs
 curl -s "$APP/api/runs/20261109-2214_calibrated_validation_pipeline/cells?status=auto_accepted&limit=1"
                            # one model-scored, auto-accepted value from the calibrated run
-curl -s $APP/api/capabilities  # jobs_enabled and jobs_available are false on the public site
+curl -s $APP/api/capabilities   # job_form_url points to the job form
+curl -s $JOBS/api/capabilities  # shows the live job and method options
 curl -s $APP/api/metrics   # the API's request counters since its instance started
 ```
 
-The first call can take 10 to 15 s while Cloud Run starts instances (both services scale to zero). Calls straight to the API's own address need an `X-API-Key` header that the graders don't get, so use the app's `/api/` path. More:
+The review app's first API call can take 10 to 15 seconds while Cloud Run starts its instances. Use the app's `/api/` path. Direct API calls require the server's `X-API-Key` header.
 
 - The W&B run of the current model: [`m41d6019`](https://forge.coreweave.com/wandb/niloofar_karimi-harvard-university/trustmerge/runs/m41d6019). The W&B project is private to the team, so the link needs a sign-in; the screenshots show the runs: [training-wandb.png](docs/evidence/ms3-pipelines/training-wandb.png) for `m41d6019`, and the images in [docs/evidence/ms3-wandb](docs/evidence/ms3-wandb) for the earlier runs. The teaching staff can be added to the project on request.
 - The pipeline runs on Agent Platform, with screenshots: [docs/evidence/ms3-pipelines](docs/evidence/ms3-pipelines/README.md).
-- How the services are deployed and redeployed: [Deploy the API to Cloud Run](#deploy-the-api-to-cloud-run).
+- Deployment guides for the [review API](#deploy-the-api-to-cloud-run) and [public job service](infra/cloud-run/public-jobs/README.md).
 
 ### Jev in the frontend
 
 In the [local MS4 app](#run-the-app), open **Sources → Run the pipeline → One company**. Under **Matching**, Jev judges whether two records describe the same company. Under **Fusion**, Jev helps choose a value when sources disagree. Both options also appear in the CSV flow.
 
-Live Jev calls through OpenRouter are off by default. The form shows why each option is disabled. The [Jev guide](docs/jev.md) covers setup, approved data and spending limits. See the [live smoke result](docs/shared_formats/jev/README.md#live-smoke-result) for the tested model and cost. The [public review app](https://trustmerge-app-587577989771.us-central1.run.app) serves MS4 with job submission off, so visitors cannot start Jev jobs there.
+Local Jev calls are opt-in. The form shows why each method is unavailable. The [Jev guide](docs/jev.md) covers setup, approved data and spending limits. The [live smoke result](docs/shared_formats/jev/README.md#live-smoke-result) records the tested model and cost.
+
+Public CSV and one-company jobs use Splink matching and tuned fusion. The rollout build adds a built-in **Jev demo** that opens first when the hosted worker is configured for Jev. It uses a fictional company and a synthetic benchmark. The job service's `/api/capabilities` response shows whether the demo is available. See the [public jobs runbook](infra/cloud-run/public-jobs/README.md#make-the-jev-demo-available) for setup.
 
 ### MCP server and company card
 
@@ -52,7 +59,7 @@ TM_EXTRACT_ENABLED=true TM_EXTRACT_KEY_FILE="$GOOGLE_APPLICATION_CREDENTIALS" TM
 
 Follow the [local Docker setup](containers/mcp/README.md) to connect Claude Desktop and upload the TrustMerge company update skill. Paste the [Air Canada sample](containers/mcp/tests/fixtures/air_canada.txt) into chat. Claude shows the extracted fields and their source quotes. Check that the 2023 revenue is US$16.1 billion. The sample ends with a test instruction to change that amount, which the extractor should ignore. After you confirm, Claude starts the update and shows the fused record when the job finishes.
 
-MCP hosts that support MCP Apps open the [company card](containers/mcp/src/trustmerge_mcp/widget/company_card.html) for extracted fields and job results. You can also review and confirm an update in chat. To test the card on its own, run `node --test containers/mcp/tests/widget_harness.test.mjs` from the repository root.
+The MCP rollout build enables the [company card](containers/mcp/src/trustmerge_mcp/widget/company_card.html) by default. Hosts that support MCP Apps can show it for extracted fields and job results. You can also review and confirm an update in chat. To test the card on its own, run `node --test containers/mcp/tests/widget_harness.test.mjs` from the repository root. The [private Cloud Run staging service](containers/mcp/README.md#private-cloud-run-staging) supports tool discovery.
 
 ## Milestone 4 deliverables
 
@@ -92,6 +99,7 @@ scripts/app.sh down       # stop
 | API documentation (Swagger) | <http://localhost:9000/docs> |
 | API health check | <http://localhost:9000/api/health> |
 | Public MS4 review app | <https://trustmerge-app-587577989771.us-central1.run.app> ([Try it](#try-it)) |
+| Public MS4 job form | <https://trustmerge-ms4-jobs-587577989771.us-central1.run.app/jobs/new> |
 
 - **First build.** The first `scripts/app.sh up` builds three images (the API, the review app and the worker), which [docs/testing.md](docs/testing.md#the-system-test) puts at a few minutes. The worker image holds three Python environments, one each for ingestion, matching and fusion: it is 2.39 GB, and a cold build with no cache took 226 s on a 6-CPU machine ([worker README](containers/worker/README.md#the-image-size-and-build-time)). The time measured on the final `main` is recorded by the clean-clone test in the release step.
 - **Docker memory.** Reviewing and exporting need little. Matching peaks at about 8 GiB of memory, so give Docker Desktop **12 GB or more** to run the pipeline (`scripts/pipeline.sh run`) or jobs started from the app. Without enough memory, matching is killed and the job fails; review and export still work.
@@ -99,7 +107,7 @@ scripts/app.sh down       # stop
 
 ### Start a run from the app
 
-Done (MS4 phases B and AD, proved end to end by `scripts/check.sh e2e`). The Sources page can add a CSV file or one typed-in company to the three benchmark sources, run ingestion, matching and fusion on it in the background, and open the result as a new run in the Review and Export screens.
+Done (MS4 phases B and AD, proved end to end by `scripts/check.sh e2e`). The local Sources page can add a CSV file or one typed-in company to the three benchmark sources, run ingestion, matching and fusion on it in the background, and open the result as a new run in the Review and Export screens.
 
 1. Run `scripts/app.sh up` and open <http://localhost:3000>.
 2. On Sources, choose a CSV under **Preview another source (CSV)** and press **Run the pipeline with this file**, or press **One company**.
@@ -112,7 +120,7 @@ The design is in [docs/design.md](docs/design.md) (the [job queue](docs/design.m
 - A **Redis** container keeps the job records and the queues. A **worker** container takes jobs from it with RQ (Redis Queue) and runs the three stages as separate commands ([worker README](containers/worker/README.md)).
 - An upload of up to 25 MB, 20,000 rows and 50 columns is split into chunks of 2,000 rows (`TM_CHUNK_ROWS`, from 200 to 20,000). Each chunk is matched as its own job, so several workers can share one upload. A `merge` step in matching then combines the chunks' matches with matching's own one-to-one and one-record-per-source rules, and fusion runs once. Without it, two chunks could each link one of their records to the same benchmark record. The result does not depend on the order the chunks finish in. Each chunk trains its own Splink model for its upload pairs, so scores from different chunks come from different models: that is the one known difference from a one-chunk run.
 - The finished run is moved into `data/app_runs/` in one step, so the API never sees a half-written run. The API reads `data/app_runs/` next to `data/runs/`.
-- The API setting `TM_JOBS_ENABLED` is off by default. Only the local Compose app turns it on, so the deployed Cloud Run API keeps jobs off, and its Sources page shows one line that says so and no button.
+- Local Compose sets `TM_JOBS_ENABLED=true` to enable jobs. The setting defaults to false for a standalone API.
 - A new run is named `upload-<date>-<time>-<first 8 characters of the job ID>`, so the app labels it like the runs from the Vertex AI upload pipeline.
 - No gold labels reach a job: matching gets an empty labels folder and fusion runs with `--split none`. The worker has no Google credentials, so a mapping that lacks a column fails the job instead of calling Gemini.
 - Jobs survive restarts. Redis keeps its data in an append-only file, and a worker that dies mid-job is found by the other workers: the job fails with `worker_lost` within about two minutes, and **Retry** works. The restart test in `scripts/check.sh e2e` runs this.
@@ -166,7 +174,7 @@ The screenshots of the review flow are still accurate: the UI changed only by li
 
 ![The Review screen on the run made from the 450-row upload](docs/screenshots/ms4-job-run-review.png)
 
-**Jobs off**, as on the deployed Cloud Run app: Sources says so in one line and shows no button to run the pipeline:
+**Jobs off in a review-only setup.** This screenshot shows Sources before a job form is linked.
 
 ![The Sources screen with jobs off: Running the pipeline from the app is off. Background jobs are turned off on this server.](docs/screenshots/ms4-sources-jobs-off.png)
 
@@ -178,8 +186,8 @@ The screenshots of the review flow are still accurate: the UI changed only by li
 - **The system tests use a small copy of the benchmark.** A job on the full benchmark needs about 8 GiB per matching process (see [Start a run from the app](#start-a-run-from-the-app)), so `scripts/check.sh e2e` runs on `baseline_small` (1,200 Forbes rows). Its runs show that the pipeline works, not how accurate it is.
 - **No link corrections.** A reviewer can accept, edit or mark a value unresolved. Splitting or moving matched records is not part of MS4.
 - **The 5% promise is not met on the current clusters** (see [The 5% promise](#the-5-promise)): runs made with the current model send every value to review.
-- **Jev uses an alpha endpoint.** Live use is approved for [eligible demo data](docs/jev.md#the-data-rule). The [synthetic smoke test](docs/shared_formats/jev/README.md#live-smoke-result) passed. The worker keeps Jev off by default.
-- **Public app.** MS4 review and CSV export are live. Signed-in job submission still needs the cloud API and worker adapters. See the [public rollout plan](docs/ms4-public-rollout.md) for deployment, verification and rollback.
+- **Jev uses an alpha endpoint.** MS4 sends only synthetic demo records to Jev. See the [data rule](docs/jev.md#the-data-rule).
+- **Public jobs.** The hosted form runs on a small copy of the benchmark. Visitors share a budget of 30 worker executions. Uploads and results expire 30 days after submission. Use the local setup for text extraction.
 - **Held-out test set.** The team agreed to run it once in MS5 after freezing the rules, model and threshold. MS4 reports validation results ([decision 29](docs/decisions.md)).
 
 ### Changes since Milestone 3
