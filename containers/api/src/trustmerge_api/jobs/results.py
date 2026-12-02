@@ -5,21 +5,23 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections import OrderedDict
 from collections.abc import Iterator
+from concurrent.futures import Future
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Lock
-from typing import Any
+from typing import Any, Unpack
 
 from google.api_core.exceptions import Aborted, GoogleAPIError
 from google.auth.exceptions import GoogleAuthError
 from google.cloud import firestore, storage
 from requests import RequestException
 
-from ..reviews import ReviewLogFull, as_decision, review_record
+from ..reviews import ReviewFields, ReviewLogFull, as_decision, review_record
 from ..runs import RUN_FILES, RUN_ID_PATTERN, InvalidRun, Run, RunNotFound, load_run
 from ..schema import TargetAttribute
 from .cloud import CloudHandles, submission_digest
@@ -79,7 +81,8 @@ class CloudResults:
         self.handles = handles
         self.attributes = attributes
         self._lock = Lock()
-        self._cached: tuple[PublishedResult, Run] | None = None
+        self._cached: OrderedDict[PublishedResult, Run] = OrderedDict()
+        self._loading: dict[PublishedResult, Future[Run]] = {}
 
     def get(self, run_id: str, subject: str | None) -> tuple[Run, CloudReviewLog]:
         match = RESULT_ID.fullmatch(run_id)
@@ -112,14 +115,38 @@ class CloudResults:
                 generation(row.get("manifestGeneration")),
                 row["expiresAt"],
             )
-            with self._lock:
-                if not self._cached or self._cached[0] != result:
-                    self._cached = None
-                    self._cached = (result, self._load(result))
-                run = self._cached[1]
+            run = self._get_parsed(result)
             if datetime.now(UTC) >= result.expires_at:
                 raise RunNotFound(run_id)
             return run, CloudReviewLog(db, ref, result, subject)
+
+    def _get_parsed(self, result: PublishedResult) -> Run:
+        with self._lock:
+            if result in self._cached:
+                self._cached.move_to_end(result)
+                return self._cached[result]
+            pending = self._loading.get(result)
+            if pending is None:
+                created: Future[Run] = Future()
+                self._loading[result] = created
+        if pending is not None:
+            return pending.result()
+
+        # Concurrent reads of this result share the download. Other jobs can load in parallel.
+        try:
+            run = self._load(result)
+            with self._lock:
+                self._cached[result] = run
+                if len(self._cached) > 2:
+                    self._cached.popitem(last=False)
+            created.set_result(run)
+            return run
+        except BaseException as exc:
+            created.set_exception(exc)
+            raise
+        finally:
+            with self._lock:
+                del self._loading[result]
 
     def _load(self, result: PublishedResult) -> Run:
         bucket = self.handles.bucket()
@@ -180,7 +207,7 @@ class CloudReviewLog:
         self.result = result
         self.subject = subject
 
-    def append(self, run_id: str, **decision: Any) -> dict:
+    def append(self, run_id: str, **decision: Unpack[ReviewFields]) -> dict[str, Any]:
         record = review_record(run_id, **decision)
         size = len((json.dumps(record, ensure_ascii=False) + "\n").encode())
 
@@ -209,7 +236,7 @@ class CloudReviewLog:
         with cloud_io():
             return as_decision(record, write(self.db.transaction()))
 
-    def _entries(self) -> list[dict]:
+    def _entries(self) -> list[dict[str, Any]]:
         if datetime.now(UTC) >= self.result.expires_at:
             raise RunNotFound(self.result.run_id)
         with cloud_io():
@@ -219,10 +246,10 @@ class CloudReviewLog:
             docs = [snap.to_dict() for snap in query.stream(timeout=10, retry=None)]
         return sorted(docs, key=lambda doc: doc["sequence"])
 
-    def all(self, run_id: str) -> list[dict]:
+    def all(self, run_id: str) -> list[dict[str, Any]]:
         return [as_decision(doc["record"], doc["sequence"]) for doc in self._entries()]
 
-    def latest(self, run_id: str) -> dict[str, dict]:
+    def latest(self, run_id: str) -> dict[str, dict[str, Any]]:
         return {decision["cell_id"]: decision for decision in self.all(run_id)}
 
     def raw(self, run_id: str) -> str:

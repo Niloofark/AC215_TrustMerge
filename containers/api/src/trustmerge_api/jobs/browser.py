@@ -59,7 +59,7 @@ def require_browser_subject(request: Request) -> str:
 class CloudApiCachePolicy:
     """Keep private cloud API data and session responses out of shared caches."""
 
-    def __init__(self, app: ASGIApp):
+    def __init__(self, app: ASGIApp) -> None:
         self.app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:

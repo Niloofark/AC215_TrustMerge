@@ -548,7 +548,7 @@ def test_acknowledgment_outage_preserves_the_accepted_launch(public, monkeypatch
 
 # ---------- browser identity ----------
 
-BROWSER_HEADER = "X-Goog-IAP-JWT-Assertion"
+STALE_IAP_HEADER = "X-Goog-IAP-JWT-Assertion"
 
 
 def test_browser_scopes_are_isolated(public, monkeypatch):
@@ -610,7 +610,7 @@ def test_browser_scopes_are_isolated(public, monkeypatch):
         client.post(
             "/api/jobs/single",
             json={"entry": {"name": "Acme"}},
-            headers=headers | {BROWSER_HEADER: "junk"},
+            headers=headers | {STALE_IAP_HEADER: "junk"},
         ).status_code
         == 401
     )

@@ -10,7 +10,9 @@ This stack creates `trustmerge-ms4-jobs` and `trustmerge-ms4-worker`. Nginx serv
 the form and forwards API calls to its sidecar over port 9000. The browser service
 scales to zero. Each worker execution has one task with 4 vCPUs, 16 GiB, a ten-minute
 timeout and zero Cloud Run retries. The API limits the total accepted jobs and paid
-or unconfirmed dispatches to 30 each.
+or unconfirmed dispatches to 30 each. All visitors share that budget. Jobs are
+accepted in order until it runs out. The sample runs and their shared review
+logs are available on the original review site.
 
 ## Prepare the release
 

@@ -1,0 +1,108 @@
+"""Keep the result authorization and integrity checks in the offline API suite."""
+
+import hashlib
+import json
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from secrets import token_urlsafe
+from unittest.mock import Mock
+
+import pytest
+from fastapi.testclient import TestClient
+
+from trustmerge_api.jobs.browser import COOKIE_NAME
+from trustmerge_api.jobs.cloud import CloudHandles
+from trustmerge_api.main import create_app
+
+ORIGIN = "https://jobs.example.org"
+JOB = "a" * 16
+RUN_PATH = f"/api/runs/job-{JOB}"
+ATTEMPT = "b" * 32
+PREFIX = f"jobs/{JOB}/attempts/{ATTEMPT}"
+
+
+@pytest.fixture
+def result_client(settings, monkeypatch):
+    settings = replace(
+        settings, jobs_enabled=True, cloud_project="demo-trustmerge", cloud_trusted_origins=(ORIGIN,)
+    )
+    owner_cookie = token_urlsafe(32)
+    row = {
+        "ownerSubject": hashlib.sha256(owner_cookie.encode()).hexdigest(),
+        "state": "succeeded",
+        "expiresAt": datetime.now(UTC) + timedelta(days=1),
+        "attemptId": ATTEMPT,
+        "runId": "worker-run",
+        "manifestPath": f"{PREFIX}/manifest.json",
+        "manifestGeneration": "10",
+    }
+    db = Mock()
+    doc = db.collection.return_value.document.return_value
+    doc.get.return_value.to_dict.return_value = row
+    storage = Mock()
+    monkeypatch.setattr(CloudHandles, "firestore", lambda _: db)
+    monkeypatch.setattr(CloudHandles, "bucket", lambda _: storage)
+    client = TestClient(create_app(settings), base_url=ORIGIN)
+    client.cookies.set(COOKIE_NAME, owner_cookie)
+    return client, row, storage
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("ownerSubject", "another-owner"),
+        ("expiresAt", datetime(2020, 1, 1, tzinfo=UTC)),
+        ("state", "running"),
+    ],
+)
+def test_ineligible_job_cannot_read_or_write_its_result(result_client, field, value):
+    client, row, storage = result_client
+    row[field] = value
+    for suffix in ("", "/cells", "/records", "/export.csv", "/decisions", "/decisions.jsonl"):
+        response = client.get(RUN_PATH + suffix)
+        assert response.status_code == 404
+        assert response.headers["cache-control"] == "no-store"
+    reply = client.post(
+        RUN_PATH + "/decisions",
+        headers={"origin": ORIGIN},
+        json={"cell_id": "sample.name", "action": "edit", "value": "Example"},
+    )
+    assert reply.status_code == 404
+    storage.blob.assert_not_called()
+
+
+def test_cloud_browser_cannot_open_the_shared_local_run(result_client, settings):
+    client, _, storage = result_client
+    local_run = next(p.name for p in settings.runs_dir.iterdir() if (p / "fused.csv").is_file())
+    assert client.get("/api/runs").json() == []
+    assert client.get(f"/api/runs/{local_run}").status_code == 404
+    storage.blob.assert_not_called()
+
+
+def test_result_file_checksum_is_verified_before_parsing(result_client):
+    client, _, bucket = result_client
+    manifest = Mock()
+    manifest.size = 100
+    digest = hashlib.sha256(b"_id,name\noriginal,Original\n").hexdigest()
+    manifest.download_as_bytes.return_value = json.dumps(
+        {
+            "version": 1,
+            "runId": "worker-run",
+            "files": {
+                name: {"generation": "20", "sha256": digest}
+                for name in ("fused.csv", "candidates.csv", "run.json")
+            },
+        }
+    ).encode()
+    changed = Mock()
+    changed.size = 23
+    changed.download_to_filename.side_effect = lambda name, **_: Path(name).write_bytes(
+        b"_id,name\nother,Altered\n"
+    )
+    bucket.blob.side_effect = [manifest, changed]
+    reply = client.get(RUN_PATH + "/export.csv")
+    assert reply.status_code == 422 and "checksum" in reply.json()["detail"]
+    assert bucket.blob.call_args.args == (f"{PREFIX}/fused.csv",)
+    assert bucket.blob.call_args.kwargs == {"generation": 20}
+    assert changed.download_to_filename.call_args.kwargs["if_generation_match"] == 20

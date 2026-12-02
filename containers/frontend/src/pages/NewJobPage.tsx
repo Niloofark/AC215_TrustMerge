@@ -68,7 +68,8 @@ export function NewJobPage() {
         {caps?.jobs_available && (
           <>
             {caps.browser_jobs && (
-              <p className="hint">Use this browser to reopen your job and export its results. Results are available for 30 days.</p>
+              <p className="hint">Upload data you have permission to use. Use this browser to reopen your job and export its results.
+                Uploads and results expire after 30 days.</p>
             )}
             {textRequestedUnavailable && <p className="notice notice-warn" role="status">{caps.extract.reason ?? "Reading pasted text is not available on this server."}</p>}
             <div className="tabs" role="tablist" aria-label="What to run">

@@ -29,7 +29,7 @@ from .extract.routes import ExtractBodyMiddleware, build_extract_router
 from .extract.service import Extractor
 from .jobs.browser import CloudApiCachePolicy, check_browser_origin, session_subject
 from .jobs.cloud import CloudHandles
-from .jobs.results import RESULT_ID, CloudResults, CloudResultUnavailable, CloudReviewLog
+from .jobs.results import CloudResults, CloudResultUnavailable
 from .jobs.routes import (
     build_jobs_router,
     job_http_exception_handler,
@@ -75,14 +75,14 @@ from .review import (
     options_for,
     value_confidence,
 )
-from .reviews import ReviewLog, ReviewLogFull
+from .reviews import DecisionLog, ReviewLog, ReviewLogFull
 from .runs import Cell, InvalidRun, Run, RunNotFound, RunRepository
 from .schema import load_target_schema, suggest_mapping
 
 logger = logging.getLogger("trustmerge.api")
 
 ThresholdQuery = Query(default=None, ge=0.0, le=1.0, description="Auto-accept threshold.")
-RunContext = tuple[Run, ReviewLog | CloudReviewLog]
+RunContext = tuple[Run, DecisionLog]
 
 
 class Services:
@@ -101,13 +101,10 @@ class Services:
         try:
             if self.cloud_results:
                 check_browser_origin(request, self.settings)
-                if RESULT_ID.fullmatch(run_id):
-                    return self.cloud_results.get(run_id, session_subject(request))
+                return self.cloud_results.get(run_id, session_subject(request))
             return self.runs.get(run_id), self.reviews
         except JobRefusal as exc:
             raise HTTPException(status_code=exc.status, detail=exc.message) from None
-        except RunNotFound:
-            raise HTTPException(status_code=404, detail=f"run '{run_id}' not found") from None
         except InvalidRun as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from None
 
@@ -181,8 +178,8 @@ def create_app(
         )
 
     @app.exception_handler(RunNotFound)
-    async def expired_result(_request: Request, _exc: RunNotFound) -> JSONResponse:
-        return JSONResponse({"detail": "The run was not found."}, status_code=404)
+    async def missing_run(_request: Request, exc: RunNotFound) -> JSONResponse:
+        return JSONResponse({"detail": f"run '{exc.args[0]}' not found"}, status_code=404)
 
     # ---------- helpers ----------
 
@@ -202,7 +199,7 @@ def create_app(
             started_from=run.started_from,
         )
 
-    def live_decisions(reviews: ReviewLog | CloudReviewLog, run: Run) -> dict[str, dict]:
+    def live_decisions(reviews: DecisionLog, run: Run) -> dict[str, dict]:
         """Latest decision per cell, dropping decisions made against an older fused value."""
         return {
             cid: d
@@ -264,7 +261,7 @@ def create_app(
 
     @app.get("/api/health", response_model=Health, tags=["meta"])
     def health(svc: Services = Depends(get_services)) -> Health:
-        return Health(version=__version__, runs=len(svc.runs.list_ids()))
+        return Health(version=__version__, runs=0 if svc.cloud_results else len(svc.runs.list_ids()))
 
     @api.get("/api/metrics", response_model=Metrics, tags=["meta"])
     def metrics(svc: Services = Depends(get_services)) -> Metrics:
@@ -331,6 +328,8 @@ def create_app(
 
     @api.get("/api/runs", response_model=list[RunInfo], tags=["runs"])
     def list_runs(svc: Services = Depends(get_services)) -> list[RunInfo]:
+        if svc.cloud_results:
+            return []
         infos = []
         for run_id in svc.runs.list_ids():
             try:

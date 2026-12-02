@@ -13,6 +13,7 @@ import logging
 import threading
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any, Protocol, TypedDict, Unpack
 
 from pydantic import ValidationError
 
@@ -22,6 +23,24 @@ from .runs import cell_id_for
 logger = logging.getLogger("trustmerge.api")
 
 SCHEMA_VERSION = 1
+
+
+class ReviewFields(TypedDict):
+    cluster_id: str
+    attribute: str
+    action: str
+    final_value: str | None
+    fusion_chosen_value: str | None
+    fusion_decision: str
+    reviewer: str
+    comment: str | None
+
+
+class DecisionLog(Protocol):
+    def append(self, run_id: str, **decision: Unpack[ReviewFields]) -> dict[str, Any]: ...
+    def all(self, run_id: str) -> list[dict[str, Any]]: ...
+    def latest(self, run_id: str) -> dict[str, dict[str, Any]]: ...
+    def raw(self, run_id: str) -> str: ...
 
 
 def as_decision(review: dict, line: int) -> dict:
