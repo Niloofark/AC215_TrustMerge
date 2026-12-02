@@ -25,8 +25,7 @@ DEMO_RETENTION_DAYS = 30
 DISPATCH_GRACE = timedelta(minutes=12)
 QUOTA_KEY = "active"
 
-# How long a queued job may sit unstaged, or a running job without a refreshed lease, before the next read
-# reconciles it. A worker that died mid-job marks the job failed within this window.
+# The next owner status read marks an unclaimed job failed after this grace period.
 STALE_QUEUED_GRACE = timedelta(hours=1)
 
 
@@ -153,6 +152,7 @@ class CloudJobStore:
 
         def stale(doc):
             if doc["state"] == "running":
+                # The worker sets running, attemptId and leaseUntil in the same Firestore transaction.
                 lease = doc.get("leaseUntil")
                 return lease is None or lease <= now
             return doc["state"] == "queued" and now >= doc["createdAt"] + STALE_QUEUED_GRACE
@@ -271,40 +271,67 @@ class CloudJobStore:
         ref, quota = self._job_ref(job_id), self._quota_ref()
 
         @firestore.transactional
-        def reserve_dispatch(tx: firestore.Transaction) -> bool:
+        def reserve_dispatch(tx: firestore.Transaction) -> int | None:
             doc = ref.get(transaction=tx).to_dict()
             now = self._now()
             if now >= doc["expiresAt"]:
-                return False
+                return None
             if doc["state"] != "queued" or now >= doc["createdAt"] + STALE_QUEUED_GRACE:
-                return False
+                return None
             if not self.demo_open():
                 raise CloudError("demo_closed")
             if doc.get("nextDispatchAt", now) > now:
-                return False
+                if doc.get("dispatchConfirmed") is False:
+                    raise CloudError("dispatch_pending")
+                return None
             used = quota.get(transaction=tx).to_dict() or {}
             if used.get("dispatches", 0) >= self.settings.cloud_max_executions:
                 raise CloudError("quota_exceeded")
+            attempt = doc.get("dispatchCount", 0) + 1
             tx.update(
                 ref,
                 {
                     "inputsReady": True,
+                    "dispatchConfirmed": False,
                     "nextDispatchAt": now + DISPATCH_GRACE,
-                    "dispatchCount": firestore.Increment(1),
+                    "dispatchCount": attempt,
                 },
             )
             tx.update(quota, {"dispatches": firestore.Increment(1)})
-            return True
+            return attempt
 
-        if reserve_dispatch(self.handles.firestore().transaction()):
-            request = RunJobRequest(
-                name=self.settings.cloud_job_name,
-                overrides={
-                    "container_overrides": [{"env": [{"name": "TM_CLOUD_JOB_ID", "value": job_id}]}],
-                    "task_count": 1,
-                },
-            )
+        attempt = reserve_dispatch(self.handles.firestore().transaction())
+        if attempt is None:
+            return
+        request = RunJobRequest(
+            name=self.settings.cloud_job_name,
+            overrides={
+                "container_overrides": [{"env": [{"name": "TM_CLOUD_JOB_ID", "value": job_id}]}],
+                "task_count": 1,
+            },
+        )
+
+        @firestore.transactional
+        def record_response(tx: firestore.Transaction, confirmed: bool) -> None:
+            current = ref.get(transaction=tx).to_dict()
+            if current and current["state"] == "queued" and current["dispatchCount"] == attempt:
+                fields = {"dispatchConfirmed": confirmed}
+                if not confirmed:
+                    fields["nextDispatchAt"] = self._now()
+                tx.update(ref, fields)
+
+        try:
             self.handles.jobs().run_job(request=request, retry=None, timeout=15)
+        except (
+            gcp_exceptions.InvalidArgument,
+            gcp_exceptions.PermissionDenied,
+            gcp_exceptions.NotFound,
+            gcp_exceptions.FailedPrecondition,
+        ):
+            # The server refused the launch. Allow the same request to try again and retain its budget charge.
+            record_response(self.handles.firestore().transaction(), False)
+            raise
+        record_response(self.handles.firestore().transaction(), True)
 
     # -- listing ------------------------------------------------------------
 

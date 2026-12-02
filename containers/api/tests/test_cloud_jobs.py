@@ -307,7 +307,8 @@ def test_an_expired_lease_is_reconciled_to_worker_lost(protected, monkeypatch):
     assert handles.jobs.return_value.run_job.call_count == 0
 
 
-def test_a_replay_after_the_demo_closes_returns_the_job(protected, monkeypatch):
+@pytest.mark.parametrize("state", ["queued", "succeeded"])
+def test_a_replay_after_the_demo_closes_returns_the_job(protected, monkeypatch, state):
     store, rows, handles = _fake_firestore(monkeypatch, protected)
     now = datetime.now(UTC)
     digest = submission_digest("owner", "stable-000")
@@ -321,7 +322,7 @@ def test_a_replay_after_the_demo_closes_returns_the_job(protected, monkeypatch):
     rows["a" * 16] = {
         "jobId": "a" * 16,
         "ownerSubject": "owner",
-        "state": "succeeded",
+        "state": state,
         "stage": "done",
         "sourceName": "example",
         "inputKind": "batch",
@@ -346,20 +347,12 @@ def test_a_replay_after_the_demo_closes_returns_the_job(protected, monkeypatch):
     assert handles.jobs.return_value.run_job.call_count == 0
 
 
-def test_reserve_rejects_when_either_quota_counter_is_full(protected, monkeypatch):
+@pytest.mark.parametrize("counter", ["reserved", "dispatches"])
+def test_reserve_rejects_when_either_quota_counter_is_full(protected, monkeypatch, counter):
     from trustmerge_api.jobs.cloud import CloudError
 
-    base_rows = {
-        "active": {},
-    }
-
-    def make(rows_over):
-        store, rows, _handles = _fake_firestore(monkeypatch, protected)
-        rows.update(base_rows)
-        rows.update(rows_over)
-        return store
-
-    store = make({"active": {"reserved": protected.cloud_max_executions}})
+    store, rows, handles = _fake_firestore(monkeypatch, protected)
+    rows["active"] = {counter: protected.cloud_max_executions}
     with pytest.raises(CloudError, match="quota_exceeded"):
         store.create_job(
             subject="owner",
@@ -368,15 +361,9 @@ def test_reserve_rejects_when_either_quota_counter_is_full(protected, monkeypatc
             spec={"source_name": "example", "n_rows": 1},
             csv_bytes=b"id,name\n1,Example\n",
         )
-    store = make({"active": {"dispatches": protected.cloud_max_executions}})
-    with pytest.raises(CloudError, match="quota_exceeded"):
-        store.create_job(
-            subject="owner",
-            key="stable-003",
-            job_id="c" * 16,
-            spec={"source_name": "example", "n_rows": 1},
-            csv_bytes=b"id,name\n1,Example\n",
-        )
+    assert rows == {"active": {counter: protected.cloud_max_executions}}
+    handles.bucket.assert_not_called()
+    handles.jobs.assert_not_called()
 
 
 def test_cloud_status_reports_no_retry(protected, monkeypatch):
@@ -427,8 +414,62 @@ def test_page_filters_by_state_and_sorts_newest_first(protected, monkeypatch):
     monkeypatch.setattr(store.handles.firestore.return_value, "collection", lambda name: fake_collection)
 
     page = store.page(20, 0, None, "owner")
+    where = fake_collection.where.call_args.kwargs["filter"]
+    assert (where.field_path, where.op_string, where.value) == ("ownerSubject", "==", "owner")
     assert page.total == 3
     assert [job.job_id for job in page.items] == ["0000000000000002", "0000000000000001", "0000000000000000"]
     queued = store.page(20, 0, "queued", "owner")
     assert queued.total == 2
     assert {job.job_id for job in queued.items} == {"0000000000000000", "0000000000000002"}
+
+
+def test_uncertain_and_refused_launch_keep_the_same_submission(protected, monkeypatch):
+    from google.api_core.exceptions import PermissionDenied, ServiceUnavailable
+
+    from trustmerge_api.jobs.cloud import CloudError
+
+    store, rows, handles = _fake_firestore(monkeypatch, protected)
+    dispatch = handles.jobs.return_value.run_job
+    dispatch.side_effect = [PermissionDenied("denied"), ServiceUnavailable("reply lost"), None]
+    params = dict(
+        subject="owner",
+        key="one-key-123",
+        job_id="c" * 16,
+        spec={"source_name": "sample", "n_rows": 1},
+        csv_bytes=b"id,name\n1,Example\n",
+    )
+    with pytest.raises(PermissionDenied):
+        store.create_job(**params)
+    with pytest.raises(ServiceUnavailable):
+        store.create_job(**params)
+    with pytest.raises(CloudError, match="dispatch_pending"):
+        store.create_job(**params)
+    assert dispatch.call_count == 2
+    rows[params["job_id"]]["nextDispatchAt"] = datetime.now(UTC) - timedelta(seconds=1)
+    status, created = store.create_job(**params)
+    assert not created and status.state == "queued"
+    assert dispatch.call_count == rows["active"]["dispatches"] == 3
+    rows[params["job_id"]]["createdAt"] -= timedelta(hours=2)
+    assert store.status(params["job_id"], "owner").error.code == "worker_lost"
+    assert dispatch.call_count == 3
+
+
+def test_cloud_error_mapping_only_retries_service_errors():
+    from google.api_core.exceptions import Aborted, RetryError
+
+    from trustmerge_api.jobs.cloud_routes import _answer_cloud
+
+    def contention():
+        raise ValueError("commit attempts exhausted") from Aborted("contention")
+
+    def bad_record():
+        raise ValueError("unexpected record")
+
+    def retry_exhausted():
+        raise RetryError("failed", Aborted("busy"))
+
+    for failure in (contention, retry_exhausted):
+        response = _answer_cloud(failure)
+        assert response.status_code == 503 and b"queue_unavailable" in response.body
+    with pytest.raises(ValueError, match="unexpected record"):
+        _answer_cloud(bad_record)
