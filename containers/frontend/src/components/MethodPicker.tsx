@@ -1,5 +1,5 @@
 import type { Capabilities, FusionMethod, MatchingMethod } from "../api/jobs";
-import { CALIBRATED_AFTER_JEV, methodAvailability, usesJev, type Methods } from "../utils/jobs";
+import { CALIBRATED_AFTER_JEV, PUBLIC_JEV_MAX_USD, methodAvailability, usesJev, type Methods } from "../utils/jobs";
 import { formatCount } from "../utils/format";
 
 type Option<M extends string> = { value: M; label: string; hint: string };
@@ -104,7 +104,7 @@ export function JevNotice({ maxRows, publicJob }: { maxRows?: number; publicJob?
     <p className="notice notice-warn jev-notice" role="note">
       Jev sends mapped company fields and benchmark records to OpenRouter.
       {publicJob
-        ? " The public worker budgets up to US$0.25 per job. A large CSV can reach that budget even within the row limit. Splink matching and tuned rules use no Jev credits."
+        ? ` The public worker budgets up to US$${PUBLIC_JEV_MAX_USD.toFixed(2)} per job. A large CSV can reach that budget even within the row limit. Splink matching and tuned rules use no Jev credits.`
         : " Each run has a spending cap."}
       {maxRows ? ` A job that uses Jev takes up to ${formatCount(maxRows)} rows.` : ""}
     </p>

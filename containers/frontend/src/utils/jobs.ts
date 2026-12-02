@@ -190,13 +190,18 @@ export type Methods = { matching: MatchingMethod; fusion: FusionMethod };
 export const DEFAULT_METHODS: Methods = { matching: "splink", fusion: "tuned" };
 export const usesJev = (methods: Methods) => methods.matching === "jev" || methods.fusion === "jev";
 
+// Keep the public ceiling and split in sync with tm_worker/cloud.py and tm_worker/stages.py.
+export const PUBLIC_JEV_MAX_USD = 0.25;
+const PUBLIC_JEV_MATCH_USD = PUBLIC_JEV_MAX_USD * 0.4;
+const PUBLIC_JEV_FUSION_USD = PUBLIC_JEV_MAX_USD - PUBLIC_JEV_MATCH_USD;
+
 /** Estimate input cost before matching finds the actual candidates. The sample sizes are in docs/jev.md. */
 export function publicCsvJevEstimate(caps: Capabilities, rows: number, bytes: number) {
   if (!caps.browser_jobs || rows > caps.jev_max_rows || !caps.matching.jev.available || !caps.fusion.jev.available) return;
   const usdPerByte = 0.042 / (4 * 1_000_000);
   const matching = (3_000 * rows + bytes) * usdPerByte;
   const fusion = (2_000 * rows + 2 * bytes) * usdPerByte;
-  return { matching, fusion, overBudget: matching > 0.10 || fusion > 0.15 };
+  return { matching, fusion, overBudget: matching > PUBLIC_JEV_MATCH_USD || fusion > PUBLIC_JEV_FUSION_USD };
 }
 
 export function initialMethods(caps: Capabilities, rows: number, overBudget = false): Methods {

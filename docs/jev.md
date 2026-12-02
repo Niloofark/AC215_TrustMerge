@@ -53,7 +53,9 @@ only for what is new.
 
 The synthetic smoke request used 564 input tokens and 49 output tokens. Actual job costs depend on the records and questions.
 
-We ran three CSVs drawn from the packaged MaDI-Bench companies through the public worker with a local provider. The matching test double linked exact company names. These are the worker's estimates for the actual requests at US$0.042 per million input tokens. The offline runs incurred no provider charge.
+The public form uses the US$0.25 ceiling for its estimates. A worker configured with a lower cap can stop sooner.
+
+We ran three CSVs drawn from the packaged MaDI-Bench companies through the public worker with a local provider. The matching test double linked exact company names. These are the worker's estimates for the actual requests at US$0.042 per million input tokens. The estimates exclude output tokens. The spending check uses the full charge OpenRouter returns. The offline runs incurred no provider charge.
 
 | CSV rows | Matching estimate | Fusion estimate | Offline worker time |
 |---:|---:|---:|---:|
