@@ -6,6 +6,9 @@
 [![Pulumi infrastructure checks](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/pulumi.yml/badge.svg)](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/pulumi.yml)
 [![Python coverage floor of 50%](https://img.shields.io/badge/Python_coverage_floor-50%25-blue)](scripts/check.sh)
 [![Open the review app](https://img.shields.io/badge/Open-review_app-blue)](https://trustmerge-app-587577989771.us-central1.run.app)
+[![MCP server setup for Claude Desktop](https://img.shields.io/badge/MCP-Claude_Desktop-blue)](containers/mcp/README.md)
+[![Company card widget disabled in MS4](https://img.shields.io/badge/Company_card-disabled_in_MS4-lightgrey)](#mcp-server-and-company-card)
+[![Jev matching and fusion off by default](https://img.shields.io/badge/Jev-off_by_default-lightgrey)](#jev-in-the-frontend)
 
 AC215 Fall 2026 project by Niloofar Karimi, Farzin Golkhosh, and Andrew Russo.
 
@@ -31,6 +34,24 @@ The first call can take 10 to 15 s while Cloud Run starts instances (both servic
 - The W&B run of the current model: [`m41d6019`](https://forge.coreweave.com/wandb/niloofar_karimi-harvard-university/trustmerge/runs/m41d6019). The W&B project is private to the team, so the link needs a sign-in; the screenshots show the runs: [training-wandb.png](docs/evidence/ms3-pipelines/training-wandb.png) for `m41d6019`, and the images in [docs/evidence/ms3-wandb](docs/evidence/ms3-wandb) for the earlier runs. The teaching staff can be added to the project on request.
 - The pipeline runs on Agent Platform, with screenshots: [docs/evidence/ms3-pipelines](docs/evidence/ms3-pipelines/README.md).
 - How the services are deployed and redeployed: [Deploy the API to Cloud Run](#deploy-the-api-to-cloud-run).
+
+### Jev in the frontend
+
+In the [local MS4 app](#run-the-app), open **Sources → Run the pipeline → One company**. Under **Matching**, Jev judges whether two records describe the same company. Under **Fusion**, Jev helps choose a value when sources disagree. Both options also appear in the CSV flow.
+
+Live Jev calls through OpenRouter are off by default. The form shows why each option is disabled. The [Jev guide](docs/jev.md) covers setup, approved data and spending limits. The [public review app](https://trustmerge-app-587577989771.us-central1.run.app) still serves MS3, which has no job form.
+
+### MCP server and company card
+
+To try the Model Context Protocol (MCP) server in Claude Desktop, use a Google service account that can call Gemini on Vertex AI in the `trustmerge` project. For another project, set `TM_EXTRACT_PROJECT`. Set `GOOGLE_APPLICATION_CREDENTIALS` to the path of the account's key file. The API container user (UID 1000) needs read access to that file. Start the local app from the repository root with extraction enabled:
+
+```bash
+TM_EXTRACT_ENABLED=true TM_EXTRACT_KEY_FILE="$GOOGLE_APPLICATION_CREDENTIALS" TM_JOBS_ENABLED=true scripts/app.sh up
+```
+
+Follow the [local Docker setup](containers/mcp/README.md) to connect Claude Desktop and upload the TrustMerge company update skill. Paste the [Air Canada sample](containers/mcp/tests/fixtures/air_canada.txt) into chat. Claude shows the extracted fields and their source quotes. Check that the 2023 revenue is US$16.1 billion. The sample ends with a test instruction to change that amount, which the extractor should ignore. After you confirm, Claude starts the update and shows the fused record when the job finishes.
+
+MS4 shows results in chat. The [company-card widget](containers/mcp/src/trustmerge_mcp/widget/company_card.html) is included for MS5 and is disabled in MS4. To test the card on its own, run `node --test containers/mcp/tests/widget_harness.test.mjs` from the repository root.
 
 ## Milestone 4 deliverables
 
@@ -247,6 +268,7 @@ TrustMerge works on tables, not text or images, so the course's track for vision
 | `containers/ml-workflow` | Kubeflow pipelines that run the containers above on Agent Platform (Vertex AI): the training pipeline and the upload pipeline ([README](containers/ml-workflow/README.md)) |
 | `containers/api` | FastAPI service: runs, review queue, decisions, provenance export ([README](containers/api/README.md)) |
 | `containers/frontend` | React review app ([README](containers/frontend/README.md)) |
+| `containers/mcp` | Claude Desktop tools for company updates and the company-card widget ([README](containers/mcp/README.md)) |
 | `data/raw/madi/` | Committed MaDI-Bench inputs at the team-pinned revision ([provenance](data/raw/madi/SOURCE.md)) |
 | `data/normalized/` | Committed source CSVs and the cached schema mapping |
 | `data/matching/` | Matching output: `candidates.csv`, `pairs.csv`, `membership.csv`, `metrics.json`, the stage reports `block.json` and `score.json`, the trained models, and a manifest; ignored by Git and versioned with DVC (`data/matching.dvc`) |
