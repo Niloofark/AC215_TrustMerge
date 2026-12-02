@@ -23,6 +23,29 @@ class ReleaseGateTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "PR merged into main"):
             merged_pull_request([{**self.pull, "base": {"ref": "staging"}}], "release-commit")
 
+    @patch("cloud_release_gate.api", return_value={"object": {"sha": "newer-commit"}})
+    @patch("cloud_release_gate.git", return_value="release-commit")
+    def test_newer_main_skips_release(self, git, api):
+        self.assertFalse(verify("owner/repo", "release-commit"))
+        api.assert_called_once_with("repos/owner/repo/git/ref/heads/main")
+
+    @patch("cloud_release_gate.artifact_matches", return_value=True)
+    @patch("cloud_release_gate.api")
+    @patch("cloud_release_gate.git")
+    def test_exact_tested_tree_can_release(self, git, api, artifact_matches):
+        git.side_effect = ["release-commit", "tested-tree"]
+        api.side_effect = [
+            {"object": {"sha": "release-commit"}},
+            [[self.pull]],
+            {"workflow_runs": [
+                {"id": 9, "conclusion": "success", "event": "pull_request", "head_sha": "pr-head"},
+            ]},
+        ]
+        self.assertTrue(verify("owner/repo", "release-commit"))
+        artifact_matches.assert_called_once_with(
+            "owner/repo", 9, {"pr": 83, "head": "pr-head", "tree": "tested-tree"},
+        )
+
     @patch("cloud_release_gate.subprocess.run")
     def test_artifact_must_match_tree_and_pr(self, run):
         proof = {"pr": 83, "tree": "tested-tree", "head": "pr-head"}

@@ -30,8 +30,8 @@ check_main() {
     local current
     current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
     if [[ "$current" != "$revision" ]]; then
-        echo "A newer commit is on main. Release that commit after its checks pass." >&2
-        return 1
+        echo "::notice::A newer commit is on main. Skipping this release."
+        exit 0
     fi
 }
 
@@ -148,6 +148,7 @@ for index in "${!services[@]}"; do
 done
 
 get "${candidate_url[trustmerge-api]}/api/health" | jq -e '.status == "ok"' >/dev/null
+# The preview frontend still points to the live API.
 get "${candidate_url[trustmerge-app]}/api/runs" | jq -e 'type == "array" and length > 0' >/dev/null
 
 check_main

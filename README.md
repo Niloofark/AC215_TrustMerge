@@ -3,7 +3,7 @@
 [![Tests on main](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/tests.yml/badge.svg?branch=main&event=push)](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/tests.yml?query=branch%3Amain+event%3Apush)
 [![Full pre-merge tests (latest PR run)](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/pre-merge.yml/badge.svg?event=pull_request)](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/pre-merge.yml?query=event%3Apull_request)
 [![Claude PR Reviewer (latest PR run)](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/pr-reviewer.yml/badge.svg?event=pull_request)](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/pr-reviewer.yml?query=event%3Apull_request)
-[![Pulumi infrastructure checks](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/pulumi.yml/badge.svg)](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/pulumi.yml)
+[![Pulumi infrastructure checks](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/pulumi.yml/badge.svg?event=pull_request)](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/pulumi.yml?query=event%3Apull_request)
 [![Python coverage floor of 50%](https://img.shields.io/badge/Python_coverage_floor-50%25-blue)](scripts/check.sh)
 [![Open the review app](https://img.shields.io/badge/Open-review_app-blue)](https://trustmerge-app-587577989771.us-central1.run.app)
 [![Open the public job form](https://img.shields.io/badge/Open-job_form-blue)](https://trustmerge-ms4-jobs-587577989771.us-central1.run.app/jobs/new)

@@ -330,7 +330,8 @@ case "$command" in
             --set-secrets "TM_API_KEY=$API_KEY_SECRET:$api_key_version" \
             --add-volume "name=runs,type=cloud-storage,bucket=$RUNS_BUCKET,readonly=true" \
             --add-volume-mount "volume=runs,mount-path=/data/gcs" \
-            ${access[@]+"${access[@]}"} ;;
+            ${access[@]+"${access[@]}"}
+        gcloud_run gcloud run services update-traffic "$SERVICE" --region "$REGION" --to-latest ;;
     app)
         # Access works as for the API: no option keeps the service's current access, and a new service starts private.
         access=() public=""
@@ -383,6 +384,7 @@ case "$command" in
             --set-env-vars "API_UPSTREAM=$api_url" \
             --set-secrets "API_KEY=$API_KEY_SECRET:$api_key_version" \
             ${access[@]+"${access[@]}"}
+        gcloud_run gcloud run services update-traffic "$APP_SERVICE" --region "$REGION" --to-latest
         app_url="$(service_url "$APP_SERVICE")"
         echo "== checking the deployed app at $app_url"
         # The app's page, then a call that goes through nginx to the API (the first one can wait for the API to start).
@@ -422,6 +424,7 @@ case "$command" in
             --args=--transport,streamable-http,--host,0.0.0.0 \
             --set-env-vars "TM_MCP_ALLOWED_HOSTS=$mcp_host,TM_API_URL=$api_url,TM_APP_URL=$app_url" \
             --set-secrets "TM_API_KEY=$API_KEY_SECRET:$api_key_version"
+        gcloud_run gcloud run services update-traffic "$MCP_SERVICE" --region "$REGION" --to-latest
         echo "MCP staging endpoint: https://$mcp_host/mcp" ;;
     pipeline-smoke)
         if [ "$#" -gt 0 ]; then usage; exit 2; fi

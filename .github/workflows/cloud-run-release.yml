@@ -22,6 +22,8 @@ jobs:
       github.event.workflow_run.head_branch == 'main' &&
       github.event.workflow_run.head_repository.id == github.event.repository.id
     runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.gate.outputs.release }}
     permissions:
       actions: read
       contents: read
@@ -32,6 +34,7 @@ jobs:
           ref: ${{ env.RELEASE_SHA }}
           persist-credentials: false
       - name: Check full tests passed for the released tree
+        id: gate
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/cloud_release_gate.py
@@ -39,6 +42,7 @@ jobs:
   deploy:
     name: Publish and deploy the tested images
     needs: verify
+    if: needs.verify.outputs.release == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     concurrency:

@@ -5,9 +5,10 @@ import os
 import subprocess
 import tempfile
 from pathlib import Path
+from typing import Any
 
 
-def merged_pull_request(pulls, commit):
+def merged_pull_request(pulls: list[dict[str, Any]], commit: str) -> dict[str, Any]:
     matches = [
         pull
         for pull in pulls
@@ -20,19 +21,19 @@ def merged_pull_request(pulls, commit):
     return matches[0]
 
 
-def expected_proof(pull, tree):
+def expected_proof(pull: dict[str, Any], tree: str) -> dict[str, str | int]:
     return {"pr": pull["number"], "head": pull["head"]["sha"], "tree": tree}
 
 
-def git(*args):
+def git(*args: str) -> str:
     return subprocess.check_output(["git", *args], text=True).strip()
 
 
-def api(*args):
+def api(*args: str) -> Any:
     return json.loads(subprocess.check_output(["gh", "api", *args], text=True))
 
 
-def artifact_matches(repository, run_id, expected):
+def artifact_matches(repository: str, run_id: int, expected: dict[str, str | int]) -> bool:
     with tempfile.TemporaryDirectory() as directory:
         download = subprocess.run(
             [
@@ -51,11 +52,14 @@ def artifact_matches(repository, run_id, expected):
             return False
 
 
-def verify(repository, commit):
+def verify(repository: str, commit: str) -> bool:
+    if commit != git("rev-parse", "HEAD"):
+        raise ValueError("The checkout must match the tested commit.")
     root = f"repos/{repository}"
     current = api(f"{root}/git/ref/heads/main")["object"]["sha"]
-    if commit != git("rev-parse", "HEAD") or commit != current:
-        raise ValueError("The checked out commit must be the tested tip of main.")
+    if commit != current:
+        print("::notice::A newer commit is on main. Skipping this release.")
+        return False
 
     pages = api(f"{root}/commits/{commit}/pulls", "--paginate", "--slurp")
     pull = merged_pull_request([pull for page in pages for pull in page], commit)
@@ -73,12 +77,14 @@ def verify(repository, commit):
             and artifact_matches(repository, run["id"], expected)
         ):
             print(f"PR #{expected['pr']} passed full pre-merge tests in run {run['id']}.")
-            return
+            return True
     raise ValueError("Full pre-merge tests must pass on the exact tree merged into main.")
 
 
 if __name__ == "__main__":
     try:
-        verify(os.environ["GITHUB_REPOSITORY"], os.environ["RELEASE_SHA"])
+        release = verify(os.environ["GITHUB_REPOSITORY"], os.environ["RELEASE_SHA"])
     except (ValueError, subprocess.CalledProcessError) as error:
         raise SystemExit(str(error)) from error
+    with Path(os.environ["GITHUB_OUTPUT"]).open("a") as output:
+        print(f"release={str(release).lower()}", file=output)

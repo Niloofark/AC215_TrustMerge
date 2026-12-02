@@ -147,6 +147,23 @@ resources:
       bucket: trustmerge-pulumi-state-587577989771
       role: roles/storage.objectAdmin
       member: serviceAccount:${releaseAccount.email}
+      condition:
+        title: public-jobs-production-state
+        expression: >-
+          resource.name == 'projects/_/buckets/trustmerge-pulumi-state-587577989771/objects/.pulumi/stacks/trustmerge-ms4-public-jobs/production.json' ||
+          resource.name == 'projects/_/buckets/trustmerge-pulumi-state-587577989771/objects/.pulumi/stacks/trustmerge-ms4-public-jobs/production.json.bak' ||
+          resource.name.startsWith('projects/_/buckets/trustmerge-pulumi-state-587577989771/objects/.pulumi/history/trustmerge-ms4-public-jobs/production/') ||
+          resource.name.startsWith('projects/_/buckets/trustmerge-pulumi-state-587577989771/objects/.pulumi/backups/trustmerge-ms4-public-jobs/production/') ||
+          resource.name.startsWith('projects/_/buckets/trustmerge-pulumi-state-587577989771/objects/.pulumi/locks/trustmerge-ms4-public-jobs/production/')
+  stateMetadata:
+    type: gcp:storage:BucketIAMMember
+    properties:
+      bucket: trustmerge-pulumi-state-587577989771
+      role: roles/storage.objectViewer
+      member: serviceAccount:${releaseAccount.email}
+      condition:
+        title: pulumi-backend-version
+        expression: resource.name == 'projects/_/buckets/trustmerge-pulumi-state-587577989771/objects/.pulumi/meta.yaml'
   stateBucket:
     type: gcp:storage:BucketIAMMember
     properties:
