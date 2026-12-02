@@ -1,6 +1,8 @@
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from unittest.mock import Mock
 
+import jsonschema
 import pytest
 from google.cloud import firestore
 
@@ -102,6 +104,8 @@ def test_manifest_pins_files_and_checks_integrity(tmp_path, monkeypatch):
     manifest = blobs["prefix/manifest.json"]
     assert fields["manifestGeneration"] == "42" and fields["manifestPath"] == manifest.name
     data = json.loads(manifest.upload_from_string.call_args.args[0])
+    schema = Path(__file__).resolve().parents[3] / "docs/shared_formats/cloud_manifest.schema.json"
+    jsonschema.validate(data, json.loads(schema.read_text()))
     assert set(data["files"]) == set(cloud.REQUIRED_FILES)
     for name, desc in data["files"].items():
         blob = blobs["prefix/" + name]
@@ -109,6 +113,8 @@ def test_manifest_pins_files_and_checks_integrity(tmp_path, monkeypatch):
         assert blob.upload_from_file.call_args.kwargs["if_generation_match"] == 0
         assert blob.upload_from_file.call_args.kwargs["checksum"] == "crc32c"
         assert desc == {"generation": "42", "sha256": hashlib.sha256((run / name).read_bytes()).hexdigest()}
+    with pytest.raises(JobUnavailable, match="deadline"):
+        cloud.publish(bucket, "expired", run, "upload", NOW, stop_at=0)
     monkeypatch.setattr(cloud, "MAX_RESULT_BYTES", 1)
     with pytest.raises(JobUnavailable):
         cloud.publish(bucket, "other", run, "upload", NOW)
@@ -149,6 +155,12 @@ def test_invalid_cloud_config_never_creates_a_client(monkeypatch):
     client = Mock()
     monkeypatch.setattr(cloud.firestore, "Client", client)
     for bad in ({"TM_CLOUD_JOB_ID": "invalid"}, {"TM_DEMO_ENDS_AT": "2020-01-01T00:00:00Z"}):
-        env = {"TM_CLOUD_JOB_ID": JOB, "TM_DEMO_ENDS_AT": "2099-01-01T00:00:00Z"} | bad
+        env = {
+            "TM_CLOUD_PROJECT": "demo",
+            "TM_CLOUD_DATABASE": "test",
+            "TM_CLOUD_BUCKET": "test",
+            "TM_CLOUD_JOB_ID": JOB,
+            "TM_DEMO_ENDS_AT": "2099-01-01T00:00:00Z",
+        } | bad
         assert cloud.run_cloud(Mock(), env) == 1
     client.assert_not_called()

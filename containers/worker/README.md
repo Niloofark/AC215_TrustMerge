@@ -260,7 +260,20 @@ tuned fusion. It creates private result files and records their exact generation
 and checksums in a manifest. Only the current lease holder can mark a job complete.
 The worker copies the root job’s creation time to each object's retention metadata.
 
-The cloud worker reserves 60 seconds for publication and recording failures.
-Every pipeline stage shares the remaining execution budget. If the container is
-killed, the API can recover an expired lease when the owner polls or replays the
-submission. See the [Firestore and manifest contract](../../docs/shared_formats/cloud_jobs.md).
+The worker starts its clock before it creates the Google clients. It allows 30 seconds
+for process startup and shutdown, then reserves 120 seconds for publication and the
+terminal status write. Every pipeline stage shares the remaining budget. Uploads use
+the time left on that clock. A hard kill can still leave an expired lease. Its terminal
+status depends on the [pending signed-in API](https://github.com/Niloofark/AC215_TrustMerge/pull/76).
+See the [Firestore and manifest contract](../../docs/shared_formats/cloud_jobs.md).
+
+To run the opt-in SDK test, start a Firestore emulator and a local Storage emulator
+that supports object generations and custom times. For example, start Firestore with
+`gcloud emulators firestore start --host-port=127.0.0.1:8085` and fake-gcs-server
+with `docker run --rm -p 127.0.0.1:4443:4443 fsouza/fake-gcs-server -scheme http -external-url http://127.0.0.1:4443`.
+Then run this from `containers/worker`:
+
+```sh
+FIRESTORE_EMULATOR_HOST=127.0.0.1:8085 STORAGE_EMULATOR_HOST=http://127.0.0.1:4443 \
+  uv run pytest tests/integration/test_cloud_emulators.py
+```

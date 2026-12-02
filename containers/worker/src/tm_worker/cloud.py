@@ -37,7 +37,7 @@ class JobUnavailable(ValueError):
 @firestore.transactional
 def claim(
     tx: firestore.Transaction, ref: firestore.DocumentReference, attempt: str, ends: datetime
-) -> dict | None:
+) -> dict[str, Any] | None:
     doc = ref.get(transaction=tx).to_dict()
     now = datetime.now(UTC)
     if (
@@ -109,16 +109,31 @@ def stage_inputs(bucket: storage.Bucket, job: Path, source_name: str) -> None:
         if blob.size is None or not 0 < blob.size <= limit or not blob.generation:
             raise JobUnavailable("Invalid staged input")
         blob.download_to_filename(str(dest), if_generation_match=blob.generation, timeout=30)
-    spec = json.loads((job / "spec.json").read_text())
+    try:
+        spec = json.loads((job / "spec.json").read_text())
+    except (UnicodeError, json.JSONDecodeError) as exc:
+        raise JobUnavailable("Invalid staged spec") from exc
     if not isinstance(spec, dict) or spec.get("job_id") != job.name or spec.get("source_name") != source_name:
         raise JobUnavailable("Staged input does not match the accepted job")
 
 
 def publish(
-    bucket: storage.Bucket, prefix: str, result: Path, source: str, created: datetime
+    bucket: storage.Bucket,
+    prefix: str,
+    result: Path,
+    source: str,
+    created: datetime,
+    *,
+    stop_at: float | None = None,
 ) -> dict[str, str]:
+    def upload_timeout() -> float:
+        remaining = 30 if stop_at is None else min(30, stop_at - time.monotonic())
+        if remaining <= 0:
+            raise JobUnavailable("Publication deadline reached")
+        return remaining
+
     check_run(result, result.name, source)
-    files = {}
+    files: dict[str, dict[str, str]] = {}
     size = 0
     for name in RESULT_FILES:
         path = result / name
@@ -134,7 +149,9 @@ def publish(
         with path.open("rb") as stream:
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
             stream.seek(0)
-            blob.upload_from_file(stream, if_generation_match=0, checksum="crc32c", timeout=30)
+            blob.upload_from_file(
+                stream, if_generation_match=0, checksum="crc32c", timeout=upload_timeout(), retry=None
+            )
         if not blob.generation:
             raise JobUnavailable("Storage did not confirm the result generation")
         files[name] = {"generation": str(blob.generation), "sha256": digest}
@@ -145,7 +162,8 @@ def publish(
         content_type="application/json",
         checksum="crc32c",
         if_generation_match=0,
-        timeout=30,
+        timeout=upload_timeout(),
+        retry=None,
     )
     if not manifest.generation:
         raise JobUnavailable("Storage did not confirm the manifest generation")
@@ -159,8 +177,15 @@ def publish(
 
 
 def execute(
-    settings: Settings, db: firestore.Client, bucket: storage.Bucket, job_id: str, ends: datetime
+    settings: Settings,
+    db: firestore.Client,
+    bucket: storage.Bucket,
+    job_id: str,
+    ends: datetime,
+    *,
+    task_start: float | None = None,
 ) -> None:
+    deadline = (time.monotonic() if task_start is None else task_start) + 570
     ref = db.collection("jobs").document(job_id)
     attempt = uuid.uuid4().hex
     doc = claim(db.transaction(), ref, attempt, ends)
@@ -171,12 +196,18 @@ def execute(
         with TemporaryDirectory(prefix="tm-job-") as scratch:
             job = Path(scratch) / job_id
             stage_inputs(bucket, job, doc["sourceName"])
-            seconds = (doc["leaseUntil"] - datetime.now(UTC)).total_seconds() - 60
-            result = run_once(settings, job, stop_at=time.monotonic() + seconds)
+            lease_seconds = (doc["leaseUntil"] - datetime.now(UTC)).total_seconds()
+            deadline = min(deadline, time.monotonic() + lease_seconds)
+            result = run_once(settings, job, stop_at=deadline - 120)
             stage, code = "publishing", "publish_failed"
             require_lease(ref.get().to_dict(), attempt, datetime.now(UTC))
             fields = publish(
-                bucket, f"jobs/{job_id}/attempts/{attempt}", result, doc["sourceName"], doc["rootCreatedAt"]
+                bucket,
+                f"jobs/{job_id}/attempts/{attempt}",
+                result,
+                doc["sourceName"],
+                doc["rootCreatedAt"],
+                stop_at=deadline - 10,
             )
         finish(db.transaction(), ref, attempt, fields)
     except Exception as exc:
@@ -184,11 +215,13 @@ def execute(
             stage, code = exc.stage, exc.code
         elif isinstance(exc, InputError):
             code = exc.code
+        log.warning("Cloud job failed before completion (%s)", code)
         finish(db.transaction(), ref, attempt, {"state": "failed", "errorCode": code, "stage": stage})
         raise
 
 
 def run_cloud(settings: Settings, env: Mapping[str, str]) -> int:
+    task_start = time.monotonic()
     try:
         job_id = env["TM_CLOUD_JOB_ID"]
         ends = datetime.fromisoformat(env["TM_DEMO_ENDS_AT"])
@@ -196,7 +229,7 @@ def run_cloud(settings: Settings, env: Mapping[str, str]) -> int:
             raise JobUnavailable("Invalid job ID or demo deadline")
         db = firestore.Client(project=env["TM_CLOUD_PROJECT"], database=env["TM_CLOUD_DATABASE"])
         bucket = storage.Client(project=env["TM_CLOUD_PROJECT"]).bucket(env["TM_CLOUD_BUCKET"])
-        execute(settings, db, bucket, job_id, ends)
+        execute(settings, db, bucket, job_id, ends, task_start=task_start)
     except (GoogleAPIError, GoogleAuthError, KeyError, ValueError, OSError, InputError, StepFailed) as exc:
         log.error(
             "Cloud job failed (%s)",
