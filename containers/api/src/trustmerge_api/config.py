@@ -39,6 +39,7 @@ TM_EXTRACT_THINKING   LOW, MEDIUM, HIGH, or empty to omit thinking config (defau
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
@@ -88,6 +89,8 @@ class Settings:
     extract_model: str = "gemini-3.8-flash"
     extract_project: str = "trustmerge"
     extract_location: str = "global"
+    iap_audience: str = ""
+    iap_allowed_emails: frozenset[str] = field(default_factory=frozenset, repr=False)
     extract_per_minute: int = 10
     extract_timeout_s: int = 30
     extract_thinking: Literal["LOW", "MEDIUM", "HIGH"] | None = "LOW"
@@ -108,7 +111,19 @@ def load_settings() -> Settings:
     extract_auth = os.environ.get("TM_EXTRACT_AUTH", "file").strip().lower()
     if extract_auth not in {"file", "adc"}:
         raise ValueError("TM_EXTRACT_AUTH must be file or adc")
+    iap_audience = os.environ.get("TM_IAP_AUDIENCE", "").strip()
+    raw_emails = os.environ.get("TM_IAP_ALLOWED_EMAILS", "").strip()
+    emails = (
+        frozenset(email.strip().lower() for email in raw_emails.split(",")) if raw_emails else frozenset()
+    )
+    if bool(iap_audience) != bool(emails) or (_flag("TM_IAP_REQUIRED", "false") and not iap_audience):
+        raise ValueError("Signed-in access requires both TM_IAP_AUDIENCE and TM_IAP_ALLOWED_EMAILS")
+    if any(not re.fullmatch(r"[^@*,\s]+@[^@*,\s]+", email) for email in emails):
+        raise ValueError("TM_IAP_ALLOWED_EMAILS must contain explicit email addresses")
+
     return Settings(
+        iap_audience=iap_audience,
+        iap_allowed_emails=emails,
         runs_dir=Path(os.environ.get("TM_RUNS_DIR", "/data/runs")),
         reviews_dir=Path(os.environ.get("TM_REVIEWS_DIR", "/data/reviews")),
         sample_runs_dir=sample_dir if _flag("TM_INCLUDE_SAMPLE_RUN", "true") else None,

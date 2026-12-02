@@ -27,6 +27,7 @@ from .auth import ApiKeyMiddleware, api_key_scheme
 from .config import MAX_UPLOAD_BYTES, Settings, load_settings
 from .extract.routes import ExtractBodyMiddleware, build_extract_router
 from .extract.service import Extractor
+from .iap import IapMiddleware
 from .jobs.routes import build_jobs_router, job_http_exception_handler, request_invalid_handler
 from .models import (
     AttributeCounts,
@@ -135,6 +136,12 @@ def create_app(
                 )
                 if path
             },
+        )
+    if services.settings.iap_audience:
+        app.add_middleware(
+            IapMiddleware,
+            audience=services.settings.iap_audience,
+            allowed_emails=services.settings.iap_allowed_emails,
         )
     app.add_middleware(
         CORSMiddleware,

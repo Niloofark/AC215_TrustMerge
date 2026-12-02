@@ -323,3 +323,17 @@ or `reviewer` for an edited value with no source support.
 | `src/trustmerge_api/importers/pydi_debug.py` | PyDI output to run folder |
 | `src/trustmerge_api/models.py` | Request and response models (the OpenAPI contract) |
 | `src/trustmerge_api/observability.py` | Request log lines, JSON log format, and the counts behind `/api/metrics` |
+
+### Signed-in jobs service (draft)
+
+For a separate browser jobs service behind Google Identity-Aware Proxy (IAP), set
+`TM_IAP_REQUIRED=true`, `TM_IAP_AUDIENCE` to the exact IAP audience of the service,
+and `TM_IAP_ALLOWED_EMAILS` to a comma-separated list of approved Google accounts.
+With the policy set, the API verifies the signed assertion before reading a request
+body. Only the health probe and CORS preflights bypass this check. Handlers can read
+the verified Google subject from `request.state.iap_subject`. An existing API key
+check still applies when configured.
+
+Leave these settings unset on the public review app and the private MCP service.
+Browser rollout also needs IAP on the frontend, a trusted path for its assertion
+to reach the API, and protection against cross-site requests for writes.
