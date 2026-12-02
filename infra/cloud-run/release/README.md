@@ -10,16 +10,33 @@ The review services use preview revisions before they receive traffic. The front
 
 The release reads the live public job form, its capabilities, and the review API through the web app. This check uses the existing sample runs and submits no jobs. If a release fails after traffic changes, the workflow tries to restore the previous traffic and public job configuration. Its log shows whether each restore succeeded.
 
-## Configure GitHub access once
+## Find the production stacks
 
-Use the existing private Pulumi state backend. From this directory, create the `production` stack once. Preview and apply it with a TrustMerge administrator identity.
+The Pulumi programs are in Git. Their production checkpoints are in the private, versioned Cloud Storage bucket `gs://trustmerge-pulumi-state-587577989771`, encrypted with the TrustMerge Cloud KMS key. Each Pulumi project has its own stack named `production`. [State bucket guide](../state/README.md)
+
+| What it manages | Program in Git | Checkpoint in the bucket |
+|---|---|---|
+| GitHub release identity and permissions | [Release program](Pulumi.yaml) | `.pulumi/stacks/trustmerge-cloud-run-release/production.json` |
+| Public job service and worker | [Public jobs program](../public-jobs/Pulumi.yaml) | `.pulumi/stacks/trustmerge-ms4-public-jobs/production.json` |
+
+From the repository root, use a Google identity with access to the state bucket to read the saved release outputs.
 
 ```bash
 export PULUMI_BACKEND_URL=gs://trustmerge-pulumi-state-587577989771
-pulumi stack init production --secrets-provider gcpkms://projects/trustmerge/locations/us-central1/keyRings/trustmerge-pulumi/cryptoKeys/state
+pulumi --cwd infra/cloud-run/release stack output --stack production
+```
+
+## Configure GitHub access once
+
+The release identity already exists in the TrustMerge project. To change its permissions, preview and apply the existing stack from this directory with a TrustMerge administrator identity.
+
+```bash
+export PULUMI_BACKEND_URL=gs://trustmerge-pulumi-state-587577989771
 pulumi preview --stack production
 pulumi up --stack production
 ```
+
+For first-time setup in a fresh backend, run `pulumi stack init production --secrets-provider gcpkms://projects/trustmerge/locations/us-central1/keyRings/trustmerge-pulumi/cryptoKeys/state` before the preview.
 
 The stack lets the release workflow on `main` use short-lived credentials. It grants access to the existing Cloud Run services, worker job, image registry, and production public jobs state. Secret Manager access in CI covers Jev version status. The worker reads the key at runtime.
 
