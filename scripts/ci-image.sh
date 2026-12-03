@@ -36,16 +36,16 @@ case "$operation" in
         docker tag "$alias" "$tag" ;;
     save)
         mkdir -p "${folder:?Expected archive folder}"
-        docker image inspect "$tag" --format '{{.Id}}' > "$folder/image.id"
+        docker image inspect --platform linux/amd64 "$tag" --format '{{.Id}}' > "$folder/image.id"
         docker save "$tag" | zstd -T2 -1 -q -o "$folder/image.tar.zst"
         ;;
     load)
         expected=$(cat "${folder:?Expected archive folder}/image.id")
         [[ "$expected" =~ ^sha256:[a-f0-9]{64}$ ]]
         zstd -qdc "$folder/image.tar.zst" | docker image load --platform linux/amd64
-        actual=$(docker image inspect "$tag" --format '{{.Id}}')
+        actual=$(docker image inspect --platform linux/amd64 "$tag" --format '{{.Id}}')
         [[ "$actual" == "$expected" ]] || { echo "Image ID mismatch for $key" >&2; exit 1; }
-        docker tag "$actual" "$alias"
+        docker tag "$tag" "$alias"
         echo "$key $actual"
         ;;
     *) echo "Expected build, save or load" >&2; exit 2 ;;

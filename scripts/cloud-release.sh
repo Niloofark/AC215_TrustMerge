@@ -40,7 +40,7 @@ for image in api frontend mcp ms4-worker; do
     tag="$registry/$image:$revision"
     tested=$(jq -er --arg image "$image" '.[$image]' <<< "$TESTED_IMAGES")
     [[ "$tested" =~ ^sha256:[a-f0-9]{64}$ ]]
-    [[ "$(docker image inspect "$tag" --format '{{.Id}}')" == "$tested" ]]
+    [[ "$(docker image inspect --platform linux/amd64 "$tag" --format '{{.Id}}')" == "$tested" ]]
     docker push "$tag"
     digest=$(gcloud artifacts docker images describe "$tag" --project trustmerge \
         --format='value(image_summary.digest)')
@@ -49,13 +49,14 @@ for image in api frontend mcp ms4-worker; do
         exit 1
     fi
     manifest=$(docker buildx imagetools inspect --raw "$registry/$image@$digest")
+    platform=$digest
     if jq -e 'has("manifests")' <<< "$manifest" >/dev/null; then
         platform=$(jq -er '[.manifests[] | select(.platform.os == "linux" and .platform.architecture == "amd64")] | select(length == 1) | .[0].digest' <<< "$manifest")
         [[ "$platform" =~ ^sha256:[a-f0-9]{64}$ ]]
         manifest=$(docker buildx imagetools inspect --raw "$registry/$image@$platform")
     fi
     published=$(jq -er '.config.digest' <<< "$manifest")
-    [[ "$published" == "$tested" ]]
+    [[ "$published" == "$tested" || "$platform" == "$tested" ]]
     digests[$image]=$digest
 done
 

@@ -79,7 +79,7 @@ jobs:
             tested=$(jq -er --arg image "$image" '.[$image]' <<< "$TESTED_IMAGES")
             [[ "$(cat "$folder/image.id")" == "$tested" ]]
             scripts/ci-image.sh load "$key" "$CANDIDATE" "$folder"
-            docker tag "$tested" "us-central1-docker.pkg.dev/trustmerge/trustmerge/$image:$RELEASE_SHA"
+            docker tag "trustmerge-ci:$key-$CANDIDATE" "us-central1-docker.pkg.dev/trustmerge/trustmerge/$image:$RELEASE_SHA"
             rm -- "$folder/image.tar.zst"
           done
       - uses: google-github-actions/auth@v3
