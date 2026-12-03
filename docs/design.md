@@ -233,7 +233,7 @@ Versions are the ones pinned in the lock files and Dockerfiles.
 | Data | Files under `data/`, DVC 3.67 on Google Cloud Storage, JSON Schemas in `docs/shared_formats/` | Hand-offs between containers and versioning of runs. |
 | Packaging | Docker, Docker Compose 2.20 or newer, uv, Bash scripts in `scripts/` | One command runs the app. Each container has its own `pyproject.toml` and `uv.lock`. |
 | Cloud (MS3) | Cloud Run, Cloud Logging, Secret Manager, Artifact Registry, Vertex AI training and Pipelines, Kubeflow Pipelines 2.18 | The public app and API, the training pipeline and the upload pipeline. |
-| CI and tests | GitHub Actions, pytest and pytest-cov, Ruff, Vitest, ESLint, Playwright, httpx | Lint, tests, a 50% coverage floor and system tests on every pull request. See [testing](testing.md). |
+| CI and tests | GitHub Actions, pytest and pytest-cov, Ruff, Vitest, ESLint, Playwright, httpx | PR updates run fast checks. Pre-merge runs integration and system tests and enforces 50% Python coverage. See [testing](testing.md). |
 | Job queue | Redis 7.4, RQ 2, a `tm-worker` process | Background jobs and chunked uploads. |
 | Jev | Jev model through OpenRouter's alpha endpoint | An extra matching method and an extra fusion method, run only in the worker. |
 

@@ -44,10 +44,7 @@ Requires only Docker. From the repository root:
 scripts/check.sh api
 ```
 
-This runs the same checks as CI in the API's development container: `uv.lock` is current, Ruff lint and
-formatting, and the test suite with coverage, printing missing lines. With uv and Python 3.12 on your
-computer, `uv run --locked pytest` in `containers/api` runs the tests there instead. The [root README](../../README.md#development-and-checks)
-describes the shared checks.
+This checks the lock file, runs Ruff, and runs unit and integration tests with coverage. Use `scripts/check.sh --suite unit api` for the fast PR check. Inside the API dev shell you can run `pytest tests/unit` or `pytest tests/integration` separately. The latter uses FastAPI's `TestClient`. From the repo root, `scripts/check.sh e2e` starts Compose and runs `tests/system` over real HTTP. [Testing guide](../../docs/testing.md)
 
 ## Configuration
 

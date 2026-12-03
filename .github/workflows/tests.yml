@@ -7,18 +7,25 @@ on:
     branches: [main, milestone4]
   workflow_dispatch:
   workflow_call:
+    inputs:
+      pre_merge:
+        description: Run all component and system suites for the merge candidate
+        type: boolean
+        default: false
     outputs:
       system:
         description: System suite selected for this run
         value: ${{ jobs.select.outputs.system }}
+      images:
+        description: Docker image IDs exercised by the successful system tests
+        value: ${{ jobs.e2e.outputs.images }}
 
 permissions:
   contents: read
 
-# PR checks and Pre-merge share a group so a new commit cancels checks of the old merge candidate.
-# A draft toggle starts only Pre-merge, when the PR becomes ready again. Main runs are never cancelled.
+# A full run and the unit run can finish on the same commit. Pre-merge cancels stale full runs.
 concurrency:
-  group: tests-${{ github.ref }}
+  group: tests-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -26,7 +33,9 @@ jobs:
     name: Select checks
     runs-on: ubuntu-latest
     outputs:
-      checks: ${{ steps.plan.outputs.checks }}
+      runtime: ${{ steps.plan.outputs.runtime }}
+      components: ${{ steps.plan.outputs.components }}
+      component_suite: ${{ steps.plan.outputs.component_suite }}
       system: ${{ steps.plan.outputs.system }}
     steps:
       - uses: actions/checkout@v4
@@ -40,111 +49,87 @@ jobs:
       - run: python3 -m unittest discover -s scripts -p 'test_ci_select.py'
       - run: python3 -m unittest discover -s scripts -p 'test_cloud_release_gate.py'
       - id: plan
+        env:
+          PRE_MERGE: ${{ inputs.pre_merge && 'true' || 'false' }}
         run: python3 scripts/ci_select.py
 
-  # Each job runs scripts/check.sh for one part: the same checks developers run,
-  # inside the part's development container (containers/<part>/docker-shell.sh). docs/testing.md describes them.
-  #   Python parts: uv.lock is current, Ruff lint and format checks, then pytest with coverage, which fails under
-  #   50% (the API also tests that containers/frontend/openapi.json still matches the API; fix it with
-  #   scripts/openapi.sh). Fusion tests that need a full MaDI-Bench clone skip themselves here. The API and worker
-  #   tests start their own redis-server, which their dev images include.
-  #   frontend: ESLint, vitest, then `npm run build` (which type-checks first), then generated API types match
-  #   openapi.json, then nginx accepts the configuration the runtime image renders.
-  #   compose: docker-compose.yml parses with no profile (scripts/app.sh up) and with the batch profiles,
-  #   catching changes such as a required ${RUN_ID:?} that Compose interpolates in every service.
-  # Every job writes its test counts and coverage to the run's summary page and uploads its reports. The job names
-  # stay as they were (Ingestion (pytest), ...), since branch protection may require checks by name.
-  check:
+  runtime:
+    name: Deployed components
     needs: select
-    if: needs.select.outputs.checks != '[]'
-    name: ${{ matrix.name }}
-    runs-on: ubuntu-latest
-    timeout-minutes: ${{ matrix.timeout }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.select.outputs.checks) }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          # The repository is mounted into the containers, so keep the token out of .git/config.
-          persist-credentials: false
+    if: needs.select.outputs.runtime != '[]'
+    uses: ./.github/workflows/component-tests.yml
+    with:
+      suite: ${{ needs.select.outputs.component_suite }}
+      checks: ${{ needs.select.outputs.runtime }}
+      keep_release_images: ${{ inputs.pre_merge == true }}
 
-      - name: Check
-        run: scripts/check.sh ${{ matrix.part }}
+  components:
+    name: Other components
+    needs: select
+    if: needs.select.outputs.components != '[]'
+    uses: ./.github/workflows/component-tests.yml
+    with:
+      suite: ${{ needs.select.outputs.component_suite }}
+      checks: ${{ needs.select.outputs.components }}
 
-      - name: Summary
-        if: always()
-        env:
-          NAME: ${{ matrix.name }}
-          PART: ${{ matrix.part }}
-          COVERAGE: ${{ matrix.coverage }}
-        run: |
-          if [ "$PART" = compose ]; then
-            python3 scripts/test_summary.py "$NAME" >> "$GITHUB_STEP_SUMMARY"
-          elif [ "$COVERAGE" = true ]; then
-            python3 scripts/test_summary.py "$NAME" "containers/$PART/report.xml" "containers/$PART/coverage.xml" >> "$GITHUB_STEP_SUMMARY"
-          else
-            python3 scripts/test_summary.py "$NAME" "containers/$PART/report.xml" >> "$GITHUB_STEP_SUMMARY"
-          fi
-
-      - name: Upload test reports
-        if: always() && matrix.part != 'compose'
-        uses: actions/upload-artifact@v4
-        with:
-          name: test-reports-${{ matrix.part }}
-          path: |
-            containers/${{ matrix.part }}/report.xml
-            containers/${{ matrix.part }}/coverage.xml
-          if-no-files-found: ignore
-          retention-days: 14
-
-  # System tests on the app as Compose runs it (scripts/app.sh up): the API's pytest system tests call it over HTTP
-  # (the course tutorial's pattern), then Playwright's Chromium goes through the reviewer's main flow on the bundled
-  # sample run. scripts/check.sh e2e removes its Compose project afterwards.
   e2e:
-    needs: select
-    if: needs.select.outputs.system != 'none'
     name: System test (Compose + Playwright)
+    needs: [select, runtime]
+    if: needs.select.outputs.system == 'full'
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    outputs:
+      images: ${{ steps.tested.outputs.images }}
+    env:
+      TM_CI_PREBUILT: '1'
+      TM_E2E_NO_BUILD: '1'
+      TM_WORKER_IMAGE_NO_BUILD: '1'
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-
-      # The worker image holds three Python environments, more than 14 GB of free runner disk can build at once.
-      # So free disk space, then build one image at a time and drop the cache in between.
-      - name: Free disk space
+      - name: Make room for the running stack
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      - uses: ./.github/actions/load-ci-image
+        with:
+          image: runtime-api
+      - uses: ./.github/actions/load-ci-image
+        with:
+          image: runtime-frontend
+      - uses: ./.github/actions/load-ci-image
+        with:
+          image: runtime-mcp
+      - uses: ./.github/actions/load-ci-image
+        with:
+          image: runtime-ms4-worker
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: google-github-actions/setup-gcloud@v3
+        with:
+          install_components: cloud-firestore-emulator
+      - name: Smoke-test the production MCP and worker images
         run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
-          docker system prune -af
-          df -h
-
-      - uses: docker/setup-buildx-action@v3
-      - uses: ./.github/actions/build-runtime
-        with:
-          service: api
-      - uses: ./.github/actions/build-runtime
-        with:
-          service: frontend
-      - uses: ./.github/actions/build-runtime
-        with:
-          service: worker
-
-      # The three stage tools in the worker image just built, then a smoke run on the small fixtures.
-      - name: Worker image (stage tools and smoke run)
-        if: needs.select.outputs.system == 'full'
+          docker run --rm -i --network none --entrypoint python trustmerge-mcp:latest - < scripts/ci_mcp_runtime.py
+          scripts/check.sh worker-image
+          scripts/ci-cloud-worker.sh
+      - name: Run real HTTP and browser tests
         env:
-          TM_WORKER_IMAGE_NO_BUILD: '1'
-        run: scripts/check.sh worker-image
-
-      - name: Check
-        env:
-          TM_E2E_NO_BUILD: '1'
-          SUITE: ${{ needs.select.outputs.system }}
+          TM_E2E_ONLY: ${{ inputs.pre_merge && '--grep @quick' || '' }}
+        run: scripts/check.sh e2e
+      - name: Record the images that passed
+        id: tested
         run: |
-          if [[ "$SUITE" == quick ]]; then scripts/check.sh e2e-quick; else scripts/check.sh e2e; fi
+          for part in api frontend mcp ms4-worker; do
+            id=$(docker image inspect --platform linux/amd64 "trustmerge-ci:runtime-$part-$GITHUB_SHA" --format '{{.Id}}')
+            alias=$part
+            if [[ "$alias" == ms4-worker ]]; then alias=worker; fi
+            [[ "$id" == "$(docker image inspect --platform linux/amd64 "trustmerge-$alias:latest" --format '{{.Id}}')" ]]
+            printf '%s %s\n' "$part" "$id"
+          done > "$RUNNER_TEMP/tested-images"
+          images=$(jq -Rn '[inputs | split(" ") | {key: .[0], value: .[1]}] | from_entries' < "$RUNNER_TEMP/tested-images")
+          echo "images=$(jq -c . <<< "$images")" >> "$GITHUB_OUTPUT"
 
       - name: Summary
         if: always()
@@ -188,31 +173,25 @@ jobs:
 
   result:
     name: Selected tests
-    needs: [select, check, e2e, infrastructure]
+    needs: [select, runtime, components, e2e, infrastructure]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - name: Verify the selected jobs
+      - name: Check required stages
         env:
           SELECT: ${{ needs.select.result }}
-          CHECKS: ${{ needs.check.result }}
+          RUNTIME: ${{ needs.runtime.result }}
+          COMPONENTS: ${{ needs.components.result }}
           SYSTEM: ${{ needs.e2e.result }}
-          MATRIX: ${{ needs.select.outputs.checks }}
+          INFRA: ${{ needs.infrastructure.result }}
+          RUNTIME_MATRIX: ${{ needs.select.outputs.runtime }}
+          COMPONENT_MATRIX: ${{ needs.select.outputs.components }}
           SUITE: ${{ needs.select.outputs.system }}
-          INFRASTRUCTURE: ${{ needs.infrastructure.result }}
-          PRODUCTION_PUSH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          MAIN: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         run: |
+          expected() { if [[ "$1" == true ]]; then [[ "$2" == success ]]; else [[ "$2" == skipped ]]; fi; }
           [[ "$SELECT" == success ]]
-          if [[ "$MATRIX" == '[]' ]]; then
-            [[ "$CHECKS" == skipped ]]
-          else
-            [[ "$CHECKS" == success ]]
-          fi
-          if [[ "$SUITE" == none ]]; then
-            [[ "$SYSTEM" == skipped ]]
-          else
-            [[ "$SYSTEM" == success ]]
-          fi
-          if [[ "$PRODUCTION_PUSH" == true ]]; then
-            [[ "$INFRASTRUCTURE" == success ]]
-          fi
+          expected "$([[ $RUNTIME_MATRIX != '[]' ]] && echo true || echo false)" "$RUNTIME"
+          expected "$([[ $COMPONENT_MATRIX != '[]' ]] && echo true || echo false)" "$COMPONENTS"
+          expected "$([[ $SUITE == full ]] && echo true || echo false)" "$SYSTEM"
+          expected "$MAIN" "$INFRA"

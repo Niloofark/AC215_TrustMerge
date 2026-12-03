@@ -2,25 +2,37 @@ name: Pre-merge
 
 on:
   pull_request:
-    types: [ready_for_review]
+    types: [opened, reopened, ready_for_review, synchronize, converted_to_draft, labeled]
 
 permissions:
   contents: read
 
+# Updating or drafting a PR cancels its old full run without starting another.
+concurrency:
+  group: ${{ github.event.action == 'labeled' && github.event.label.name != 'run pre-merge' && format('pre-merge-ignored-{0}', github.run_id) || format('pre-merge-{0}', github.event.pull_request.number) }}
+  cancel-in-progress: true
+
 jobs:
   tests:
+    if: &run_full >-
+      !github.event.pull_request.draft && (contains(fromJSON('["opened","reopened","ready_for_review"]'), github.event.action) || (github.event.action == 'labeled' && github.event.label.name == 'run pre-merge'))
     uses: ./.github/workflows/tests.yml
+    with:
+      pre_merge: true
 
   infrastructure:
+    if: *run_full
     uses: ./.github/workflows/pulumi.yml
 
   pre-merge:
-    name: Pre-merge tests
+    # A skipped check counts as passing on GitHub. Reserve the required name for real full runs.
+    name: >-
+      ${{ !github.event.pull_request.draft && (contains(fromJSON('["opened","reopened","ready_for_review"]'), github.event.action) || (github.event.action == 'labeled' && github.event.label.name == 'run pre-merge')) && 'Pre-merge tests' || 'Pre-merge deferred' }}
     needs: [tests, infrastructure]
-    if: always()
+    if: always() && needs.tests.result != 'skipped'
     runs-on: ubuntu-latest
     steps:
-      - name: Verify full tests passed for the merge candidate
+      - name: Verify pre-merge tests passed for the merge candidate
         env:
           RESULT: ${{ needs.tests.result }}
           SUITE: ${{ needs.tests.outputs.system }}
@@ -34,11 +46,13 @@ jobs:
         env:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          IMAGES: ${{ needs.tests.outputs.images }}
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          jq -n --argjson pr "$PR_NUMBER" --arg head "$PR_HEAD" \
+          jq -n --argjson pr "$PR_NUMBER" --arg head "$PR_HEAD" --arg candidate "$GITHUB_SHA" \
+            --argjson images "$IMAGES" \
             --arg tree "$(git rev-parse HEAD^{tree})" \
-            '{pr: $pr, head: $head, tree: $tree}' > "$RUNNER_TEMP/tested-merge-tree.json"
+            '{pr: $pr, head: $head, tree: $tree, candidate: $candidate, images: $images}' > "$RUNNER_TEMP/tested-merge-tree.json"
       - uses: actions/upload-artifact@v4
         with:
           name: tested-merge-tree

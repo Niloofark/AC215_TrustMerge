@@ -138,7 +138,7 @@ trained pair's model and reuses it while nothing it was trained on has changed:
   the training should retire every saved model.
 - **Load or train:** a pair whose key is in the store is scored with its saved model, as a borrowed pair is
   (`score_with_model`); the rest train as before and save their model. `pairs.csv`, `membership.csv` and
-  `metrics.json` are byte-for-byte the same either way (`tests/test_model_store.py`; on the benchmark a run with every
+  `metrics.json` are byte-for-byte the same either way (`tests/integration/test_model_store.py`; on the benchmark a run with every
   model loaded takes about 6 seconds instead of 50). `score.json` records under `model_store` each pair's key and
   whether it was loaded.
 - **New or changed sources:** adding a source trains only its own pairs; re-ingesting one source retrains only the
@@ -159,7 +159,7 @@ trained pair's model and reuses it while nothing it was trained on has changed:
 
 `--workers N` trains up to N pairs of sources at once in `score`, each in its own process with its own DuckDB
 (`0`: one per pair to train, at most one per CPU and one per 8 GiB of the container's memory, so 3 on the 32 GB
-step; the default `1` trains one at a time). Only pairs without a saved model go to the workers. The models and every output file are the same as one at a time (`tests/test_workers.py`);
+step; the default `1` trains one at a time). Only pairs without a saved model go to the workers. The models and every output file are the same as one at a time (`tests/integration/test_workers.py`);
 what changes is the time and the memory: on 4 cores the benchmark took 43 s instead of 50 and peaked at 12 GiB
 instead of 8, because the two DBpedia pairs, each about 8 GiB at its peak, run side by side. The Agent Platform
 pipelines run the Matching step with `--workers 0` on 16 CPUs and 32 GB. Compose keeps the default, so Docker
@@ -208,7 +208,7 @@ python cli.py merge --chunk-dirs chunks/000 chunks/001 --normalized-dir normaliz
    `keep_one_record_per_source` adds the trained links, then the borrowed ones, then Jev's (a run without Jev has none),
    and `build_clusters` numbers the clusters over all the records.
 
-A merge of one chunk writes the same `membership.csv` and `pairs.csv` as `all` did (`tests/test_merge.py` compares the
+A merge of one chunk writes the same `membership.csv` and `pairs.csv` as `all` did (`tests/integration/test_merge.py` compares the
 bytes). One gap remains: each chunk trains its own model for the upload's pairs, so scores from different chunks are not
 on one scale.
 
@@ -318,7 +318,7 @@ one-to-one step (including 3,000 tied pairs in shuffled orders), the one-record-
 that would chain two companies is dropped, the stronger of two conflicting links wins, ties go by record ID,
 trained links come before borrowed ones), cluster numbering, the label checks and the manifest.
 
-`tests/test_run.py` runs the whole matcher on three made-up sources. They have twelve companies in common and
+`tests/integration/test_run.py` runs the whole matcher on three made-up sources. They have twelve companies in common and
 share columns the way the real sources do (DBpedia and FullContact: city and key people; DBpedia and Forbes:
 assets and revenue). Forbes also has two companies of its own. One of them, Toyota Industries, shares "Toyota"
 with Toyota Motor and becomes a candidate pair with FullContact's Toyota Motor; the one-to-one step keeps it out
@@ -329,7 +329,7 @@ accepts a stricter cutoff and refuses a looser one. They also check that every t
 how many links step 6 dropped (none, for twelve clean companies), and that a weak DBpedia–FullContact link that
 would chain Exelon to Gannett is dropped and counted.
 
-`tests/test_borrowed.py` adds a fourth, three-record source to them: its pairs borrow a model, a company that
+`tests/integration/test_borrowed.py` adds a fourth, three-record source to them: its pairs borrow a model, a company that
 exists elsewhere joins it and a new one stays alone, no company gets two records of one source, the existing
 pairs' rows don't change, an empty or one-row source doesn't crash, a pair trained on too few pairs borrows,
 errors other than Splink refusing to train stop the run, `cluster` alone applies a new `--borrowed-cutoff` to
@@ -337,14 +337,14 @@ the borrowed pairs only (and never one below `--cutoff`), the three stages one a
 `all` with a borrowed pair, `cluster` alone still reads a `score.json` written before the fallback, and trained
 and borrowed pairs each report their own count of dropped links.
 
-`tests/test_model_store.py` checks the saved models: a run that fills a store and one that loads from it write the
+`tests/integration/test_model_store.py` checks the saved models: a run that fills a store and one that loads from it write the
 same files as a run without one, a loaded pair is not trained, `--retrain` trains every pair, a changed source
 retrains only its pairs and a new source trains only its own, a half-written or edited model is trained again,
 the key follows the inputs and not the cutoff, `--wandb` logs only the models trained in that run and needs
-`--model-store`, and neither a W&B failure nor a read-only store stops matching. `tests/test_workers.py` checks that `--workers 0`
+`--model-store`, and neither a W&B failure nor a read-only store stops matching. `tests/integration/test_workers.py` checks that `--workers 0`
 writes the same files and models as one pair at a time, also when Splink refuses a pair in a worker (it borrows, as
 before), that only pairs without a saved model go to the workers, and that the workers' log lines reach `run.log`.
-`tests/test_merge.py` checks `merge`. One chunk merged writes the same `membership.csv` and `pairs.csv` as `all` (a real
+`tests/integration/test_merge.py` checks `merge`. One chunk merged writes the same `membership.csv` and `pairs.csv` as `all` (a real
 run, compared byte for byte). The other tests use small hand-built chunks (`tests/fixtures/merge/`) whose
 `membership.csv` comes from the real `cluster` stage: two chunks that link one record keep the stronger link, and on a
 tie the smaller record IDs (the loser takes its next best link); reversing the chunk order changes no file; no cluster
@@ -358,7 +358,7 @@ a missing chunk file, a `--cutoff` below the chunks' and an `--added-source` tha
 CI runs
 all of them as the `Matching (pytest)` job.
 
-`tests/test_jev_match.py` checks `jev_match.py` against a fake Jev only (no live calls, no key): which candidates are asked and in what order, that no record ID or non-target column is sent, the `jev_pairs.csv` format and orientation, the exit codes, and one run of `merge` on its output. See [docs/jev.md](../../docs/jev.md).
+`tests/integration/test_jev_match.py` checks `jev_match.py` against a fake Jev only (no live calls, no key): which candidates are asked and in what order, that no record ID or non-target column is sent, the `jev_pairs.csv` format and orientation, the exit codes, and one run of `merge` on its output. See [docs/jev.md](../../docs/jev.md).
 
 ## Known gaps / next steps
 

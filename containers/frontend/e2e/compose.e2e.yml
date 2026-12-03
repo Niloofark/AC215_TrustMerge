@@ -13,6 +13,8 @@ services:
     volumes:
       - e2e-data:/e2e
   worker:
+    entrypoint: ["/bin/bash", "/app/docker-entrypoint.sh"]
+    command: ["tm-worker"]
     environment:
       TM_JOBS_DIR: /e2e/jobs
       TM_APP_RUNS_DIR: /e2e/app_runs

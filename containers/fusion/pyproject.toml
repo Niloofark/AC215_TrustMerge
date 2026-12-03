@@ -49,7 +49,7 @@ testpaths = ["tests"]
 [tool.ruff]
 line-length = 110
 target-version = "py312"
-# Vendored MaDI-Bench code must stay byte-identical to the pinned clone (tests/test_madi_vendored.py).
+# Vendored MaDI-Bench code must stay byte-identical to the pinned clone (tests/integration/test_madi_vendored.py).
 extend-exclude = ["src/fusion_engine/_madi"]
 
 [tool.ruff.lint]

@@ -1,4 +1,4 @@
-"""Protect the quick/full gate and the cross-container build dependencies."""
+"""Protect the unit and pre-merge gates and the cross-container build dependencies."""
 
 import subprocess
 import unittest
@@ -10,16 +10,21 @@ from ci_select import CHECKS, for_event, select
 
 class SelectionTests(unittest.TestCase):
     def parts(self, plan):
-        return {row["part"] for row in plan["checks"]}
+        return {row["part"] for row in plan["runtime"] + plan["components"]}
 
-    def test_frontend_style_edit_runs_the_real_quick_flow(self):
+    def test_frontend_style_edit_runs_frontend_checks_only(self):
         plan = select(["containers/frontend/src/styles.css"])
         self.assertEqual(self.parts(plan), {"frontend"})
-        self.assertEqual(plan["system"], "quick")
+        self.assertEqual(plan["system"], "none")
+        self.assertEqual(
+            [row["image"] for row in plan["runtime"]], ["runtime-frontend"]
+        )
 
     def test_pulumi_changes_use_the_infrastructure_workflow(self):
-        plan = select(["infra/cloud-run/foundation/index.ts", ".github/workflows/pulumi.yml"])
-        self.assertEqual(plan["checks"], [])
+        plan = select(
+            ["infra/cloud-run/foundation/index.ts", ".github/workflows/pulumi.yml"]
+        )
+        self.assertEqual(plan["runtime"] + plan["components"], [])
         self.assertEqual(plan["system"], "none")
 
     def test_api_contract_runs_both_sides(self):
@@ -33,7 +38,7 @@ class SelectionTests(unittest.TestCase):
                     {"api", "frontend"} | (CHECKS.keys() & {"mcp"}),
                 )
 
-    def test_job_changes_keep_the_quick_check_during_development(self):
+    def test_job_changes_wait_for_pre_merge_to_run_system_tests(self):
         for path in (
             "containers/worker/src/state.py",
             "containers/api/src/trustmerge_api/jobs/store.py",
@@ -41,7 +46,13 @@ class SelectionTests(unittest.TestCase):
             "containers/frontend/e2e/jobs.spec.ts",
         ):
             with self.subTest(path=path):
-                self.assertEqual(select([path])["system"], "quick")
+                self.assertEqual(select([path])["system"], "none")
+
+    def test_editing_a_component_test_only_checks_its_owner(self):
+        for part in ("api", "matching", "fusion"):
+            path = f"containers/{part}/tests/integration/test_example.py"
+            with self.subTest(part=part):
+                self.assertEqual(self.parts(select([path])), {part})
 
     def test_stage_dependencies(self):
         plan = select(["containers/matching/uv.lock"])
@@ -51,7 +62,7 @@ class SelectionTests(unittest.TestCase):
         )
 
     def test_docs_shared_changes_and_releases(self):
-        self.assertEqual(select(["docs/testing.md"])["checks"], [])
+        self.assertEqual(self.parts(select(["docs/testing.md"])), set())
         self.assertEqual(
             self.parts(select(["docs/shared_formats/examples/jobs.json"])),
             CHECKS.keys(),
@@ -63,47 +74,77 @@ class SelectionTests(unittest.TestCase):
             ".github/actions/build-runtime/action.yml",
         ):
             self.assertEqual(self.parts(select([path])), CHECKS.keys())
-            self.assertEqual(select([path])["system"], "quick")
+            self.assertEqual(select([path])["system"], "none")
 
-    def test_main_runs_component_checks_and_release_runs_the_full_suite(self):
-        main = for_event("push", {}, "refs/heads/main")
-        self.assertEqual(self.parts(main), CHECKS.keys())
+    def test_main_leaves_image_tests_to_pre_merge_and_milestone_runs_full(self):
+        main = for_event("push", "refs/heads/main")
+        self.assertEqual(self.parts(main), set())
+        self.assertEqual(main["runtime"], [])
         self.assertEqual(main["system"], "none")
+        self.assertEqual(main["component_suite"], "unit")
         for name, ref in (
             ("workflow_dispatch", "refs/heads/my-branch"),
             ("push", "refs/heads/milestone4"),
         ):
-            suite = for_event(name, {}, ref)
+            suite = for_event(name, ref)
             self.assertEqual(self.parts(suite), CHECKS.keys())
             self.assertEqual(suite["system"], "full")
+            self.assertEqual(suite["component_suite"], "full")
 
     @patch("ci_select.subprocess.run")
-    def test_only_ready_for_review_requests_full_pr_validation(self, diff):
+    def test_pre_merge_can_run_alongside_ordinary_pr_validation(self, diff):
         ref = "refs/pull/58/merge"
-        ready = for_event("pull_request", {"action": "ready_for_review"}, ref)
+        ready = for_event("pull_request", ref, pre_merge=True)
         self.assertEqual(self.parts(ready), CHECKS.keys())
         self.assertEqual(ready["system"], "full")
+        self.assertEqual(ready["component_suite"], "full")
+        self.assertEqual(
+            {row["image"] for row in ready["runtime"]},
+            {"runtime-api", "runtime-frontend", "runtime-mcp", "runtime-ms4-worker"},
+        )
+        self.assertEqual(
+            {row["part"] for row in ready["components"]},
+            CHECKS.keys() - {"api", "frontend", "mcp", "worker"},
+        )
         diff.assert_not_called()
 
         diff.return_value = subprocess.CompletedProcess(
             [], 0, b"containers/frontend/src/styles.css\0"
         )
-        for action in ("opened", "synchronize", "reopened"):
-            with self.subTest(action=action):
-                update = for_event("pull_request", {"action": action}, ref)
-                self.assertEqual(self.parts(update), {"frontend"})
-                self.assertEqual(update["system"], "quick")
+        update = for_event("pull_request", ref)
+        self.assertEqual(self.parts(update), {"frontend"})
+        self.assertEqual(update["system"], "none")
+        self.assertEqual(update["component_suite"], "unit")
         self.assertIn("--no-renames", diff.call_args.args[0])
         self.assertIn("HEAD^1", diff.call_args.args[0])
 
     @patch("ci_select.subprocess.run")
-    def test_unavailable_pr_base_runs_all_checks_and_a_quick_system_test(self, diff):
+    def test_unavailable_pr_base_runs_all_unit_checks(self, diff):
         diff.return_value = subprocess.CompletedProcess([], 128)
-        suite = for_event(
-            "pull_request", {"action": "synchronize"}, "refs/pull/58/merge"
-        )
+        suite = for_event("pull_request", "refs/pull/58/merge")
         self.assertEqual(self.parts(suite), CHECKS.keys())
-        self.assertEqual(suite["system"], "quick")
+        self.assertEqual(suite["system"], "none")
+
+    def test_every_application_pytest_module_has_a_runnable_suite(self):
+        containers = Path(__file__).resolve().parents[1] / "containers"
+        for part in CHECKS.keys() - {"frontend", "compose"}:
+            with self.subTest(part=part):
+                project = containers / part
+                tests = project / "tests"
+                self.assertFalse(list(project.glob("test_*.py")))
+                for tier in ("unit", "integration"):
+                    self.assertTrue(
+                        list((tests / tier).rglob("test_*.py")), f"{part}/{tier}"
+                    )
+                tiers = (
+                    {"unit", "integration", "system"}
+                    if part == "api"
+                    else {"unit", "integration"}
+                )
+                for module in tests.rglob("test_*.py"):
+                    self.assertIn(
+                        module.relative_to(tests).parts[0], tiers, str(module)
+                    )
 
     def test_all_local_parts_have_a_hosted_check(self):
         script = Path(__file__).with_name("check.sh")

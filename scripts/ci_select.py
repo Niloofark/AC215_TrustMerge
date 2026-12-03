@@ -13,30 +13,32 @@ CHECKS = {
     "fusion": ("Fusion (pytest)", 15),
     "evaluation": ("Evaluation (pytest)", 15),
     "ml-workflow": ("ML workflow (pytest)", 15),
-    "api": ("API (pytest, ruff)", 10),
-    "worker": ("Worker (pytest)", 15),
-    "frontend": ("Frontend (vitest, build)", 10),
+    "api": ("API (pytest, ruff)", 15),
+    "worker": ("Worker (pytest)", 35),
+    "frontend": ("Frontend (vitest, build)", 15),
     "compose": ("Compose (config)", 5),
 }
 # The same workflow works before and after the separate MCP PR lands.
 if (Path(__file__).resolve().parents[1] / "containers" / "mcp").is_dir():
-    CHECKS["mcp"] = ("MCP server (pytest and widget)", 10)
+    CHECKS["mcp"] = ("MCP server (pytest and widget)", 15)
 
 CONTAINERS = CHECKS.keys() - {"compose"}
 STAGES = {"ingestion", "matching", "fusion"}
-APP_CONTAINERS = STAGES | {"api", "worker", "frontend"}
-SystemSuite = Literal["none", "quick", "full"]
+SystemSuite = Literal["none", "full"]
 
 
 class Check(TypedDict):
     part: str
     name: str
     timeout: int
+    image: str
     coverage: bool
 
 
 class Plan(TypedDict):
-    checks: list[Check]
+    runtime: list[Check]
+    components: list[Check]
+    component_suite: Literal["unit", "full"]
     system: SystemSuite
 
 
@@ -46,7 +48,10 @@ def select(paths: list[str]) -> Plan:
         p = PurePosixPath(path)
         if path.startswith("docs/shared_formats/"):
             parts.update(CHECKS)
-        elif path.startswith("infra/cloud-run/") or path == ".github/workflows/pulumi.yml":
+        elif (
+            path.startswith("infra/cloud-run/")
+            or path == ".github/workflows/pulumi.yml"
+        ):
             # The Pulumi workflow checks these paths.
             continue
         elif path.startswith(("docs/screenshots/", "docs/evidence/")) or (
@@ -59,6 +64,9 @@ def select(paths: list[str]) -> Plan:
             and p.parts[1] in CONTAINERS
         ):
             part = p.parts[1]
+            if p.parts[2] == "tests":
+                parts.add(part)
+                continue
             affected = {part}
             if part in STAGES:
                 affected.update({"worker", "ml-workflow"})
@@ -72,7 +80,15 @@ def select(paths: list[str]) -> Plan:
         else:
             # Shared scripts, Compose, data, new components and unrecognized files.
             parts.update(CHECKS)
-    return plan(parts, "quick" if parts & APP_CONTAINERS else "none")
+    return plan(parts, "none")
+
+
+RUNTIME_IMAGES = {
+    "api": "api",
+    "frontend": "frontend",
+    "mcp": "mcp",
+    "worker": "ms4-worker",
+}
 
 
 def plan(parts: set[str], system: SystemSuite) -> Plan:
@@ -81,28 +97,27 @@ def plan(parts: set[str], system: SystemSuite) -> Plan:
             "part": part,
             "name": name,
             "timeout": timeout,
+            "image": f"runtime-{RUNTIME_IMAGES[part]}"
+            if part in RUNTIME_IMAGES
+            else ("" if part == "compose" else f"dev-{part}"),
             "coverage": part not in {"frontend", "compose"},
         }
         for part, (name, timeout) in CHECKS.items()
         if part in parts
     ]
     return {
-        "checks": matrix,
+        "runtime": [row for row in matrix if row["part"] in RUNTIME_IMAGES],
+        "components": [row for row in matrix if row["part"] not in RUNTIME_IMAGES],
+        "component_suite": "full" if system == "full" else "unit",
         "system": system,
     }
 
 
-class WorkflowEvent(TypedDict, total=False):
-    action: str
-
-
-def for_event(name: str, event: WorkflowEvent, ref: str) -> Plan:
-    if name == "workflow_dispatch" or ref == "refs/heads/milestone4":
+def for_event(name: str, ref: str, *, pre_merge: bool = False) -> Plan:
+    if pre_merge or name == "workflow_dispatch" or ref == "refs/heads/milestone4":
         return plan(set(CHECKS), "full")
     if name == "push":
-        return plan(set(CHECKS), "none")
-    if event.get("action") == "ready_for_review":
-        return plan(set(CHECKS), "full")
+        return plan(set(), "none")
     # A PR checkout is a merge commit. Its first parent is the base for this run.
     diff = subprocess.run(
         ["git", "diff", "--name-only", "--no-renames", "-z", "HEAD^1", "HEAD", "--"],
@@ -110,16 +125,16 @@ def for_event(name: str, event: WorkflowEvent, ref: str) -> Plan:
         check=False,
     )
     if diff.returncode:
-        # If the base is unavailable, check every part and run the quick system test.
-        return plan(set(CHECKS), "quick")
+        # If the base is unavailable, run unit checks for every part.
+        return plan(set(CHECKS), "none")
     return select([os.fsdecode(p) for p in diff.stdout.split(b"\0") if p])
 
 
 if __name__ == "__main__":
     selection = for_event(
         os.environ["GITHUB_EVENT_NAME"],
-        json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text()),
         os.environ["GITHUB_REF"],
+        pre_merge=os.environ.get("PRE_MERGE") == "true",
     )
     with open(os.environ["GITHUB_OUTPUT"], "a") as out:
         for key, value in selection.items():

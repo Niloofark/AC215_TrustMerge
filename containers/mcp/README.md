@@ -26,7 +26,7 @@ Upload the skill by running `cd containers/mcp/skill && zip -r trustmerge-compan
 
 The company card loads its script from unpkg and needs internet. Its buttons let you confirm an update and approve a later CRM hand-off.
 
-Run the widget harness with `node --test containers/mcp/tests/widget_harness.test.mjs`. It uses Node's built-in test runner and no npm package.
+Run the widget harness with `node --test containers/mcp/tests/unit/widget_harness.test.mjs`. It uses Node's built-in test runner and no npm package.
 
 From `containers/mcp`, run `uv run python e2e_check.py` to test stdio with the fake API.
 

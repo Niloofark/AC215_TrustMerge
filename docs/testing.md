@@ -5,19 +5,15 @@ yourself. Every check runs inside a Docker container, so Docker (with Compose 2.
 
 ## Strategy
 
-The tests form a pyramid: many fast unit tests, fewer integration tests that run a whole command or the API on
-small fixed data, and a few system tests that call the running application over HTTP and drive it in a real
-browser.
+Each Python application keeps its tests beside its own dependencies in `containers/<part>/tests/`.
 
-| Level | What it exercises | Where |
+| Level | What it exercises | Example |
 |---|---|---|
-| Unit | One function or component on hand-made inputs: name cleaning, fusion rules, agreement and confidence, the review queue, URL and threshold helpers, React components with a mocked API | `containers/*/tests/`, `containers/ingestion/test_*.py`, `containers/frontend/src/**/*.test.ts(x)` |
-| Integration | A part end to end on small fixtures: each CLI writes its output files and they match the shared formats ([docs/shared_formats](shared_formats/)); the FastAPI app answers through its HTTP routes (`TestClient`) on the bundled sample run; pipelines compile to the YAML Agent Platform runs | the same test folders |
-| System | The application as Compose runs it: nginx serving the built frontend in front of the API container, with Redis and two workers running beside them. At the API level, pytest calls the running API over HTTP, the pattern of the course's CI tutorial (Lecture 21, `dlops-io/cheese-app-ci-cd`, `tests/system`); Playwright extends it to the reviewer's main flow and to the job flow in Chromium. The job flow runs real jobs through the real queue, workers and pipeline stages on a small copy of the benchmark | `containers/api/tests/system/` (pytest), `containers/frontend/e2e/` (Playwright) |
+| Unit | One function or component with fixed inputs or fakes | `containers/ingestion/tests/unit/test_utils.py` checks company-name cleanup. React unit tests stay next to the components in `containers/frontend/src/`. |
+| Integration | Code working across a boundary, such as FastAPI routing, a CLI writing files, or a worker using Redis | `containers/api/tests/integration/test_api.py` calls the routes with FastAPI's `TestClient`. |
+| System | The running Compose application, including nginx, the API, Redis and workers | `containers/api/tests/system/test_system_api.py` sends real HTTP requests. `containers/frontend/e2e/` drives the same stack in Chromium. |
 
-Every part is also linted, and the Python parts measure line coverage, with a floor of 50%. Tests use no network
-and no cloud account: Gemini, Vertex AI, Secret Manager and W&B calls are replaced by fakes, and the data is either
-made up in the test or committed to the repo (the MaDI-Bench schema, gold and the 39-company `p1_sample` run).
+Each Python check reports line coverage. The full unit and integration run must reach 50% for each part. A unit-only report shows how much the fast suite exercised. Tests use fixed data and local substitutes for paid cloud services. The optional cloud integration tests need local Firestore and Storage emulators. Three benchmark comparisons need a full MaDI-Bench clone.
 
 ## Tools
 
@@ -46,10 +42,10 @@ code, tests excluded).
 | fusion | 228 (+2 skipped) | 81.0% | Rule baselines and the tuned rules, value agreement, candidates and clusters, features and the calibrated confidence model, error reports, industry mapping, the prediction service (`fusion-serve`), W&B tracking with fakes, shared output formats, Jev fusion with its fake client and cost cap. The 2 skipped tests need a full MaDI-Bench clone: they check the vendored scorer is byte-identical and scores like the original |
 | evaluation | 24 (+1 skipped) | 62.4% | Grading fusion runs and matching output against the committed gold, refusing a run fused on another split, the CLI. The skipped test needs a full MaDI-Bench clone |
 | ml-workflow | 24 | 77.4% | The Kubeflow pipelines compile to the shape Agent Platform runs, upload-run IDs and inputs, the training job definition, the local rerun commands |
-| api | 480 (+14 skipped) | 98.3% | Every route through FastAPI's `TestClient`: runs, summary, review queue, decisions and the append-only review log, CSV export with provenance, the decision log, uploads, the API key, logging and metrics, key-people agreement, the P1 importer; the job routes (validation and error order, idempotency, the Redis job store against a real `redis-server`, retry, `/api/capabilities`, the shared job formats, app runs listed next to the benchmark runs); `openapi.json` matches the API. The 14 skipped are the system tests, which need a running app |
+| api | 480 (+14 skipped) | 98.3% | Every route through FastAPI's `TestClient`: runs, summary, review queue, decisions and the append-only review log, CSV export with provenance, the decision log, uploads, the API key, logging and metrics, key-people agreement, the P1 importer; the job routes (validation and error order, idempotency, the Redis job store against a real `redis-server`, retry, `/api/capabilities`, the shared job formats, app runs listed next to the benchmark runs); `openapi.json` matches the API. The 14 skips in this historical run were system tests. The component runner now selects unit and integration tests directly |
 | worker | 326 | 96.7% | The settings and their limits, the job and chunk formats against their JSON Schemas, the capabilities report, the RQ worker against a real `redis-server`, and the real job steps with fake stage commands: no Gemini call, chunk splitting, stage order, fan-in (two chunks finishing together queue the merge once), failures, timeouts that kill a stage and its children, atomic publish, lost workers marked failed, records surviving a Redis kill, `submit-local` and `tm-worker smoke`. Coverage is `tm_worker` only |
 | frontend | 280 | not measured | API client, routes and thresholds, queue and review helpers, keyboard shortcuts, the cell review card, provenance panel, review and export pages, the source catalog, the nginx configuration template, and the job screens: the new-job form and its mapping, the job page and its polling, the stage stepper, the error messages, the Recent jobs list |
-| e2e (system), API | 14 | n/a | Over HTTP to the API container: health, the sample run is listed, the review queue is least confident first, a decision is saved, counted, logged and exported, invalid requests are refused (5 tests); and the job flow on real jobs (5 tests, plus 4 restart tests that `check.sh` runs in 3 phases). All are skipped in `scripts/check.sh api`; the job tests also skip when jobs are off. [Details](#system-tests-of-the-job-flow) |
+| e2e (system), API | 14 | n/a | Over HTTP to the API container: health, the sample run is listed, the review queue is least confident first, a decision is saved, counted, logged and exported, invalid requests are refused (5 tests); and the job flow on real jobs (5 tests, plus 4 restart tests that `check.sh` runs in 3 phases). The system runner selects them separately from `scripts/check.sh api`. Job tests skip when jobs are off. [Details](#system-tests-of-the-job-flow) |
 | e2e (system), browser | 9 | n/a | `/api/health` answers through the app's `/api/` path; accepting a value on `p1_sample` saves it, the reviewed count goes up by one and the next value opens; the export page downloads the CSV with provenance, which includes the accepted value (3 tests); and the job flow: a CSV and one company turned into runs, a reload during a job, a failed job and Retry, a file over 25 MB, and Jev matching and fusion through the local service (6 tests) |
 
 Fusion and evaluation coverage includes the vendored MaDI-Bench scorer (`_madi/`), which is only partly exercised
@@ -143,29 +139,26 @@ rows of the benchmark's `easy/input/data/forbes.csv` with the columns renamed (`
 ## How CI reports results
 
 The [Tests workflow](../.github/workflows/tests.yml) picks checks from the files changed in each PR.
-Use draft PRs while you work. Mark the PR ready when you want the full pre-merge run.
+Open a draft PR while you work. Mark it ready when you want the full pre-merge run. Opening or reopening a PR as ready also starts that run.
 
 | Event or change | Checks |
 |---|---|
-| Ordinary PR update that changes the app or its pipeline | Affected component checks and `e2e-quick`, which runs five real HTTP checks and one real CSV upload, review and export in Chromium |
-| Ordinary PR update that changes only MCP | MCP Python, fake API stdio, and widget tests |
-| Ordinary PR update that changes only the Cloud Run Pulumi stack | Pulumi type checks and mock tests |
-| Ordinary PR update that changes only docs or screenshots | Tests for the workflow's file selection. Shared formats and unknown paths get all component checks and a quick system test |
-| Mark a draft PR ready for review | All x64 component checks, worker smoke, infrastructure tests, and the full system suite on GitHub's merge candidate |
-| Merge or push to `main` | All x64 component checks and infrastructure tests. An exact, tested PR merge can then deploy to Cloud Run |
-| Push to `milestone4` or start the Tests workflow by hand | All x64 component checks, worker smoke, and the full system suite |
+| PR opened, updated or reopened | Lint and unit checks for affected components. Frontend changes also check types, the build, the generated API client and the rendered nginx configuration. |
+| PR changes only Cloud Run infrastructure | Pulumi type checks and mock tests. |
+| PR changes only docs or screenshots | Workflow selection checks. Changes to shared formats or unknown paths run all fast component checks. |
+| PR opened, reopened or marked ready, or a ready PR receives `run pre-merge` | All unit and integration suites, the 50% Python coverage gates, infrastructure checks, worker smoke, the full real HTTP suite and one Chromium smoke test. |
+| Merge or push to `main` | Workflow and infrastructure checks. Release requires a successful pre-merge run for the merged tree and promotes its saved images by digest. |
+| Push to `milestone4` or manual Tests run | All component suites, worker smoke, the full real HTTP suite and all nine Chromium tests. |
 
-The Pulumi workflow runs on PRs that change the stack. The pre-merge suite and `main` checks also call it. Before release, the [Cloud Run workflow](../infra/cloud-run/release/README.md) compares the merged Git tree with the tree recorded by the full pre-merge run.
+The pre-merge Chromium test uploads a CSV, reviews a result and exports it. Manual and milestone runs also include the other eight Chromium tests. Run the full suite locally with `scripts/check.sh e2e`. To run the same selection as pre-merge, use `TM_E2E_ONLY="--grep @quick" scripts/check.sh e2e`.
 
-The system job uses Docker Buildx to cache the API, frontend, and worker separately. It builds and loads
-the three images one at a time to fit the runner's disk.
+Each component job builds its image once. Lint and tests use that image on the same runner. Deployed components add the test tools to temporary containers. The frontend uses a pinned Debian nginx base so checks and the production build use the same pinned Node binary.
 
-Before merging, wait for **Pre-merge tests** from the [Pre-merge workflow](../.github/workflows/pre-merge.yml).
-Check the tested merge commit and its parents in the **Select checks** summary. If the PR or its base changed,
-convert the PR to draft and mark it ready again. If you opened the PR as ready, use the same two steps to start
-the full run. If the ordinary Tests run is still in progress when you mark the PR ready, Pre-merge cancels it
-and runs all its checks. Use the new **Pre-merge tests** result. When branch protection is available, require
-**Pre-merge tests** in GitHub.
+Ordinary PR runs upload test reports. Full runs also save the API, frontend, MCP and worker images after their component checks pass. The system job loads those four images and verifies their Docker IDs. After merge, the release workflow promotes those same images by digest. Pre-merge keeps the four image artifacts for seven days. Manual and milestone runs keep them for one day. The [course CI tutorial](https://github.com/dlops-io/cheese-app-ci-cd/blob/main/README.md#part-5-github-actions-remote-ci) uses the same principle of building and sharing tested images.
+
+The earlier split workflow uploaded 3.6 GB of images in a full run. The four runtime images accounted for 904 MB of that, including the 558 MB worker. The system job now waits for the four deployed components to finish their checks. The other component jobs can run alongside it.
+
+Before merging, wait for **Pre-merge tests** on the current merge candidate. A new commit cancels an older full run and runs fast checks. After pushing to a ready PR, add the `run pre-merge` label. Remove it first if it is already there. Repeat if the base changes. A successful pre-merge run records the merge candidate. Unit checks can finish alongside it. On a plan that supports protecting this private repo, require both **Selected tests** and **Pre-merge tests** on `main`. The [release gate](../infra/cloud-run/release/README.md) checks the merged files against the tree recorded by the pre-merge run.
 
 If the team accepts local evidence during an Actions outage, run the full checks from a checkout that combines
 the current PR and base. Post the two commit IDs, test output, and independent review on the PR. Run the checks
@@ -181,7 +174,7 @@ scripts/check.sh e2e
   Summary): tests passed, failed and skipped, and for the Python parts the line coverage. It runs even when the
   check failed, so a failure still shows how many tests failed.
 - **Artifacts.** Each job uploads its reports as `test-reports-<part>`: `report.xml` (JUnit) and, for Python parts,
-  `coverage.xml` (Cobertura). The system test uploads `system-report.xml` (API) and `e2e-report.xml` (browser), and on failure `playwright-report`, the HTML
+  `coverage.xml` (Cobertura). The full component run measures unit and integration coverage together and includes `htmlcov/index.html`. The system test uploads `system-report.xml` (API) and `e2e-report.xml` (browser), and on failure `playwright-report`, the HTML
   report with each failed test's trace, screenshot and network calls (open it with `npx playwright show-report`).
 - **Logs.** The coverage table with missing lines (`--cov-report=term-missing`) is in each Python job's log. When the
   system test fails, the API, frontend, worker and Redis container logs are printed too.
@@ -192,9 +185,12 @@ From the repo root (any folder works; the scripts find the repo):
 
 ```bash
 scripts/check.sh                       # every part except e2e, stopping at the first failure
-scripts/check.sh api frontend          # only these parts
+scripts/check.sh --suite lint api      # API lint and formatting
+scripts/check.sh --suite unit api      # API lint and unit tests
+scripts/check.sh --suite integration api # API integration tests
+scripts/check.sh api frontend          # full component checks for these parts
 scripts/check.sh mcp                   # if the MCP server is in this checkout
-scripts/check.sh e2e-quick             # the quick PR system test (with jobs off it tests review and export)
+scripts/check.sh e2e-quick             # optional local HTTP and browser smoke test
 scripts/check.sh e2e                   # the full system test (a few minutes; see below)
 ```
 
@@ -211,7 +207,9 @@ uv lock --check
 ruff check .                 # ruff check --fix . fixes what it can
 ruff format --check .        # ruff format . rewrites the files
 pytest -q --cov=. --cov-report=term-missing      # --cov=fusion_engine / trustmerge_eval / trustmerge_api / tm_worker in those parts
-pytest -q tests/test_run.py -k borrowed          # one file or one test
+pytest -q tests/unit                             # fast tests in this part
+pytest -q tests/integration                      # integration tests in this part
+pytest -q tests/integration/test_api.py           # API routes in the API shell
 
 # frontend
 npm run lint

@@ -1,0 +1,94 @@
+name: Component test suite
+on:
+  workflow_call:
+    inputs:
+      suite:
+        type: string
+        required: true
+      checks:
+        type: string
+        required: true
+      keep_release_images:
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  check:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ matrix.timeout }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(inputs.checks) }}
+    env:
+      PART: ${{ matrix.part }}
+      SUITE: ${{ inputs.suite }}
+      IMAGE: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Make room for the cloud worker
+        if: matrix.part == 'worker'
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      - uses: docker/setup-buildx-action@v3
+        if: contains(fromJSON('["api","frontend","worker"]'), matrix.part)
+      - uses: ./.github/actions/build-runtime
+        if: contains(fromJSON('["api","frontend","worker"]'), matrix.part)
+        with:
+          service: ${{ matrix.part }}
+      - name: Build and tag the image
+        if: matrix.part != 'compose'
+        env:
+          TM_CI_BAKED: '1'
+          TM_CI_WORKER_BASE: trustmerge-worker:latest
+        run: scripts/ci-image.sh build "$IMAGE" "$GITHUB_SHA"
+      - name: Run lint and ${{ inputs.suite }} checks
+        id: check
+        env:
+          TM_CI_PREBUILT: '1'
+        run: scripts/check.sh --suite "$SUITE" "$PART"
+      - name: Summarize tests
+        if: always() && matrix.part != 'compose'
+        env:
+          OUTCOME: ${{ steps.check.outcome }}
+          HAS_COVERAGE: ${{ matrix.coverage }}
+        run: |
+          dir="containers/$PART"
+          if [[ "$OUTCOME" == success ]]; then
+            test -s "$dir/report.xml"
+            if [[ "$HAS_COVERAGE" == true ]]; then
+              test -s "$dir/coverage.xml"
+              if [[ "$SUITE" == full ]]; then test -s "$dir/htmlcov/index.html"; fi
+            fi
+          fi
+          reports=("$dir/report.xml")
+          if [[ "$HAS_COVERAGE" == true ]]; then reports+=("$dir/coverage.xml"); fi
+          python3 scripts/test_summary.py "$PART ($SUITE)" "${reports[@]}" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.part != 'compose'
+        with:
+          name: test-reports-${{ matrix.part }}
+          path: |
+            containers/${{ matrix.part }}/report.xml
+            containers/${{ matrix.part }}/coverage.xml
+            containers/${{ matrix.part }}/htmlcov/
+          if-no-files-found: ignore
+          retention-days: 14
+          overwrite: true
+      - name: Save the tested runtime image
+        if: inputs.suite == 'full' && startsWith(matrix.image, 'runtime-')
+        run: |
+          scripts/ci-image.sh save "$IMAGE" "$GITHUB_SHA" "$RUNNER_TEMP/image"
+          du -h "$RUNNER_TEMP/image/image.tar.zst" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: inputs.suite == 'full' && startsWith(matrix.image, 'runtime-')
+        with:
+          name: ci-image-${{ matrix.image }}
+          path: ${{ runner.temp }}/image
+          compression-level: 0
+          retention-days: ${{ inputs.keep_release_images && 7 || 1 }}
+          if-no-files-found: error
+          overwrite: true

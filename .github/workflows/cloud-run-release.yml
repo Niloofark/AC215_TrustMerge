@@ -24,6 +24,9 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       release: ${{ steps.gate.outputs.release }}
+      run: ${{ steps.gate.outputs.run }}
+      candidate: ${{ steps.gate.outputs.candidate }}
+      images: ${{ steps.gate.outputs.images }}
     permissions:
       actions: read
       contents: read
@@ -51,6 +54,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
+      actions: read
     steps:
       - uses: actions/checkout@v4
         with:
@@ -58,8 +62,26 @@ jobs:
           persist-credentials: false
       - name: Make room for the worker image
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
-      - name: Build release images
-        run: bash scripts/cloud-release.sh build
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.verify.outputs.run }}
+          pattern: ci-image-runtime-*
+          path: ${{ runner.temp }}/release-images
+      - name: Load the exact images that passed system tests
+        env:
+          CANDIDATE: ${{ needs.verify.outputs.candidate }}
+          TESTED_IMAGES: ${{ needs.verify.outputs.images }}
+        run: |
+          for image in api frontend mcp ms4-worker; do
+            key="runtime-$image"
+            folder="$RUNNER_TEMP/release-images/ci-image-$key"
+            tested=$(jq -er --arg image "$image" '.[$image]' <<< "$TESTED_IMAGES")
+            [[ "$(cat "$folder/image.id")" == "$tested" ]]
+            scripts/ci-image.sh load "$key" "$CANDIDATE" "$folder"
+            docker tag "trustmerge-ci:$key-$CANDIDATE" "us-central1-docker.pkg.dev/trustmerge/trustmerge/$image:$RELEASE_SHA"
+            rm -- "$folder/image.tar.zst"
+          done
       - uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: projects/587577989771/locations/global/workloadIdentityPools/trustmerge-github/providers/production-release
@@ -72,4 +94,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           JEV_SECRET_VERSION: ${{ vars.TRUSTMERGE_JEV_SECRET_VERSION }}
+          TESTED_IMAGES: ${{ needs.verify.outputs.images }}
         run: bash scripts/cloud-release.sh deploy
