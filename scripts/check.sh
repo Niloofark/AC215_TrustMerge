@@ -11,14 +11,14 @@ COVERAGE_FLOOR=50
 
 usage() {
     cat >&2 <<EOF
-Usage: scripts/check.sh [part ...]
+Usage: scripts/check.sh [--suite unit|full] [part ...]
+  --suite unit: run fast component checks. The default full suite also runs integration tests.
   --list: print the parts included in the default run.
   With no parts, checks all of them: $ALL_PARTS
   Python parts: uv.lock is current, Ruff lint and format checks, then pytest with coverage
-            (fails under ${COVERAGE_FLOOR}%; writes report.xml and coverage.xml in containers/<part>/).
-  mcp:     when present, also runs the fake API stdio flow and the Node widget tests in Docker.
-  frontend: ESLint, unit tests (writes containers/frontend/report.xml), type check and build, generated API types match openapi.json, and nginx accepts
-            the configuration the runtime image renders (it builds that image once and removes it afterwards).
+            (full suite fails under ${COVERAGE_FLOOR}%; reports go to containers/<part>/).
+  mcp:     runs the Node widget tests. The full suite also runs the fake API stdio flow.
+  frontend: ESLint, unit tests (writes containers/frontend/report.xml), type check and build, generated API types match openapi.json, and the full suite checks the rendered nginx configuration.
   compose: docker-compose.yml parses with and without the batch profiles, and its container names and host ports
            follow COMPOSE_PROJECT_NAME, TM_API_PORT and TM_WEB_PORT.
   worker-image: not run by default (it builds the image with all three stage tools): builds the worker's runtime image,
@@ -262,20 +262,25 @@ check() {
         ingestion | matching | fusion | evaluation | ml-workflow | api | worker | mcp)
             # Coverage of the part's own code; the scripts-only parts measure their folder (tests are omitted in
             # each pyproject.toml). report.xml (JUnit) and coverage.xml land in containers/<part>/ for CI to upload.
-            local cov=. after_pytest=
+            local cov=. tests=tests/unit coverage_gate= after_pytest=
             case "$1" in
                 api) cov=trustmerge_api ;;
                 worker) cov=tm_worker ;;
-                mcp) cov=trustmerge_mcp; after_pytest=" && python e2e_check.py" ;;
+                mcp) cov=trustmerge_mcp ;;
                 fusion) cov=fusion_engine ;;
                 evaluation) cov=trustmerge_eval ;;
             esac
+            if [ "$component_suite" = full ]; then
+                tests+=" tests/integration"
+                coverage_gate="--cov-fail-under=$COVERAGE_FLOOR"
+                if [ "$1" = mcp ]; then after_pytest=" && python e2e_check.py"; fi
+            fi
             "containers/$1/docker-shell.sh" bash -c "uv lock --check && ruff check . && ruff format --check . && \
-                pytest -q --cov=$cov --cov-report=term-missing --cov-report=xml --junitxml=report.xml \
-                --cov-fail-under=$COVERAGE_FLOOR$after_pytest"
+                pytest -q $tests --cov=$cov --cov-report=term-missing --cov-report=xml --junitxml=report.xml \
+                $coverage_gate$after_pytest"
             if [ "$1" = mcp ]; then
                 docker run --rm --network none -v "$ROOT/containers/mcp:/app:ro" -w /app \
-                    node:22-bookworm-slim node --test tests/widget_harness.test.mjs
+                    node:22-bookworm-slim node --test tests/unit/widget_harness.test.mjs
             fi ;;
         frontend)
             # The last step regenerates the API types into a temporary file and compares them.
@@ -292,7 +297,7 @@ check() {
                         exit 1
                     fi
                 }'
-            check_nginx_config ;;
+            if [ "$component_suite" = full ]; then check_nginx_config; fi ;;
         worker-image)
             check_worker_image ;;
         e2e-quick)
@@ -319,6 +324,13 @@ check() {
     esac
 }
 
+component_suite=full
+if [ "${1:-}" = --suite ]; then
+    case "${2:-}" in
+        unit | full) component_suite="$2"; shift 2 ;;
+        *) echo "--suite needs unit or full" >&2; exit 2 ;;
+    esac
+fi
 if [ "$#" -eq 0 ]; then
     # Word splitting is intended: ALL_PARTS is a space-separated list.
     # shellcheck disable=SC2086

@@ -24,8 +24,7 @@ if (Path(__file__).resolve().parents[1] / "containers" / "mcp").is_dir():
 
 CONTAINERS = CHECKS.keys() - {"compose"}
 STAGES = {"ingestion", "matching", "fusion"}
-APP_CONTAINERS = STAGES | {"api", "worker", "frontend"}
-SystemSuite = Literal["none", "quick", "full"]
+SystemSuite = Literal["none", "full"]
 
 
 class Check(TypedDict):
@@ -37,6 +36,7 @@ class Check(TypedDict):
 
 class Plan(TypedDict):
     checks: list[Check]
+    component_suite: Literal["unit", "full"]
     system: SystemSuite
 
 
@@ -59,6 +59,9 @@ def select(paths: list[str]) -> Plan:
             and p.parts[1] in CONTAINERS
         ):
             part = p.parts[1]
+            if p.parts[2] == "tests":
+                parts.add(part)
+                continue
             affected = {part}
             if part in STAGES:
                 affected.update({"worker", "ml-workflow"})
@@ -72,7 +75,7 @@ def select(paths: list[str]) -> Plan:
         else:
             # Shared scripts, Compose, data, new components and unrecognized files.
             parts.update(CHECKS)
-    return plan(parts, "quick" if parts & APP_CONTAINERS else "none")
+    return plan(parts, "none")
 
 
 def plan(parts: set[str], system: SystemSuite) -> Plan:
@@ -88,6 +91,7 @@ def plan(parts: set[str], system: SystemSuite) -> Plan:
     ]
     return {
         "checks": matrix,
+        "component_suite": "full" if system == "full" else "unit",
         "system": system,
     }
 
@@ -110,8 +114,8 @@ def for_event(name: str, event: WorkflowEvent, ref: str) -> Plan:
         check=False,
     )
     if diff.returncode:
-        # If the base is unavailable, check every part and run the quick system test.
-        return plan(set(CHECKS), "quick")
+        # If the base is unavailable, run unit checks for every part.
+        return plan(set(CHECKS), "none")
     return select([os.fsdecode(p) for p in diff.stdout.split(b"\0") if p])
 
 

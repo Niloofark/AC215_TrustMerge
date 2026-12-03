@@ -132,7 +132,7 @@ BENCHMARK_TOLERANCE = 1e-6
 # Part of every saved model's key: raise it when a change to the comparisons or the training (step 4's code, not its
 # settings) makes models saved before it describe a different model
 MODEL_FORMAT = 1
-# The sha256 of the code a saved model depends on (training_code_sha256). tests/test_model_store.py fails when that
+# The sha256 of the code a saved model depends on (training_code_sha256). tests/integration/test_model_store.py fails when that
 # code changes, so whoever changes it decides: raise MODEL_FORMAT if saved models no longer fit, then update this
 # (a comment or a rename only needs this updated). Not part of the key, so such edits don't retrain every pair
 TRAINING_CODE_SHA256 = "8d6cf4fef2f1ef46a8368e784444d3591990d5c2233102584b8511831ba82de6"

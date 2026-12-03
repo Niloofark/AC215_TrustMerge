@@ -3,7 +3,7 @@
 Uses the vendored, unchanged MaDI-Bench code (fusion_engine._madi, pinned commit in config.MADI_COMMIT):
 STRICT_RULES["companies"] for the comparison and symmetric_prep for value preparation, exactly as
 madi_bench.evaluation.fusion_score does. tm-eval (containers/evaluation) reports the official numbers with
-the same code; tests/test_scoring_equivalence.py checks that fusion's cell scoring reproduces score_fusion.
+the same code; tests/integration/test_scoring_equivalence.py checks that fusion's cell scoring reproduces score_fusion.
 """
 
 from __future__ import annotations

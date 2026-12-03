@@ -71,9 +71,9 @@ scripts/check.sh ingestion
 This runs the tests in the ingestion development container, after checking that `uv.lock` is current.
 In the container shell opened above (working directory `/repo/containers/ingestion`), run `pytest -q`.
 
-CI runs the same offline tests on every PR, including `Thomas Swan & Co. Ltd.` →
-`Thomas Swan & Co.`, cached mapping validation, and the translated CSV output
-contract. No Gemini credentials are needed. `test_versioning.py` also checks the `sources.json` and
+PR updates run the name-cleanup unit tests, including `Thomas Swan & Co. Ltd.` →
+`Thomas Swan & Co.`. Pre-merge checks cached mappings and the translated CSV output. These tests use local fixtures.
+`tests/integration/test_versioning.py` also checks the `sources.json` and
 `manifest.json` formats, and fails when the committed `data/normalized/manifest.json` no longer matches the
 committed files; run `scripts/pipeline.sh ingest` and commit `data/normalized` to fix that.
 

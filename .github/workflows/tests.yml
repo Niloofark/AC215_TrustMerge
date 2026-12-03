@@ -15,10 +15,9 @@ on:
 permissions:
   contents: read
 
-# PR checks and Pre-merge share a group so a new commit cancels checks of the old merge candidate.
-# A draft toggle starts only Pre-merge, when the PR becomes ready again. Main runs are never cancelled.
+# A ready-for-review run can overlap the last unit run on the same commit.
 concurrency:
-  group: tests-${{ github.ref }}
+  group: tests-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -27,6 +26,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       checks: ${{ steps.plan.outputs.checks }}
+      component_suite: ${{ steps.plan.outputs.component_suite }}
       system: ${{ steps.plan.outputs.system }}
     steps:
       - uses: actions/checkout@v4
@@ -44,7 +44,7 @@ jobs:
 
   # Each job runs scripts/check.sh for one part: the same checks developers run,
   # inside the part's development container (containers/<part>/docker-shell.sh). docs/testing.md describes them.
-  #   Python parts: uv.lock is current, Ruff lint and format checks, then pytest with coverage, which fails under
+  #   Python parts: lock, Ruff and unit tests on PR updates. The full run includes integration tests and fails under
   #   50% (the API also tests that containers/frontend/openapi.json still matches the API; fix it with
   #   scripts/openapi.sh). Fusion tests that need a full MaDI-Bench clone skip themselves here. The API and worker
   #   tests start their own redis-server, which their dev images include.
@@ -70,8 +70,11 @@ jobs:
           # The repository is mounted into the containers, so keep the token out of .git/config.
           persist-credentials: false
 
-      - name: Check
-        run: scripts/check.sh ${{ matrix.part }}
+      - name: Check (${{ needs.select.outputs.component_suite }})
+        env:
+          SUITE: ${{ needs.select.outputs.component_suite }}
+          PART: ${{ matrix.part }}
+        run: scripts/check.sh --suite "$SUITE" "$PART"
 
       - name: Summary
         if: always()
@@ -79,11 +82,12 @@ jobs:
           NAME: ${{ matrix.name }}
           PART: ${{ matrix.part }}
           COVERAGE: ${{ matrix.coverage }}
+          SUITE: ${{ needs.select.outputs.component_suite }}
         run: |
           if [ "$PART" = compose ]; then
             python3 scripts/test_summary.py "$NAME" >> "$GITHUB_STEP_SUMMARY"
           elif [ "$COVERAGE" = true ]; then
-            python3 scripts/test_summary.py "$NAME" "containers/$PART/report.xml" "containers/$PART/coverage.xml" >> "$GITHUB_STEP_SUMMARY"
+            python3 scripts/test_summary.py "$NAME ($SUITE)" "containers/$PART/report.xml" "containers/$PART/coverage.xml" >> "$GITHUB_STEP_SUMMARY"
           else
             python3 scripts/test_summary.py "$NAME" "containers/$PART/report.xml" >> "$GITHUB_STEP_SUMMARY"
           fi
@@ -104,7 +108,7 @@ jobs:
   # sample run. scripts/check.sh e2e removes its Compose project afterwards.
   e2e:
     needs: select
-    if: needs.select.outputs.system != 'none'
+    if: needs.select.outputs.system == 'full'
     name: System test (Compose + Playwright)
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -134,7 +138,6 @@ jobs:
 
       # The three stage tools in the worker image just built, then a smoke run on the small fixtures.
       - name: Worker image (stage tools and smoke run)
-        if: needs.select.outputs.system == 'full'
         env:
           TM_WORKER_IMAGE_NO_BUILD: '1'
         run: scripts/check.sh worker-image
@@ -142,9 +145,7 @@ jobs:
       - name: Check
         env:
           TM_E2E_NO_BUILD: '1'
-          SUITE: ${{ needs.select.outputs.system }}
-        run: |
-          if [[ "$SUITE" == quick ]]; then scripts/check.sh e2e-quick; else scripts/check.sh e2e; fi
+        run: scripts/check.sh e2e
 
       - name: Summary
         if: always()

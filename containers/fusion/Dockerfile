@@ -35,7 +35,7 @@ FROM base AS dev
 # your computer's .git/config is unchanged. docker-shell.sh gives the shell a home folder at /devhome in a Docker
 # volume, so logins and settings are kept; tools installed there in ~/.local/bin are on the PATH, after the
 # project's own. /repo is marked safe because Git refuses a repository owned by another user.
-# So are the MaDI-Bench clones that tests/test_madi_vendored.py checks, which are separate repositories.
+# So are the MaDI-Bench clones that tests/integration/test_madi_vendored.py checks, which are separate repositories.
 USER root
 # The SHA-256 of that version's .deb files is written here, so a download that differs fails the build. Every part's
 # Dockerfile has this block; to change the gh version, change these three lines in all six.

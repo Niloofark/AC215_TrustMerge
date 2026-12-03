@@ -52,9 +52,9 @@ ignore = ["E501"]
 
 [tool.ruff.lint.per-file-ignores]
 # F811: these tests import test_run's fixtures, and pytest passes them back in as same-named arguments.
-"tests/test_borrowed.py" = ["F811"]
-"tests/test_model_store.py" = ["F811"]
-"tests/test_workers.py" = ["F811"]
+"tests/integration/test_borrowed.py" = ["F811"]
+"tests/integration/test_model_store.py" = ["F811"]
+"tests/integration/test_workers.py" = ["F811"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["cli", "conftest"]

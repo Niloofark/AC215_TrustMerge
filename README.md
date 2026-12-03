@@ -60,7 +60,7 @@ TM_EXTRACT_ENABLED=true TM_EXTRACT_KEY_FILE="$GOOGLE_APPLICATION_CREDENTIALS" TM
 
 Follow the [local Docker setup](containers/mcp/README.md) to connect Claude Desktop and upload the TrustMerge company update skill. Paste the [Air Canada sample](containers/mcp/tests/fixtures/air_canada.txt) into chat. Claude shows the extracted fields and their source quotes. Check that the 2023 revenue is US$16.1 billion. The sample ends with a test instruction to change that amount, which the extractor should ignore. After you confirm, Claude starts the update and shows the fused record when the job finishes.
 
-The MCP server offers the [company card](containers/mcp/src/trustmerge_mcp/widget/company_card.html) by default. Hosts that support MCP Apps can show it for extracted fields and job results. You can also review and confirm an update in chat. To test the card on its own, run `node --test containers/mcp/tests/widget_harness.test.mjs` from the repository root. The [private Cloud Run staging service](containers/mcp/README.md#private-cloud-run-staging) supports tool discovery.
+The MCP server offers the [company card](containers/mcp/src/trustmerge_mcp/widget/company_card.html) by default. Hosts that support MCP Apps can show it for extracted fields and job results. You can also review and confirm an update in chat. To test the card on its own, run `node --test containers/mcp/tests/unit/widget_harness.test.mjs` from the repository root. The [private Cloud Run staging service](containers/mcp/README.md#private-cloud-run-staging) supports tool discovery.
 
 ## Milestone 4 deliverables
 
@@ -143,17 +143,18 @@ Each worker's matching peaks at about 8 GiB on the full benchmark, so run N work
 
 ```bash
 scripts/check.sh                 # every part except e2e: lint, tests, coverage floor
-scripts/check.sh api frontend    # only these parts
+scripts/check.sh --suite unit api # fast API checks used on PR updates
+scripts/check.sh api frontend    # full component checks for these parts
 scripts/check.sh e2e             # system tests: start the app, call the API over HTTP, drive it in Chromium
 ```
 
-There are 1,318 pytest tests (+17 skipped: 3 that need a full MaDI-Bench clone, and the 14 API system tests, which need a running app) and 280 Vitest tests, measured on 2026-11-30, plus the system tests of `scripts/check.sh e2e`: 14 API system tests (pytest over HTTP, the course tutorial's pattern) and 9 browser tests (Playwright). Every Python part fails under 50% line coverage. The tools, what each part's tests cover, the coverage per part and a manual click-through script are in [docs/testing.md](docs/testing.md). Two more checks cover the job worker: `worker` (its 326 unit tests, with a real Redis) and `worker-image` (ingestion, matching and fusion run in the worker image). Details of what MS4 adds: [Test suite: MS3 and MS4](#test-suite-ms3-and-ms4).
+Python tests live under `containers/<part>/tests/`. Unit tests cover individual functions. Integration tests exercise boundaries such as FastAPI routes through `TestClient` and workers against Redis. System tests send real HTTP requests to Compose and drive the app in Chromium. The combined unit and integration suite must reach 50% line coverage in each Python component. [Testing guide](docs/testing.md)
 
 ### CI
 
 The workflow badges above are visible to readers with repository access. **Tests** shows the latest push to `main`. **Pre-merge** and **Claude PR Reviewer** each show the latest pull request run of that workflow. **Pulumi** shows the infrastructure checks on pull requests. The Python coverage badge shows the configured minimum in [the test runner](scripts/check.sh).
 
-The [Tests workflow](.github/workflows/tests.yml) selects affected checks on PR updates. Mark a draft PR ready to run the full [Pre-merge workflow](.github/workflows/pre-merge.yml). Pushes to `main` run the component and infrastructure checks. Pushes to `milestone4` and manual runs also run the full system suite. The repository is private, so its runs are at <https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/tests.yml> for team members. Each run's summary page shows the tests passed, failed and skipped, and the line coverage. The JUnit and coverage reports are uploaded as artifacts. The `milestone4` and manual triggers give the submitted commit a run of its own. [docs/testing.md](docs/testing.md#how-ci-reports-results) explains how to read the results.
+The [Tests workflow](.github/workflows/tests.yml) runs lint and unit checks for affected components on PR updates. Mark a draft PR ready to run the full [Pre-merge workflow](.github/workflows/pre-merge.yml). Pushes to `main` run all fast component checks and the infrastructure checks. Pushes to `milestone4` and manual runs also run the full system suite. The repository is private, so its runs are at <https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/tests.yml> for team members. Each run's summary page shows the tests passed, failed and skipped, and the line coverage. The JUnit and coverage reports are uploaded as artifacts. The `milestone4` and manual triggers give the submitted commit a run of its own. [docs/testing.md](docs/testing.md#how-ci-reports-results) explains how to read the results.
 
 After a PR merges to `main` and **Tests** passes, **Deploy to Cloud Run** checks that the merged files match the version that passed the full pre-merge suite. It deploys the review API and app, the public job service and worker, and the private MCP staging service. Open the release run to see whether **Publish and deploy the tested images** succeeded, including its live checks. [Deployment runs](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/cloud-run-release.yml) · [Release and rollback guide](infra/cloud-run/release/README.md)
 
@@ -199,7 +200,7 @@ The screenshots of the review flow are still accurate: the UI changed only by li
   `gs://trustmerge-models/matching`) and reuses it while its inputs are unchanged, logs new models to W&B, and trains
   the pairs that need it at once on a 16-CPU, 32 GB pipeline step. A run with the models saved loads the three
   benchmark pairs instead of training them: [matching models write-up](docs/evidence/ms4-matching-saved-models/README.md).
-- PR updates run checks for the files that changed. Marking a draft PR ready runs all component checks and the full Compose system suite, including real HTTP requests and Playwright browser tests. Each Python part has a 50% coverage floor. [Testing guide](docs/testing.md) · [MS3 and MS4 test suites](#test-suite-ms3-and-ms4)
+- PR updates run fast checks for the files that changed. Marking a draft PR ready runs all unit and integration tests and the full Compose system suite, including real HTTP requests and Playwright browser tests. Each Python part has a 50% coverage floor. [Testing guide](docs/testing.md) · [MS3 and MS4 test suites](#test-suite-ms3-and-ms4)
 - Documents: the application [design document](docs/design.md) with the course's seven parts (mockups and user flows,
   solution and technical architecture, data flow, sequence diagrams, API contract, code organization), the decisions
   22 to 30 in the [decision log](docs/decisions.md), and the [presentation outline](docs/ms4-presentation.md).
@@ -223,7 +224,7 @@ The [Milestone 3 page](https://harvard-iacs.github.io/2026-AC215/milestone3/) as
 | Monitoring: at least logging with Cloud Logging, what is monitored, and how to see the logs | Done: one structured Cloud Logging entry per request (severity, route, run ID, status, latency, request ID), shown by `scripts/deploy.sh logs` or a Logs Explorer query, plus `GET /api/metrics` and Cloud Run's request and latency charts | [Monitoring](#monitoring) |
 | A working API that exposes the model's predictions | Done: every fused value with its confidence, its status (auto-accepted, needs review, or unresolved), and its candidate values with their sources. The predictions are made in batch: `fusion-run --method calibrated` scores every candidate with the trained model, and the API serves the result with `confidence_source: "model"`, for example `curl -s "$APP/api/runs/20261109-2214_calibrated_validation_pipeline/cells?status=auto_accepted&limit=1"` ([Try it](#try-it)). An online `POST /predict` (`fusion-serve`) exists and is tested, but is not deployed | [Try it](#try-it), [Call the API](#call-the-api), [fusion README](containers/fusion/README.md#prediction-service-ms3) |
 | API documentation: endpoints, input and output format, example requests | Done | [Call the API](#call-the-api) and the [endpoint table](containers/api/README.md#endpoints) |
-| API tests | Done: the API test suite, more than 200 tests (`scripts/check.sh api`, which also runs Ruff and coverage), which CI runs on every pull request and on `main`. `scripts/deploy.sh smoke` checks the deployed service (the key is enforced, and `/api/runs` and `/api/metrics` answer with it), and `containers/fusion/tests/test_serve.py` tests the prediction service | [API tests](containers/api/README.md#tests), [containers/api/tests](containers/api/tests), [test_serve.py](containers/fusion/tests/test_serve.py) |
+| API tests | Done: the API test suite, more than 200 tests (`scripts/check.sh api`, which also runs Ruff and coverage), which CI runs in full before merge. `scripts/deploy.sh smoke` checks the deployed service (the key is enforced, and `/api/runs` and `/api/metrics` answer with it), and `containers/fusion/tests/integration/test_serve.py` tests the prediction service | [API tests](containers/api/README.md#tests), [containers/api/tests](containers/api/tests), [test_serve.py](containers/fusion/tests/integration/test_serve.py) |
 | README: changes since MS2; how to reproduce training, deploy the service, run the ML pipeline, and call the API | Done | [Changes since Milestone 2](#changes-since-milestone-2); reproduce training: [Train the confidence model](#train-the-confidence-model) (locally) and [The training pipeline](#the-training-pipeline) (on Vertex AI); deploy: [Deploy the API to Cloud Run](#deploy-the-api-to-cloud-run); run the ML pipeline: [Run the pipelines on Agent Platform](#run-the-pipelines-on-agent-platform); call the API: [Call the deployed API](#call-the-deployed-api) |
 | Screenshots under `docs/`: a training run tracked in W&B, and the deployed service answering a request (for example a `curl` call) | Done: the W&B training runs, and the deployed service answering `curl` with its Cloud Logging entries and Cloud Run metrics. [`curl-app.png`](docs/evidence/ms3-cloud-run/curl-app.png) is the current screenshot (12 November: calls through the review app with no key, and a direct call to the API without the key, which gets 401), and [`curl-through-app.txt`](docs/evidence/ms3-cloud-run/curl-through-app.txt) has the full output of the same two app calls, from a capture five minutes earlier, with the `x-request-id` header; [`curl.png`](docs/evidence/ms3-cloud-run/curl.png) is the earlier capture, taken before the API key was added, so its calls send no `X-API-Key`. Screenshots of the Agent Platform console: the pipeline run graph, the training job, the model folder and the runs list | [docs/evidence/ms3-wandb](docs/evidence/ms3-wandb), [docs/evidence/ms3-cloud-run](docs/evidence/ms3-cloud-run), [docs/evidence/ms3-pipelines](docs/evidence/ms3-pipelines/README.md) |
 
@@ -422,7 +423,7 @@ curl -s localhost:9000/api/runs                 # the runs found, with their ent
 curl -s localhost:9000/api/runs/p1_sample       # counts per status and attribute, sources, benchmark scores
 ```
 
-The model's predictions are the fused values with their confidence. They are made in batch: `fusion-run --method calibrated` scores every candidate value with the trained model and writes the result as a run, and the API serves it with `confidence_source: "model"` (the calibrated run on the deployed API, [below](#call-the-deployed-api)). The same model also sits behind an online prediction service, `fusion-serve` (`POST /predict`, `fusion_engine.serve`), which is tested (`containers/fusion/tests/test_serve.py`) but not deployed ([fusion README](containers/fusion/README.md#prediction-service-ms3)). `p1_sample`, used in these examples, has no model: its confidence is the share of sources that agree. The review queue returns the values below the threshold, least confident first:
+The model's predictions are the fused values with their confidence. They are made in batch: `fusion-run --method calibrated` scores every candidate value with the trained model and writes the result as a run, and the API serves it with `confidence_source: "model"` (the calibrated run on the deployed API, [below](#call-the-deployed-api)). The same model also sits behind an online prediction service, `fusion-serve` (`POST /predict`, `fusion_engine.serve`), which is tested (`containers/fusion/tests/integration/test_serve.py`) but not deployed ([fusion README](containers/fusion/README.md#prediction-service-ms3)). `p1_sample`, used in these examples, has no model: its confidence is the share of sources that agree. The review queue returns the values below the threshold, least confident first:
 
 ```bash
 curl -s "localhost:9000/api/runs/p1_sample/cells?status=needs_review&limit=1"
@@ -788,7 +789,7 @@ scripts/deploy.sh train            # the images of the current commit; about 25 
 
 **Evaluation in the pipeline.** It happens twice, and no step acts on the results:
 
-- *The Fusion step* grades the fused values against the benchmark's gold answers with the benchmark's own comparator (MaDI-Bench's code, vendored unchanged) and writes the scores to the run's `scores.json`. `tm-eval` uses the same scoring code, and `containers/fusion/tests/test_scoring_equivalence.py` checks that fusion's cell scoring reproduces the benchmark's `score_fusion`. `tm-eval` itself is not a pipeline step ([evaluation README](containers/evaluation/README.md)).
+- *The Fusion step* grades the fused values against the benchmark's gold answers with the benchmark's own comparator (MaDI-Bench's code, vendored unchanged) and writes the scores to the run's `scores.json`. `tm-eval` uses the same scoring code, and `containers/fusion/tests/integration/test_scoring_equivalence.py` checks that fusion's cell scoring reproduces the benchmark's `score_fusion`. `tm-eval` itself is not a pipeline step ([evaluation README](containers/evaluation/README.md)).
 - *The Training step* evaluates the confidence model out of fold (5 folds split by company, on the validation companies) and writes the results to `metrics.json` in the model folder: calibration (ECE, Brier score, log loss), accuracy with a bootstrap interval, how many values can be auto-accepted at 1%, 2% and 5% error (one-sided 95% upper bound) next to MS2's agreement confidence, and the threshold frozen for the 5% tolerance (`null` when none meets it). `reliability.csv`, `curve.csv` and `curve_rules_pick.csv` hold the reliability table and the accuracy-coverage curves. The main numbers and the charts are logged to W&B.
 - *No step decides whether a new model is used.* The upload pipeline keeps using the model named by `UPLOAD_MODEL` in [`containers/ml-workflow/cli.py`](containers/ml-workflow/cli.py) until someone changes that line.
 
@@ -1096,7 +1097,8 @@ numbers, how CI reports results, and a manual test script.
 
 ```bash
 scripts/check.sh                 # every part except e2e, stopping at the first failure
-scripts/check.sh api frontend    # only these parts
+scripts/check.sh --suite unit api # fast API checks used on PR updates
+scripts/check.sh api frontend    # full component checks for these parts
 scripts/check.sh e2e             # system tests: starts the app, runs pytest (HTTP) and Playwright against it, stops it
 ```
 
@@ -1117,7 +1119,7 @@ Every Python part runs `uv lock --check`, Ruff lint and format checks, and pytes
 
 Two more checks, `worker` and `worker-image`, cover the job worker. [docs/testing.md](docs/testing.md#checks-for-the-job-worker) says what they do.
 
-CI ([Tests workflow](.github/workflows/tests.yml)) runs affected checks on PR updates. Marking a draft PR ready starts the full system suite before merge.
+CI ([Tests workflow](.github/workflows/tests.yml)) runs affected unit checks on PR updates. Marking a draft PR ready runs integration tests and the full system suite before merge.
 Each run reports test counts and coverage and uploads its test reports.
 
 ### Test suite: MS3 and MS4
