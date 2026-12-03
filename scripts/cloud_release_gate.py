@@ -9,19 +9,40 @@ from pathlib import Path
 from typing import Any, TypedDict
 
 
-def merged_pull_request(pulls: list[dict[str, Any]], commit: str) -> dict[str, Any]:
+def merged_pull_request(
+    pulls: list[dict[str, Any]], commit: str, later_main: set[str] | None = None
+) -> dict[str, Any]:
+    matches = [
+        pull for pull in pulls if pull["base"]["ref"] == "main" and pull["merged_at"]
+    ]
+    exact = [pull for pull in matches if pull["merge_commit_sha"] == commit]
+    if len(exact) == 1:
+        return exact[0]
+    # A rebase adds several commits; GitHub links each to the PR that introduced it.
     matches = [
         pull
-        for pull in pulls
-        if pull["base"]["ref"] == "main"
-        and pull["merged_at"]
-        and pull["merge_commit_sha"] == commit
+        for pull in matches
+        if later_main and pull["merge_commit_sha"] in later_main
     ]
-    if len(matches) != 1:
+    if exact or len(matches) != 1:
         raise ValueError(
             "The tested commit must be the result of a PR merged into main."
         )
     return matches[0]
+
+
+def can_review(root: str, login: str) -> bool:
+    try:
+        access = api(f"{root}/collaborators/{login}/permission")
+    except subprocess.CalledProcessError as error:
+        try:
+            response = json.loads(error.output or "{}")
+        except ValueError:
+            raise error from None
+        if isinstance(response, dict) and str(response.get("status")) == "404":
+            return False
+        raise
+    return access["permission"] in {"write", "admin"}
 
 
 def require_approval(root: str, pull: dict[str, Any]) -> None:
@@ -42,10 +63,7 @@ def require_approval(root: str, pull: dict[str, Any]) -> None:
 
     approved = False
     for login, review in opinions.items():
-        if review["state"] == "DISMISSED":
-            continue
-        permission = api(f"{root}/collaborators/{login}/permission")["permission"]
-        if permission not in {"write", "admin", "maintain"}:
+        if review["state"] == "DISMISSED" or not can_review(root, login):
             continue
         if review["state"] == "CHANGES_REQUESTED":
             raise ValueError("A teammate's request for changes is still open.")
@@ -62,9 +80,13 @@ APPROVAL_BASE = "17d000659a3da8cdad741f580444c597b3153758"
 CHECKPOINT = "approved-main-v1"
 
 
-def pull_for_commit(root: str, commit: str) -> dict[str, Any]:
+def pull_for_commit(
+    root: str, commit: str, later_main: set[str] | None = None
+) -> dict[str, Any]:
     pages = api(f"{root}/commits/{commit}/pulls", "--paginate", "--slurp")
-    return merged_pull_request([pull for page in pages for pull in page], commit)
+    return merged_pull_request(
+        [pull for page in pages for pull in page], commit, later_main
+    )
 
 
 def reviewed_base(root: str, ancestors: list[str]) -> str:
@@ -107,23 +129,28 @@ def require_reviewed_history(root: str, commit: str, tree: str) -> None:
     ancestors = git("rev-list", "--first-parent", f"{commit}^1").splitlines()
     base = reviewed_base(root, ancestors)
     # A reviewed recovery PR can restore the exact approved files.
-    if tree == git("rev-parse", f"{base}^{{tree}}"):
+    approved_tree = git("rev-parse", f"{base}^{{tree}}")
+    if tree == approved_tree:
         return
-    last_reviewed = base
     blocked = None
-    for sha in reversed(ancestors[: ancestors.index(base)]):
-        if blocked and git("rev-parse", f"{sha}^{{tree}}") != git(
-            "rev-parse", f"{last_reviewed}^{{tree}}"
-        ):
+    outstanding = ancestors[: ancestors.index(base)]
+    later_main = {commit, *outstanding}
+    for sha in reversed(outstanding):
+        later_main.remove(sha)
+        merged_tree = git("rev-parse", f"{sha}^{{tree}}")
+        if blocked and merged_tree != approved_tree:
             continue
         try:
-            require_approval(root, pull_for_commit(root, sha))
+            pull = pull_for_commit(root, sha, later_main)
+            if pull["merge_commit_sha"] != sha:
+                continue  # The approval check belongs to this PR's final commit.
+            require_approval(root, pull)
         except ValueError as error:
             if blocked is None:
                 blocked = f"Unreviewed change on main at {sha}: {error}"
         else:
-            last_reviewed, blocked = sha, None
-    if blocked and tree != git("rev-parse", f"{last_reviewed}^{{tree}}"):
+            approved_tree, blocked = merged_tree, None
+    if blocked and tree != approved_tree:
         raise ValueError(blocked)
 
 

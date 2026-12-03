@@ -1,4 +1,5 @@
 import json
+import subprocess
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -72,6 +73,22 @@ class ReleaseGateTests(unittest.TestCase):
         )
         api.assert_called_with("repos/owner/repo/collaborators/teammate/permission")
 
+    @patch("cloud_release_gate.api")
+    def test_missing_reviewer_does_not_count_and_api_outages_fail_closed(self, api):
+        for status, exception in [
+            ("404", ValueError),
+            ("503", subprocess.CalledProcessError),
+        ]:
+            with self.subTest(status=status):
+                api.side_effect = [
+                    [[self.review]],
+                    subprocess.CalledProcessError(
+                        1, "gh", output=json.dumps({"status": status})
+                    ),
+                ]
+                with self.assertRaises(exception):
+                    require_approval("repos/r", self.pull)
+
     def test_release_requires_the_actual_main_merge(self):
         self.assertEqual(merged_pull_request([self.pull], "release-commit"), self.pull)
         with self.assertRaisesRegex(ValueError, "PR merged into main"):
@@ -115,7 +132,7 @@ class ReleaseGateTests(unittest.TestCase):
         git.side_effect = [
             f"between\n{APPROVAL_BASE}",
             "original-tree",
-            "original-tree",
+            "unapproved-tree",
         ]
         api.side_effect = [
             {"artifacts": []},
@@ -124,6 +141,23 @@ class ReleaseGateTests(unittest.TestCase):
         ]
         with self.assertRaisesRegex(ValueError, "Unreviewed change on main at between"):
             require_reviewed_history("repos/r", "release", "changed-tree")
+
+    @patch("cloud_release_gate.api")
+    @patch("cloud_release_gate.git")
+    def test_approved_intermediate_merge_cannot_clear_unreviewed_changes(
+        self, git, api
+    ):
+        git.side_effect = [f"B\nA\n{APPROVAL_BASE}", "base-tree", "A-tree", "B-tree"]
+        api.side_effect = [
+            {"artifacts": []},
+            [[dict(self.pull, merge_commit_sha="A")]],
+            [[]],
+            [[dict(self.pull, merge_commit_sha="B")]],
+            [[self.review]],
+            {"permission": "write"},
+        ]
+        with self.assertRaisesRegex(ValueError, "Unreviewed change on main at A"):
+            require_reviewed_history("repos/r", "release-C", "C-tree")
 
     @patch("cloud_release_gate.api")
     @patch("cloud_release_gate.git")
@@ -141,7 +175,7 @@ class ReleaseGateTests(unittest.TestCase):
         git.side_effect = [
             f"revert\nbetween\n{APPROVAL_BASE}",
             "base-tree",
-            "base-tree",
+            "unapproved-tree",
             "base-tree",
         ]
         api.side_effect = [
@@ -154,6 +188,28 @@ class ReleaseGateTests(unittest.TestCase):
         ]
         require_reviewed_history("repos/r", "release", "new-tree")
         api.assert_called_with("repos/r/collaborators/teammate/permission")
+
+    @patch("cloud_release_gate.api")
+    @patch("cloud_release_gate.git")
+    def test_rebased_commits_belong_to_their_reviewed_pr(self, git, api):
+        git.side_effect = [
+            f"tip\nfirst\n{APPROVAL_BASE}",
+            "base-tree",
+            "first-tree",
+            "tip-tree",
+        ]
+        pull = dict(self.pull, merge_commit_sha="tip")
+        api.side_effect = [
+            {"artifacts": []},
+            [[pull]],
+            [[pull]],
+            [[self.review]],
+            {"permission": "write"},
+        ]
+        require_reviewed_history("repos/r", "release", "new-tree")
+        api.assert_called_with("repos/r/collaborators/teammate/permission")
+        with self.assertRaises(ValueError):
+            merged_pull_request([pull], "first", {"unrelated"})
 
     @patch("cloud_release_gate.api", return_value={"object": {"sha": "newer-commit"}})
     @patch("cloud_release_gate.git", return_value="release-commit")
