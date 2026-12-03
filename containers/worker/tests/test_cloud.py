@@ -8,7 +8,7 @@ import jsonschema
 import pytest
 from google.cloud import firestore
 
-from tm_worker.cloud import JobUnavailable, claim, finish, jev_demo_settings, stage_inputs
+from tm_worker.cloud import JobUnavailable, claim, cloud_jev_settings, finish, stage_inputs
 from tm_worker.settings import load_settings
 from tm_worker.stages import StepFailed
 
@@ -225,7 +225,7 @@ def test_jev_demo_refuses_uploaded_records_before_loading_a_key(jev_demo_job, mo
     adc = Mock()
     monkeypatch.setattr(cloud.google.auth, "default", adc)
     with pytest.raises(JobUnavailable, match="built-in synthetic company"):
-        jev_demo_settings(load_settings({}), job, spec)
+        cloud_jev_settings(load_settings({}), job, spec)
     adc.assert_not_called()
 
 
@@ -245,7 +245,7 @@ def _mock_jev_secret(monkeypatch, key: bytes):
 
 def test_jev_demo_reads_pinned_key_and_selects_the_synthetic_benchmark(jev_demo_job, monkeypatch):
     get = _mock_jev_secret(monkeypatch, b"test-jev-demo-key")
-    settings = jev_demo_settings(load_settings({}), *jev_demo_job)
+    settings = cloud_jev_settings(load_settings({}), *jev_demo_job)
     get.assert_called_once_with(
         "https://secretmanager.googleapis.com/v1/projects/trustmerge/secrets/trustmerge-ms4-jev/versions/7:access",
         timeout=10,
@@ -261,5 +261,28 @@ def test_jev_demo_reads_pinned_key_and_selects_the_synthetic_benchmark(jev_demo_
 def test_jev_demo_rejects_an_invalid_secret_value(jev_demo_job, monkeypatch, key):
     _mock_jev_secret(monkeypatch, key)
     with pytest.raises(StepFailed, match="jev_unavailable"):
-        jev_demo_settings(load_settings({}), *jev_demo_job)
+        cloud_jev_settings(load_settings({}), *jev_demo_job)
     assert os.environ["OPENROUTER_API_KEY"] == "previous-test-key"
+
+
+def test_public_company_uses_configured_benchmark_and_lower_spend_cap(jev_demo_job, monkeypatch):
+    get = _mock_jev_secret(monkeypatch, b"test-worker-key")
+    job, spec = jev_demo_job
+    (job / "input/upload.csv").write_bytes(b"id,name,country\n1,Microsoft,United States\n")
+    base = load_settings(
+        {
+            "TM_BASELINE_DATA_DIR": "/real/data",
+            "TM_BASELINE_MAPPING": "/real/schema.csv",
+            "TM_JEV_MAX_USD_PER_RUN": "0.12",
+        }
+    )
+    settings = cloud_jev_settings(base, job, {**spec, "benchmark": "configured"})
+    assert (
+        settings.baseline_data_dir == base.baseline_data_dir
+        and settings.baseline_mapping == base.baseline_mapping
+    )
+    assert settings.jev_enabled and settings.jev_max_usd_per_run == 0.12
+    get.assert_called_once()
+    with pytest.raises(JobUnavailable, match="Unknown Jev benchmark"):
+        cloud_jev_settings(base, job, {**spec, "benchmark": "unrecognised"})
+    get.assert_called_once()

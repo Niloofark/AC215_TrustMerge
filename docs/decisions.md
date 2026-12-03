@@ -2,6 +2,12 @@
 
 What we have agreed on, newest first. "Proposed" means we still talk it through at the next meeting.
 
+## 2026-12-02 (MS4 Jev, from Farzin)
+
+| # | Decision | Why |
+|---|---|---|
+| 33 | Approve real company submissions and MaDI-Bench records for Jev matching and fusion through OpenRouter. Use Jev by default for eligible public forms. This replaces the synthetic-only limit in decision 31. | A visitor can run their own company against the benchmark. Keep the optional fictional example, worker-only key, existing job budget and human review of Jev results. |
+
 ## 2026-12-01 (MS4 demo, from Farzin)
 
 | # | Decision | Why |

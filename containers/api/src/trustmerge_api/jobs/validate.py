@@ -183,11 +183,16 @@ def check_available(caps: Capabilities, matching: MatchingMethod, fusion: Fusion
             raise JobRefusal(
                 503, "method_unavailable", f"{label} is not available: {method.reason or 'no reason given'}"
             )
-    if "jev" in (matching, fusion) and n_rows > caps.jev_max_rows:
+    if "jev" in (matching, fusion):
+        check_jev_rows(n_rows, caps.jev_max_rows)
+
+
+def check_jev_rows(n_rows: int, max_rows: int) -> None:
+    if n_rows > max_rows:
         raise JobRefusal(
             503,
             "method_unavailable",
-            f"A job that uses Jev takes at most {caps.jev_max_rows:,} rows; this one has {n_rows:,}.",
+            f"A job that uses Jev takes at most {max_rows:,} rows; this one has {n_rows:,}.",
         )
 
 

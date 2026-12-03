@@ -11,7 +11,6 @@ import { useApi } from "../utils/hooks";
 import {
   ATTRIBUTES,
   ATTRIBUTE_LABEL,
-  DEFAULT_METHODS,
   ENTRY_FIELDS,
   SOURCE_NAME_HELP,
   buildSingleRequest,
@@ -21,11 +20,13 @@ import {
   entryProblem,
   fileProblem,
   guessIdColumn,
+  initialMethods,
   initialTargets,
   jobPath,
   newIdempotencyKey,
   newJobPath,
   normalizeMethods,
+  publicCsvJevEstimate,
   submitErrorText,
   submitProblem,
   takePendingFile,
@@ -50,12 +51,13 @@ export function NewJobPage() {
   const textRequestedUnavailable = requestedKind === "text" && !!caps?.jobs_available && !caps.extract.available;
   const demoAvailable = !!caps?.jev_demo;
   const tabs = [
-    ...(demoAvailable ? [{ kind: "demo", label: "Jev demo" }] as const : []),
     { kind: "file", label: "CSV file" },
     { kind: "company", label: "One company" },
     ...(textAvailable ? [{ kind: "text", label: "Paste text" }] as const : []),
+    ...(demoAvailable ? [{ kind: "demo", label: "Jev demo" }] as const : []),
   ] as const;
-  const defaultKind = demoAvailable && !requestedKind && !chosen.file ? "demo" : "file";
+  const publicLanding = caps?.browser_jobs && caps.matching.jev.available ? "company" : "demo";
+  const defaultKind = demoAvailable && !requestedKind && !chosen.file ? publicLanding : "file";
   const kind = tabs.find((tab) => tab.kind === requestedKind)?.kind ?? defaultKind;
 
   return (
@@ -253,7 +255,8 @@ function FileJob({
   const [idColumn, setIdColumn] = useState(() => guessIdColumn(preview.columns));
   const [targets, setTargets] = useState<Record<string, string>>(() => initialTargets(preview.columns, guessIdColumn(preview.columns)));
   const [sourceName, setSourceName] = useState(() => defaultSourceName(preview.filename));
-  const [methods, setMethods] = useState<Methods>(DEFAULT_METHODS);
+  const estimate = publicCsvJevEstimate(caps, preview.n_rows, file.size);
+  const [methods, setMethods] = useState<Methods>(() => initialMethods(caps, preview.n_rows, estimate?.overBudget));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
   const requestKey = useRequestKey();
@@ -347,6 +350,10 @@ function FileJob({
       </p>
 
       <SourceNameField value={sourceName} onChange={setSourceName} />
+      {estimate?.overBudget && (
+        <p className="hint">This CSV may exceed the public Jev budget. Estimated input cost is US${estimate.matching.toFixed(3)} for matching
+          and US${estimate.fusion.toFixed(3)} for fusion. The form starts with Splink and tuned rules. You can still select Jev.</p>
+      )}
       <MethodPicker capabilities={caps} value={methods} onChange={(next) => setMethods(normalizeMethods(next))} disabled={busy} />
       <SubmitRow problem={problem} busy={busy} error={error} />
     </form>
@@ -362,7 +369,7 @@ function CompanyJob({ caps, initial = emptyEntry(), evidence, defaultSourceName:
   const navigate = useNavigate();
   const [fields, setFields] = useState<EntryFields>(initial);
   const [sourceName, setSourceName] = useState(initialSourceName);
-  const [methods, setMethods] = useState<Methods>(DEFAULT_METHODS);
+  const [methods, setMethods] = useState<Methods>(() => initialMethods(caps, 1));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
   const requestKey = useRequestKey();

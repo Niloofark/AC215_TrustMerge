@@ -161,7 +161,8 @@ if [[ "$public_access" == true ]]; then
     capabilities=$(get "$jobs_url/api/capabilities")
     jq -e '.browser_jobs == true' <<< "$capabilities" >/dev/null
     if [[ ${JEV_SECRET_VERSION:-} =~ ^[1-9][0-9]*$ ]]; then
-        jq -e '(.jobs_available | not) or .jev_demo == true' <<< "$capabilities" >/dev/null
+        jq -e '.jev_demo == true and (.jobs_available == false or
+            (.matching.jev.available == true and .fusion.jev.available == true))' <<< "$capabilities" >/dev/null
     fi
 fi
 

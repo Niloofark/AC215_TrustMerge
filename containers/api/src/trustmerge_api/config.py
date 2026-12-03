@@ -110,7 +110,7 @@ class Settings:
     cloud_bucket: str = ""
     cloud_job_name: str = ""
     cloud_job_region: str = "us-central1"
-    cloud_jev_demo: bool = False
+    cloud_jev_enabled: bool = False
     cloud_max_executions: int = 30
     demo_ends_at: str = ""
     cloud_trusted_origins: tuple[str, ...] = ()
@@ -216,7 +216,7 @@ def load_settings() -> Settings:
         cloud_bucket=cloud_bucket,
         cloud_job_name=cloud_job_name,
         cloud_job_region=cloud_job_region,
-        cloud_jev_demo=bool(jev_version),
+        cloud_jev_enabled=bool(jev_version),
         cloud_max_executions=cloud_max_executions,
         demo_ends_at=demo_ends_at,
         cloud_trusted_origins=cloud_origins,

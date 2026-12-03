@@ -1,15 +1,15 @@
 import type { Capabilities, FusionMethod, MatchingMethod } from "../api/jobs";
-import { CALIBRATED_AFTER_JEV, methodAvailability, usesJev, type Methods } from "../utils/jobs";
+import { CALIBRATED_AFTER_JEV, PUBLIC_JEV_MAX_USD, methodAvailability, usesJev, type Methods } from "../utils/jobs";
 import { formatCount } from "../utils/format";
 
 type Option<M extends string> = { value: M; label: string; hint: string };
 
 const MATCHING: Option<MatchingMethod>[] = [
-  { value: "splink", label: "Splink", hint: "Statistical matching on the record's fields. The default." },
+  { value: "splink", label: "Splink", hint: "Statistical matching on the record's fields." },
   { value: "jev", label: "Jev", hint: "A language model judges candidate pairs." },
 ];
 const FUSION: Option<FusionMethod>[] = [
-  { value: "tuned", label: "Tuned rules", hint: "Rules tuned on the validation split. The default." },
+  { value: "tuned", label: "Tuned rules", hint: "Rules tuned on the validation split." },
   { value: "calibrated", label: "Calibrated model", hint: "A model trained to score each candidate value." },
   { value: "jev", label: "Jev", hint: "A language model picks each value." },
 ];
@@ -50,7 +50,7 @@ export function MethodPicker({
         }}
         onPick={(fusion) => onChange({ ...value, fusion })}
       />
-      {usesJev(value) && <JevNotice maxRows={capabilities?.jev_max_rows} />}
+      {usesJev(value) && <JevNotice maxRows={capabilities?.jev_max_rows} publicJob={capabilities?.browser_jobs} />}
     </div>
   );
 }
@@ -99,11 +99,14 @@ function Group<M extends string>({
 }
 
 /** Shown when Jev is chosen: what leaves this computer, and the cap on a job's size. */
-export function JevNotice({ maxRows }: { maxRows?: number }) {
+export function JevNotice({ maxRows, publicJob }: { maxRows?: number; publicJob?: boolean | null }) {
   return (
     <p className="notice notice-warn jev-notice" role="note">
-      Jev sends company records to OpenRouter, a service outside this app, and each run has a spending cap.
-      Use it only with data you may share.{maxRows ? ` A job that uses Jev takes up to ${formatCount(maxRows)} rows.` : ""}
+      Jev sends mapped company fields and benchmark records to OpenRouter.
+      {publicJob
+        ? ` The public worker budgets up to US$${PUBLIC_JEV_MAX_USD.toFixed(2)} per job. A large CSV can reach that budget even within the row limit. Splink matching and tuned rules use no Jev credits.`
+        : " Each run has a spending cap."}
+      {maxRows ? ` A job that uses Jev takes up to ${formatCount(maxRows)} rows.` : ""}
     </p>
   );
 }

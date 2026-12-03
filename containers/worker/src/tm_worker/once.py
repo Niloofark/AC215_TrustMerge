@@ -17,9 +17,7 @@ from .settings import Settings
 from .tasks import check_methods, match_files, merge_files, prepare_files, run_id_of
 
 
-def run_once(
-    settings: Settings, job_dir: Path, *, stop_at: float | None = None, synthetic_jev: bool = False
-) -> Path:
+def run_once(settings: Settings, job_dir: Path, *, stop_at: float | None = None) -> Path:
     def budget(timeout: int, stage: str) -> stages.Deadline:
         deadline = stages.Deadline(timeout)
         if stop_at is not None:
@@ -42,11 +40,11 @@ def run_once(
         or not re.fullmatch(r"[a-z0-9]+(?:_[a-z0-9]+)*", source)
     ):
         raise ValueError("invalid source name")
-    methods = ("jev", "jev") if synthetic_jev else ("splink", "tuned")
-    if (spec.get("matching_method"), spec.get("fusion_method")) != methods:
+    matching_method, fusion_method = spec.get("matching_method"), spec.get("fusion_method")
+    if matching_method not in ("splink", "jev") or fusion_method not in ("tuned", "jev"):
         raise ValueError("Unexpected methods for the staged job")
     check_methods(settings, spec)
-    fusion_method = methods[1]
+    jev_fusion = fusion_method == "jev"
     mappings = spec.get("mappings")
     if (
         not isinstance(mappings, list)
@@ -73,7 +71,7 @@ def run_once(
         stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S.%fZ")
         logs = job_dir / "logs" / f"{stamp}-{job.name.removeprefix('.attempt-')}"
         settings = replace(settings, model_store=job / "models", jev_cache_dir=job / "jev")
-        if synthetic_jev:
+        if jev_fusion:
             settings.jev_cache_dir.mkdir()
         (job / "input").mkdir()
         shutil.copyfile(job_dir / "input" / "upload.csv", job / "input" / "upload.csv")
@@ -98,12 +96,25 @@ def run_once(
         deadline = budget(settings.timeout_reduce_s, "merging")
         logfile = logs / "reduce.log"
         merge_files(
-            settings, job, source, len(sizes), jev_matching=synthetic_jev, deadline=deadline, logfile=logfile
+            settings,
+            job,
+            source,
+            len(sizes),
+            jev_matching=matching_method == "jev",
+            deadline=deadline,
+            logfile=logfile,
         )
         stages.run_stage(
-            stages.FUSE_JEV if synthetic_jev else stages.FUSE,
-            stages.fuse_cmd(settings, job, run_id, source, fusion_method),
-            stages.stage_env(os.environ, jev=synthetic_jev),
+            stages.FUSE_JEV if jev_fusion else stages.FUSE,
+            stages.fuse_cmd(
+                settings,
+                job,
+                run_id,
+                source,
+                fusion_method,
+                jev_upload_only=spec.get("benchmark") == "configured",
+            ),
+            stages.stage_env(os.environ, jev=jev_fusion),
             deadline.left(),
             logfile,
         )

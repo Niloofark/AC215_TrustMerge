@@ -125,7 +125,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     smoke.add_argument(
         "--work-dir", type=Path, default=None, help="where to work (default: a temporary folder)"
     )
-    once = sub.add_parser("run-once", help="process one staged Splink and tuned fusion job without Redis")
+    once = sub.add_parser("run-once", help="process one staged job without Redis")
     once.add_argument("job_dir", type=Path, help="staged folder named for the job ID")
     sub.add_parser("run-cloud", help="process one accepted job from private cloud storage")
     local = sub.add_parser(

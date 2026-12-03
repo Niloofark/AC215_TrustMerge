@@ -4,7 +4,7 @@ On 1 December 2026 (Vancouver), the [public review app](https://trustmerge-app-5
 
 Chromium opened a sample review cell and downloaded a CSV with 39 entity rows through the public URL. All five existing runs were listed. The live browser bundle matched the release image. The public API reported jobs and extraction disabled. The prior revisions are `trustmerge-app-00002-brf` and `trustmerge-api-00006-lkv` if traffic needs to be restored.
 
-Keep the public review link. Give visitors a way to submit jobs without signing in. Use one synthetic company with Splink matching and tuned fusion for the release check. Live Jev use is approved for [eligible demo data](jev.md#the-data-rule). Check the deployed worker and the provider spending limit before opening the demo.
+Keep the public review link. Give visitors a way to submit jobs without signing in. The original release check used a synthetic company with Splink matching and tuned fusion. The public Jev flow supports typed companies and CSVs against real benchmark records. [Jev data and limits](jev.md#the-data-rule)
 
 ### Revisions and rollback
 

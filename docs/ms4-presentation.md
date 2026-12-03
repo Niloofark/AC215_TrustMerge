@@ -138,7 +138,7 @@ GitHub.
 - How it works: the API validates and queues; a worker runs the stages in chunks; the run is published by a rename.
   Several workers share an upload. We measured how chunk size affects runtime and matching.
 - Limits: 25 MB, 20,000 rows and 50 columns per upload, about 8 GiB of memory per matching process, no link
-  corrections, and live Jev limited to approved demo data.
+  corrections, and a limit of 2,000 uploaded rows for Jev. Real company uploads can use Jev with MaDI-Bench records.
 - Next: MS5 has simulated reviewers, the final test evaluation with confidence intervals, and the demo.
 
 **Open if asked:** [design document, section 5](design.md#5-sequence-diagram), the

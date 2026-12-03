@@ -3,11 +3,11 @@
 Jev is a decision model (`typesafe/jev-1.13`, reached through OpenRouter). It does not write text. We give it a
 state and named questions, and it answers each question with a probability. TrustMerge uses it in two places.
 
-**Live Jev use is approved for [eligible demo records](#the-data-rule).** The [synthetic smoke check](shared_formats/jev/README.md#live-smoke-result) passed. Automated tests use a dummy key and a local service.
+**Live Jev use is approved for submitted company records and MaDI-Bench records.** Automated tests use a dummy key and a local service. A live check verified the provider with a fictional company. [Smoke check](shared_formats/jev/README.md#live-smoke-result)
 
 ## What Jev is asked
 
-- **Fusion** (`fusion-run --method jev`). One request per company. For each attribute Jev answers one question:
+- **Fusion** (`fusion-run --method jev`). Public uploads send one request per matched group containing an uploaded record. That request includes every benchmark record in the group. Benchmark-only groups keep the tuned pick with zero Jev confidence. A standalone benchmark evaluation can ask about every company. For each attribute Jev answers one question:
   - a `choice` question when the company's records give two or more different values ("Which value is the
     company's founding year?");
   - a `noul` (yes or no) question when they all give the same value (`Is "Acme Corp" the company's legal name?`).
@@ -31,19 +31,18 @@ state and named questions, and it answers each question with a probability. Trus
 
 ## The data rule
 
-During MS4, every upload and benchmark record sent to live Jev must be synthetic. This applies to terminal trials, local Compose and the cloud demo.
+On 2 December 2026, Farzin approved sending real company uploads and MaDI-Bench records to Jev through OpenRouter for matching and fusion. This covers typed companies, CSV files and validation runs. [Decision 33](decisions.md)
 
 - Record IDs and cluster IDs are never sent. Forbes and DBpedia IDs contain the company name.
 - The matching request shows no source names, and only the target attributes (`name`, `founded`, `country`, `city`, `industry`, `assets`, `revenue`, `keypeople`) of each record. Any other column of an upload stays local. The fusion request shows each record's source name and date and its target attributes.
-- OpenRouter's Jev endpoint (`/api/alpha/decisions`) is alpha, and the model page states no retention policy.
-  The smoke check used synthetic records. Source-by-source permission to send MaDI-Bench records to OpenRouter has not been verified here. Use synthetic uploads **and synthetic benchmark records** for any live call until permissions for the relevant sources are documented: matching sends benchmark candidates and fusion sends cluster members.
+- The optional **Jev demo** uses its own fictional company and benchmark. CI uses a local service so automated checks produce the same answers without a provider charge.
 
 ## The limits
 
 | Limit | Where it is enforced |
 |---|---|
 | Provider spending limit on the key | The provider reported US$10 on 1 December 2026. Recheck the key before enabling a worker; this amount applies across all calls using it. |
-| $1.00 per app run | Our code. `TM_JEV_MAX_USD_PER_RUN`: matching gets 40%, split evenly across chunks, and fusion gets 60% |
+| US$0.25 per public job, US$1.00 by default in Compose | `TM_JEV_MAX_USD_PER_RUN` can lower the cap. Matching gets 40% across its chunks and fusion gets 60%. |
 | `--max-usd` (matching), `--jev-max-usd` (fusion) | One command's spend. Terminal use defaults to $1.00 |
 | 2,000 rows per Jev job | `TM_JEV_MAX_ROWS`, checked by the API before a job starts |
 
@@ -53,6 +52,18 @@ its spend ends at or over the cap. Answers already received stay in the cache, s
 only for what is new.
 
 The synthetic smoke request used 564 input tokens and 49 output tokens. Actual job costs depend on the records and questions.
+
+The public form uses the US$0.25 ceiling for its estimates. A worker configured with a lower cap can stop sooner.
+
+We ran three CSVs drawn from the packaged MaDI-Bench companies through the public worker with a local provider. The matching test double linked exact company names. These are the worker's estimates for the actual requests at US$0.042 per million input tokens. The estimates exclude output tokens. The spending check uses the full charge OpenRouter returns. The offline runs incurred no provider charge.
+
+| CSV rows | Matching estimate | Fusion estimate | Offline worker time |
+|---:|---:|---:|---:|
+| 100 | US$0.002600 | US$0.002017 | 37.6 s |
+| 500 | US$0.013401 | US$0.009839 | 38.4 s |
+| 2,000 | US$0.051275 | US$0.034821 | 63.8 s |
+
+Before submission, the form uses the CSV byte count and row count to estimate cost. It allows 3,000 bytes per row for matching and 2,000 for fusion, rounded up from these trials. It adds the whole file once for matching and twice for fusion, where a value can appear in both the records and the questions. It uses the worker's estimate of four bytes per token. If either stage is over its US$0.10 or US$0.15 share, the form shows the estimates and starts with Splink and tuned rules. Users can still select Jev within the row limit. The worker checks the actual requests and the provider's reported charges.
 
 ## Exit codes
 
@@ -93,34 +104,33 @@ change both together.
 1. Use an OpenRouter key with the approved demo spending limit and put `OPENROUTER_API_KEY=<key>` in the repo's
    git-ignored `.env`.
 2. The [smoke result](shared_formats/jev/README.md#live-smoke-result) records the verified reply. Repeat `scripts/jev_smoke.sh` with the synthetic example when the model or endpoint changes, and compare the answer fields before enabling it.
-3. For a local app using a prepared synthetic benchmark and synthetic uploads, set `TM_JEV_ENABLED=true` in `.env` next to the key. Compose passes both to the worker only, and
+3. To use Jev with your local benchmark and uploads, set `TM_JEV_ENABLED=true` in `.env` next to the key. Compose passes both to the worker only, and
    Jev counts as available only when both are set.
-4. Trial on a synthetic benchmark and synthetic job directory before a full run: `fusion-run --method jev --limit 100 ...` sends at most 100 new requests
+4. For a small validation trial, `fusion-run --method jev --limit 100 ...` sends at most 100 new requests
    and keeps the tuned value, with confidence 0.0, for the other companies.
 
 The deployed Cloud Run API never gets the key. In the app, Jev runs in the local worker or a configured Cloud Run worker. The [workload guide](../infra/cloud-run/workloads/README.md) explains how to select the Secret Manager version. From a terminal,
 `containers/fusion/docker-shell.sh` passes the key from `.env` into the fusion container for `fusion-run --method jev`
 trials.
 
-The public on-demand app opens the Jev demo first when its Secret Manager version
-is configured. The demo sends a fixed, fictional company and a generated
-benchmark to Jev for matching and fusion. The regular CSV and single-company
-forms use Splink and tuned fusion. The [public jobs runbook](../infra/cloud-run/public-jobs/README.md)
-covers setup and rollback.
+The public form opens on **One company** when the worker has a Jev secret version.
+That form and CSVs up to 2,000 rows within the estimated budget start with Jev for both stages. Users can
+choose Splink for matching or tuned rules for fusion. Larger CSVs start with both
+of those alternatives. The **Jev demo** tab opens the fictional example. [Public jobs runbook](../infra/cloud-run/public-jobs/README.md)
 
 ## Running it from a terminal
 
 ```bash
-# Set these paths to a prepared, fully synthetic run inside the dev shell.
-: "${SYNTHETIC_BENCH:?path to synthetic benchmark}" "${SYNTHETIC_JOB:?path to synthetic job}" "${TUNED_RUN:?path to frozen rules}"
+# Set these paths to a prepared benchmark, job and rules inside the dev shell.
+: "${BENCH:?benchmark path}" "${JOB:?prepared job path}" "${TUNED_RUN:?path to frozen rules}"
 fusion-run --method jev --split none --clusters pipeline --from-run "$TUNED_RUN" \
-    --bench "$SYNTHETIC_BENCH" --normalized-dir "$SYNTHETIC_JOB/normalized" \
-    --membership "$SYNTHETIC_JOB/matching/membership.csv" --pairs "$SYNTHETIC_JOB/matching/pairs.csv" \
-    --limit 100 --jev-max-usd 0.60 --jev-cache "$SYNTHETIC_JOB/jev/fusion-cache.jsonl"
+    --bench "$BENCH" --normalized-dir "$JOB/normalized" \
+    --membership "$JOB/matching/membership.csv" --pairs "$JOB/matching/pairs.csv" \
+    --limit 100 --jev-max-usd 0.60 --jev-cache "$JOB/jev/fusion-cache.jsonl"
 
-# Matching input for the synthetic upload and synthetic candidates.
-python jev_match.py --chunk-dir "$SYNTHETIC_JOB/chunks/000" --added-source acme --max-usd 0.10 \
-    --cache "$SYNTHETIC_JOB/jev/matching-cache-000.jsonl"
+# Use the source name from this job's spec.
+python jev_match.py --chunk-dir "$JOB/chunks/000" --added-source acme --max-usd 0.10 \
+    --cache "$JOB/jev/matching-cache-000.jsonl"
 ```
 
 `--from-run` supplies the tuned rules only. A Jev run never reads its thresholds, and `threshold` is always `null`.

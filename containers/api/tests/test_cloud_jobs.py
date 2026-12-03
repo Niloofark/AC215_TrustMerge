@@ -9,7 +9,6 @@ from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
-from fastapi import Response
 from fastapi.testclient import TestClient
 from google.cloud import firestore
 
@@ -66,35 +65,74 @@ def test_browser_policy_and_available_methods(public, monkeypatch):
 
 
 def test_public_demo_uses_fixed_synthetic_data_even_with_a_request_body(public, monkeypatch):
-    from trustmerge_api.jobs.cloud_routes import CloudJobService
-
     monkeypatch.setattr(CloudJobStore, "usage", lambda self: {})
-    accept = Mock(return_value=Response(status_code=201))
-    monkeypatch.setattr(CloudJobService, "accept", accept)
-    client = TestClient(create_app(replace(public, cloud_jev_demo=True)))
+    stored = Mock()
+    stored.model_dump.return_value = {"state": "queued"}
+    create = Mock(return_value=(stored, True))
+    monkeypatch.setattr(CloudJobStore, "create_job", create)
+    client = TestClient(create_app(replace(public, cloud_jev_enabled=True)))
     headers = {"idempotency-key": "unit-demo-key", "origin": ORIGIN, **cookie(_token())}
     endpoint = "/api/jobs/demo/jev"
-    assert client.get("/api/capabilities", headers=headers).json()["jev_demo"] is True
+    caps = client.get("/api/capabilities", headers=headers).json()
+    assert caps["jev_demo"] and caps["matching"]["jev"]["available"] and caps["fusion"]["jev"]["available"]
     assert client.post(endpoint, headers={**headers, "origin": "https://other.invalid"}).status_code == 403
     reply = client.post(endpoint, headers=headers, json={"entry": {"name": "Private record"}})
     assert reply.status_code == 201
     fixture = Path(__file__).resolve().parents[3] / "docs/shared_formats/examples/jev_demo_upload.csv"
-    assert accept.call_args.kwargs["csv_bytes"] == fixture.read_bytes()
+    assert create.call_args.kwargs["csv_bytes"] == fixture.read_bytes()
     columns = fixture.read_text().splitlines()[0].split(",")
-    spec = accept.call_args.kwargs["spec"]
+    spec = create.call_args.kwargs["spec"]
+    assert "benchmark" not in spec  # Older submissions have the same request digest on replay.
     assert spec["mappings"] == [{"source_column": column, "target_column": column} for column in columns]
     assert (spec["source_name"], spec["matching_method"], spec["fusion_method"]) == ("jev_demo", "jev", "jev")
-    assert (
-        client.post(
-            "/api/jobs/single",
-            headers=headers,
-            json={"entry": {"name": "Private record"}, "matching_method": "jev", "fusion_method": "jev"},
-        ).status_code
-        == 503
-    )
     disabled = TestClient(create_app(public))
     assert disabled.post(endpoint, headers=headers).status_code == 503
-    assert accept.call_count == 1
+    body = {"entry": {"name": "Microsoft"}, "matching_method": "jev"}
+    assert disabled.post("/api/jobs/single", headers=headers, json=body).status_code == 503
+    assert create.call_count == 1
+
+
+@pytest.mark.parametrize(
+    "matching,fusion", [("splink", "tuned"), ("jev", "tuned"), ("splink", "jev"), ("jev", "jev")]
+)
+def test_public_company_methods_use_the_configured_benchmark(public, monkeypatch, matching, fusion):
+    status = Mock()
+    status.model_dump.return_value = {"state": "queued"}
+    create = Mock(return_value=(status, True))
+    monkeypatch.setattr(CloudJobStore, "create_job", create)
+    client = TestClient(create_app(replace(public, cloud_jev_enabled=True, jev_max_rows=2)))
+    headers = {"idempotency-key": "company-job-01", "origin": ORIGIN, **cookie(_token())}
+    methods = {"matching_method": matching, "fusion_method": fusion}
+    single = {"entry": {"name": "Microsoft"}, **methods}
+    assert client.post("/api/jobs/single", json=single, headers=headers).status_code == 201
+    expected = "configured" if "jev" in (matching, fusion) else None
+    assert create.call_args.kwargs["spec"].get("benchmark") == expected
+    assert b"Microsoft" in create.call_args.kwargs["csv_bytes"]
+    assert (
+        client.post("/api/jobs/single", json={**single, "benchmark": "sample"}, headers=headers).status_code
+        == 422
+    )
+
+    columns = [{"source_column": col, "target_column": col} for col in ("id", "name")]
+    spec = {"source_name": "jev_demo", "mappings": columns, **methods}
+
+    def batch(csv):
+        return client.post(
+            "/api/jobs/batch",
+            files={"file": ("companies.csv", csv, "text/csv")},
+            data={"spec": json.dumps(spec)},
+            headers=headers,
+        )
+
+    data = b"id,name\n1,Microsoft\n2,IBM\n"
+    assert batch(data).status_code == 201
+    assert create.call_args.kwargs["spec"].get("benchmark") == expected
+    assert create.call_args.kwargs["csv_bytes"] == data
+    response = batch(data + b"3,Adobe\n")
+    assert response.status_code == (503 if expected else 201)
+    if expected:
+        assert "at most 2 rows" in response.text
+        assert create.call_count == 2
 
 
 def test_only_the_owner_reads_an_unexpired_job(public, monkeypatch):

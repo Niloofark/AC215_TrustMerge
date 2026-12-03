@@ -36,21 +36,21 @@ def test_run_once_uses_only_staged_files(world, rows, chunks, monkeypatch):
     assert (result / "fused.csv").read_bytes() == before
 
 
-def test_synthetic_jev_run_uses_jev_matching_and_fusion(world, monkeypatch):
+def test_company_jev_run_uses_jev_matching_and_fusion(world, monkeypatch):
     monkeypatch.setenv("OPENROUTER_API_KEY", "fake-demo-key")
     job = world.jobs / world.make_job(rows=1, matching="jev", fusion="jev", enqueue=False)
     settings = load_settings(world.env | {"TM_JEV_ENABLED": "true", "TM_JEV_MAX_USD_PER_RUN": "0.25"})
-    with pytest.raises(ValueError, match="Unexpected methods"):
-        run_once(settings, job)
+    with pytest.raises(StepFailed, match="jev_unavailable"):
+        run_once(load_settings(world.env), job)
     assert not world.calls()
 
     world.set_control(exit={"fusion": 3})
     with pytest.raises(StepFailed, match="jev_budget_exceeded"):
-        run_once(settings, job, synthetic_jev=True)
+        run_once(settings, job)
     assert not (job / "results").exists()
 
     world.set_control()
-    result = run_once(settings, job, synthetic_jev=True)
+    result = run_once(settings, job)
     assert (result / "fused.csv").is_file()
     matching = world.calls("jev-match")[-1]
     merge = world.calls("merge")[-1]
@@ -58,10 +58,27 @@ def test_synthetic_jev_run_uses_jev_matching_and_fusion(world, monkeypatch):
     assert "0.100000" in matching["args"]
     assert "--jev-cutoff" in merge["args"]
     assert fusion["args"][:2] == ["--method", "jev"]
+    assert "--jev-upload-only" not in fusion["args"]
     assert "0.150000" in fusion["args"]
     assert "OPENROUTER_API_KEY" in matching["env"] and "OPENROUTER_API_KEY" in fusion["env"]
     assert "OPENROUTER_API_KEY" not in merge["env"]
     assert "fake-demo-key" not in json.dumps([call["args"] for call in world.calls()])
+
+
+@pytest.mark.parametrize("matching,fusion", [("jev", "tuned"), ("splink", "jev")])
+def test_mixed_cloud_methods_only_pass_the_key_to_selected_stages(world, monkeypatch, matching, fusion):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "fake-worker-key")
+    job = world.jobs / world.make_job(rows=1, matching=matching, fusion=fusion, enqueue=False)
+    spec = job / "spec.json"
+    spec.write_text(json.dumps({**json.loads(spec.read_text()), "benchmark": "configured"}))
+    result = run_once(load_settings(world.env | {"TM_JEV_ENABLED": "true"}), job)
+    assert (result / "fused.csv").is_file()
+    assert bool(world.calls("jev-match")) == (matching == "jev")
+    assert world.calls("fusion")[0]["args"][:2] == ["--method", fusion]
+    assert ("--jev-upload-only" in world.calls("fusion")[0]["args"]) == (fusion == "jev")
+    for call in world.calls():
+        use_key = call["kind"] == "jev-match" or (fusion == "jev" and call["kind"] == "fusion")
+        assert ("OPENROUTER_API_KEY" in call["env"]) == use_key
 
 
 def test_failure_then_retry(world):

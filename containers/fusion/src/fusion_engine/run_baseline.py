@@ -181,6 +181,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument(
         "--limit", type=int, default=None, help="--method jev: send at most this many new requests (a trial)"
     )
+    ap.add_argument(
+        "--jev-upload-only", action="store_true", help="score only companies containing an uploaded record"
+    )
     ap.add_argument("--n-boot", type=int, default=N_BOOT)
     ap.add_argument(
         "--industry-map",
@@ -210,6 +213,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         ap.error("Jev runs on validation and unlabelled data only until MS5")
     if jev and not args.from_run:
         ap.error("--method jev needs --from-run <validation run> for the tuned rules")
+    if args.jev_upload_only and not (jev and args.split == "none" and args.added_source):
+        ap.error("--jev-upload-only needs --method jev, --split none and --added-source")
     if jev:
         args.jev_max_usd = JEV_MAX_USD if args.jev_max_usd is None else args.jev_max_usd
         args.jev_workers = WORKERS if args.jev_workers is None else args.jev_workers
@@ -447,7 +452,14 @@ def main(argv: list[str] | None = None, *, jev_transport: Transport | None = Non
         graded = sorted(
             {cluster for anchor, cluster in anchor_to_cluster.items() if anchor in graded_anchors}
         )
-        order = graded + sorted(set(membership["cluster_id"].astype(str)) - set(graded))
+        upload_clusters = None
+        if args.jev_upload_only:
+            upload_clusters = set(
+                membership.loc[membership["source"] == args.added_source, "cluster_id"].astype(str)
+            )
+            order = sorted(upload_clusters)
+        else:
+            order = graded + sorted(set(membership["cluster_id"].astype(str)) - set(graded))
         try:
             client = JevClient(args.jev_cache, max_usd=args.jev_max_usd, transport=jev_transport)
             result = score_with_jev(cands, choices, client, order, args.limit, args.jev_workers)
@@ -455,8 +467,10 @@ def main(argv: list[str] | None = None, *, jev_transport: Transport | None = Non
             shutil.rmtree(out, ignore_errors=True)  # leave no half-written run behind
             raise
         cands["score"] = result.scores
-        apply_picks(decisions, cands, result, client.expected_model)
+        apply_picks(decisions, cands, result, client.expected_model, upload_clusters=upload_clusters)
         jev_info = {**client.summary(result.answers), "limit": args.limit, "clusters_sent": len(result.sent)}
+        if upload_clusters is not None:
+            jev_info.update(scope="upload", upload_clusters=len(upload_clusters))
         if has_gold:  # some graded companies may get no Jev pick (--limit, or answers we cannot use)
             jev_info.update(
                 graded_clusters=len(graded),
@@ -654,6 +668,10 @@ def main(argv: list[str] | None = None, *, jev_transport: Transport | None = Non
     if jev_info:
         run_info["model_version"] = jev_info["model"]
         run_info["jev"] = jev_info
+        if args.jev_upload_only:
+            run_info["description"] += (
+                " Jev scored companies from the upload. Other companies use tuned rules."
+            )
         if jev_info.get("graded_clusters_answered", 0) < jev_info.get("graded_clusters", 0):
             run_info["description"] += (
                 f" Only {jev_info['graded_clusters_answered']} of {jev_info['graded_clusters']} graded companies got a"

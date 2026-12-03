@@ -106,7 +106,7 @@ export const JOB_ERROR_TEXT: Record<JobErrorCode, string> = {
   stage_timeout: "A step took longer than its time limit and was stopped.",
   worker_lost: "The worker stopped while it ran this job, for example because the computer went to sleep.",
   jev_unavailable: "Jev was not available when the job needed it.",
-  jev_budget_exceeded: "Jev reached its spending limit for this run.",
+  jev_budget_exceeded: "This job exceeded its Jev budget. Start a new job with fewer companies, or choose Splink matching and tuned rules.",
   jev_error: "Jev returned an error.",
 };
 
@@ -189,6 +189,28 @@ export function initialTargets(columns: PreviewColumn[], idColumn: string): Reco
 export type Methods = { matching: MatchingMethod; fusion: FusionMethod };
 export const DEFAULT_METHODS: Methods = { matching: "splink", fusion: "tuned" };
 export const usesJev = (methods: Methods) => methods.matching === "jev" || methods.fusion === "jev";
+
+// Keep the public ceiling and split in sync with tm_worker/cloud.py and tm_worker/stages.py.
+export const PUBLIC_JEV_MAX_USD = 0.25;
+const PUBLIC_JEV_MATCH_USD = PUBLIC_JEV_MAX_USD * 0.4;
+const PUBLIC_JEV_FUSION_USD = PUBLIC_JEV_MAX_USD - PUBLIC_JEV_MATCH_USD;
+
+/** Estimate input cost before matching finds the actual candidates. The sample sizes are in docs/jev.md. */
+export function publicCsvJevEstimate(caps: Capabilities, rows: number, bytes: number) {
+  if (!caps.browser_jobs || rows > caps.jev_max_rows || !caps.matching.jev.available || !caps.fusion.jev.available) return;
+  const usdPerByte = 0.042 / (4 * 1_000_000);
+  const matching = (3_000 * rows + bytes) * usdPerByte;
+  const fusion = (2_000 * rows + 2 * bytes) * usdPerByte;
+  return { matching, fusion, overBudget: matching > PUBLIC_JEV_MATCH_USD || fusion > PUBLIC_JEV_FUSION_USD };
+}
+
+export function initialMethods(caps: Capabilities, rows: number, overBudget = false): Methods {
+  if (!caps.browser_jobs || rows > caps.jev_max_rows || overBudget) return DEFAULT_METHODS;
+  return {
+    matching: caps.matching.jev.available ? "jev" : "splink",
+    fusion: caps.fusion.jev.available ? "jev" : "tuned",
+  };
+}
 
 /** The calibrated model was trained on Splink scores, so Jev matching can't use it: fusion falls back to tuned. */
 export function normalizeMethods(methods: Methods): Methods {

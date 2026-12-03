@@ -482,6 +482,38 @@ def test_limit_makes_a_trial_that_sends_only_that_many_requests(tmp_path):
     assert {d["confidence"] for d in decisions_of(out) if "--limit" in d["reason"]} == {0.0}
 
 
+def test_upload_scope_scores_all_members_of_matched_and_unmatched_companies(tmp_path):
+    normalized = tmp_path / "normalized"
+    shutil.copytree(FIXTURES / "normalized", normalized)
+    (normalized / "my_list.csv").write_text(
+        "record_id,source,name\nmy_list:1,my_list,Acme Ltd\nmy_list:2,my_list,New Ltd\n"
+    )
+    membership = tmp_path / "membership.csv"
+    membership.write_text(
+        (FIXTURES / "membership.csv").read_text().rstrip()
+        + "\nmy_list:1,my_list,c_acme\nmy_list:2,my_list,c_new\n"
+    )
+    fake = FakeJev()
+    out = run_jev(
+        tmp_path,
+        fake,
+        "--normalized-dir",
+        str(normalized),
+        "--membership",
+        str(membership),
+        "--added-source",
+        "my_list",
+        "--jev-upload-only",
+    )
+    info = json.loads((out / "run.json").read_text())
+    assert info["threshold"] is None and info["jev"]["scope"] == "upload"
+    assert info["jev"]["clusters_sent"] == info["jev"]["upload_clusters"] == fake.calls == 2
+    sources = [{r["source"] for r in request["state"]["records"]} for request in fake.requests]
+    assert {"my_list"} in sources and {"my_list", "forbes", "dbpedia", "fullcontact"} in sources
+    decisions = [d for d in decisions_of(out) if d["cluster_id"] == "c_vw" and d["chosen_value"]]
+    assert decisions and all("no uploaded record" in d["reason"] and d["confidence"] == 0 for d in decisions)
+
+
 def stopped(tmp_path, capsys, fake, *extra) -> tuple[int, str]:
     with pytest.raises(SystemExit) as stop:
         run_baseline.cli(jev_args(tmp_path, *extra), jev_transport=fake)
@@ -517,6 +549,18 @@ def test_a_provider_that_keeps_failing_exits_5(tmp_path, monkeypatch, capsys):
         ["--method", "tuned", "--limit", "5", "--split", "validation"],
         ["--method", "tuned", "--jev-max-usd", "1", "--split", "validation"],
         ["--method", "jev", "--model", "m", "--from-run", "x"],
+        [
+            "--method",
+            "jev",
+            "--split",
+            "none",
+            "--clusters",
+            "pipeline",
+            "--from-run",
+            "x",
+            "--jev-upload-only",
+        ],
+        ["--method", "jev", "--from-run", "x", "--added-source", "s", "--jev-upload-only"],
     ],
 )
 def test_invalid_jev_combinations_are_refused(argv):

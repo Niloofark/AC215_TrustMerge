@@ -139,7 +139,8 @@ describe("JobPage after the job failed", () => {
     const memory = render({ job: failed("matching_failed", "matching"), loading: false });
     expect(memory).toContain("12 GB");
     const budget = render({ job: failed("jev_budget_exceeded"), loading: false });
-    expect(budget).toContain("Jev reached its spending limit for this run.");
+    expect(budget).toContain("This job exceeded its Jev budget.");
+    expect(budget).toContain("choose Splink matching and tuned rules");
   });
 
   it("marks the failed step in the stepper", () => {

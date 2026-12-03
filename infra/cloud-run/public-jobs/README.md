@@ -1,7 +1,8 @@
 # Public MS4 jobs on Cloud Run
 
 The public review site links to the job form after the release check. The form
-accepts one company or a CSV. It uses Splink matching and tuned fusion. The
+accepts one company or a CSV. When Jev is configured, eligible forms select it
+for both matching and fusion. Users can select Splink or tuned rules. The
 browser stores a secure cookie so the same browser can reopen its job, review
 its records and export a CSV. Job data stays in the private demo bucket and the
 named Firestore database. Each job expires 30 days after submission.
@@ -45,13 +46,15 @@ identity because this role also permits argument, environment and timeout overri
 The stack creates the empty `trustmerge-ms4-jev` secret. Check the approved
 OpenRouter key limit, then add the key as a version in Secret Manager. Set
 `jevSecretVersion` to that version number and apply the reviewed stack. Use a
-number, such as `1`. The worker reads the key only for the built-in example.
-The app opens that example first. A live smoke check should run the built-in
-example once and verify that both matching and fusion used Jev.
+number, such as `1`. The worker reads the key when either stage uses Jev.
+On the job service, check that `/api/capabilities` reports both
+`matching.jev.available` and `fusion.jev.available`. Open **One company**
+and submit a company from the packaged benchmark, such as Microsoft. Open its
+run and verify that both stages used Jev. This check spends one job.
 
-The demo uses the shared 30-execution quota and a US$0.25 per-run cap.
-Both the company and the benchmark are fictional. User uploads use Splink and
-tuned fusion.
+Public Jev jobs use the shared 30-execution quota and a US$0.25 per-run budget.
+Typed companies and eligible CSVs use the small MaDI-Bench dataset packed into the
+worker. The optional **Jev demo** uses a separate fictional company and benchmark.
 
 ## Rollback
 
