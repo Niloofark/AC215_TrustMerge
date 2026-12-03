@@ -9,7 +9,8 @@ RELEASE_SHA=$(git rev-parse HEAD)
 export RELEASE_SHA GITHUB_REPOSITORY=owner/repo JEV_SECRET_VERSION=
 fixture_digest=sha256:$(printf '%064d' 1)
 fixture_config=sha256:$(printf '%064d' 2)
-export fixture_digest fixture_config
+fixture_platform=sha256:$(printf '%064d' 3)
+export fixture_digest fixture_config fixture_platform
 TESTED_IMAGES=$(jq -cn --arg id "$fixture_config" '{api:$id, frontend:$id, mcp:$id, "ms4-worker":$id}')
 export TESTED_IMAGES
 
@@ -20,6 +21,10 @@ docker() {
     case "$1 $2" in
         'image inspect') echo "$fixture_config" ;;
         'buildx imagetools')
+            if [[ $scenario == index-* && ${@: -1} == *"/mcp@$fixture_digest" ]]; then
+                jq -cn --arg platform "$fixture_platform" '{manifests:[{platform:{os:"linux",architecture:"amd64"},digest:$platform}]}'
+                return
+            fi
             local id=$fixture_config
             if [[ $scenario == wrong-image ]]; then id=wrong; fi
             jq -cn --arg id "$id" '{config:{digest:$id}}' ;;
@@ -44,7 +49,10 @@ gcloud() {
                 *) unexpected revision "$4"; return 2 ;;
             esac
             if [[ $image == mcp && $scenario == old-revision ]]; then image=older; fi
-            jq -cn --arg ref "us-central1-docker.pkg.dev/trustmerge/trustmerge/$image@$fixture_digest" '{spec:{containers:[{image:$ref}]}}' ;;
+            local reported=$fixture_digest
+            if [[ $image == mcp && $scenario == index-live ]]; then reported=$fixture_platform; fi
+            if [[ $image == mcp && $scenario == index-drift ]]; then reported=$fixture_config; fi
+            jq -cn --arg ref "us-central1-docker.pkg.dev/trustmerge/trustmerge/$image@$reported" '{spec:{containers:[{image:$ref}]}}' ;;
         'run services update')
             echo stage >> "$fixture/writes"
             jq -cn --arg tag "cd-${RELEASE_SHA:0:12}" '{status:{traffic:[{tag:$tag,revisionName:"candidate",url:"https://preview.invalid"}]}}' ;;
@@ -86,15 +94,15 @@ curl() {
 }
 
 export -f gh gcloud docker pulumi curl unexpected
-for scenario in healthy jev-ready jev-unavailable wrong-image outage old-revision jobs-drift config-change unpublished failed-rollout; do
+for scenario in healthy index-live index-drift jev-ready jev-unavailable wrong-image outage old-revision jobs-drift config-change unpublished failed-rollout; do
     export scenario
     : > "$fixture/writes"
     status=0
     bash scripts/cloud-release.sh deploy > "$fixture/log" 2>&1 || status=$?
     case "$scenario" in
-        healthy|jev-ready) [[ $status == 0 && ! -s "$fixture/writes" ]] && grep -q 'Already live' "$fixture/log" ;;
+        healthy|index-live|jev-ready) [[ $status == 0 && ! -s "$fixture/writes" ]] && grep -q 'Already live' "$fixture/log" ;;
         outage|jev-unavailable|wrong-image) [[ $status != 0 && ! -s "$fixture/writes" ]] ;;
-        old-revision|jobs-drift|config-change) [[ $status == 0 ]] && grep -q -- '--to-revisions candidate=100' "$fixture/writes" ;;
+        old-revision|index-drift|jobs-drift|config-change) [[ $status == 0 ]] && grep -q -- '--to-revisions candidate=100' "$fixture/writes" ;;
         unpublished) [[ $status == 0 && $(grep -c '^push$' "$fixture/writes") == 4 ]] ;;
         failed-rollout) [[ $status != 0 ]] && grep -q 'apply .*previous.yaml' "$fixture/writes" && ! grep -q -- '--to-revisions candidate=100' "$fixture/writes" ;;
     esac || { cat "$fixture/log" "$fixture/writes" >&2; echo "$scenario failed" >&2; exit 1; }

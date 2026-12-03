@@ -35,7 +35,7 @@ get() {
 
 check_main "Skipping image publish."
 gcloud auth configure-docker us-central1-docker.pkg.dev --quiet
-declare -A digests
+declare -A digests platform_digests
 for image in api frontend mcp ms4-worker; do
     tag="$registry/$image:$revision"
     tested=$(jq -er --arg image "$image" '.[$image]' <<< "$TESTED_IMAGES")
@@ -65,6 +65,7 @@ for image in api frontend mcp ms4-worker; do
         exit 1
     fi
     digests[$image]=$digest
+    platform_digests[$image]=$platform
 done
 
 scratch=$(mktemp -d)
@@ -186,7 +187,9 @@ for index in "${!services[@]}"; do
         break
     fi
     running=$(cloud_run revisions describe "$active" --format=json | jq -er '.spec.containers[0].image')
-    if [[ "$running" != "$registry/$image@${digests[$image]}" ]]; then
+    # Cloud Run can report either the published index or its selected Linux image.
+    if [[ "$running" != "$registry/$image@${digests[$image]}" &&
+          "$running" != "$registry/$image@${platform_digests[$image]}" ]]; then
         already_live=false
         break
     fi
