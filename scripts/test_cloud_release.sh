@@ -8,8 +8,9 @@ export fixture
 RELEASE_SHA=$(git rev-parse HEAD)
 export RELEASE_SHA GITHUB_REPOSITORY=owner/repo JEV_SECRET_VERSION=
 fixture_digest=sha256:$(printf '%064d' 1)
-export fixture_digest
-TESTED_IMAGES=$(jq -cn --arg id "$fixture_digest" '{api:$id, frontend:$id, mcp:$id, "ms4-worker":$id}')
+fixture_config=sha256:$(printf '%064d' 2)
+export fixture_digest fixture_config
+TESTED_IMAGES=$(jq -cn --arg id "$fixture_config" '{api:$id, frontend:$id, mcp:$id, "ms4-worker":$id}')
 export TESTED_IMAGES
 
 unexpected() { echo "Unexpected test command: $*" >&2; return 2; }
@@ -17,8 +18,11 @@ gh() { [[ $1 == api ]] && echo "$RELEASE_SHA"; }
 
 docker() {
     case "$1 $2" in
-        'image inspect') echo "$fixture_digest" ;;
-        'buildx imagetools') jq -cn --arg id "$fixture_digest" '{config:{digest:$id}}' ;;
+        'image inspect') echo "$fixture_config" ;;
+        'buildx imagetools')
+            local id=$fixture_config
+            if [[ $scenario == wrong-image ]]; then id=wrong; fi
+            jq -cn --arg id "$id" '{config:{digest:$id}}' ;;
         'push '*) echo push >> "$fixture/writes" ;;
         *) unexpected docker "$@" ;;
     esac
@@ -55,7 +59,7 @@ pulumi() {
         'config get') echo true ;;
         'config set-all') ;;
         'config --json')
-            if [[ $scenario == config-change && ${@: -1} == */release.yaml ]]; then
+            if [[ $scenario == jev-* || ( $scenario == config-change && ${@: -1} == */release.yaml ) ]]; then
                 echo '{"trustmerge-ms4-public-jobs:jevSecretVersion":{"value":"2"}}'
             else
                 echo '{}'
@@ -73,7 +77,7 @@ pulumi() {
 curl() {
     case "${@: -1}" in
         */api/capabilities)
-            jq -cn --arg scenario "$scenario" '{browser_jobs:true, queue_reachable:($scenario != "outage" and $scenario != "failed-rollout"), jobs_available:false, jev_demo:true}' ;;
+            jq -cn --arg scenario "$scenario" '{browser_jobs:true, queue_reachable:($scenario != "outage" and $scenario != "failed-rollout"), jobs_available:($scenario | startswith("jev-")), jev_demo:true, matching:{jev:{available:true}}, fusion:{jev:{available:($scenario != "jev-unavailable")}}}' ;;
         */api/health) echo '{"status":"ok"}' ;;
         */api/runs) echo '["sample"]' ;;
         */jobs/new) echo 'Jobs' ;;
@@ -82,14 +86,14 @@ curl() {
 }
 
 export -f gh gcloud docker pulumi curl unexpected
-for scenario in healthy outage old-revision jobs-drift config-change unpublished failed-rollout; do
+for scenario in healthy jev-ready jev-unavailable wrong-image outage old-revision jobs-drift config-change unpublished failed-rollout; do
     export scenario
     : > "$fixture/writes"
     status=0
     bash scripts/cloud-release.sh deploy > "$fixture/log" 2>&1 || status=$?
     case "$scenario" in
-        healthy) [[ $status == 0 && ! -s "$fixture/writes" ]] && grep -q 'Already live' "$fixture/log" ;;
-        outage) [[ $status != 0 && ! -s "$fixture/writes" ]] ;;
+        healthy|jev-ready) [[ $status == 0 && ! -s "$fixture/writes" ]] && grep -q 'Already live' "$fixture/log" ;;
+        outage|jev-unavailable|wrong-image) [[ $status != 0 && ! -s "$fixture/writes" ]] ;;
         old-revision|jobs-drift|config-change) [[ $status == 0 ]] && grep -q -- '--to-revisions candidate=100' "$fixture/writes" ;;
         unpublished) [[ $status == 0 && $(grep -c '^push$' "$fixture/writes") == 4 ]] ;;
         failed-rollout) [[ $status != 0 ]] && grep -q 'apply .*previous.yaml' "$fixture/writes" && ! grep -q -- '--to-revisions candidate=100' "$fixture/writes" ;;

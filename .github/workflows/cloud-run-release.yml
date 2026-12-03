@@ -34,6 +34,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           ref: ${{ env.RELEASE_SHA }}
           persist-credentials: false
       - name: Check full tests passed for the released tree
@@ -41,6 +42,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/cloud_release_gate.py
+      - name: Record approved main history
+        if: steps.gate.outputs.release == 'true' && env.RELEASE_SHA == github.sha
+        run: echo "$RELEASE_SHA" > "$RUNNER_TEMP/approved-main"
+      - uses: actions/upload-artifact@v4
+        if: steps.gate.outputs.release == 'true' && env.RELEASE_SHA == github.sha
+        with:
+          name: approved-main-v1
+          path: ${{ runner.temp }}/approved-main
+          if-no-files-found: error
+          overwrite: true
 
   deploy:
     name: Publish and deploy the tested images

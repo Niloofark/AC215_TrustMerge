@@ -60,7 +60,10 @@ for image in api frontend mcp ms4-worker; do
         manifest=$(docker buildx imagetools inspect --raw "$registry/$image@$platform")
     fi
     published=$(jq -er '.config.digest' <<< "$manifest")
-    [[ "$published" == "$tested" || "$platform" == "$tested" ]]
+    if [[ "$published" != "$tested" && "$platform" != "$tested" ]]; then
+        echo "Registry tag $tag points to an image that did not pass this pre-merge run." >&2
+        exit 1
+    fi
     digests[$image]=$digest
 done
 

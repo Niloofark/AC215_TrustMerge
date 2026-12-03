@@ -2,13 +2,19 @@
 
 Mark the production PR ready for review after its last change. Pre-merge runs the full HTTP suite and two browser smoke tests on GitHub’s merge candidate, then records its Git tree. One browser test uploads a CSV, reviews a result and exports it. The other checks Jev matching and fusion using a local service. Manual and milestone runs cover the rest of the browser suite. If the PR or `main` changes, reapply the `run pre-merge` label to test the new candidate.
 
-A merge to `main` can deploy after post-merge checks pass. The release checks that the commit came from a PR, that a teammate with write access approved its final commit before merge, and that its tree matches a successful pre-merge run. It downloads that run's four runtime images, verifies their Docker IDs against the system test result, and verifies or publishes their tags in Artifact Registry. Cloud Run updates use the registry digests. The image artifacts are kept for seven days. Run pre-merge again if they expire before the merge.
+A merge to `main` can deploy after post-merge checks pass. The release checks that the commit came from a PR, that a teammate who still has write access approved its final commit before merge, and that its tree matches a successful pre-merge run. It downloads that run's four runtime images, verifies their Docker IDs against the system test result, and verifies or publishes their tags in Artifact Registry. Cloud Run updates use the registry digests. The image artifacts are kept for seven days. Run pre-merge again if they expire before the merge.
 
 The release updates the review API and web app, the public job service and worker, and the private MCP staging service. It previews the two existing public jobs resources through Pulumi and keeps the current demo cutoff and retention settings. Apply new infrastructure resources through the public jobs stack before release. The Jev secret and its worker grant already exist in that stack.
 
 The review services use preview revisions before they receive traffic. The frontend preview calls the live API. The release checks the new frontend and API together after promotion. Cloud Run must accept the MCP revision before it receives traffic. The manual deploy script also promotes the revision it deploys.
 
 The release reads the live public job form, its capabilities (including job-store reachability), and the review API through the web app. This check uses the existing sample runs and submits no jobs. If a release fails after traffic changes, the workflow tries to restore the previous traffic and public job configuration. Its log shows whether each restore succeeded. Rerunning a release checks the registry digests, the revisions receiving traffic, the public jobs plan and the saved configuration. If they match, it checks service health and exits without changing traffic.
+
+## Recover a stopped release
+
+- **Missing approval.** Check the PR and commit named in the error. A later approved PR cannot release changes from an earlier unapproved merge. Open a recovery PR that restores the exact last approved tree, have a teammate approve it, and run pre-merge. Then submit the intended changes in a fresh PR. The release workflow records approved history after verifying the merged tree. If its checkpoint expires, the gate checks the main history again starting at the verified production commit `17d00065`.
+- **Registry tag mismatch.** The release stops if the image tagged with the commit differs from the tested image. Check the pre-merge run and registry history. A fresh approved PR with a new commit and tested images gives the release a new tag without replacing the old one.
+- **Infrastructure changes during release.** Pulumi checks the saved plan against refreshed state before applying it. Inspect the failed run and any rollback messages. Once the stack is stable, rerun the release to build a fresh plan.
 
 ## Find the production stacks
 

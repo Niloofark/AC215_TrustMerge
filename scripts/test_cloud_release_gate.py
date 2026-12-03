@@ -3,19 +3,27 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from cloud_release_gate import read_proof, merged_pull_request, require_approval, verify
+from cloud_release_gate import (
+    APPROVAL_BASE,
+    CHECKPOINT,
+    merged_pull_request,
+    read_proof,
+    require_approval,
+    require_reviewed_history,
+    reviewed_base,
+    verify,
+)
 
 
 class ReleaseGateTests(unittest.TestCase):
-    images = {
-        name: "sha256:" + char * 64
-        for name, char in zip(
-            ("api", "frontend", "mcp", "ms4-worker"), "abcd", strict=True
-        )
-    }
-    proof = {"run": 9, "candidate": "a" * 40, "images": images}
-
     def setUp(self):
+        self.images = {
+            name: "sha256:" + char * 64
+            for name, char in zip(
+                ("api", "frontend", "mcp", "ms4-worker"), "abcd", strict=True
+            )
+        }
+        self.proof = {"run": 9, "candidate": "a" * 40, "images": self.images}
         self.pull = {
             "number": 83,
             "user": {"id": 100},
@@ -25,12 +33,12 @@ class ReleaseGateTests(unittest.TestCase):
             "merge_commit_sha": "release-commit",
         }
 
-    review = {
-        "user": {"type": "User", "login": "teammate", "id": 123},
-        "commit_id": "pr-head",
-        "submitted_at": "2026-12-02T19:59:00Z",
-        "state": "APPROVED",
-    }
+        self.review = {
+            "user": {"type": "User", "login": "teammate", "id": 123},
+            "commit_id": "pr-head",
+            "submitted_at": "2026-12-02T19:59:00Z",
+            "state": "APPROVED",
+        }
 
     @patch("cloud_release_gate.api")
     def test_approval_requires_a_current_independent_writer(self, api):
@@ -52,12 +60,16 @@ class ReleaseGateTests(unittest.TestCase):
     @patch("cloud_release_gate.api")
     def test_paginated_review_replaced_by_approval_then_comment(self, api):
         api.side_effect = [
-            [[dict(self.review, state="CHANGES_REQUESTED")],
-             [self.review, dict(self.review, state="COMMENTED")]],
+            [
+                [dict(self.review, state="CHANGES_REQUESTED")],
+                [self.review, dict(self.review, state="COMMENTED")],
+            ],
             {"permission": "write"},
         ]
         require_approval("repos/owner/repo", self.pull)
-        api.assert_any_call("repos/owner/repo/pulls/83/reviews", "--paginate", "--slurp")
+        api.assert_any_call(
+            "repos/owner/repo/pulls/83/reviews", "--paginate", "--slurp"
+        )
         api.assert_called_with("repos/owner/repo/collaborators/teammate/permission")
 
     def test_release_requires_the_actual_main_merge(self):
@@ -69,16 +81,91 @@ class ReleaseGateTests(unittest.TestCase):
                 [{**self.pull, "base": {"ref": "staging"}}], "release-commit"
             )
 
+    @patch("cloud_release_gate.api")
+    def test_checkpoint_must_come_from_the_successful_release_workflow(self, api):
+        artifact = {
+            "name": CHECKPOINT,
+            "expired": False,
+            "workflow_run": {"head_branch": "main", "head_sha": "middle", "id": 1},
+        }
+        release = {
+            "path": ".github/workflows/cloud-run-release.yml",
+            "event": "workflow_run",
+            "head_branch": "main",
+            "head_sha": "middle",
+            "conclusion": "success",
+        }
+        for changes, expected in [
+            ({}, "middle"),
+            ({"event": "pull_request"}, APPROVAL_BASE),
+            ({"path": ".github/workflows/tests.yml"}, APPROVAL_BASE),
+            ({"head_sha": "other"}, APPROVAL_BASE),
+            ({"conclusion": "skipped"}, APPROVAL_BASE),
+        ]:
+            api.side_effect = [{"artifacts": [artifact]}, release | changes]
+            self.assertEqual(
+                reviewed_base("repos/r", ["middle", APPROVAL_BASE]), expected
+            )
+        with self.assertRaisesRegex(ValueError, "missing"):
+            reviewed_base("repos/r", ["unrelated"])
+
+    @patch("cloud_release_gate.api")
+    @patch("cloud_release_gate.git")
+    def test_unapproved_ancestor_blocks_later_approved_changes(self, git, api):
+        git.side_effect = [
+            f"between\n{APPROVAL_BASE}",
+            "original-tree",
+            "original-tree",
+        ]
+        api.side_effect = [
+            {"artifacts": []},
+            [[dict(self.pull, merge_commit_sha="between")]],
+            [[]],
+        ]
+        with self.assertRaisesRegex(ValueError, "Unreviewed change on main at between"):
+            require_reviewed_history("repos/r", "release", "changed-tree")
+
+    @patch("cloud_release_gate.api")
+    @patch("cloud_release_gate.git")
+    def test_restore_of_exact_approved_tree_can_release(self, git, api):
+        git.side_effect = [f"between\n{APPROVAL_BASE}", "original-tree"]
+        api.side_effect = [{"artifacts": []}]
+        require_reviewed_history("repos/r", "revert", "original-tree")
+        self.assertEqual(api.call_count, 1)
+
+    @patch("cloud_release_gate.api")
+    @patch("cloud_release_gate.git")
+    def test_reviewed_revert_unblocks_later_merges_after_checkpoint_expiry(
+        self, git, api
+    ):
+        git.side_effect = [
+            f"revert\nbetween\n{APPROVAL_BASE}",
+            "base-tree",
+            "base-tree",
+            "base-tree",
+        ]
+        api.side_effect = [
+            {"artifacts": []},
+            [[dict(self.pull, merge_commit_sha="between")]],
+            [[]],
+            [[dict(self.pull, merge_commit_sha="revert")]],
+            [[self.review]],
+            {"permission": "write"},
+        ]
+        require_reviewed_history("repos/r", "release", "new-tree")
+        api.assert_called_with("repos/r/collaborators/teammate/permission")
+
     @patch("cloud_release_gate.api", return_value={"object": {"sha": "newer-commit"}})
     @patch("cloud_release_gate.git", return_value="release-commit")
     def test_newer_main_skips_release(self, git, api):
         self.assertFalse(verify("owner/repo", "release-commit"))
         api.assert_called_once_with("repos/owner/repo/git/ref/heads/main")
 
+    @patch("cloud_release_gate.require_reviewed_history")
     @patch("cloud_release_gate.read_proof")
     @patch("cloud_release_gate.api")
     @patch("cloud_release_gate.git")
-    def test_exact_tested_tree_can_release(self, git, api, read_proof):
+    def test_exact_tested_tree_can_release(self, git, api, read_proof, history):
         git.side_effect = ["release-commit", "tested-tree"]
         api.side_effect = [
             {"object": {"sha": "release-commit"}},
@@ -98,6 +185,9 @@ class ReleaseGateTests(unittest.TestCase):
         ]
         read_proof.return_value = self.proof
         self.assertEqual(verify("owner/repo", "release-commit"), self.proof)
+        history.assert_called_once_with(
+            "repos/owner/repo", "release-commit", "tested-tree"
+        )
         read_proof.assert_called_once_with(
             "owner/repo",
             9,
@@ -130,10 +220,13 @@ class ReleaseGateTests(unittest.TestCase):
         proof["images"] = {"api": self.images["api"]}
         self.assertIsNone(read_proof("owner/repo", 9, expected))
 
+    @patch("cloud_release_gate.require_reviewed_history")
     @patch("cloud_release_gate.read_proof")
     @patch("cloud_release_gate.api")
     @patch("cloud_release_gate.git")
-    def test_old_or_failed_ci_cannot_authorize_release(self, git, api, read_proof):
+    def test_old_or_failed_ci_cannot_authorize_release(
+        self, git, api, read_proof, history
+    ):
         git.side_effect = ["release-commit", "tested-tree"]
         api.side_effect = [
             {"object": {"sha": "release-commit"}},

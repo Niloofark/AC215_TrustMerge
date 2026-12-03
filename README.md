@@ -162,7 +162,7 @@ Continuous integration (CI) checks a change before merge. Continuous deployment 
 | You push again to a ready PR, or its base changes | Apply the `run pre-merge` label to test the new merge candidate. Remove the label first if it is already there. Get approval again if the PR commit changed. |
 | You push to `milestone4` or start **Tests** manually | All component suites and all nine browser tests run. These triggers only test the code. |
 
-**Production release.** After a merge to `main`, **Tests** checks the workflow logic and infrastructure. **Deploy to Cloud Run** verifies that a teammate with write access approved the final PR commit before merge. It also checks that the merged files are exactly what pre-merge tested. On the current private repo plan, GitHub allows a merge without approval, but the release stops there.
+**Production release.** After a merge to `main`, **Tests** checks the workflow logic and infrastructure. **Deploy to Cloud Run** checks that a teammate approved the final PR commit before merge and still has write access. It checks earlier merges since the last verified release too. A later PR cannot carry an unapproved change into production. The merged files must also match what pre-merge tested. On the current private repo plan, GitHub allows a merge without approval, but the release stops there.
 
 The workflow gets the four saved Docker images from that pre-merge run and checks their IDs. It deploys those images by digest to the review API and app, the private MCP service, and the public jobs service and worker. Image artifacts last seven days. Rerun pre-merge before merging if they have expired.
 
