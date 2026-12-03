@@ -150,9 +150,9 @@ Open a draft PR while you work. Mark it ready when you want the full pre-merge r
 | Merge or push to `main` | Workflow and infrastructure checks. Release requires the full pre-merge run for the merged tree and promotes its saved images by digest. |
 | Push to `milestone4` or manual Tests run | All component suites, worker smoke and the full system suite. |
 
-The build jobs save one image per component as a compressed GitHub artifact, tagged with the candidate SHA. Lint, unit, integration and system jobs load those images and verify their Docker IDs. Deployed components run checks against their runtime images. Check containers install their tools temporarily, so the image stays the same for Cloud Run. The system job uses the Cloud Run worker image and tells it to listen to Redis while testing the Compose app. This follows the [course CI tutorial](https://github.com/dlops-io/cheese-app-ci-cd/blob/main/README.md#part-5-github-actions-remote-ci).
+Each component job builds its image once. Lint and tests use that image on the same runner. Deployed components add the test tools to temporary containers. The frontend uses a pinned Debian nginx base so checks and the production build use the same pinned Node binary.
 
-The frontend uses the Debian nginx base so its checks can run the same pinned Node binary that builds the deployed files. The first full GitHub build uploaded about 3.5 GB of compressed images. The worker was 558 MB. Only the four release images stay for seven days. The other images expire after one day.
+Ordinary PR runs upload test reports. Full runs also save the API, frontend, MCP and worker images after their component checks pass. The system job loads those four images and verifies their Docker IDs. After merge, the release workflow promotes those same images by digest. Pre-merge keeps the four image artifacts for seven days. Manual and milestone runs keep them for one day. The [course CI tutorial](https://github.com/dlops-io/cheese-app-ci-cd/blob/main/README.md#part-5-github-actions-remote-ci) uses the same principle of building and sharing tested images.
 
 Before merging, wait for **Pre-merge tests** on the current merge candidate. A new commit cancels an older full run and runs fast checks. After pushing to a ready PR, add the `run pre-merge` label. Remove it first if it is already there. Repeat if the base changes. Only a full run records a merge candidate. Unit checks can finish alongside it. On a plan that supports protecting this private repo, require both **Selected tests** and **Pre-merge tests** on `main`. The [release gate](../infra/cloud-run/release/README.md) checks the merged files against the tree recorded by that full run.
 
@@ -169,8 +169,8 @@ scripts/check.sh e2e
 - **Job summary.** After the check, every job adds a short section to the run's summary page (Actions → the run →
   Summary): tests passed, failed and skipped, and for the Python parts the line coverage. It runs even when the
   check failed, so a failure still shows how many tests failed.
-- **Artifacts.** Each job uploads its reports as `test-reports-<part>-<suite>`: `report.xml` (JUnit) and, for Python parts,
-  `coverage.xml` (Cobertura). The full workflow combines the two Python coverage reports and adds `htmlcov/index.html` to the `combined-coverage` artifact. The system test uploads `system-report.xml` (API) and `e2e-report.xml` (browser), and on failure `playwright-report`, the HTML
+- **Artifacts.** Each job uploads its reports as `test-reports-<part>`: `report.xml` (JUnit) and, for Python parts,
+  `coverage.xml` (Cobertura). The full component run measures unit and integration coverage together and includes `htmlcov/index.html`. The system test uploads `system-report.xml` (API) and `e2e-report.xml` (browser), and on failure `playwright-report`, the HTML
   report with each failed test's trace, screenshot and network calls (open it with `npx playwright show-report`).
 - **Logs.** The coverage table with missing lines (`--cov-report=term-missing`) is in each Python job's log. When the
   system test fails, the API, frontend, worker and Redis container logs are printed too.
@@ -182,7 +182,7 @@ From the repo root (any folder works; the scripts find the repo):
 ```bash
 scripts/check.sh                       # every part except e2e, stopping at the first failure
 scripts/check.sh --suite lint api      # API lint and formatting
-scripts/check.sh --suite unit api      # API unit tests
+scripts/check.sh --suite unit api      # API lint and unit tests
 scripts/check.sh --suite integration api # API integration tests
 scripts/check.sh api frontend          # full component checks for these parts
 scripts/check.sh mcp                   # if the MCP server is in this checkout

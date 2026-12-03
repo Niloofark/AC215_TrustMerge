@@ -13,14 +13,14 @@ CHECKS = {
     "fusion": ("Fusion (pytest)", 15),
     "evaluation": ("Evaluation (pytest)", 15),
     "ml-workflow": ("ML workflow (pytest)", 15),
-    "api": ("API (pytest, ruff)", 10),
-    "worker": ("Worker (pytest)", 15),
-    "frontend": ("Frontend (vitest, build)", 10),
+    "api": ("API (pytest, ruff)", 15),
+    "worker": ("Worker (pytest)", 35),
+    "frontend": ("Frontend (vitest, build)", 15),
     "compose": ("Compose (config)", 5),
 }
 # The same workflow works before and after the separate MCP PR lands.
 if (Path(__file__).resolve().parents[1] / "containers" / "mcp").is_dir():
-    CHECKS["mcp"] = ("MCP server (pytest and widget)", 10)
+    CHECKS["mcp"] = ("MCP server (pytest and widget)", 15)
 
 CONTAINERS = CHECKS.keys() - {"compose"}
 STAGES = {"ingestion", "matching", "fusion"}
@@ -36,11 +36,8 @@ class Check(TypedDict):
 
 
 class Plan(TypedDict):
-    checks: list[Check]
-    images: list[str]
+    runtime: list[Check]
     components: list[Check]
-    integration_components: list[Check]
-    python_parts: list[str]
     component_suite: Literal["unit", "full"]
     system: SystemSuite
 
@@ -102,20 +99,15 @@ def plan(parts: set[str], system: SystemSuite) -> Plan:
             "timeout": timeout,
             "image": f"runtime-{RUNTIME_IMAGES[part]}"
             if part in RUNTIME_IMAGES
-            else f"dev-{part}",
+            else ("" if part == "compose" else f"dev-{part}"),
             "coverage": part not in {"frontend", "compose"},
         }
         for part, (name, timeout) in CHECKS.items()
         if part in parts
     ]
-    components = [row for row in matrix if row["part"] != "compose"]
-    python = [row for row in components if row["part"] != "frontend"]
     return {
-        "checks": matrix,
-        "components": components,
-        "python_parts": [row["part"] for row in python],
-        "integration_components": python,
-        "images": [row["image"] for row in components],
+        "runtime": [row for row in matrix if row["part"] in RUNTIME_IMAGES],
+        "components": [row for row in matrix if row["part"] not in RUNTIME_IMAGES],
         "component_suite": "full" if system == "full" else "unit",
         "system": system,
     }

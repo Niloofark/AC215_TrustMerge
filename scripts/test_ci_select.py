@@ -10,19 +10,21 @@ from ci_select import CHECKS, for_event, select
 
 class SelectionTests(unittest.TestCase):
     def parts(self, plan):
-        return {row["part"] for row in plan["checks"]}
+        return {row["part"] for row in plan["runtime"] + plan["components"]}
 
     def test_frontend_style_edit_runs_frontend_checks_only(self):
         plan = select(["containers/frontend/src/styles.css"])
         self.assertEqual(self.parts(plan), {"frontend"})
         self.assertEqual(plan["system"], "none")
-        self.assertEqual(plan["images"], ["runtime-frontend"])
+        self.assertEqual(
+            [row["image"] for row in plan["runtime"]], ["runtime-frontend"]
+        )
 
     def test_pulumi_changes_use_the_infrastructure_workflow(self):
         plan = select(
             ["infra/cloud-run/foundation/index.ts", ".github/workflows/pulumi.yml"]
         )
-        self.assertEqual(plan["checks"], [])
+        self.assertEqual(plan["runtime"] + plan["components"], [])
         self.assertEqual(plan["system"], "none")
 
     def test_api_contract_runs_both_sides(self):
@@ -60,7 +62,7 @@ class SelectionTests(unittest.TestCase):
         )
 
     def test_docs_shared_changes_and_releases(self):
-        self.assertEqual(select(["docs/testing.md"])["checks"], [])
+        self.assertEqual(select(["docs/testing.md"])["components"], [])
         self.assertEqual(
             self.parts(select(["docs/shared_formats/examples/jobs.json"])),
             CHECKS.keys(),
@@ -77,7 +79,7 @@ class SelectionTests(unittest.TestCase):
     def test_main_leaves_image_tests_to_pre_merge_and_milestone_runs_full(self):
         main = for_event("push", "refs/heads/main")
         self.assertEqual(self.parts(main), set())
-        self.assertEqual(main["images"], [])
+        self.assertEqual(main["runtime"], [])
         self.assertEqual(main["system"], "none")
         self.assertEqual(main["component_suite"], "unit")
         for name, ref in (
@@ -97,12 +99,12 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(ready["system"], "full")
         self.assertEqual(ready["component_suite"], "full")
         self.assertEqual(
-            {image for image in ready["images"] if image.startswith("runtime-")},
+            {row["image"] for row in ready["runtime"]},
             {"runtime-api", "runtime-frontend", "runtime-mcp", "runtime-ms4-worker"},
         )
         self.assertEqual(
-            {row["part"] for row in ready["integration_components"]},
-            CHECKS.keys() - {"frontend", "compose"},
+            {row["part"] for row in ready["components"]},
+            CHECKS.keys() - {"api", "frontend", "mcp", "worker"},
         )
         diff.assert_not_called()
 

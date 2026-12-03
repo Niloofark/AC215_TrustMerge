@@ -12,7 +12,7 @@ COVERAGE_FLOOR=50
 usage() {
     cat >&2 <<EOF
 Usage: scripts/check.sh [--suite lint|unit|integration|full] [part ...]
-  Put --suite before the part names. Each CI job runs one level. Full runs lint and both test levels.
+  Put --suite before the part names. Unit runs lint and unit tests. Full adds integration tests.
   --list: print the parts included in the default run.
   With no parts, checks all of them: $ALL_PARTS
   Python parts: uv.lock is current, Ruff lint and format checks, then pytest with coverage
@@ -229,6 +229,7 @@ check_e2e() {
         for service in api frontend worker; do
             expected=$(docker image inspect "trustmerge-$service:latest" --format '{{.Id}}')
             if ! ids=$(docker compose ps --status running -q "$service"); then
+                echo "Could not list the running Compose containers for $service." >&2
                 status=1
                 break
             fi
@@ -302,13 +303,11 @@ check() {
             if [[ $component_suite == full ]]; then
                 tests="tests/unit tests/integration"
                 full_coverage="--cov-report=html --cov-fail-under=$COVERAGE_FLOOR"
-                lint+=" && "
-            else
-                lint=""
             fi
+            if [[ $component_suite == integration ]]; then lint=""; else lint+=" && "; fi
             if [[ $1 == mcp && $component_suite != unit ]]; then after_pytest=" && python e2e_check.py"; fi
-            if [[ $1 == mcp && $component_suite == unit && ${TM_CI_PREBUILT:-0} == 1 ]]; then
-                after_pytest=" && node --test tests/unit/widget_harness.test.mjs"
+            if [[ $1 == mcp && $component_suite != integration && ${TM_CI_PREBUILT:-0} == 1 ]]; then
+                after_pytest+=" && node --test tests/unit/widget_harness.test.mjs"
             fi
             TM_CI_SUITE="$component_suite" scripts/ci-container.sh "$1" bash -ec "${lint}pytest -q $tests --cov=$cov --cov-report=term-missing \
                 --cov-report=xml --junitxml=report.xml $full_coverage$after_pytest"
@@ -322,21 +321,19 @@ check() {
                 return 2
             fi
             scripts/ci-container.sh frontend bash -ec '
-                if [[ $1 != unit ]]; then
-                    npm run lint
-                    npm run build
-                    generated=$(mktemp)
-                    trap "rm -f \"$generated\"" EXIT
-                    npm exec --no -- openapi-typescript openapi.json --output "$generated" >/dev/null
-                    if ! diff -u src/api/schema.d.ts "$generated"; then
-                        echo "API types are stale. Run scripts/openapi.sh and commit openapi.json and src/api/schema.d.ts." >&2
-                        exit 1
-                    fi
+                npm run lint
+                npm run build
+                generated=$(mktemp)
+                trap "rm -f \"$generated\"" EXIT
+                npm exec --no -- openapi-typescript openapi.json --output "$generated" >/dev/null
+                if ! diff -u src/api/schema.d.ts "$generated"; then
+                    echo "API types are stale. Run scripts/openapi.sh and commit openapi.json and src/api/schema.d.ts." >&2
+                    exit 1
                 fi
                 if [[ $1 != lint ]]; then
                     npm test -- --reporter=default --reporter=junit --outputFile.junit=report.xml
                 fi' bash "$component_suite"
-            if [[ $component_suite != unit ]]; then check_nginx_config; fi ;;
+            check_nginx_config ;;
         worker-image)
             check_worker_image ;;
         e2e-quick)
