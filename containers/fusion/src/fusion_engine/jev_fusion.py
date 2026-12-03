@@ -208,8 +208,11 @@ def read_answers(
             scores.update({i: p or 0.0 for i in option})
         keys = [option_key(k) for k in range(len(q.options))]
         # A "none" answer is no pick: the value stays the most probable source value, and the probability Jev gave
-        # "none" is already missing from that value's score, so it goes to review.
-        if answer.get("choice") in keys:
+        # "none" is already missing from that value's score, so it goes to review. If no source value got any
+        # probability (left out or 0.0), there is no most probable one: the tuned rules' pick stays.
+        if answer.get("choice") == NONE_OPTION and not any(probs):
+            winner = None
+        elif answer.get("choice") in keys:
             winner = keys.index(answer["choice"])
         elif any(p is not None for p in probs):
             winner = max(range(len(probs)), key=lambda k: (-1.0 if probs[k] is None else probs[k], -k))

@@ -304,9 +304,14 @@ def test_when_jev_says_none_the_pick_is_the_most_probable_source_value_with_its_
     assert decide(0.3, picks["founded"], 0.5) == "review"
 
 
-def test_none_never_becomes_a_value_even_when_it_is_all_jev_gives(tmp_path):
+@pytest.mark.parametrize(
+    "probabilities",
+    [{NONE_OPTION: 1.0}, {"a": 0.0, "b": 0.0, NONE_OPTION: 1.0}],
+    ids=["values-left-out", "values-at-zero"],
+)
+def test_none_never_becomes_a_value_even_when_it_is_all_jev_gives(tmp_path, probabilities):
     def only_none(reply):
-        reply["answers"]["founded"] = {"choice": NONE_OPTION, "probabilities": {NONE_OPTION: 1.0}}
+        reply["answers"]["founded"] = {"choice": NONE_OPTION, "probabilities": probabilities}
 
     cands = founded_cands()
     decisions, _, _ = run_on(cands, choices(), tmp_path, transport=FakeJev(mutate=only_none))
@@ -314,6 +319,7 @@ def test_none_never_becomes_a_value_even_when_it_is_all_jev_gives(tmp_path):
     assert d.chosen_value in set(cands["value"]) and d.chosen_value != NONE_OPTION
     assert d.confidence == 0.0 and decide(d.confidence, d.chosen_value, 0.0) != "accept"
     assert d.reason == NONE_JUDGED  # Jev did answer: no source value is correct
+    assert d.method.startswith("rule:")  # the tuned rules' pick, not an option Jev gave nothing
 
 
 def test_an_unusable_answer_is_not_reported_as_a_none_judgement(tmp_path):

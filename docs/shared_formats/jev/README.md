@@ -36,7 +36,7 @@ Examples, each built by the code and checked by a test:
 |---|---|
 | `model` | The dated model that answered. The clients refuse any reply whose model is not `TM_JEV_RESPONSE_MODEL` (default `typesafe/jev-1.13-20260917`) |
 | `answers.<question>.choice` | The option key Jev picked |
-| `answers.<question>.probabilities` | One probability per option key. We use `probabilities[choice]` and ignore `confidence`. When the choice is `none`, fusion uses the source value option with the highest probability |
+| `answers.<question>.probabilities` | One probability per option key. We use `probabilities[choice]` and ignore `confidence`. When the choice is `none`, fusion uses the source value option with the highest probability, or the tuned rules' pick when no source value has any |
 | `answers.<question>.noul` | The probability that the answer is yes |
 | `usage.input_tokens`, `usage.output_tokens`, `usage.cost` | The cost in USD. The clients add up `usage.cost` and refuse a reply without it |
 

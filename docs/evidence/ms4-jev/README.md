@@ -20,7 +20,8 @@ same clusters and the tuned rules of the first run. They were made on 1 to 3 Dec
   that change over time.
 - **A "none of these" option.** Every `choice` question also offers `none` ("None of these values is correct"). Jev
   chose it 37 times. It never becomes a value: the value is still the most probable source value, and the
-  probability Jev gave `none` lowers its confidence, so it goes to review.
+  probability Jev gave `none` lowers its confidence, so it goes to review. In each of the 37 answers Jev gave some
+  probability to a source value, so the case where it gives none (the tuned rules' pick is kept) does not occur here.
 
 Both changes were made together, so this page cannot say how much each one helped.
 
@@ -44,7 +45,8 @@ The upper bound is the one-sided 95% bound on the error of the accepted values, 
 rules' agreement confidence takes few values (48 values at 0.8 with 1 wrong, then 88 at 0.75 with 2 wrong), so they
 accept those 136 values together or the 48 alone.
 Accuracy counts all 614 graded values. The other rows use the 577 that have a confidence: 37 graded values have no
-source value in their cluster, or no cluster, in every run, and count as wrong in accuracy.
+source value in their cluster, or no cluster, in every run, and count as wrong in accuracy. (That this is also the
+number of `none` answers is a coincidence.)
 
 The AUC differences, on the same 577 values, with 95% intervals that resample the same 97 companies for both runs
 (`bootstrap_by_cluster`, 2,000 samples): Jev after against the tuned rules +0.130 (+0.056 to +0.200), Jev after
