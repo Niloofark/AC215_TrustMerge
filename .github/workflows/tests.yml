@@ -115,6 +115,8 @@ jobs:
           scripts/check.sh worker-image
           scripts/ci-cloud-worker.sh
       - name: Run real HTTP and browser tests
+        env:
+          TM_E2E_ONLY: ${{ inputs.pre_merge && '--grep @quick' || '' }}
         run: scripts/check.sh e2e
       - name: Record the images that passed
         id: tested
