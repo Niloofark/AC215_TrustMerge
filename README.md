@@ -74,13 +74,13 @@ The full Compose system suite exercises the job queue, chunked uploads, matching
 | Documented local URLs | Done: the app at <http://localhost:3000>, the API's docs at <http://localhost:9000/docs> | [Run the app](#run-the-app) |
 | A screenshot or demo of the frontend calling the API | Done: the Sources, Review and Export screens with a real API, and the new job screens (New job, a running job, a failed job, the run a job made) | [Screenshots](#ms4-screenshots), [Application screenshots](#application-screenshots) |
 | Loading, error and empty states in the frontend | Done on the existing pages: "Loading the review queue…", "Could not load … Check that the API is running", "Nothing is waiting for review", "No values match these filters", "No runs available". The job pages have the same three states: "Loading the job…", "Could not load the job: …" and "This job does not exist", and a Recent jobs list says "No jobs yet" | `containers/frontend/src/pages/`, `containers/frontend/src/components/LoadError.tsx` |
-| CI that builds, lints and tests on every push and pull request | Done: PR #44 is merged (`9e76444`). PR updates run affected checks. Opening a ready PR or marking a draft ready starts pre-merge. After pushing to a ready PR, apply the `run pre-merge` label before merging. Pushes to `milestone4` and manual runs also run it | [CI](#ci), [`tests.yml`](.github/workflows/tests.yml) |
+| CI that builds, lints and tests on every push and pull request | Done: PR #44 is merged (`9e76444`). PR updates run affected checks. Opening a ready PR or marking a draft ready starts pre-merge. After pushing to a ready PR, apply the `run pre-merge` label before merging. Pushes to `milestone4` and manual runs also run it | [CI/CD](#cicd-from-pull-request-to-cloud-run), [`tests.yml`](.github/workflows/tests.yml) |
 | Unit, integration and system tests, with their results reported | Done: the MS3 unit and integration tests, 14 API system tests over HTTP and 9 Playwright tests (the job flow among them, on real jobs in Compose, with a Redis restart and a worker killed mid-job), and the worker's own 326 tests with a check that runs all three stage tools in its image | [Tests](#tests), [docs/testing.md](docs/testing.md) |
 | Coverage of at least 50% for the API and backend code, in CI | Done in PR #44, and the worker's in PR #47: every Python part fails below 50% (measured 62% to 98%; the worker 97%) | [docs/testing.md](docs/testing.md#what-each-parts-tests-cover) |
 | Test documentation: the tools, and how to run the tests by hand | Done | [docs/testing.md](docs/testing.md) |
 | README with the components, setup and usage | This section and the sections below it | |
 | Presentation, with every member able to explain every part | Outline written: seven slides, a presenter for each, and a table of likely questions | [docs/ms4-presentation.md](docs/ms4-presentation.md) |
-| The `milestone4` branch and its full commit hash on Canvas | Done: `milestone4` points at the submitted commit, and its full hash is on Canvas. The push to `milestone4` runs the full system suite, so the submitted commit has a CI run of its own | [CI](#ci) |
+| The `milestone4` branch and its full commit hash on Canvas | Done: `milestone4` points at the submitted commit, and its full hash is on Canvas. The push to `milestone4` runs the full system suite, so the submitted commit has a CI run of its own | [CI/CD](#cicd-from-pull-request-to-cloud-run) |
 
 ### Run the app
 
@@ -149,13 +149,26 @@ scripts/check.sh e2e             # system tests: start the app, call the API ove
 
 Python tests live under `containers/<part>/tests/`. Unit tests cover individual functions. Integration tests exercise boundaries such as FastAPI routes through `TestClient` and workers against Redis. System tests send real HTTP requests to Compose and drive the app in Chromium. The combined unit and integration suite must reach 50% line coverage in each Python component. [Testing guide](docs/testing.md)
 
-### CI
+<a id="ci"></a>
 
-The workflow badges above are visible to readers with repository access. **Tests** shows the latest push to `main`. The PR shows the **Pre-merge tests** result for its current head. **Claude PR Reviewer** shows its latest pull request run. **Pulumi** shows the infrastructure checks on pull requests. The Python coverage badge shows the configured minimum in [the test runner](scripts/check.sh).
+### CI/CD from pull request to Cloud Run
 
-The [Tests workflow](.github/workflows/tests.yml) builds each affected component once and runs lint and unit checks on that runner. Opening a ready PR or marking a draft ready starts the [Pre-merge workflow](.github/workflows/pre-merge.yml). After another push, add the `run pre-merge` label to test the updated merge candidate. Remove it first if it is already there. Pushes to `main` check the workflow logic and infrastructure. The release gate requires the full pre-merge result for the merged tree. Pushes to `milestone4` and manual runs also run the full system suite. The repository is private, so its runs are at <https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/tests.yml> for team members. Each run shows test counts and line coverage. Full runs save only the four runtime images used by the system tests. The JUnit and coverage reports are uploaded as artifacts. The `milestone4` and manual triggers give the submitted commit a run of its own. [docs/testing.md](docs/testing.md#how-ci-reports-results) explains how to read the results.
+Continuous integration (CI) checks a change before merge. Continuous deployment (CD) can send a tested merge to production. In TrustMerge, merging into `main` is the production release step.
 
-After a PR merges to `main` and **Tests** passes, **Deploy to Cloud Run** checks that the merged files match the version that passed the pre-merge suite. It publishes the tested Docker images and deploys them by digest to the review API and app, the public job service and worker, and the private MCP service. Open the release run to see whether **Publish and deploy the tested images** succeeded, including its live checks. [Deployment runs](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/cloud-run-release.yml) · [Release and rollback guide](infra/cloud-run/release/README.md)
+| When | What GitHub Actions does |
+|---|---|
+| You open or update a pull request (PR) | **Tests** builds the affected components and runs lint and unit tests. **Claude PR Reviewer** posts feedback on ready PRs. A green reviewer check means the comment was posted. A teammate reviews the final commit. |
+| You open a ready PR or mark a draft ready | **Pre-merge tests** checks the proposed merge with the base branch. It runs all component suites, infrastructure checks, worker smoke tests and HTTP tests. Chromium checks CSV upload through export and Jev matching through fusion. Jev uses a local test service. |
+| You push again to a ready PR, or its base changes | Apply the `run pre-merge` label to test the new merge candidate. Remove the label first if it is already there. Get approval again if the PR commit changed. |
+| You push to `milestone4` or start **Tests** manually | All component suites and all nine browser tests run. These triggers only test the code. |
+
+**Production release.** After a merge to `main`, **Tests** checks the workflow logic and infrastructure. **Deploy to Cloud Run** verifies that a teammate with write access approved the final PR commit before merge. It also checks that the merged files are exactly what pre-merge tested. On the current private repo plan, GitHub allows a merge without approval, but the release stops there.
+
+The workflow gets the four saved Docker images from that pre-merge run and checks their IDs. It deploys those images by digest to the review API and app, the private MCP service, and the public jobs service and worker. Image artifacts last seven days. Rerun pre-merge before merging if they have expired.
+
+**Checks and recovery.** The release tests preview revisions, updates the jobs service, and checks that its public form and job store respond when public access is enabled. A closed demo or spent job budget can still be healthy. It then switches traffic and checks the live review app. A failed release attempts to restore the previous traffic and job configuration. A rerun checks the live images, job configuration and service health. If they already match, it skips deployment.
+
+Open the PR's **Pre-merge tests** run for test counts, coverage and saved reports. The **Tests** badge shows the most recent push to `main`. Open the deployment run for the release result. [Test reports](docs/testing.md#how-ci-reports-results) · [Deployment runs](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/cloud-run-release.yml) · [Release and rollback guide](infra/cloud-run/release/README.md)
 
 ### MS4 screenshots
 
@@ -199,7 +212,7 @@ The screenshots of the review flow are still accurate: the UI changed only by li
   `gs://trustmerge-models/matching`) and reuses it while its inputs are unchanged, logs new models to W&B, and trains
   the pairs that need it at once on a 16-CPU, 32 GB pipeline step. A run with the models saved loads the three
   benchmark pairs instead of training them: [matching models write-up](docs/evidence/ms4-matching-saved-models/README.md).
-- PR updates run fast checks for the files that changed. Pre-merge runs all component and HTTP system tests, plus one Chromium check from CSV upload to export. Manual and milestone runs include all nine browser tests. Each Python part has a 50% coverage floor. [Testing guide](docs/testing.md) · [MS3 and MS4 test suites](#test-suite-ms3-and-ms4)
+- PR updates run fast checks for the files that changed. Pre-merge runs all component and HTTP system tests, plus Chromium checks for CSV upload through export and Jev matching through fusion. Manual and milestone runs include all nine browser tests. Each Python part has a 50% coverage floor. [Testing guide](docs/testing.md) · [MS3 and MS4 test suites](#test-suite-ms3-and-ms4)
 - Documents: the application [design document](docs/design.md) with the course's seven parts (mockups and user flows,
   solution and technical architecture, data flow, sequence diagrams, API contract, code organization), the decisions
   22 to 30 in the [decision log](docs/decisions.md), and the [presentation outline](docs/ms4-presentation.md).

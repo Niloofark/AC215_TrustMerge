@@ -67,7 +67,7 @@ async function accept(page: Page): Promise<void> {
   await expect(progress).toHaveText(new RegExp(`${before + 1} reviewed so far`));
 }
 
-test("a CSV upload becomes a run that can be reviewed and exported", { tag: "@quick" }, async ({ page }) => {
+test("a CSV upload becomes a run that can be reviewed and exported", { tag: ["@quick", "@premerge"] }, async ({ page }) => {
   await page.goto("/");
   await page.locator('input[type="file"]').setInputFiles(path.join(FIXTURES, "upload_30.csv"));
   await page.getByRole("link", { name: "Run the pipeline with this file" }).click();
@@ -114,7 +114,7 @@ test("one company becomes a run, and an edited value is in the decision log", as
   expect(log.map((d: { action: string; value: string }) => [d.action, d.value])).toContainEqual(["edit", "Edited In The Browser Ltd"]);
 });
 
-test("Jev matches and fuses one company through the local test service", async ({ page, request }) => {
+test("Jev matches and fuses one company through the local test service", { tag: "@premerge" }, async ({ page, request }) => {
   test.skip(process.env.TM_E2E_JEV_STUB !== "1", "Requires the full system test stack");
   const counts = async () => {
     const response = await request.get("http://jev-stub:8080/counts");

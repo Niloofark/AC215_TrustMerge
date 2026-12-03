@@ -1,14 +1,14 @@
 # Automatic Cloud Run releases
 
-Mark the production PR ready for review after its last change. Pre-merge runs the full HTTP suite and a browser smoke test on GitHub’s merge candidate, then records its Git tree. The browser smoke test uploads a CSV, reviews a result and exports it. Manual and milestone runs cover the rest of the browser suite. If the PR or `main` changes, reapply the `run pre-merge` label to test the new candidate.
+Mark the production PR ready for review after its last change. Pre-merge runs the full HTTP suite and two browser smoke tests on GitHub’s merge candidate, then records its Git tree. One browser test uploads a CSV, reviews a result and exports it. The other checks Jev matching and fusion using a local service. Manual and milestone runs cover the rest of the browser suite. If the PR or `main` changes, reapply the `run pre-merge` label to test the new candidate.
 
-A merge to `main` can deploy after post-merge checks pass. The release checks that the commit came from a PR and that its tree matches a successful pre-merge run. It downloads that run's four runtime images, verifies their Docker IDs against the system test result, and pushes them to Artifact Registry. Cloud Run updates use the registry digests. The image artifacts are kept for seven days. Run pre-merge again if they expire before the merge.
+A merge to `main` can deploy after post-merge checks pass. The release checks that the commit came from a PR, that a teammate with write access approved its final commit before merge, and that its tree matches a successful pre-merge run. It downloads that run's four runtime images, verifies their Docker IDs against the system test result, and verifies or publishes their tags in Artifact Registry. Cloud Run updates use the registry digests. The image artifacts are kept for seven days. Run pre-merge again if they expire before the merge.
 
 The release updates the review API and web app, the public job service and worker, and the private MCP staging service. It previews the two existing public jobs resources through Pulumi and keeps the current demo cutoff and retention settings. Apply new infrastructure resources through the public jobs stack before release. The Jev secret and its worker grant already exist in that stack.
 
 The review services use preview revisions before they receive traffic. The frontend preview calls the live API. The release checks the new frontend and API together after promotion. Cloud Run must accept the MCP revision before it receives traffic. The manual deploy script also promotes the revision it deploys.
 
-The release reads the live public job form, its capabilities, and the review API through the web app. This check uses the existing sample runs and submits no jobs. If a release fails after traffic changes, the workflow tries to restore the previous traffic and public job configuration. Its log shows whether each restore succeeded.
+The release reads the live public job form, its capabilities (including job-store reachability), and the review API through the web app. This check uses the existing sample runs and submits no jobs. If a release fails after traffic changes, the workflow tries to restore the previous traffic and public job configuration. Its log shows whether each restore succeeded. Rerunning a release checks the registry digests, the revisions receiving traffic, the public jobs plan and the saved configuration. If they match, it checks service health and exits without changing traffic.
 
 ## Find the production stacks
 

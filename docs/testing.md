@@ -146,11 +146,11 @@ Open a draft PR while you work. Mark it ready when you want the full pre-merge r
 | PR opened, updated or reopened | Lint and unit checks for affected components. Frontend changes also check types, the build, the generated API client and the rendered nginx configuration. |
 | PR changes only Cloud Run infrastructure | Pulumi type checks and mock tests. |
 | PR changes only docs or screenshots | Workflow selection checks. Changes to shared formats or unknown paths run all fast component checks. |
-| PR opened, reopened or marked ready, or a ready PR receives `run pre-merge` | All unit and integration suites, the 50% Python coverage gates, infrastructure checks, worker smoke, the full real HTTP suite and one Chromium smoke test. |
-| Merge or push to `main` | Workflow and infrastructure checks. Release requires a successful pre-merge run for the merged tree and promotes its saved images by digest. |
+| PR opened, reopened or marked ready, or a ready PR receives `run pre-merge` | All unit and integration suites, the 50% Python coverage gates, infrastructure checks, worker smoke, the full real HTTP suite and two Chromium smoke tests. |
+| Merge or push to `main` | Workflow and infrastructure checks. Release requires human approval of the final PR commit before merge and a successful pre-merge run for the merged tree and promotes its saved images by digest. |
 | Push to `milestone4` or manual Tests run | All component suites, worker smoke, the full real HTTP suite and all nine Chromium tests. |
 
-The pre-merge Chromium test uploads a CSV, reviews a result and exports it. Manual and milestone runs also include the other eight Chromium tests. Run the full suite locally with `scripts/check.sh e2e`. To run the same selection as pre-merge, use `TM_E2E_ONLY="--grep @quick" scripts/check.sh e2e`.
+One pre-merge Chromium test uploads a CSV, reviews a result and exports it. The other runs a company through Jev matching and fusion with a local test service. Manual and milestone runs also include the other seven Chromium tests. Run the full suite locally with `scripts/check.sh e2e`. To run the same selection as pre-merge, use `TM_E2E_ONLY="--grep @premerge" scripts/check.sh e2e`.
 
 Each component job builds its image once. Lint and tests use that image on the same runner. Deployed components add the test tools to temporary containers. The frontend uses a pinned Debian nginx base so checks and the production build use the same pinned Node binary.
 

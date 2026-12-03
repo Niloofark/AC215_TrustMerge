@@ -48,6 +48,7 @@ jobs:
           git log -1 --format='Tested %H (parents: %P)' >> "$GITHUB_STEP_SUMMARY"
       - run: python3 -m unittest discover -s scripts -p 'test_ci_select.py'
       - run: python3 -m unittest discover -s scripts -p 'test_cloud_release_gate.py'
+      - run: bash scripts/test_cloud_release.sh
       - id: plan
         env:
           PRE_MERGE: ${{ inputs.pre_merge && 'true' || 'false' }}
@@ -116,7 +117,7 @@ jobs:
           scripts/ci-cloud-worker.sh
       - name: Run real HTTP and browser tests
         env:
-          TM_E2E_ONLY: ${{ inputs.pre_merge && '--grep @quick' || '' }}
+          TM_E2E_ONLY: ${{ inputs.pre_merge && '--grep @premerge' || '' }}
         run: scripts/check.sh e2e
       - name: Record the images that passed
         id: tested

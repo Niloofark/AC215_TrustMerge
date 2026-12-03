@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from cloud_release_gate import read_proof, merged_pull_request, verify
+from cloud_release_gate import read_proof, merged_pull_request, require_approval, verify
 
 
 class ReleaseGateTests(unittest.TestCase):
@@ -18,11 +18,47 @@ class ReleaseGateTests(unittest.TestCase):
     def setUp(self):
         self.pull = {
             "number": 83,
+            "user": {"id": 100},
             "base": {"ref": "main"},
             "head": {"sha": "pr-head"},
             "merged_at": "2026-12-02T20:00:00Z",
             "merge_commit_sha": "release-commit",
         }
+
+    review = {
+        "user": {"type": "User", "login": "teammate", "id": 123},
+        "commit_id": "pr-head",
+        "submitted_at": "2026-12-02T19:59:00Z",
+        "state": "APPROVED",
+    }
+
+    @patch("cloud_release_gate.api")
+    def test_approval_requires_a_current_independent_writer(self, api):
+        for reviews, permission in [
+            ([], "write"),
+            ([dict(self.review, commit_id="older")], "write"),
+            ([dict(self.review, user={"type": "Bot"})], "admin"),
+            ([dict(self.review, user={"type": "User", "id": 100})], "admin"),
+            ([self.review], "read"),
+            ([dict(self.review, submitted_at="2026-12-02T21:00:00Z")], "write"),
+            ([self.review, dict(self.review, state="DISMISSED")], "write"),
+            ([self.review, dict(self.review, state="CHANGES_REQUESTED")], "write"),
+        ]:
+            with self.subTest(reviews=reviews, permission=permission):
+                api.side_effect = [[reviews], {"permission": permission}]
+                with self.assertRaises(ValueError):
+                    require_approval("repos/owner/repo", self.pull)
+
+    @patch("cloud_release_gate.api")
+    def test_paginated_review_replaced_by_approval_then_comment(self, api):
+        api.side_effect = [
+            [[dict(self.review, state="CHANGES_REQUESTED")],
+             [self.review, dict(self.review, state="COMMENTED")]],
+            {"permission": "write"},
+        ]
+        require_approval("repos/owner/repo", self.pull)
+        api.assert_any_call("repos/owner/repo/pulls/83/reviews", "--paginate", "--slurp")
+        api.assert_called_with("repos/owner/repo/collaborators/teammate/permission")
 
     def test_release_requires_the_actual_main_merge(self):
         self.assertEqual(merged_pull_request([self.pull], "release-commit"), self.pull)
@@ -47,6 +83,8 @@ class ReleaseGateTests(unittest.TestCase):
         api.side_effect = [
             {"object": {"sha": "release-commit"}},
             [[self.pull]],
+            [[self.review]],
+            {"permission": "write"},
             {
                 "workflow_runs": [
                     {
@@ -100,6 +138,8 @@ class ReleaseGateTests(unittest.TestCase):
         api.side_effect = [
             {"object": {"sha": "release-commit"}},
             [[self.pull]],
+            [[self.review]],
+            {"permission": "write"},
             {
                 "workflow_runs": [
                     {

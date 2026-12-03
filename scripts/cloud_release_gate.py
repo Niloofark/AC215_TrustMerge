@@ -24,6 +24,37 @@ def merged_pull_request(pulls: list[dict[str, Any]], commit: str) -> dict[str, A
     return matches[0]
 
 
+def require_approval(root: str, pull: dict[str, Any]) -> None:
+    pages = api(f"{root}/pulls/{pull['number']}/reviews", "--paginate", "--slurp")
+    opinions: dict[str, dict[str, Any]] = {}
+    for page in pages:
+        # GitHub lists submitted reviews in chronological order.
+        for review in page:
+            user = review.get("user") or {}
+            if (
+                user.get("type") == "User"
+                and user["id"] != pull["user"]["id"]
+                and review["state"] in {"APPROVED", "CHANGES_REQUESTED", "DISMISSED"}
+                and review.get("submitted_at")
+                and review["submitted_at"] <= pull["merged_at"]
+            ):
+                opinions[user["login"]] = review
+
+    approved = False
+    for login, review in opinions.items():
+        if review["state"] == "DISMISSED":
+            continue
+        permission = api(f"{root}/collaborators/{login}/permission")["permission"]
+        if permission not in {"write", "admin", "maintain"}:
+            continue
+        if review["state"] == "CHANGES_REQUESTED":
+            raise ValueError("A teammate's request for changes is still open.")
+        if review["commit_id"] == pull["head"]["sha"]:
+            approved = True
+    if not approved:
+        raise ValueError("A teammate with write access must approve the final PR commit before merge.")
+
+
 def expected_proof(pull: dict[str, Any], tree: str) -> dict[str, str | int]:
     return {"pr": pull["number"], "head": pull["head"]["sha"], "tree": tree}
 
@@ -108,6 +139,7 @@ def verify(repository: str, commit: str) -> ReleaseProof | None:
 
     pages = api(f"{root}/commits/{commit}/pulls", "--paginate", "--slurp")
     pull = merged_pull_request([pull for page in pages for pull in page], commit)
+    require_approval(root, pull)
     expected = expected_proof(pull, git("rev-parse", "HEAD^{tree}"))
     runs = api(
         f"{root}/actions/workflows/pre-merge.yml/runs",
