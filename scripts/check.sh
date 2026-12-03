@@ -25,7 +25,7 @@ Usage: scripts/check.sh [--suite lint|unit|integration|full] [part ...]
            runs each stage tool with --help, then tm-worker smoke (ingestion, matching and fusion on the small fixtures
            in containers/worker/tests/fixtures). Keeps the image, which Compose reuses.
            TM_WORKER_IMAGE_NO_BUILD=1: use the trustmerge-worker image that is already built.
-  e2e-quick: optional local smoke test. Runs real HTTP checks and the CSV upload, review and export browser test (review and export with jobs off).
+  e2e-quick: shorter local smoke test. Runs basic HTTP checks and the CSV upload, review and export browser test (review and export with jobs off).
   e2e:     system tests, not run by default (a few minutes): starts a copy of the app (Compose project
            ${COMPOSE_PROJECT_NAME:-trustmerge}-e2e, free host ports, its own volumes) with an empty review log,
            runs the API's system tests (containers/api/tests/system) and the Playwright tests (containers/frontend/e2e)

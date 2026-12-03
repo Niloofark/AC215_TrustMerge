@@ -147,10 +147,10 @@ Open a draft PR while you work. Mark it ready when you want the full pre-merge r
 | PR changes only Cloud Run infrastructure | Pulumi type checks and mock tests. |
 | PR changes only docs or screenshots | Workflow selection checks. Changes to shared formats or unknown paths run all fast component checks. |
 | PR opened, reopened or marked ready, or a ready PR receives `run pre-merge` | All unit and integration suites, the 50% Python coverage gates, infrastructure checks, worker smoke, the full real HTTP suite and one Chromium smoke test. |
-| Merge or push to `main` | Workflow and infrastructure checks. Release requires the full pre-merge run for the merged tree and promotes its saved images by digest. |
+| Merge or push to `main` | Workflow and infrastructure checks. Release requires a successful pre-merge run for the merged tree and promotes its saved images by digest. |
 | Push to `milestone4` or manual Tests run | All component suites, worker smoke, the full real HTTP suite and all nine Chromium tests. |
 
-The pre-merge Chromium test uploads a CSV, reviews a result and exports it. Manual and milestone runs also cover one-company uploads, reload, Retry and Jev in the browser. Run the full suite locally with `scripts/check.sh e2e`. To run the same selection as pre-merge, use `TM_E2E_ONLY="--grep @quick" scripts/check.sh e2e`.
+The pre-merge Chromium test uploads a CSV, reviews a result and exports it. Manual and milestone runs also include the other eight Chromium tests. Run the full suite locally with `scripts/check.sh e2e`. To run the same selection as pre-merge, use `TM_E2E_ONLY="--grep @quick" scripts/check.sh e2e`.
 
 Each component job builds its image once. Lint and tests use that image on the same runner. Deployed components add the test tools to temporary containers. The frontend uses a pinned Debian nginx base so checks and the production build use the same pinned Node binary.
 
@@ -158,7 +158,7 @@ Ordinary PR runs upload test reports. Full runs also save the API, frontend, MCP
 
 The earlier split workflow uploaded 3.6 GB of images in a full run. The four runtime images accounted for 904 MB of that, including the 558 MB worker. The system job now waits for the four deployed components to finish their checks. The other component jobs can run alongside it.
 
-Before merging, wait for **Pre-merge tests** on the current merge candidate. A new commit cancels an older full run and runs fast checks. After pushing to a ready PR, add the `run pre-merge` label. Remove it first if it is already there. Repeat if the base changes. A successful pre-merge run records the merge candidate. Unit checks can finish alongside it. On a plan that supports protecting this private repo, require both **Selected tests** and **Pre-merge tests** on `main`. The [release gate](../infra/cloud-run/release/README.md) checks the merged files against the tree recorded by that full run.
+Before merging, wait for **Pre-merge tests** on the current merge candidate. A new commit cancels an older full run and runs fast checks. After pushing to a ready PR, add the `run pre-merge` label. Remove it first if it is already there. Repeat if the base changes. A successful pre-merge run records the merge candidate. Unit checks can finish alongside it. On a plan that supports protecting this private repo, require both **Selected tests** and **Pre-merge tests** on `main`. The [release gate](../infra/cloud-run/release/README.md) checks the merged files against the tree recorded by the pre-merge run.
 
 If the team accepts local evidence during an Actions outage, run the full checks from a checkout that combines
 the current PR and base. Post the two commit IDs, test output, and independent review on the PR. Run the checks

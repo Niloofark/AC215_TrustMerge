@@ -1,4 +1,4 @@
-"""Verify that a merged release tree passed the full pre-merge suite."""
+"""Verify that a merged release tree passed the pre-merge suite."""
 
 import json
 import os
@@ -131,11 +131,11 @@ def verify(repository: str, commit: str) -> ReleaseProof | None:
             proof = read_proof(repository, run["id"], expected)
             if proof:
                 print(
-                    f"PR #{expected['pr']} passed full pre-merge tests in run {run['id']}."
+                    f"PR #{expected['pr']} passed pre-merge tests in run {run['id']}."
                 )
                 return proof
     raise ValueError(
-        "Full pre-merge tests must pass on the exact tree merged into main."
+        "Pre-merge tests must pass on the exact tree merged into main."
     )
 
 
