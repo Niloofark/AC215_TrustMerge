@@ -19,6 +19,7 @@ from fusion_engine.config import ATTRIBUTES
 from fusion_engine.decision import decide
 from fusion_engine.jev_client import DEFAULT_RESPONSE_MODEL, JevBudgetExceeded, JevClient, request_key
 from fusion_engine.jev_fusion import (
+    NONE_JUDGED,
     NONE_OPTION,
     NONE_TEXT,
     NOT_ANSWERED,
@@ -312,6 +313,15 @@ def test_none_never_becomes_a_value_even_when_it_is_all_jev_gives(tmp_path):
     d = decisions[("c1", "founded")]
     assert d.chosen_value in set(cands["value"]) and d.chosen_value != NONE_OPTION
     assert d.confidence == 0.0 and decide(d.confidence, d.chosen_value, 0.0) != "accept"
+    assert d.reason == NONE_JUDGED  # Jev did answer: no source value is correct
+
+
+def test_an_unusable_answer_is_not_reported_as_a_none_judgement(tmp_path):
+    def spoil(reply):
+        reply["answers"]["founded"] = {"choice": "q", "probabilities": {"a": "high"}}
+
+    decisions, result, _ = run_on(founded_cands(), choices(), tmp_path, transport=FakeJev(mutate=spoil))
+    assert decisions[("c1", "founded")].reason == NOT_ANSWERED and not result.none_judged
 
 
 @pytest.mark.parametrize("rule", ["average", "median"])

@@ -15,7 +15,8 @@
 
 Question types we use:
 
-- `choice`: Jev picks one option. `criteria` maps an option key (`a`, `b`, ...) to its text.
+- `choice`: Jev picks one option. `criteria` maps an option key (`a`, `b`, ...) to its text. Fusion's choice questions
+  also offer `none` ("None of these values is correct"), which is never used as a value.
 - `noul`: a yes or no question. `criteria` is `{"true": ..., "false": ...}`.
 
 We never send record IDs or cluster IDs. Matching sends no source names either.
@@ -35,7 +36,7 @@ Examples, each built by the code and checked by a test:
 |---|---|
 | `model` | The dated model that answered. The clients refuse any reply whose model is not `TM_JEV_RESPONSE_MODEL` (default `typesafe/jev-1.13-20260917`) |
 | `answers.<question>.choice` | The option key Jev picked |
-| `answers.<question>.probabilities` | One probability per option key. We use `probabilities[choice]` and ignore `confidence` |
+| `answers.<question>.probabilities` | One probability per option key. We use `probabilities[choice]` and ignore `confidence`. When the choice is `none`, fusion uses the source value option with the highest probability |
 | `answers.<question>.noul` | The probability that the answer is yes |
 | `usage.input_tokens`, `usage.output_tokens`, `usage.cost` | The cost in USD. The clients add up `usage.cost` and refuse a reply without it |
 

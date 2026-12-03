@@ -17,9 +17,11 @@ state and named questions, and it answers each question with a probability. Trus
   The request asks Jev to judge each value as of about 2016, when the sources were published, and to give names
   without legal suffixes, as the benchmark's gold does. Jev's probability becomes the confidence of the value.
   `none` is never a value: when Jev prefers it, the value is still the most probable source value, and the
-  probability that went to `none` keeps its confidence low, so it goes to review. The tuned rules still make the pick inside the option Jev
-  prefers, so a fused value is always a value a source gave. For `keypeople` the value is the tuned rule's value,
-  usually a union of the sources' lists, and Jev only answers whether it is right.
+  probability that went to `none` keeps its confidence low, so it goes to review. If Jev gives no source value any
+  probability, the value is the tuned rules' pick with confidence 0.0, and its reason says Jev judged none correct.
+  The tuned rules still make the pick inside the option Jev prefers, so a fused value is always a value a source
+  gave. For `keypeople` the value is the tuned rule's value, usually a union of the sources' lists, and Jev only
+  answers whether it is right.
 - **Matching** (`python jev_match.py`). One request per upload record. For each of its candidates (at most 5 per
   benchmark source) Jev answers a `noul` question: "Is candidate k1 the same company as the record?" Candidates are
   the pairs whose names share a word. They are ordered by Splink's probability, then shared name words, then

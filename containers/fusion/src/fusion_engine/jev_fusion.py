@@ -48,6 +48,7 @@ NONE_OPTION = "none"
 NONE_TEXT = "None of these values is correct"
 NOT_SENT = "Not sent to Jev (--limit), so the value is the tuned rules' pick."
 NOT_ANSWERED = "Jev gave no usable answer, so the value is the tuned rules' pick."
+NONE_JUDGED = "Jev judged none of the source values correct, so the value is the tuned rules' pick."
 
 Key = tuple[str, str]
 
@@ -226,6 +227,7 @@ class JevResult:
     picks: dict[Key, str | None]
     answers: list[JevAnswer]
     sent: set[str] = field(default_factory=set)  # clusters Jev answered, new or from the cache
+    none_judged: set[Key] = field(default_factory=set)  # values Jev gave no source value any probability
 
 
 def score_with_jev(
@@ -256,14 +258,19 @@ def score_with_jev(
     answers = client.decide_many([p[3] for p in plans], workers=workers)
     score_map: dict[int, float] = {}
     picks: dict[Key, str | None] = {}
+    none_judged: set[Key] = set()
     for (cid, rows, questions, _), answer in zip(plans, answers, strict=True):
         got, chosen = read_answers(questions, answer.answers, rows, choices)
         score_map.update(got)
         picks.update({(cid, attribute): value for attribute, value in chosen.items()})
+        for attribute, value in chosen.items():  # a "none" answer with nothing for the source values
+            given = answer.answers.get(attribute)
+            if value is None and isinstance(given, dict) and given.get("choice") == NONE_OPTION:
+                none_judged.add((cid, attribute))
     scores = pd.Series(0.0, index=cands.index, name="score")
     if score_map:
         scores.loc[list(score_map)] = list(score_map.values())
-    return JevResult(scores, picks, answers, {p[0] for p in plans})
+    return JevResult(scores, picks, answers, {p[0] for p in plans}, none_judged)
 
 
 def clusters_fully_answered(decisions: dict[Key, FusionDecision], result: JevResult) -> set[str]:
@@ -319,6 +326,9 @@ def apply_picks(
             d.attribute,
         )
         if not answered and d.chosen_value is not None:
-            d.reason = NOT_SENT if key[0] not in result.sent else NOT_ANSWERED
+            if key[0] not in result.sent:
+                d.reason = NOT_SENT
+            else:
+                d.reason = NONE_JUDGED if key in result.none_judged else NOT_ANSWERED
             if upload_clusters is not None and key[0] not in upload_clusters:
                 d.reason = "This company has no uploaded record. The tuned rules chose its value."

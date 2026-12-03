@@ -1,8 +1,10 @@
 # Evidence: Jev as a fusion method on the validation split
 
-Jev picks each value of the 100 validation companies about as well as the tuned rules (accuracy 0.777 against 0.783), and
-after two changes to its questions its probability separates right values from wrong ones better than source agreement
-(AUC 0.778 against 0.648). It still accepts nothing at the 5% promise, so a Jev run keeps `threshold: null`.
+Jev picks each value of the 100 validation companies about as well as the tuned rules (accuracy 0.777 against 0.783).
+After two changes to its questions, its probability separates right values from wrong ones better than source
+agreement on validation (AUC 0.778 against 0.648; the gain is +0.130, 95% interval +0.056 to +0.200). The changes were
+designed on these same companies, so this is a validation result for the MS5 test split to confirm. Jev still accepts
+nothing at the 5% promise, so a Jev run keeps `threshold: null`.
 
 The runs are `fusion-run --method jev` ([Jev guide](../../jev.md)) on matching's clusters, validation split, MaDI-Bench
 fusion gold v2, 614 graded values, with model `typesafe/jev-1.13-20260917` through OpenRouter. All three runs use the
@@ -28,7 +30,8 @@ Both changes were made together, so this page cannot say how much each one helpe
 |---|---|---|---|
 | Accuracy (614 graded values) | 0.783 | 0.779 | 0.777 |
 | How well the confidence ranks right values above wrong ones (AUC) | 0.648 | 0.665 | **0.778** |
-| Wrong values among the 50 most confident | 1 | 6 | 2 |
+| AUC, 95% interval (resampling the 97 graded companies) | 0.591 to 0.706 | 0.605 to 0.722 | 0.725 to 0.826 |
+| Wrong values among the 50 most confident, with ties at the cut kept in | 3 of 136 (0.75 or more) | 6 of 50 (0.98 or more) | 2 of 65 (0.95 or more) |
 | Values with confidence 0.75 or more | 136, 3 wrong (2.2%) | 284, 33 wrong (11.6%) | 257, 16 wrong (6.2%) |
 | Most values accepted with the upper bound at 5% | 0 | 0 | 0 |
 | at 6% | 136 (3 wrong) | 0 | 129 (3 wrong) |
@@ -36,8 +39,17 @@ Both changes were made together, so this page cannot say how much each one helpe
 | at 10% | 136 (3 wrong) | 0 | 312 (21 wrong) |
 | Jev requests, cost, latency p50 / p95 | | 100 new, US$0.0037, 0.21 s / 0.34 s | 100 new, US$0.0041, 0.24 s / 0.35 s |
 
-The upper bound is the one-sided 95% bound on the error of the accepted values, as for [the 5% promise](../../../README.md#the-5-promise).
-A threshold may only cut between different confidences, so the tuned rules accept their 136 values at 0.8 together.
+The upper bound is the one-sided 95% bound on the error of the accepted values, as for
+[the 5% promise](../../../README.md#the-5-promise). A threshold may only cut between different confidences. The tuned
+rules' agreement confidence takes few values (48 values at 0.8 with 1 wrong, then 88 at 0.75 with 2 wrong), so they
+accept those 136 values together or the 48 alone.
+Accuracy counts all 614 graded values. The other rows use the 577 that have a confidence: 37 graded values have no
+source value in their cluster, or no cluster, in every run, and count as wrong in accuracy.
+
+The AUC differences, on the same 577 values, with 95% intervals that resample the same 97 companies for both runs
+(`bootstrap_by_cluster`, 2,000 samples): Jev after against the tuned rules +0.130 (+0.056 to +0.200), Jev after
+against Jev before +0.113 (+0.067 to +0.162), Jev before against the tuned rules +0.017 (−0.079 to +0.111). So on
+validation the questions' changes made a real difference, and Jev before did not rank better than agreement.
 
 - **Accuracy did not change.** Jev after picks a different value than the tuned rules in 32 of the 614 values: Jev is
   right in 13 of them, the rules in 17, and both are wrong in 2. It does better on `founded` (0.681 against 0.625) and
@@ -45,7 +57,7 @@ A threshold may only cut between different confidences, so the tuned rules accep
 - **The names stay lower.** Values such as "BP" and "BP P.l.c." state the same fact, so they form one option, and the
   tuned rule picks the text inside it. Jev's wording cannot change that pick, only which option wins.
 - **Jev before was confidently wrong.** It gave 0.98 to 0.99 to names with legal suffixes and to a garbled city
-  ("Los AngelesL.A. Live"). After the changes, 2 of its 50 most confident values are wrong.
+  ("Los AngelesL.A. Live"). After the changes, 2 of its 65 values at 0.95 or more are wrong.
 - **Against the calibrated model, only roughly.** The [MS3 model](../ms3-matching-one-per-source/README.md#results)
   accepts 108 values at a 5.7% bound, 224 at 8% and 242 at 10%. Its clusters are not these: the tuned rules score
   0.819 on them and 0.783 here. So Jev after (199 at 8%, 312 at 10%) is in the same range, not proven better.
@@ -54,6 +66,9 @@ A threshold may only cut between different confidences, so the tuned rules accep
 
 - 100 validation companies, and one run of each. The tuned rules were chosen on these same companies, which favours
   them. Picking the best bound after the fact is optimistic for every column.
+- **The new questions were also chosen on these companies.** They answer errors seen in Jev before's run on the same
+  100 companies (names with legal suffixes, a confident garbled city), which favours Jev after in the same way. The
+  AUC gain is a validation result; the test split in MS5, run once with everything frozen, is the check.
 - Nothing here changes the promise: a Jev run writes `threshold: null`, and the app accepts no Jev value
   automatically. The held-out test split is run once, with everything frozen, in MS5
   ([decision 29](../../decisions.md)).
