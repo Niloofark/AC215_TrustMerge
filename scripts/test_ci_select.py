@@ -62,7 +62,7 @@ class SelectionTests(unittest.TestCase):
         )
 
     def test_docs_shared_changes_and_releases(self):
-        self.assertEqual(select(["docs/testing.md"])["components"], [])
+        self.assertEqual(self.parts(select(["docs/testing.md"])), set())
         self.assertEqual(
             self.parts(select(["docs/shared_formats/examples/jobs.json"])),
             CHECKS.keys(),

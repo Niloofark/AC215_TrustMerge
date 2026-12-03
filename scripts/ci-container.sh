@@ -59,7 +59,7 @@ docker run --rm --user 0 --entrypoint /bin/sh --network "$network" \
         ln -s /checkout/docs /repo/docs
         ln -s /checkout/docker-compose.yml /repo/docker-compose.yml
         cd /repo/containers/"$TM_CI_PART"
-        rm -rf report.xml coverage.xml htmlcov .coverage system-report.xml test-results
+        rm -rf report.xml coverage.xml htmlcov system-report.xml test-results
         if [ "$TM_CI_PART" = frontend ]; then
             npm ci --no-audit --no-fund
         else

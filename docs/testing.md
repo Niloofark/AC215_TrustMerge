@@ -154,6 +154,8 @@ Each component job builds its image once. Lint and tests use that image on the s
 
 Ordinary PR runs upload test reports. Full runs also save the API, frontend, MCP and worker images after their component checks pass. The system job loads those four images and verifies their Docker IDs. After merge, the release workflow promotes those same images by digest. Pre-merge keeps the four image artifacts for seven days. Manual and milestone runs keep them for one day. The [course CI tutorial](https://github.com/dlops-io/cheese-app-ci-cd/blob/main/README.md#part-5-github-actions-remote-ci) uses the same principle of building and sharing tested images.
 
+The earlier split workflow uploaded 3.6 GB of images in a full run. The four runtime images accounted for 904 MB of that, including the 558 MB worker. The system job now waits for the four deployed components to finish their checks. The other component jobs can run alongside it.
+
 Before merging, wait for **Pre-merge tests** on the current merge candidate. A new commit cancels an older full run and runs fast checks. After pushing to a ready PR, add the `run pre-merge` label. Remove it first if it is already there. Repeat if the base changes. Only a full run records a merge candidate. Unit checks can finish alongside it. On a plan that supports protecting this private repo, require both **Selected tests** and **Pre-merge tests** on `main`. The [release gate](../infra/cloud-run/release/README.md) checks the merged files against the tree recorded by that full run.
 
 If the team accepts local evidence during an Actions outage, run the full checks from a checkout that combines
