@@ -19,6 +19,9 @@ from fusion_engine.config import ATTRIBUTES
 from fusion_engine.decision import decide
 from fusion_engine.jev_client import DEFAULT_RESPONSE_MODEL, JevBudgetExceeded, JevClient, request_key
 from fusion_engine.jev_fusion import (
+    NONE_JUDGED,
+    NONE_OPTION,
+    NONE_TEXT,
     NOT_ANSWERED,
     SCORE_CAP,
     apply_picks,
@@ -272,6 +275,59 @@ def test_a_choice_without_a_valid_key_falls_back_to_the_highest_probability():
         [q], {"founded": {"choice": "zz", "probabilities": {"a": 0.2, "b": 0.7}}}, cands, choices()
     )
     assert picks["founded"] in {"1925-01-01", "1925-06-01"}
+
+
+def test_the_task_says_values_are_judged_as_of_2016_and_names_without_legal_suffixes():
+    cands = frame(ACME)
+    request = build_request(MODEL, cands, plan_questions(cands, choices()))
+    assert "as of about 2016" in request["state"]["task"]
+    assert "without legal suffixes" in request["questions"]["name"]["instructions"]
+    assert "legal name" not in json.dumps(request)
+
+
+def test_only_a_choice_question_offers_none():
+    cands = frame(ACME)
+    questions = build_request(MODEL, cands, plan_questions(cands, choices()))["questions"]
+    assert questions["founded"]["type"] == "choice"
+    assert list(questions["founded"]["criteria"]) == ["a", "b", NONE_OPTION]
+    assert questions["founded"]["criteria"][NONE_OPTION] == NONE_TEXT
+    assert questions["name"]["type"] == "noul" and NONE_OPTION not in questions["name"]["criteria"]
+
+
+def test_when_jev_says_none_the_pick_is_the_most_probable_source_value_with_its_low_score():
+    cands = founded_cands()
+    (q,) = plan_questions(cands, choices())
+    answer = {"founded": {"choice": NONE_OPTION, "probabilities": {"a": 0.1, "b": 0.3, NONE_OPTION: 0.6}}}
+    scores, picks = read_answers([q], answer, cands, choices())
+    assert picks["founded"] in {"1925-01-01", "1925-06-01"}
+    assert {scores[i] for i in q.options[1]} == {0.3} and [scores[i] for i in q.options[0]] == [0.1]
+    assert decide(0.3, picks["founded"], 0.5) == "review"
+
+
+@pytest.mark.parametrize(
+    "probabilities",
+    [{NONE_OPTION: 1.0}, {"a": 0.0, "b": 0.0, NONE_OPTION: 1.0}],
+    ids=["values-left-out", "values-at-zero"],
+)
+def test_none_never_becomes_a_value_even_when_it_is_all_jev_gives(tmp_path, probabilities):
+    def only_none(reply):
+        reply["answers"]["founded"] = {"choice": NONE_OPTION, "probabilities": probabilities}
+
+    cands = founded_cands()
+    decisions, _, _ = run_on(cands, choices(), tmp_path, transport=FakeJev(mutate=only_none))
+    d = decisions[("c1", "founded")]
+    assert d.chosen_value in set(cands["value"]) and d.chosen_value != NONE_OPTION
+    assert d.confidence == 0.0 and decide(d.confidence, d.chosen_value, 0.0) != "accept"
+    assert d.reason == NONE_JUDGED  # Jev did answer: no source value is correct
+    assert d.method.startswith("rule:")  # the tuned rules' pick, not an option Jev gave nothing
+
+
+def test_an_unusable_answer_is_not_reported_as_a_none_judgement(tmp_path):
+    def spoil(reply):
+        reply["answers"]["founded"] = {"choice": "q", "probabilities": {"a": "high"}}
+
+    decisions, result, _ = run_on(founded_cands(), choices(), tmp_path, transport=FakeJev(mutate=spoil))
+    assert decisions[("c1", "founded")].reason == NOT_ANSWERED and not result.none_judged
 
 
 @pytest.mark.parametrize("rule", ["average", "median"])
@@ -610,7 +666,10 @@ def test_the_question_text_quotes_the_value_as_json_not_python():
     cands = frame([row("c1", "name", "a", "forbes", 'Acme "Best" Co')])
     (q,) = plan_questions(cands, choices())
     text = build_request(MODEL, cands, [q])["questions"]["name"]["instructions"]
-    assert text == 'Is "Acme \\"Best\\" Co" the company\'s legal name?'
+    assert (
+        text
+        == 'Is "Acme \\"Best\\" Co" the company\'s name (without legal suffixes such as Inc, Ltd, AG or PLC)?'
+    )
     simple = frame([row("c1", "name", "a", "forbes", "Acme Corp")])
     assert (
         'Is "Acme Corp" the company'

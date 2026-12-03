@@ -80,7 +80,7 @@ The full Compose system suite exercises the job queue, chunked uploads, matching
 | Test documentation: the tools, and how to run the tests by hand | Done | [docs/testing.md](docs/testing.md) |
 | README with the components, setup and usage | This section and the sections below it | |
 | Presentation, with every member able to explain every part | Outline written: seven slides, a presenter for each, and a table of likely questions | [docs/ms4-presentation.md](docs/ms4-presentation.md) |
-| The `milestone4` branch and its full commit hash on Canvas | At the release step, 1 December before 22:00 ET | |
+| The `milestone4` branch and its full commit hash on Canvas | Done: `milestone4` points at the submitted commit, and its full hash is on Canvas. The push to `milestone4` runs the full system suite, so the submitted commit has a CI run of its own | [CI](#ci) |
 
 ### Run the app
 
@@ -207,7 +207,7 @@ The screenshots of the review flow are still accurate: the UI changed only by li
   or one typed-in company, in chunks that several workers can share ([Start a run from the app](#start-a-run-from-the-app)).
   A new `merge` step in matching combines the chunks' matches. System tests run real jobs in Compose, including a
   3-chunk job, a Redis restart, and a worker that dies mid-job.
-- MS4 phase C: Jev as a matching method and a fusion method, run only in the worker. Automated tests use a local Jev service.
+- MS4 phase C: Jev as a matching method and a fusion method, run only in the worker. Automated tests use a local Jev service. Fusion's questions ask for names without legal suffixes and for values as of about 2016, and offer "none of these". On the validation companies these changes were designed on, Jev's confidence ranks right values above wrong ones better; the MS5 test split is the check ([Jev evidence](docs/evidence/ms4-jev/README.md)).
 
 ## Milestone 3 deliverables
 
@@ -943,7 +943,7 @@ These are MS2's numbers, on the matcher before Andrew's three-stage version. The
 
 - **Matching recall** (done): Andrew's three-stage matcher puts 292 of the 335 true validation pairs in one cluster (0.872, was 0.806), and fusion's confidence model reads its match probabilities from `pairs.csv` ([matching README](containers/matching/README.md#performance-companies-base-validation)).
 - **Calibrated confidence** (done): a logistic regression on candidate features (agreement, source, recency, value validity, match probability), calibrated out-of-fold on validation, replaces the agreement share. Fusion writes it as the `score` column, which the API uses as the confidence ([Train the confidence model](#train-the-confidence-model)). Retrained on the three-stage matcher's clusters, it meets no 5% threshold yet ([The training pipeline](#the-training-pipeline)).
-- **Jev comparison.** A live provider check on synthetic records passed. Real MaDI-Bench records are approved for Jev. The validation comparison still needs measured accuracy, cost and latency. The held-out evaluation is scheduled for MS5. [Decisions 29 and 33](docs/decisions.md) · [Provider smoke result](docs/shared_formats/jev/README.md#live-smoke-result)
+- **Jev comparison.** A live provider check on synthetic records passed. Real MaDI-Bench records are approved for Jev. On the 100 validation companies, Jev picks values about as well as the tuned rules (accuracy 0.777 against 0.783). With questions that match the gold and a "none of these" option, its probability ranks right values above wrong ones better than source agreement (AUC 0.778 against 0.648, a gain of +0.13 with a 95% interval of +0.06 to +0.20), but it still accepts nothing at the 5% bound. The questions were changed after looking at Jev's errors on these same companies, so this is a validation result that the MS5 test split must confirm. It costs about US$0.004 per 100 companies, at 0.24 s per request (median). The held-out evaluation is scheduled for MS5. [Jev evidence](docs/evidence/ms4-jev/README.md) · [Decisions 29 and 33](docs/decisions.md) · [Provider smoke result](docs/shared_formats/jev/README.md#live-smoke-result)
 - **Versioning** (partly done): `data/matching/` is versioned with DVC (`data/matching.dvc`), like `data/runs/`; `data/eval/` and the review decisions in `data/reviews/` are not yet.
 - Done before MS3, since the 10/19 run: the matching container (PR #16) and the evaluation container `tm-eval` (PR #17), whose scorer gives the same accuracy as fusion's; and the engine and the API now group equal values the same way.
 

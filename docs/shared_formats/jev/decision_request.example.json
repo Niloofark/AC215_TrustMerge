@@ -1,7 +1,7 @@
 {
   "model": "typesafe/jev-1.13",
   "state": {
-    "task": "Several data sources describe what should be one company. Each record lists one source's values.",
+    "task": "Several data sources describe what should be one company. Each record lists one source's values. Judge each value as of about 2016, when the sources were published.",
     "records": [
       {
         "source": "forbes",
@@ -25,7 +25,7 @@
   "questions": {
     "name": {
       "type": "noul",
-      "instructions": "Is \"Acme Corp\" the company's legal name?",
+      "instructions": "Is \"Acme Corp\" the company's name (without legal suffixes such as Inc, Ltd, AG or PLC)?",
       "criteria": {
         "true": "Yes, this value is correct",
         "false": "No, it is wrong or out of date"
@@ -33,10 +33,11 @@
     },
     "founded": {
       "type": "choice",
-      "instructions": "Which value is the company's founding year?",
+      "instructions": "Which value is the company's founding year? If none of them is correct, choose none.",
       "criteria": {
         "a": "1921-01-01",
-        "b": "1925-01-01"
+        "b": "1925-01-01",
+        "none": "None of these values is correct"
       }
     }
   }

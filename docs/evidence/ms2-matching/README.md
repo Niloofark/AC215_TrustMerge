@@ -41,7 +41,7 @@ fullcontact_1541,fullcontact,c00588
 | Forbes–FullContact | 0.968 | 0.775 | 0.861 |
 | Overall (948 labelled pairs) | 0.968 | 0.806 | 0.879 |
 
-The [matching README](../../../containers/matching/README.md#performance-companies-base) reports 0.924 and 0.869 and
+The [matching README](../../../containers/matching/README.md#performance-companies-base-validation) reports 0.924 and 0.869 and
 11,175 clusters from an earlier run; this run, on main's code, gives the numbers above.
 
 ## Fusion on matching's clusters
