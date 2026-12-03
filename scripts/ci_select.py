@@ -96,17 +96,11 @@ def plan(parts: set[str], system: SystemSuite) -> Plan:
     }
 
 
-class WorkflowEvent(TypedDict, total=False):
-    action: str
-
-
-def for_event(name: str, event: WorkflowEvent, ref: str) -> Plan:
-    if name == "workflow_dispatch" or ref == "refs/heads/milestone4":
+def for_event(name: str, ref: str, *, pre_merge: bool = False) -> Plan:
+    if pre_merge or name == "workflow_dispatch" or ref == "refs/heads/milestone4":
         return plan(set(CHECKS), "full")
     if name == "push":
         return plan(set(CHECKS), "none")
-    if event.get("action") == "ready_for_review":
-        return plan(set(CHECKS), "full")
     # A PR checkout is a merge commit. Its first parent is the base for this run.
     diff = subprocess.run(
         ["git", "diff", "--name-only", "--no-renames", "-z", "HEAD^1", "HEAD", "--"],
@@ -122,8 +116,8 @@ def for_event(name: str, event: WorkflowEvent, ref: str) -> Plan:
 if __name__ == "__main__":
     selection = for_event(
         os.environ["GITHUB_EVENT_NAME"],
-        json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text()),
         os.environ["GITHUB_REF"],
+        pre_merge=os.environ.get("PRE_MERGE") == "true",
     )
     with open(os.environ["GITHUB_OUTPUT"], "a") as out:
         for key, value in selection.items():

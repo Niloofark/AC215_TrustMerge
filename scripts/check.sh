@@ -12,13 +12,13 @@ COVERAGE_FLOOR=50
 usage() {
     cat >&2 <<EOF
 Usage: scripts/check.sh [--suite unit|full] [part ...]
-  --suite unit: run fast component checks. The default full suite also runs integration tests.
+  Put --suite before the part names. Use unit for fast component checks. The default full suite also runs integration tests.
   --list: print the parts included in the default run.
   With no parts, checks all of them: $ALL_PARTS
   Python parts: uv.lock is current, Ruff lint and format checks, then pytest with coverage
             (full suite fails under ${COVERAGE_FLOOR}%; reports go to containers/<part>/).
   mcp:     runs the Node widget tests. The full suite also runs the fake API stdio flow.
-  frontend: ESLint, unit tests (writes containers/frontend/report.xml), type check and build, generated API types match openapi.json, and the full suite checks the rendered nginx configuration.
+  frontend: ESLint, unit tests (writes containers/frontend/report.xml), type check and build, generated API types match openapi.json, and the rendered nginx configuration passes nginx -t.
   compose: docker-compose.yml parses with and without the batch profiles, and its container names and host ports
            follow COMPOSE_PROJECT_NAME, TM_API_PORT and TM_WEB_PORT.
   worker-image: not run by default (it builds the image with all three stage tools): builds the worker's runtime image,
@@ -262,7 +262,7 @@ check() {
         ingestion | matching | fusion | evaluation | ml-workflow | api | worker | mcp)
             # Coverage of the part's own code; the scripts-only parts measure their folder (tests are omitted in
             # each pyproject.toml). report.xml (JUnit) and coverage.xml land in containers/<part>/ for CI to upload.
-            local cov=. tests=tests/unit coverage_gate= after_pytest=
+            local cov=. tests=tests/unit full_coverage= after_pytest=
             case "$1" in
                 api) cov=trustmerge_api ;;
                 worker) cov=tm_worker ;;
@@ -272,12 +272,12 @@ check() {
             esac
             if [ "$component_suite" = full ]; then
                 tests+=" tests/integration"
-                coverage_gate="--cov-fail-under=$COVERAGE_FLOOR"
+                full_coverage="--cov-report=html --cov-fail-under=$COVERAGE_FLOOR"
                 if [ "$1" = mcp ]; then after_pytest=" && python e2e_check.py"; fi
             fi
             "containers/$1/docker-shell.sh" bash -c "uv lock --check && ruff check . && ruff format --check . && \
                 pytest -q $tests --cov=$cov --cov-report=term-missing --cov-report=xml --junitxml=report.xml \
-                $coverage_gate$after_pytest"
+                $full_coverage$after_pytest"
             if [ "$1" = mcp ]; then
                 docker run --rm --network none -v "$ROOT/containers/mcp:/app:ro" -w /app \
                     node:22-bookworm-slim node --test tests/unit/widget_harness.test.mjs
@@ -297,7 +297,7 @@ check() {
                         exit 1
                     fi
                 }'
-            if [ "$component_suite" = full ]; then check_nginx_config; fi ;;
+            check_nginx_config ;;
         worker-image)
             check_worker_image ;;
         e2e-quick)

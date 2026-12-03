@@ -6,8 +6,8 @@ cannot: the image, its start-up, its settings and the bundled sample run. The Pl
 containers/frontend/e2e extend this to the reviewer's flow in the browser.
 
 `scripts/check.sh e2e` starts the app (scripts/app.sh up, with an empty in-memory review log) and runs
-these with TM_SYSTEM_API_URL set to the API's address. Without that variable, e.g. in
-`scripts/check.sh api`, they are skipped; with it, a server that does not answer fails them.
+these with TM_SYSTEM_API_URL set to the API's address. Running this module without the variable skips it.
+With the variable set, an unreachable server fails the tests.
 """
 
 import csv

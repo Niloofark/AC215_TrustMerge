@@ -139,20 +139,20 @@ rows of the benchmark's `easy/input/data/forbes.csv` with the columns renamed (`
 ## How CI reports results
 
 The [Tests workflow](../.github/workflows/tests.yml) picks checks from the files changed in each PR.
-Use draft PRs while you work. Mark the PR ready when you want the full pre-merge run.
+Open a draft PR while you work. Mark it ready when you want the full pre-merge run. Opening or reopening a PR as ready also starts that run.
 
 | Event or change | Checks |
 |---|---|
-| PR opened, updated or reopened | Lint and unit checks for affected components. Frontend changes also check types, the build and the generated API client. |
+| PR opened, updated or reopened | Lint and unit checks for affected components. Frontend changes also check types, the build, the generated API client and the rendered nginx configuration. |
 | PR changes only Cloud Run infrastructure | Pulumi type checks and mock tests. |
 | PR changes only docs or screenshots | Workflow selection checks. Changes to shared formats or unknown paths run all fast component checks. |
-| Draft PR marked ready for review | All unit and integration suites, the 50% Python coverage gates, infrastructure checks, worker smoke, real HTTP and Chromium. |
-| Merge or push to `main` | All fast component checks and infrastructure checks. CD verifies the merged tree passed full pre-merge tests before deploying it. |
+| Draft PR marked ready, or PR opened or reopened as ready | All unit and integration suites, the 50% Python coverage gates, infrastructure checks, worker smoke, real HTTP and Chromium. |
+| Merge or push to `main` | All fast component checks and infrastructure checks. Integration coverage comes from the full pre-merge run on the same tree. CD requires that result. |
 | Push to `milestone4` or manual Tests run | All component suites, worker smoke and the full system suite. |
 
 The component jobs run in parallel. Each uses its own development image for lint, unit tests and, on a full run, integration tests. The system job builds each runtime image once with Buildx and reuses it for smoke and Compose. It waits for the app to be ready, captures logs on failure and always tears the stack down. Keeping the images on the runner avoids uploading the multi-stage worker image as a tar file. These checks adapt the [course CI tutorial](https://github.com/dlops-io/cheese-app-ci-cd/blob/main/README.md#part-5-github-actions-remote-ci).
 
-Before merging, wait for **Pre-merge tests** on the current merge candidate. If the PR is already ready, switch it to draft and mark it ready again. Repeat after a change to the PR or its base. Unit checks can finish alongside pre-merge. The [release gate](../infra/cloud-run/release/README.md) checks the merged files against the tree recorded by that full run.
+Before merging, wait for **Pre-merge tests** on the current merge candidate. A new commit cancels an older full run and runs fast checks. After pushing to a ready PR, switch it to draft and back to ready to test the new head. Repeat if the base changes. Only a full run records a merge candidate. Unit checks can finish alongside it. The [release gate](../infra/cloud-run/release/README.md) checks the merged files against the tree recorded by that full run.
 
 If the team accepts local evidence during an Actions outage, run the full checks from a checkout that combines
 the current PR and base. Post the two commit IDs, test output, and independent review on the PR. Run the checks
@@ -168,7 +168,7 @@ scripts/check.sh e2e
   Summary): tests passed, failed and skipped, and for the Python parts the line coverage. It runs even when the
   check failed, so a failure still shows how many tests failed.
 - **Artifacts.** Each job uploads its reports as `test-reports-<part>`: `report.xml` (JUnit) and, for Python parts,
-  `coverage.xml` (Cobertura). The system test uploads `system-report.xml` (API) and `e2e-report.xml` (browser), and on failure `playwright-report`, the HTML
+  `coverage.xml` (Cobertura). Full Python runs also include `htmlcov/index.html`, where you can open a file to see its uncovered lines. The system test uploads `system-report.xml` (API) and `e2e-report.xml` (browser), and on failure `playwright-report`, the HTML
   report with each failed test's trace, screenshot and network calls (open it with `npx playwright show-report`).
 - **Logs.** The coverage table with missing lines (`--cov-report=term-missing`) is in each Python job's log. When the
   system test fails, the API, frontend, worker and Redis container logs are printed too.

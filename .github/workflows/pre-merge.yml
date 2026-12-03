@@ -2,22 +2,32 @@ name: Pre-merge
 
 on:
   pull_request:
-    types: [ready_for_review]
+    types: [opened, reopened, ready_for_review, synchronize, converted_to_draft]
 
 permissions:
   contents: read
 
+# Updating or drafting a PR cancels its old full run without starting another.
+concurrency:
+  group: pre-merge-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   tests:
+    if: github.event.action != 'synchronize' && !github.event.pull_request.draft
     uses: ./.github/workflows/tests.yml
+    with:
+      pre_merge: true
 
   infrastructure:
+    if: github.event.action != 'synchronize' && !github.event.pull_request.draft
     uses: ./.github/workflows/pulumi.yml
 
   pre-merge:
-    name: Pre-merge tests
+    # A skipped check counts as passing on GitHub. Reserve the required name for real full runs.
+    name: ${{ github.event.action != 'synchronize' && !github.event.pull_request.draft && 'Pre-merge tests' || 'Pre-merge deferred' }}
     needs: [tests, infrastructure]
-    if: always()
+    if: always() && github.event.action != 'synchronize' && !github.event.pull_request.draft
     runs-on: ubuntu-latest
     steps:
       - name: Verify full tests passed for the merge candidate

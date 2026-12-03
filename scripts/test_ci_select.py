@@ -72,7 +72,7 @@ class SelectionTests(unittest.TestCase):
             self.assertEqual(select([path])["system"], "none")
 
     def test_main_runs_component_checks_and_release_runs_the_full_suite(self):
-        main = for_event("push", {}, "refs/heads/main")
+        main = for_event("push", "refs/heads/main")
         self.assertEqual(self.parts(main), CHECKS.keys())
         self.assertEqual(main["system"], "none")
         self.assertEqual(main["component_suite"], "unit")
@@ -80,15 +80,15 @@ class SelectionTests(unittest.TestCase):
             ("workflow_dispatch", "refs/heads/my-branch"),
             ("push", "refs/heads/milestone4"),
         ):
-            suite = for_event(name, {}, ref)
+            suite = for_event(name, ref)
             self.assertEqual(self.parts(suite), CHECKS.keys())
             self.assertEqual(suite["system"], "full")
             self.assertEqual(suite["component_suite"], "full")
 
     @patch("ci_select.subprocess.run")
-    def test_only_ready_for_review_requests_full_pr_validation(self, diff):
+    def test_pre_merge_can_run_alongside_ordinary_pr_validation(self, diff):
         ref = "refs/pull/58/merge"
-        ready = for_event("pull_request", {"action": "ready_for_review"}, ref)
+        ready = for_event("pull_request", ref, pre_merge=True)
         self.assertEqual(self.parts(ready), CHECKS.keys())
         self.assertEqual(ready["system"], "full")
         self.assertEqual(ready["component_suite"], "full")
@@ -97,21 +97,17 @@ class SelectionTests(unittest.TestCase):
         diff.return_value = subprocess.CompletedProcess(
             [], 0, b"containers/frontend/src/styles.css\0"
         )
-        for action in ("opened", "synchronize", "reopened"):
-            with self.subTest(action=action):
-                update = for_event("pull_request", {"action": action}, ref)
-                self.assertEqual(self.parts(update), {"frontend"})
-                self.assertEqual(update["system"], "none")
-                self.assertEqual(update["component_suite"], "unit")
+        update = for_event("pull_request", ref)
+        self.assertEqual(self.parts(update), {"frontend"})
+        self.assertEqual(update["system"], "none")
+        self.assertEqual(update["component_suite"], "unit")
         self.assertIn("--no-renames", diff.call_args.args[0])
         self.assertIn("HEAD^1", diff.call_args.args[0])
 
     @patch("ci_select.subprocess.run")
     def test_unavailable_pr_base_runs_all_unit_checks(self, diff):
         diff.return_value = subprocess.CompletedProcess([], 128)
-        suite = for_event(
-            "pull_request", {"action": "synchronize"}, "refs/pull/58/merge"
-        )
+        suite = for_event("pull_request", "refs/pull/58/merge")
         self.assertEqual(self.parts(suite), CHECKS.keys())
         self.assertEqual(suite["system"], "none")
 
