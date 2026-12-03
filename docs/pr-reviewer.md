@@ -66,7 +66,9 @@ replace runtime column, dtype, or missing-value validation. Missing annotations 
 The required steps for authoring agents are maintained in one place:
 [AGENTS.md — Pull request review loop](../AGENTS.md#pull-request-review-loop).
 Apply them to each affected PR. The notes below explain how to assess completion
-and handle cases that remain pending.
+and handle cases that remain pending. After the last push, wait for **Pre-merge tests** on
+the current merge candidate. For an already-ready PR, switch it to draft and back
+to start the full suite.
 
 A green review job means a review was posted; it can still contain findings. A clean
 review of an earlier commit, a skipped review, or an absent comment is not evidence

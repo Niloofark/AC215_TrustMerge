@@ -1,0 +1,20 @@
+name: Load a tested Docker image
+description: Download a commit's image and check the loaded Docker ID.
+inputs:
+  image:
+    required: true
+    description: Image built in this workflow
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@v4
+      with:
+        name: ci-image-${{ inputs.image }}
+        path: ${{ runner.temp }}/ci-images/${{ inputs.image }}
+    - shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+      run: |
+        folder="$RUNNER_TEMP/ci-images/$IMAGE"
+        scripts/ci-image.sh load "$IMAGE" "$GITHUB_SHA" "$folder"
+        rm -- "$folder/image.tar.zst"

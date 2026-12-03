@@ -16,9 +16,12 @@ class SelectionTests(unittest.TestCase):
         plan = select(["containers/frontend/src/styles.css"])
         self.assertEqual(self.parts(plan), {"frontend"})
         self.assertEqual(plan["system"], "none")
+        self.assertEqual(plan["images"], ["runtime-frontend"])
 
     def test_pulumi_changes_use_the_infrastructure_workflow(self):
-        plan = select(["infra/cloud-run/foundation/index.ts", ".github/workflows/pulumi.yml"])
+        plan = select(
+            ["infra/cloud-run/foundation/index.ts", ".github/workflows/pulumi.yml"]
+        )
         self.assertEqual(plan["checks"], [])
         self.assertEqual(plan["system"], "none")
 
@@ -71,9 +74,10 @@ class SelectionTests(unittest.TestCase):
             self.assertEqual(self.parts(select([path])), CHECKS.keys())
             self.assertEqual(select([path])["system"], "none")
 
-    def test_main_runs_component_checks_and_release_runs_the_full_suite(self):
+    def test_main_leaves_image_tests_to_pre_merge_and_milestone_runs_full(self):
         main = for_event("push", "refs/heads/main")
-        self.assertEqual(self.parts(main), CHECKS.keys())
+        self.assertEqual(self.parts(main), set())
+        self.assertEqual(main["images"], [])
         self.assertEqual(main["system"], "none")
         self.assertEqual(main["component_suite"], "unit")
         for name, ref in (
@@ -92,6 +96,14 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(self.parts(ready), CHECKS.keys())
         self.assertEqual(ready["system"], "full")
         self.assertEqual(ready["component_suite"], "full")
+        self.assertEqual(
+            {image for image in ready["images"] if image.startswith("runtime-")},
+            {"runtime-api", "runtime-frontend", "runtime-mcp", "runtime-ms4-worker"},
+        )
+        self.assertEqual(
+            {row["part"] for row in ready["integration_components"]},
+            CHECKS.keys() - {"frontend", "compose"},
+        )
         diff.assert_not_called()
 
         diff.return_value = subprocess.CompletedProcess(
@@ -119,10 +131,18 @@ class SelectionTests(unittest.TestCase):
                 tests = project / "tests"
                 self.assertFalse(list(project.glob("test_*.py")))
                 for tier in ("unit", "integration"):
-                    self.assertTrue(list((tests / tier).rglob("test_*.py")), f"{part}/{tier}")
-                tiers = {"unit", "integration", "system"} if part == "api" else {"unit", "integration"}
+                    self.assertTrue(
+                        list((tests / tier).rglob("test_*.py")), f"{part}/{tier}"
+                    )
+                tiers = (
+                    {"unit", "integration", "system"}
+                    if part == "api"
+                    else {"unit", "integration"}
+                )
                 for module in tests.rglob("test_*.py"):
-                    self.assertIn(module.relative_to(tests).parts[0], tiers, str(module))
+                    self.assertIn(
+                        module.relative_to(tests).parts[0], tiers, str(module)
+                    )
 
     def test_all_local_parts_have_a_hosted_check(self):
         script = Path(__file__).with_name("check.sh")

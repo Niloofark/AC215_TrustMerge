@@ -31,11 +31,16 @@ class Check(TypedDict):
     part: str
     name: str
     timeout: int
+    image: str
     coverage: bool
 
 
 class Plan(TypedDict):
     checks: list[Check]
+    images: list[str]
+    components: list[Check]
+    integration_components: list[Check]
+    python_parts: list[str]
     component_suite: Literal["unit", "full"]
     system: SystemSuite
 
@@ -46,7 +51,10 @@ def select(paths: list[str]) -> Plan:
         p = PurePosixPath(path)
         if path.startswith("docs/shared_formats/"):
             parts.update(CHECKS)
-        elif path.startswith("infra/cloud-run/") or path == ".github/workflows/pulumi.yml":
+        elif (
+            path.startswith("infra/cloud-run/")
+            or path == ".github/workflows/pulumi.yml"
+        ):
             # The Pulumi workflow checks these paths.
             continue
         elif path.startswith(("docs/screenshots/", "docs/evidence/")) or (
@@ -78,19 +86,36 @@ def select(paths: list[str]) -> Plan:
     return plan(parts, "none")
 
 
+RUNTIME_IMAGES = {
+    "api": "api",
+    "frontend": "frontend",
+    "mcp": "mcp",
+    "worker": "ms4-worker",
+}
+
+
 def plan(parts: set[str], system: SystemSuite) -> Plan:
     matrix: list[Check] = [
         {
             "part": part,
             "name": name,
             "timeout": timeout,
+            "image": f"runtime-{RUNTIME_IMAGES[part]}"
+            if part in RUNTIME_IMAGES
+            else f"dev-{part}",
             "coverage": part not in {"frontend", "compose"},
         }
         for part, (name, timeout) in CHECKS.items()
         if part in parts
     ]
+    components = [row for row in matrix if row["part"] != "compose"]
+    python = [row for row in components if row["part"] != "frontend"]
     return {
         "checks": matrix,
+        "components": components,
+        "python_parts": [row["part"] for row in python],
+        "integration_components": python,
+        "images": [row["image"] for row in components],
         "component_suite": "full" if system == "full" else "unit",
         "system": system,
     }
@@ -100,7 +125,7 @@ def for_event(name: str, ref: str, *, pre_merge: bool = False) -> Plan:
     if pre_merge or name == "workflow_dispatch" or ref == "refs/heads/milestone4":
         return plan(set(CHECKS), "full")
     if name == "push":
-        return plan(set(CHECKS), "none")
+        return plan(set(), "none")
     # A PR checkout is a merge commit. Its first parent is the base for this run.
     diff = subprocess.run(
         ["git", "diff", "--name-only", "--no-renames", "-z", "HEAD^1", "HEAD", "--"],

@@ -39,7 +39,7 @@ PLATFORM_ARGS=()
 if [ -n "$PLATFORM" ]; then PLATFORM_ARGS=(--platform "$PLATFORM"); fi
 
 # Build output goes to stderr, so only the container's output reaches stdout.
-docker build "${PLATFORM_ARGS[@]}" "${BUILD_ARGS[@]}" -t "$IMAGE_NAME" "$BASE_DIR" >&2
+"$BASE_DIR/../../scripts/build-dev-image.sh" "$IMAGE_NAME" "${PLATFORM_ARGS[@]}" "${BUILD_ARGS[@]}" "$BASE_DIR"
 
 RUN_ARGS=(--rm "${PLATFORM_ARGS[@]}"
     -v "$REPO_DIR":/repo

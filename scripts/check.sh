@@ -11,8 +11,8 @@ COVERAGE_FLOOR=50
 
 usage() {
     cat >&2 <<EOF
-Usage: scripts/check.sh [--suite unit|full] [part ...]
-  Put --suite before the part names. Use unit for fast component checks. The default full suite also runs integration tests.
+Usage: scripts/check.sh [--suite lint|unit|integration|full] [part ...]
+  Put --suite before the part names. Each CI job runs one level. Full runs lint and both test levels.
   --list: print the parts included in the default run.
   With no parts, checks all of them: $ALL_PARTS
   Python parts: uv.lock is current, Ruff lint and format checks, then pytest with coverage
@@ -25,7 +25,7 @@ Usage: scripts/check.sh [--suite unit|full] [part ...]
            runs each stage tool with --help, then `tm-worker smoke` (ingestion, matching and fusion on the small fixtures
            in containers/worker/tests/fixtures). Keeps the image, which Compose reuses.
            TM_WORKER_IMAGE_NO_BUILD=1: use the trustmerge-worker image that is already built.
-  e2e-quick: real HTTP checks and the CSV upload, review and export browser test (review and export with jobs off).
+  e2e-quick: optional local smoke test. Runs real HTTP checks and the CSV upload, review and export browser test (review and export with jobs off).
   e2e:     system tests, not run by default (a few minutes): starts a copy of the app (Compose project
            ${COMPOSE_PROJECT_NAME:-trustmerge}-e2e, free host ports, its own volumes) with an empty review log,
            runs the API's system tests (containers/api/tests/system) and the Playwright tests (containers/frontend/e2e)
@@ -58,12 +58,17 @@ fi
 # tag of its own, never the dev shell's, and is removed whether or not the check passes. Needs Docker, as every check here.
 check_nginx_config() {
     local image="trustmerge-frontend:nginx-check-$$" status=0
-    docker build --target runtime -t "$image" containers/frontend >&2 || status=$?
+    if [[ ${TM_CI_PREBUILT:-0} == 1 ]]; then
+        image=trustmerge-frontend:latest
+        docker image inspect "$image" >/dev/null || return 1
+    else
+        docker build --target runtime -t "$image" containers/frontend >&2 || status=$?
+    fi
     if [ "$status" -eq 0 ] && ! docker run --rm -e API_KEY=check -e API_UPSTREAM=https://example.com "$image" nginx -t >&2; then
         echo "nginx rejects the configuration rendered from containers/frontend/nginx.conf.template" >&2
         status=1
     fi
-    docker rmi "$image" >/dev/null 2>&1 || true
+    if [[ ${TM_CI_PREBUILT:-0} != 1 ]]; then docker rmi "$image" >/dev/null 2>&1 || true; fi
     return "$status"
 }
 
@@ -77,15 +82,15 @@ check_worker_image() {
         "/opt/venvs/matching/bin/python /opt/matching/cli.py" "/opt/venvs/fusion/bin/fusion-run"; do
         # Word splitting is intended: each tool is a command and its script.
         # shellcheck disable=SC2086
-        docker run --rm "$image" $tool --help >/dev/null || { echo "$tool does not start in the worker image" >&2; return 1; }
+        docker run --rm --entrypoint /bin/bash "$image" /app/docker-entrypoint.sh $tool --help >/dev/null || { echo "$tool does not start in the worker image" >&2; return 1; }
     done
-    docker run --rm "$image" tm-worker --help >/dev/null
+    docker run --rm --entrypoint /bin/bash "$image" /app/docker-entrypoint.sh tm-worker run-cloud --help >/dev/null
     local rc=0
-    docker run --rm "$image" sh -c 'command -v gh || test -e /devhome' >/dev/null 2>&1 || rc=$?
+    docker run --rm --entrypoint /bin/bash "$image" /app/docker-entrypoint.sh sh -c 'command -v gh || test -e /devhome' >/dev/null 2>&1 || rc=$?
     if [ "$rc" -eq 0 ]; then echo "the worker image includes the GitHub CLI or /devhome, which belong only to a dev stage" >&2; return 1; fi
-    docker run --rm --memory 10g \
+    docker run --rm --entrypoint /bin/bash --memory 10g \
         -v "$ROOT/containers/worker/tests/fixtures":/fixtures:ro -v "$ROOT/data/raw":/data/raw:ro \
-        "$image" tm-worker smoke --fixtures /fixtures >&2
+        "$image" /app/docker-entrypoint.sh tm-worker smoke --fixtures /fixtures >&2
 }
 
 # Only a job of several chunks runs matching's merge stage, which writes matching/merge.json; the system tests start
@@ -104,7 +109,7 @@ check_merge_json() {
 # 3 checks that the job lost with the workers is failed as worker_lost and that Retry succeeds. Reports: containers/api/test-results/.
 run_restart_phase() {
     local phase="$1" project="$2"
-    containers/api/docker-shell.sh bash -c "TM_SYSTEM_API_URL=http://$project-api:9000 TM_RESTART_PHASE=$phase \
+    TM_CI_NETWORK=trustmerge-dev scripts/ci-container.sh api bash -c "TM_SYSTEM_API_URL=http://$project-api:9000 TM_RESTART_PHASE=$phase \
         pytest -q tests/system -k restart_phase$phase --junitxml=test-results/system-restart$phase.xml" >&2
 }
 
@@ -227,7 +232,7 @@ check_e2e() {
             docker network connect trustmerge-dev "$project-api" >&2 || status=$?
         fi
         if [ "$status" -eq 0 ]; then
-            containers/api/docker-shell.sh bash -c "TM_SYSTEM_API_URL=http://$project-api:9000 \
+            TM_CI_NETWORK=trustmerge-dev scripts/ci-container.sh api bash -c "TM_SYSTEM_API_URL=http://$project-api:9000 \
                 pytest -q $system_args --junitxml=system-report.xml" >&2 || status=$?
         fi
     fi
@@ -260,9 +265,7 @@ check() {
     echo "== $1" >&2
     case "$1" in
         ingestion | matching | fusion | evaluation | ml-workflow | api | worker | mcp)
-            # Coverage of the part's own code; the scripts-only parts measure their folder (tests are omitted in
-            # each pyproject.toml). report.xml (JUnit) and coverage.xml land in containers/<part>/ for CI to upload.
-            local cov=. tests=tests/unit full_coverage= after_pytest=
+            local cov=. tests="tests/$component_suite" full_coverage= after_pytest=
             case "$1" in
                 api) cov=trustmerge_api ;;
                 worker) cov=tm_worker ;;
@@ -270,34 +273,43 @@ check() {
                 fusion) cov=fusion_engine ;;
                 evaluation) cov=trustmerge_eval ;;
             esac
-            if [ "$component_suite" = full ]; then
-                tests+=" tests/integration"
-                full_coverage="--cov-report=html --cov-fail-under=$COVERAGE_FLOOR"
-                if [ "$1" = mcp ]; then after_pytest=" && python e2e_check.py"; fi
+            local lint="uv lock --check && ruff check . && ruff format --check ."
+            if [[ $component_suite == lint ]]; then
+                scripts/ci-container.sh "$1" bash -ec "$lint"
+                return
             fi
-            "containers/$1/docker-shell.sh" bash -c "uv lock --check && ruff check . && ruff format --check . && \
-                pytest -q $tests --cov=$cov --cov-report=term-missing --cov-report=xml --junitxml=report.xml \
-                $full_coverage$after_pytest"
-            if [ "$1" = mcp ]; then
+            if [[ $component_suite == full ]]; then
+                tests="tests/unit tests/integration"
+                full_coverage="--cov-report=html --cov-fail-under=$COVERAGE_FLOOR"
+                lint+=" && "
+            else
+                lint=""
+            fi
+            if [[ $1 == mcp && $component_suite != unit ]]; then after_pytest=" && python e2e_check.py"; fi
+            TM_CI_SUITE="$component_suite" scripts/ci-container.sh "$1" bash -ec "${lint}pytest -q $tests --cov=$cov --cov-report=term-missing \
+                --cov-report=xml --junitxml=report.xml $full_coverage$after_pytest"
+            if [[ $1 == mcp && $component_suite != integration ]]; then
                 docker run --rm --network none -v "$ROOT/containers/mcp:/app:ro" -w /app \
                     node:22-bookworm-slim node --test tests/unit/widget_harness.test.mjs
             fi ;;
         frontend)
-            # The last step regenerates the API types into a temporary file and compares them.
-            # Single quotes on purpose: the variables expand inside the container.
-            # shellcheck disable=SC2016
-            containers/frontend/docker-shell.sh bash -c '
-                set -e
-                npm run lint && npm test -- --reporter=default --reporter=junit --outputFile.junit=report.xml && npm run build && {
+            if [[ $component_suite == integration ]]; then
+                echo "The frontend's browser tests run with scripts/check.sh e2e." >&2
+                return 2
+            fi
+            scripts/ci-container.sh frontend bash -ec '
+                if [[ $1 != unit ]]; then
+                    npm run lint
+                    npm run build
                     generated=$(mktemp)
                     trap "rm -f \"$generated\"" EXIT
                     npm exec --no -- openapi-typescript openapi.json --output "$generated" >/dev/null
-                    if ! diff -u src/api/schema.d.ts "$generated"; then
-                        echo "API types are stale. Run scripts/openapi.sh and commit openapi.json and src/api/schema.d.ts." >&2
-                        exit 1
-                    fi
-                }'
-            check_nginx_config ;;
+                    diff -u src/api/schema.d.ts "$generated"
+                fi
+                if [[ $1 != lint ]]; then
+                    npm test -- --reporter=default --reporter=junit --outputFile.junit=report.xml
+                fi' bash "$component_suite"
+            if [[ $component_suite != unit ]]; then check_nginx_config; fi ;;
         worker-image)
             check_worker_image ;;
         e2e-quick)
@@ -327,8 +339,8 @@ check() {
 component_suite=full
 if [ "${1:-}" = --suite ]; then
     case "${2:-}" in
-        unit | full) component_suite="$2"; shift 2 ;;
-        *) echo "--suite needs unit or full" >&2; exit 2 ;;
+        lint | unit | integration | full) component_suite="$2"; shift 2 ;;
+        *) echo "--suite needs lint, unit, integration or full" >&2; exit 2 ;;
     esac
 fi
 if [ "$#" -eq 0 ]; then

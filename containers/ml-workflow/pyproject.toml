@@ -24,6 +24,7 @@ testpaths = ["tests"]
 
 # Coverage measures the code in this folder (scripts/check.sh runs pytest --cov=.), not the tests themselves.
 [tool.coverage.run]
+relative_files = true
 omit = ["tests/*", ".venv/*"]
 
 # Lint settings follow the API's (containers/api/pyproject.toml).

@@ -16,6 +16,9 @@ on:
       system:
         description: System suite selected for this run
         value: ${{ jobs.select.outputs.system }}
+      images:
+        description: Docker image IDs exercised by the successful system tests
+        value: ${{ jobs.e2e.outputs.images }}
 
 permissions:
   contents: read
@@ -31,7 +34,10 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       checks: ${{ steps.plan.outputs.checks }}
-      component_suite: ${{ steps.plan.outputs.component_suite }}
+      images: ${{ steps.plan.outputs.images }}
+      components: ${{ steps.plan.outputs.components }}
+      python_parts: ${{ steps.plan.outputs.python_parts }}
+      integration_components: ${{ steps.plan.outputs.integration_components }}
       system: ${{ steps.plan.outputs.system }}
     steps:
       - uses: actions/checkout@v4
@@ -49,24 +55,56 @@ jobs:
           PRE_MERGE: ${{ inputs.pre_merge && 'true' || 'false' }}
         run: python3 scripts/ci_select.py
 
-  # Each job runs scripts/check.sh for one part: the same checks developers run,
-  # inside the part's development container (containers/<part>/docker-shell.sh). docs/testing.md describes them.
-  #   Python parts: lock, Ruff and unit tests on PR updates. The full run includes integration tests and fails under
-  #   50% (the API also tests that containers/frontend/openapi.json still matches the API; fix it with
-  #   scripts/openapi.sh). Fusion tests that need a full MaDI-Bench clone skip themselves here. The API and worker
-  #   tests start their own redis-server, which their dev images include.
-  #   frontend: ESLint, vitest, then `npm run build` (which type-checks first), then generated API types match
-  #   openapi.json, then nginx accepts the configuration the runtime image renders.
-  #   compose: docker-compose.yml parses with no profile (scripts/app.sh up) and with the batch profiles,
-  #   catching changes such as a required ${RUN_ID:?} that Compose interpolates in every service.
-  # Every job writes its test counts and coverage to the run's summary page and uploads its reports. The job names
-  # stay as they were (Ingestion (pytest), ...), since branch protection may require checks by name.
-  check:
+  build:
+    name: Build / ${{ matrix.image }}
     needs: select
-    if: needs.select.outputs.checks != '[]'
-    name: ${{ matrix.name }}
+    if: needs.select.outputs.images != '[]'
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ matrix.timeout }}
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ${{ fromJSON(needs.select.outputs.images) }}
+    env:
+      IMAGE: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Make room for the cloud worker
+        if: matrix.image == 'runtime-ms4-worker'
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      - uses: docker/setup-buildx-action@v3
+        if: contains(fromJSON('["runtime-api","runtime-frontend","runtime-ms4-worker"]'), matrix.image)
+      - uses: ./.github/actions/build-runtime
+        if: contains(fromJSON('["runtime-api","runtime-frontend","runtime-ms4-worker"]'), matrix.image)
+        with:
+          service: ${{ matrix.image == 'runtime-ms4-worker' && 'worker' || matrix.image == 'runtime-api' && 'api' || 'frontend' }}
+      - name: Save the SHA-tagged image
+        env:
+          TM_CI_BAKED: '1'
+          TM_CI_WORKER_BASE: trustmerge-worker:latest
+        run: |
+          scripts/ci-image.sh build "$IMAGE" "$GITHUB_SHA"
+          scripts/ci-image.sh save "$IMAGE" "$GITHUB_SHA" "$RUNNER_TEMP/image"
+          du -h "$RUNNER_TEMP/image/image.tar.zst" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ci-image-${{ matrix.image }}
+          path: ${{ runner.temp }}/image
+          compression-level: 0
+          retention-days: ${{ startsWith(matrix.image, 'runtime-') && needs.select.outputs.system == 'full' && 7 || 1 }}
+          if-no-files-found: error
+          overwrite: true
+
+  lint:
+    name: Lint and format / ${{ matrix.part }}
+    needs: [select, build]
+    if: >-
+      always() && needs.select.result == 'success' && needs.select.outputs.checks != '[]' &&
+      (needs.build.result == 'success' || needs.select.outputs.images == '[]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -74,86 +112,88 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # The repository is mounted into the containers, so keep the token out of .git/config.
           persist-credentials: false
-
-      - name: Check (${{ needs.select.outputs.component_suite }})
-        env:
-          SUITE: ${{ needs.select.outputs.component_suite }}
-          PART: ${{ matrix.part }}
-        run: scripts/check.sh --suite "$SUITE" "$PART"
-
-      - name: Summary
-        if: always()
-        env:
-          NAME: ${{ matrix.name }}
-          PART: ${{ matrix.part }}
-          COVERAGE: ${{ matrix.coverage }}
-          SUITE: ${{ needs.select.outputs.component_suite }}
-        run: |
-          if [ "$PART" = compose ]; then
-            python3 scripts/test_summary.py "$NAME" >> "$GITHUB_STEP_SUMMARY"
-          elif [ "$COVERAGE" = true ]; then
-            python3 scripts/test_summary.py "$NAME ($SUITE)" "containers/$PART/report.xml" "containers/$PART/coverage.xml" >> "$GITHUB_STEP_SUMMARY"
-          else
-            python3 scripts/test_summary.py "$NAME" "containers/$PART/report.xml" >> "$GITHUB_STEP_SUMMARY"
-          fi
-
-      - name: Upload test reports
-        if: always() && matrix.part != 'compose'
-        uses: actions/upload-artifact@v4
+      - uses: ./.github/actions/load-ci-image
+        if: matrix.part != 'compose'
         with:
-          name: test-reports-${{ matrix.part }}
-          path: |
-            containers/${{ matrix.part }}/report.xml
-            containers/${{ matrix.part }}/coverage.xml
-            containers/${{ matrix.part }}/htmlcov/
-          if-no-files-found: ignore
-          retention-days: 14
+          image: ${{ matrix.image }}
+      - name: Check source and configuration
+        env:
+          TM_CI_PREBUILT: '1'
+          PART: ${{ matrix.part }}
+        run: scripts/check.sh --suite lint "$PART"
 
-  # System tests on the app as Compose runs it (scripts/app.sh up): the API's pytest system tests call it over HTTP
-  # (the course tutorial's pattern), then Playwright's Chromium goes through the reviewer's main flow on the bundled
-  # sample run. scripts/check.sh e2e removes its Compose project afterwards.
-  e2e:
-    needs: select
+  unit:
+    name: Unit tests
+    needs: [select, build]
+    if: needs.select.outputs.components != '[]'
+    uses: ./.github/workflows/component-tests.yml
+    with:
+      suite: unit
+      parts: ${{ needs.select.outputs.components }}
+
+  integration:
+    name: Integration tests
+    needs: [select, build]
     if: needs.select.outputs.system == 'full'
+    uses: ./.github/workflows/component-tests.yml
+    with:
+      suite: integration
+      parts: ${{ needs.select.outputs.integration_components }}
+
+  e2e:
     name: System test (Compose + Playwright)
+    needs: [select, build]
+    if: needs.select.outputs.system == 'full'
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    outputs:
+      images: ${{ steps.tested.outputs.images }}
+    env:
+      TM_CI_PREBUILT: '1'
+      TM_E2E_NO_BUILD: '1'
+      TM_WORKER_IMAGE_NO_BUILD: '1'
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-
-      # The worker image holds three Python environments, more than 14 GB of free runner disk can build at once.
-      # So free disk space, then build one image at a time and drop the cache in between.
-      - name: Free disk space
+      - name: Make room for the running stack
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      - uses: ./.github/actions/load-ci-image
+        with:
+          image: runtime-api
+      - uses: ./.github/actions/load-ci-image
+        with:
+          image: runtime-frontend
+      - uses: ./.github/actions/load-ci-image
+        with:
+          image: runtime-mcp
+      - uses: ./.github/actions/load-ci-image
+        with:
+          image: runtime-ms4-worker
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: google-github-actions/setup-gcloud@v3
+        with:
+          install_components: cloud-firestore-emulator
+      - name: Smoke-test the production MCP and worker images
         run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
-          docker system prune -af
-          df -h
-
-      - uses: docker/setup-buildx-action@v3
-      - uses: ./.github/actions/build-runtime
-        with:
-          service: api
-      - uses: ./.github/actions/build-runtime
-        with:
-          service: frontend
-      - uses: ./.github/actions/build-runtime
-        with:
-          service: worker
-
-      # The three stage tools in the worker image just built, then a smoke run on the small fixtures.
-      - name: Worker image (stage tools and smoke run)
-        env:
-          TM_WORKER_IMAGE_NO_BUILD: '1'
-        run: scripts/check.sh worker-image
-
-      - name: Check
-        env:
-          TM_E2E_NO_BUILD: '1'
+          docker run --rm -i --network none --entrypoint python trustmerge-mcp:latest - < scripts/ci_mcp_runtime.py
+          scripts/check.sh worker-image
+          scripts/ci-cloud-worker.sh
+      - name: Run real HTTP and browser tests
         run: scripts/check.sh e2e
+      - name: Record the images that passed
+        id: tested
+        run: |
+          for part in api frontend mcp ms4-worker; do
+            id=$(docker image inspect "trustmerge-ci:runtime-$part-$GITHUB_SHA" --format '{{.Id}}')
+            printf '%s %s\n' "$part" "$id"
+          done > "$RUNNER_TEMP/tested-images"
+          images=$(jq -Rn '[inputs | split(" ") | {key: .[0], value: .[1]}] | from_entries' < "$RUNNER_TEMP/tested-images")
+          echo "images=$(jq -c . <<< "$images")" >> "$GITHUB_OUTPUT"
 
       - name: Summary
         if: always()
@@ -197,31 +237,56 @@ jobs:
 
   result:
     name: Selected tests
-    needs: [select, check, e2e, infrastructure]
+    needs: [select, build, lint, unit, integration, e2e, infrastructure]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - name: Verify the selected jobs
+      - name: Check required stages
         env:
           SELECT: ${{ needs.select.result }}
-          CHECKS: ${{ needs.check.result }}
+          BUILD: ${{ needs.build.result }}
+          LINT: ${{ needs.lint.result }}
+          UNIT: ${{ needs.unit.result }}
+          INTEGRATION: ${{ needs.integration.result }}
           SYSTEM: ${{ needs.e2e.result }}
+          INFRA: ${{ needs.infrastructure.result }}
+          IMAGES: ${{ needs.select.outputs.images }}
           MATRIX: ${{ needs.select.outputs.checks }}
+          COMPONENTS: ${{ needs.select.outputs.components }}
           SUITE: ${{ needs.select.outputs.system }}
-          INFRASTRUCTURE: ${{ needs.infrastructure.result }}
-          PRODUCTION_PUSH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          MAIN: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         run: |
+          expected() { if [[ "$1" == true ]]; then [[ "$2" == success ]]; else [[ "$2" == skipped ]]; fi; }
           [[ "$SELECT" == success ]]
-          if [[ "$MATRIX" == '[]' ]]; then
-            [[ "$CHECKS" == skipped ]]
-          else
-            [[ "$CHECKS" == success ]]
-          fi
-          if [[ "$SUITE" == none ]]; then
-            [[ "$SYSTEM" == skipped ]]
-          else
-            [[ "$SYSTEM" == success ]]
-          fi
-          if [[ "$PRODUCTION_PUSH" == true ]]; then
-            [[ "$INFRASTRUCTURE" == success ]]
-          fi
+          expected "$([[ $IMAGES != '[]' ]] && echo true || echo false)" "$BUILD"
+          expected "$([[ $MATRIX != '[]' ]] && echo true || echo false)" "$LINT"
+          expected "$([[ $COMPONENTS != '[]' ]] && echo true || echo false)" "$UNIT"
+          full=$([[ $SUITE == full ]] && echo true || echo false)
+          expected "$full" "$INTEGRATION"
+          expected "$full" "$SYSTEM"
+          expected "$MAIN" "$INFRA"
+      - uses: actions/checkout@v4
+        if: needs.select.outputs.system == 'full'
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        if: needs.select.outputs.system == 'full'
+        with:
+          pattern: test-reports-*
+          path: ${{ runner.temp }}/test-reports
+      - name: Enforce combined unit and integration coverage per component
+        if: needs.select.outputs.system == 'full'
+        env:
+          PYTHON_PARTS: ${{ needs.select.outputs.python_parts }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/coverage-tool"
+          "$RUNNER_TEMP/coverage-tool/bin/pip" install coverage==7.18.0
+          "$RUNNER_TEMP/coverage-tool/bin/python" scripts/ci_coverage.py "$RUNNER_TEMP/test-reports"
+      - uses: actions/upload-artifact@v4
+        if: always() && needs.select.outputs.system == 'full'
+        with:
+          name: combined-coverage
+          path: ${{ runner.temp }}/test-reports/combined
+          retention-days: 14
+          overwrite: true
+          if-no-files-found: ignore

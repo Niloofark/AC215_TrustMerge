@@ -1,0 +1,60 @@
+name: Component test suite
+on:
+  workflow_call:
+    inputs:
+      suite:
+        type: string
+        required: true
+      parts:
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  test:
+    name: ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(inputs.parts) }}
+    env:
+      PART: ${{ matrix.part }}
+      SUITE: ${{ inputs.suite }}
+      TM_CI_PREBUILT: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/load-ci-image
+        with:
+          image: ${{ matrix.image }}
+      - id: check
+        run: scripts/check.sh --suite "$SUITE" "$PART"
+      - name: Collect the test reports
+        if: always()
+        env:
+          OUTCOME: ${{ steps.check.outcome }}
+        run: |
+          dir="$RUNNER_TEMP/reports"
+          mkdir -p "$dir"
+          cd "containers/$PART"
+          if [[ "$OUTCOME" == success ]]; then
+            test -s report.xml
+            if [[ "$PART" != frontend ]]; then test -s .coverage && test -s coverage.xml || exit 1; fi
+          fi
+          for f in report.xml coverage.xml; do
+            if [[ -s "$f" ]]; then cp "$f" "$dir/"; fi
+          done
+          if [[ -s .coverage ]]; then cp .coverage "$dir/coverage-data"; fi
+          python3 ../../scripts/test_summary.py "$PART ($SUITE)" report.xml \
+            $(if [[ "$PART" != frontend ]]; then echo coverage.xml; fi) >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-reports-${{ matrix.part }}-${{ inputs.suite }}
+          path: ${{ runner.temp }}/reports
+          if-no-files-found: ignore
+          retention-days: 14
+          overwrite: true
