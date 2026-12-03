@@ -2,30 +2,32 @@ name: Pre-merge
 
 on:
   pull_request:
-    types: [opened, reopened, ready_for_review, synchronize, converted_to_draft]
+    types: [opened, reopened, ready_for_review, synchronize, converted_to_draft, labeled]
 
 permissions:
   contents: read
 
 # Updating or drafting a PR cancels its old full run without starting another.
 concurrency:
-  group: pre-merge-${{ github.event.pull_request.number }}
+  group: ${{ github.event.action == 'labeled' && github.event.label.name != 'run pre-merge' && format('pre-merge-ignored-{0}', github.run_id) || format('pre-merge-{0}', github.event.pull_request.number) }}
   cancel-in-progress: true
 
 jobs:
   tests:
-    if: github.event.action != 'synchronize' && !github.event.pull_request.draft
+    if: &run_full >-
+      !github.event.pull_request.draft && (contains(fromJSON('["opened","reopened","ready_for_review"]'), github.event.action) || (github.event.action == 'labeled' && github.event.label.name == 'run pre-merge'))
     uses: ./.github/workflows/tests.yml
     with:
       pre_merge: true
 
   infrastructure:
-    if: github.event.action != 'synchronize' && !github.event.pull_request.draft
+    if: *run_full
     uses: ./.github/workflows/pulumi.yml
 
   pre-merge:
     # A skipped check counts as passing on GitHub. Reserve the required name for real full runs.
-    name: ${{ github.event.action != 'synchronize' && !github.event.pull_request.draft && 'Pre-merge tests' || 'Pre-merge deferred' }}
+    name: >-
+      ${{ !github.event.pull_request.draft && (contains(fromJSON('["opened","reopened","ready_for_review"]'), github.event.action) || (github.event.action == 'labeled' && github.event.label.name == 'run pre-merge')) && 'Pre-merge tests' || 'Pre-merge deferred' }}
     needs: [tests, infrastructure]
     if: always() && needs.tests.result != 'skipped'
     runs-on: ubuntu-latest

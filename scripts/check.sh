@@ -22,7 +22,7 @@ Usage: scripts/check.sh [--suite lint|unit|integration|full] [part ...]
   compose: docker-compose.yml parses with and without the batch profiles, and its container names and host ports
            follow COMPOSE_PROJECT_NAME, TM_API_PORT and TM_WEB_PORT.
   worker-image: not run by default (it builds the image with all three stage tools): builds the worker's runtime image,
-           runs each stage tool with --help, then `tm-worker smoke` (ingestion, matching and fusion on the small fixtures
+           runs each stage tool with --help, then tm-worker smoke (ingestion, matching and fusion on the small fixtures
            in containers/worker/tests/fixtures). Keeps the image, which Compose reuses.
            TM_WORKER_IMAGE_NO_BUILD=1: use the trustmerge-worker image that is already built.
   e2e-quick: optional local smoke test. Runs real HTTP checks and the CSV upload, review and export browser test (review and export with jobs off).
@@ -224,6 +224,17 @@ check_e2e() {
         normalized_args="$(printf '%s' "$system_args" | tr -d "\"'")"
         case " $normalized_args " in *" -m jev "* | *" -m=jev "*) ;; *) job_extras=true ;; esac
     fi
+    if [[ $status == 0 && ${TM_CI_PREBUILT:-0} == 1 ]]; then
+        for service in api frontend worker; do
+            expected=$(docker image inspect "trustmerge-$service:latest" --format '{{.Id}}')
+            for container in $(docker compose ps -q "$service"); do
+                if [[ $(docker inspect "$container" --format '{{.Image}}') != "$expected" ]]; then
+                    echo "Compose started a different image for $service." >&2
+                    status=1
+                fi
+            done
+        done
+    fi
     if [ "$status" -eq 0 ]; then
         # API system tests first (containers/api/tests/system, the course tutorial's pattern): pytest in the API's dev
         # shell calls the running API over HTTP. The shell is on the dev network, so the API joins it for this.
@@ -286,9 +297,12 @@ check() {
                 lint=""
             fi
             if [[ $1 == mcp && $component_suite != unit ]]; then after_pytest=" && python e2e_check.py"; fi
+            if [[ $1 == mcp && $component_suite == unit && ${TM_CI_PREBUILT:-0} == 1 ]]; then
+                after_pytest=" && node --test tests/unit/widget_harness.test.mjs"
+            fi
             TM_CI_SUITE="$component_suite" scripts/ci-container.sh "$1" bash -ec "${lint}pytest -q $tests --cov=$cov --cov-report=term-missing \
                 --cov-report=xml --junitxml=report.xml $full_coverage$after_pytest"
-            if [[ $1 == mcp && $component_suite != integration ]]; then
+            if [[ $1 == mcp && $component_suite != integration && ${TM_CI_PREBUILT:-0} != 1 ]]; then
                 docker run --rm --network none -v "$ROOT/containers/mcp:/app:ro" -w /app \
                     node:22-bookworm-slim node --test tests/unit/widget_harness.test.mjs
             fi ;;
@@ -304,7 +318,10 @@ check() {
                     generated=$(mktemp)
                     trap "rm -f \"$generated\"" EXIT
                     npm exec --no -- openapi-typescript openapi.json --output "$generated" >/dev/null
-                    diff -u src/api/schema.d.ts "$generated"
+                    if ! diff -u src/api/schema.d.ts "$generated"; then
+                        echo "API types are stale. Run scripts/openapi.sh and commit openapi.json and src/api/schema.d.ts." >&2
+                        exit 1
+                    fi
                 fi
                 if [[ $1 != lint ]]; then
                     npm test -- --reporter=default --reporter=junit --outputFile.junit=report.xml

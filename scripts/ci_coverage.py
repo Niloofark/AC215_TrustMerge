@@ -29,7 +29,7 @@ def combine(part: str, reports: Path, root: Path) -> None:
             [
                 sys.executable,
                 str(root / "scripts/test_summary.py"),
-                f"{part} combined coverage",
+                f"{part} integration results and combined coverage",
                 str(reports / f"test-reports-{part}-integration/report.xml"),
                 str(dest / "coverage.xml"),
             ],

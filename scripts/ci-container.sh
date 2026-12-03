@@ -14,21 +14,39 @@ esac
 
 network=bridge
 if [[ ${TM_CI_NETWORK:-} == trustmerge-dev ]]; then network=trustmerge-dev; fi
-reports=$(mktemp -d)
+scratch=$(mktemp -d)
+reports="$scratch/reports"
+tools="$scratch/tools"
+mkdir -p "$reports" "$tools/bin"
 chmod 1777 "$reports"
-trap 'rm -rf -- "$reports"' EXIT
+tools_container=
+cleanup() {
+    if [[ -n "$tools_container" ]]; then docker rm "$tools_container" >/dev/null; fi
+    rm -rf -- "$scratch"
+}
+trap cleanup EXIT
+if [[ $part == frontend || ( $part == mcp && ${TM_CI_SUITE:-} == unit ) ]]; then
+    node_image=$(sed -n 's/^ARG FRONTEND_NODE_IMAGE=//p' "$root/containers/frontend/Dockerfile")
+    tools_container=$(docker create "$node_image")
+    docker cp "$tools_container:/usr/local/bin/node" "$tools/bin/node"
+    if [[ $part == frontend ]]; then
+        mkdir -p "$tools/lib/node_modules"
+        docker cp "$tools_container:/usr/local/lib/node_modules/npm" "$tools/lib/node_modules/npm"
+        ln -s ../lib/node_modules/npm/bin/npm-cli.js "$tools/bin/npm"
+    fi
+elif [[ ${TM_CI_SUITE:-} == integration && ( $part == api || $part == worker ) ]]; then
+    redis_image=redis:7.4.2-bookworm@sha256:fbdbaea47b9ae4ecc2082ecdb4e1cea81e32176ffb1dcf643d422ad07427e5d9
+    tools_container=$(docker create "$redis_image")
+    docker cp -L "$tools_container:/usr/local/bin/redis-server" "$tools/bin/redis-server"
+fi
 status=0
 docker run --rm --user 0 --entrypoint /bin/sh --network "$network" \
     --mount "type=bind,src=$root,dst=/checkout,readonly" \
     --mount "type=bind,src=$reports,dst=/reports" \
+    --mount "type=bind,src=$tools,dst=/ci-tools,readonly" \
     -e "CI=${CI:-}" -e "TM_CI_PART=$part" -e "TM_CI_SUITE=${TM_CI_SUITE:-}" \
     "trustmerge-$part:latest" -eu -c '
-        if [ "$TM_CI_PART" = frontend ]; then
-            apk add --no-cache bash nodejs npm
-        elif [ "$TM_CI_SUITE" = integration ] && { [ "$TM_CI_PART" = api ] || [ "$TM_CI_PART" = worker ]; }; then
-            apt-get update
-            apt-get install -y --no-install-recommends redis-server
-        fi
+        export PATH="/ci-tools/bin:$PATH"
         mkdir -p /repo/containers
         cp -R /checkout/containers/"$TM_CI_PART" /repo/containers/
         for name in api frontend; do

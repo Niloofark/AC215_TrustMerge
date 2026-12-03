@@ -6,7 +6,7 @@ import re
 import subprocess
 import tempfile
 from pathlib import Path
-from typing import Any
+from typing import Any, TypedDict
 
 
 def merged_pull_request(pulls: list[dict[str, Any]], commit: str) -> dict[str, Any]:
@@ -50,9 +50,15 @@ def validate_images(images: Any) -> bool:
     )
 
 
+class ReleaseProof(TypedDict):
+    run: int
+    candidate: str
+    images: dict[str, str]
+
+
 def read_proof(
     repository: str, run_id: int, expected: dict[str, str | int]
-) -> dict | None:
+) -> ReleaseProof | None:
     with tempfile.TemporaryDirectory() as directory:
         download = subprocess.run(
             [
@@ -91,7 +97,7 @@ def read_proof(
         return {"run": run_id, "candidate": candidate, "images": data["images"]}
 
 
-def verify(repository: str, commit: str) -> dict | None:
+def verify(repository: str, commit: str) -> ReleaseProof | None:
     if commit != git("rev-parse", "HEAD"):
         raise ValueError("The checkout must match the tested commit.")
     root = f"repos/{repository}"

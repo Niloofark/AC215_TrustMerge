@@ -190,6 +190,9 @@ jobs:
         run: |
           for part in api frontend mcp ms4-worker; do
             id=$(docker image inspect --platform linux/amd64 "trustmerge-ci:runtime-$part-$GITHUB_SHA" --format '{{.Id}}')
+            alias=$part
+            if [[ "$alias" == ms4-worker ]]; then alias=worker; fi
+            [[ "$id" == "$(docker image inspect --platform linux/amd64 "trustmerge-$alias:latest" --format '{{.Id}}')" ]]
             printf '%s %s\n' "$part" "$id"
           done > "$RUNNER_TEMP/tested-images"
           images=$(jq -Rn '[inputs | split(" ") | {key: .[0], value: .[1]}] | from_entries' < "$RUNNER_TEMP/tested-images")

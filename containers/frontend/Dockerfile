@@ -3,7 +3,8 @@
 # real key, from Secret Manager, when the container starts, so it is never in the image.)
 # Development image for docker-shell.sh: Node with the exact dependencies from package-lock.json, installed
 # as the image's node user where the script mounts this folder (/repo/containers/frontend in the repo at /repo).
-FROM node:22-bookworm-slim AS dev
+ARG FRONTEND_NODE_IMAGE=node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
+FROM ${FRONTEND_NODE_IMAGE} AS dev
 # Git and the GitHub CLI, so you can commit, push and open pull requests from the shell. gh is Git's login for
 # github.com, and github.com SSH addresses (git@github.com:...) use HTTPS here, because the images have no SSH;
 # your computer's .git/config is unchanged. docker-shell.sh gives the shell a home folder at /devhome in a Docker
@@ -40,7 +41,7 @@ CMD ["bash"]
 # Build stage: install exact dependencies from package-lock.json and build the static app. The output is static
 # files, so the stage runs on the machine's own platform even when the image is built for another one
 # (`--platform linux/amd64` on an Apple chip): no emulation.
-FROM --platform=$BUILDPLATFORM node:22-bookworm-slim AS build
+FROM --platform=$BUILDPLATFORM ${FRONTEND_NODE_IMAGE} AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
@@ -58,7 +59,7 @@ RUN npm run build
 # NGINX_LOCAL_RESOLVERS, which the template uses to look the API up at request time.
 # NGINX_ENVSUBST_FILTER limits the script's substitution to those three names (the script exports NGINX_LOCAL_RESOLVERS
 # itself): by default it replaces every variable of the environment that the template spells as $name or ${name}.
-FROM nginx:1.27-alpine AS runtime
+FROM nginx:1.27-bookworm AS runtime
 COPY nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /app/dist /usr/share/nginx/html
 ENV API_UPSTREAM=http://api:9000 \

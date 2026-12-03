@@ -86,6 +86,9 @@ class ReleaseGateTests(unittest.TestCase):
             read_proof("owner/repo", 9, {**expected, "tree": "updated-base-tree"})
         )
         self.assertIsNone(read_proof("owner/repo", 9, {**expected, "pr": 84}))
+        proof["candidate"] = "wrong-sha"
+        self.assertIsNone(read_proof("owner/repo", 9, expected))
+        proof["candidate"] = self.proof["candidate"]
         proof["images"] = {"api": self.images["api"]}
         self.assertIsNone(read_proof("owner/repo", 9, expected))
 

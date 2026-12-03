@@ -146,13 +146,13 @@ Open a draft PR while you work. Mark it ready when you want the full pre-merge r
 | PR opened, updated or reopened | Lint and unit checks for affected components. Frontend changes also check types, the build, the generated API client and the rendered nginx configuration. |
 | PR changes only Cloud Run infrastructure | Pulumi type checks and mock tests. |
 | PR changes only docs or screenshots | Workflow selection checks. Changes to shared formats or unknown paths run all fast component checks. |
-| Draft PR marked ready, or PR opened or reopened as ready | All unit and integration suites, the 50% Python coverage gates, infrastructure checks, worker smoke, real HTTP and Chromium. |
+| PR opened, reopened or marked ready, or a ready PR receives `run pre-merge` | All unit and integration suites, the 50% Python coverage gates, infrastructure checks, worker smoke, real HTTP and Chromium. |
 | Merge or push to `main` | Workflow and infrastructure checks. Release requires the full pre-merge run for the merged tree and promotes its saved images by digest. |
 | Push to `milestone4` or manual Tests run | All component suites, worker smoke and the full system suite. |
 
 The build jobs save one image per component as a compressed GitHub artifact, tagged with the candidate SHA. Lint, unit, integration and system jobs load those images and verify their Docker IDs. Deployed components run checks against their runtime images. Check containers install their tools temporarily, so the image stays the same for Cloud Run. The system job uses the Cloud Run worker image and tells it to listen to Redis while testing the Compose app. This follows the [course CI tutorial](https://github.com/dlops-io/cheese-app-ci-cd/blob/main/README.md#part-5-github-actions-remote-ci).
 
-Before merging, wait for **Pre-merge tests** on the current merge candidate. A new commit cancels an older full run and runs fast checks. After pushing to a ready PR, switch it to draft and back to ready to test the new head. Repeat if the base changes. Only a full run records a merge candidate. Unit checks can finish alongside it. The [release gate](../infra/cloud-run/release/README.md) checks the merged files against the tree recorded by that full run.
+Before merging, wait for **Pre-merge tests** on the current merge candidate. A new commit cancels an older full run and runs fast checks. After pushing to a ready PR, add the `run pre-merge` label. Remove it first if it is already there. Repeat if the base changes. Only a full run records a merge candidate. Unit checks can finish alongside it. On a plan that supports protecting this private repo, require both **Selected tests** and **Pre-merge tests** on `main`. The [release gate](../infra/cloud-run/release/README.md) checks the merged files against the tree recorded by that full run.
 
 If the team accepts local evidence during an Actions outage, run the full checks from a checkout that combines
 the current PR and base. Post the two commit IDs, test output, and independent review on the PR. Run the checks
