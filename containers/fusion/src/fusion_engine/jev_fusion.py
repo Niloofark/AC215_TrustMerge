@@ -27,9 +27,13 @@ log = logging.getLogger(__name__)
 JEV_MAX_OPTIONS = 10
 # The app accepts nothing at its null-threshold default of 1.0, so no Jev score may reach it.
 SCORE_CAP = 0.9999
-TASK = "Several data sources describe what should be one company. Each record lists one source's values."
+TASK = (
+    "Several data sources describe what should be one company. Each record lists one source's values. "
+    "Judge each value as of about 2016, when the sources were published."
+)
+# The benchmark's target schema: names without legal suffixes (docs/team_guide.md, section 6).
 ATTRIBUTE_TEXT = {
-    "name": "legal name",
+    "name": "name (without legal suffixes such as Inc, Ltd, AG or PLC)",
     "founded": "founding year",
     "country": "headquarters country",
     "city": "headquarters city",
@@ -38,6 +42,10 @@ ATTRIBUTE_TEXT = {
     "revenue": "annual revenue in US dollars",
     "keypeople": "key people",
 }
+# An extra option on every choice question, so Jev can say that no source gives the right value. It is never picked:
+# its probability only lowers the confidence of the value that is picked.
+NONE_OPTION = "none"
+NONE_TEXT = "None of these values is correct"
 NOT_SENT = "Not sent to Jev (--limit), so the value is the tuned rules' pick."
 NOT_ANSWERED = "Jev gave no usable answer, so the value is the tuned rules' pick."
 
@@ -126,9 +134,10 @@ def _question_body(q: Question) -> dict[str, Any]:
     text = ATTRIBUTE_TEXT[q.attribute]
     if q.kind == "choice":
         criteria = {option_key(k): value for k, value in enumerate(q.values)}
+        criteria[NONE_OPTION] = NONE_TEXT
         return {
             "type": "choice",
-            "instructions": f"Which value is the company's {text}?",
+            "instructions": f"Which value is the company's {text}? If none of them is correct, choose none.",
             "criteria": criteria,
         }
     if q.attribute == "keypeople":
@@ -197,6 +206,8 @@ def read_answers(
         for option, p in zip(q.options, probs, strict=True):
             scores.update({i: p or 0.0 for i in option})
         keys = [option_key(k) for k in range(len(q.options))]
+        # A "none" answer is no pick: the value stays the most probable source value, and the probability Jev gave
+        # "none" is already missing from that value's score, so it goes to review.
         if answer.get("choice") in keys:
             winner = keys.index(answer["choice"])
         elif any(p is not None for p in probs):

@@ -1,0 +1,49 @@
+{
+  "run_id": "20261202-2118_jev_validation_pipeline",
+  "method": "jev",
+  "split": "validation",
+  "clusters": "pipeline",
+  "rules": {
+    "assets": "rule:favour_sources[forbes>dbpedia>fullcontact]",
+    "city": "rule:favour_sources[fullcontact>dbpedia>forbes]",
+    "country": "rule:voting",
+    "founded": "rule:earliest",
+    "industry": "rule:voting",
+    "keypeople": "rule:union",
+    "name": "rule:favour_sources[forbes>dbpedia>fullcontact]",
+    "revenue": "rule:favour_sources[forbes>dbpedia>fullcontact]"
+  },
+  "accuracy_cells": 0.7785016286644951,
+  "accuracy_cells_ci95": [
+    0.7365812748383075,
+    0.8186312869464095
+  ],
+  "per_attribute": {
+    "name": 0.86,
+    "founded": 0.6944,
+    "country": 0.9091,
+    "city": 0.5833,
+    "industry": 0.72,
+    "assets": 0.8256,
+    "revenue": 0.7711,
+    "keypeople": 0.7143
+  },
+  "n_cells": 614,
+  "oracle_ceiling": 0.8110749185667753,
+  "jev": {
+    "model": "typesafe/jev-1.13-20260917",
+    "requests": 200,
+    "cached": 100,
+    "cost_usd": 0.006845,
+    "spent_usd": 0.003696,
+    "input_tokens": 162977,
+    "output_tokens": 24570,
+    "latency_p50_s": 0.2055,
+    "latency_p95_s": 0.3369,
+    "limit": 100,
+    "clusters_sent": 200,
+    "graded_clusters": 97,
+    "graded_clusters_sent": 97,
+    "graded_clusters_answered": 97
+  }
+}
