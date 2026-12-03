@@ -3,6 +3,7 @@
 # real key, from Secret Manager, when the container starts, so it is never in the image.)
 # Development image for docker-shell.sh: Node with the exact dependencies from package-lock.json, installed
 # as the image's node user where the script mounts this folder (/repo/containers/frontend in the repo at /repo).
+# CI reads this default to run the same Node tools inside the runtime image.
 ARG FRONTEND_NODE_IMAGE=node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb
 FROM ${FRONTEND_NODE_IMAGE} AS dev
 # Git and the GitHub CLI, so you can commit, push and open pull requests from the shell. gh is Git's login for
@@ -59,7 +60,7 @@ RUN npm run build
 # NGINX_LOCAL_RESOLVERS, which the template uses to look the API up at request time.
 # NGINX_ENVSUBST_FILTER limits the script's substitution to those three names (the script exports NGINX_LOCAL_RESOLVERS
 # itself): by default it replaces every variable of the environment that the template spells as $name or ${name}.
-FROM nginx:1.27-bookworm AS runtime
+FROM nginx:1.27-bookworm@sha256:6784fb0834aa7dbbe12e3d7471e69c290df3e6ba810dc38b34ae33d3c1c05f7d AS runtime
 COPY nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY --from=build /app/dist /usr/share/nginx/html
 ENV API_UPSTREAM=http://api:9000 \

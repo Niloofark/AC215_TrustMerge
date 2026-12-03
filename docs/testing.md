@@ -152,6 +152,8 @@ Open a draft PR while you work. Mark it ready when you want the full pre-merge r
 
 The build jobs save one image per component as a compressed GitHub artifact, tagged with the candidate SHA. Lint, unit, integration and system jobs load those images and verify their Docker IDs. Deployed components run checks against their runtime images. Check containers install their tools temporarily, so the image stays the same for Cloud Run. The system job uses the Cloud Run worker image and tells it to listen to Redis while testing the Compose app. This follows the [course CI tutorial](https://github.com/dlops-io/cheese-app-ci-cd/blob/main/README.md#part-5-github-actions-remote-ci).
 
+The frontend uses the Debian nginx base so its checks can run the same pinned Node binary that builds the deployed files. The first full GitHub build uploaded about 3.5 GB of compressed images. The worker was 558 MB. Only the four release images stay for seven days. The other images expire after one day.
+
 Before merging, wait for **Pre-merge tests** on the current merge candidate. A new commit cancels an older full run and runs fast checks. After pushing to a ready PR, add the `run pre-merge` label. Remove it first if it is already there. Repeat if the base changes. Only a full run records a merge candidate. Unit checks can finish alongside it. On a plan that supports protecting this private repo, require both **Selected tests** and **Pre-merge tests** on `main`. The [release gate](../infra/cloud-run/release/README.md) checks the merged files against the tree recorded by that full run.
 
 If the team accepts local evidence during an Actions outage, run the full checks from a checkout that combines

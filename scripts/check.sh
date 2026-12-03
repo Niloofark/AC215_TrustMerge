@@ -225,9 +225,19 @@ check_e2e() {
         case " $normalized_args " in *" -m jev "* | *" -m=jev "*) ;; *) job_extras=true ;; esac
     fi
     if [[ $status == 0 && ${TM_CI_PREBUILT:-0} == 1 ]]; then
+        local service expected ids container
         for service in api frontend worker; do
             expected=$(docker image inspect "trustmerge-$service:latest" --format '{{.Id}}')
-            for container in $(docker compose ps -q "$service"); do
+            if ! ids=$(docker compose ps --status running -q "$service"); then
+                status=1
+                break
+            fi
+            if [[ -z $ids && ( $service != worker || $jobs_on == true ) ]]; then
+                echo "Compose has no running container for $service." >&2
+                status=1
+                break
+            fi
+            for container in $ids; do
                 if [[ $(docker inspect "$container" --format '{{.Image}}') != "$expected" ]]; then
                     echo "Compose started a different image for $service." >&2
                     status=1
