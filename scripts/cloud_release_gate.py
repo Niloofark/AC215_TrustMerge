@@ -9,19 +9,149 @@ from pathlib import Path
 from typing import Any, TypedDict
 
 
-def merged_pull_request(pulls: list[dict[str, Any]], commit: str) -> dict[str, Any]:
+def merged_pull_request(
+    pulls: list[dict[str, Any]], commit: str, later_main: set[str] | None = None
+) -> dict[str, Any]:
+    matches = [
+        pull for pull in pulls if pull["base"]["ref"] == "main" and pull["merged_at"]
+    ]
+    exact = [pull for pull in matches if pull["merge_commit_sha"] == commit]
+    if len(exact) == 1:
+        return exact[0]
+    # A rebase adds several commits; GitHub links each to the PR that introduced it.
     matches = [
         pull
-        for pull in pulls
-        if pull["base"]["ref"] == "main"
-        and pull["merged_at"]
-        and pull["merge_commit_sha"] == commit
+        for pull in matches
+        if later_main and pull["merge_commit_sha"] in later_main
     ]
-    if len(matches) != 1:
+    if exact or len(matches) != 1:
         raise ValueError(
             "The tested commit must be the result of a PR merged into main."
         )
     return matches[0]
+
+
+def can_review(root: str, login: str) -> bool:
+    try:
+        access = api(f"{root}/collaborators/{login}/permission")
+    except subprocess.CalledProcessError as error:
+        try:
+            response = json.loads(error.output or "{}")
+        except ValueError:
+            raise error from None
+        if isinstance(response, dict) and str(response.get("status")) == "404":
+            return False
+        raise
+    return access["permission"] in {"write", "admin"}
+
+
+def require_approval(root: str, pull: dict[str, Any]) -> None:
+    pages = api(f"{root}/pulls/{pull['number']}/reviews", "--paginate", "--slurp")
+    opinions: dict[str, dict[str, Any]] = {}
+    for page in pages:
+        # GitHub lists submitted reviews in chronological order.
+        for review in page:
+            user = review.get("user") or {}
+            if (
+                user.get("type") == "User"
+                and user["id"] != pull["user"]["id"]
+                and review["state"] in {"APPROVED", "CHANGES_REQUESTED", "DISMISSED"}
+                and review.get("submitted_at")
+                and review["submitted_at"] <= pull["merged_at"]
+            ):
+                opinions[user["login"]] = review
+
+    approved = False
+    for login, review in opinions.items():
+        if review["state"] == "DISMISSED" or not can_review(root, login):
+            continue
+        if review["state"] == "CHANGES_REQUESTED":
+            raise ValueError("A teammate's request for changes is still open.")
+        if review["commit_id"] == pull["head"]["sha"]:
+            approved = True
+    if not approved:
+        raise ValueError(
+            "A teammate with write access must approve the final PR commit before merge."
+        )
+
+
+# Production was verified at this commit before approval tracking began.
+APPROVAL_BASE = "17d000659a3da8cdad741f580444c597b3153758"
+CHECKPOINT = "approved-main-v1"
+
+
+def pull_for_commit(
+    root: str, commit: str, later_main: set[str] | None = None
+) -> dict[str, Any]:
+    pages = api(f"{root}/commits/{commit}/pulls", "--paginate", "--slurp")
+    return merged_pull_request(
+        [pull for page in pages for pull in page], commit, later_main
+    )
+
+
+def reviewed_base(root: str, ancestors: list[str]) -> str:
+    if APPROVAL_BASE not in ancestors:
+        raise ValueError(
+            "The release is missing the known production commit in its main history."
+        )
+    candidates = ancestors[: ancestors.index(APPROVAL_BASE)]
+    if not candidates:
+        return APPROVAL_BASE
+
+    # Missing or expired checkpoints only cost extra review lookups.
+    artifacts = api(f"{root}/actions/artifacts?name={CHECKPOINT}&per_page=100")[
+        "artifacts"
+    ]
+    by_commit: dict[str, list[int]] = {}
+    for artifact in artifacts:
+        source = artifact.get("workflow_run") or {}
+        if (
+            artifact["name"] == CHECKPOINT
+            and not artifact["expired"]
+            and source.get("head_branch") == "main"
+        ):
+            by_commit.setdefault(source["head_sha"], []).append(source["id"])
+    for sha in candidates:
+        for run_id in by_commit.get(sha, []):
+            run = api(f"{root}/actions/runs/{run_id}")
+            if (
+                run["event"] == "workflow_run"
+                and run["path"] == ".github/workflows/cloud-run-release.yml"
+                and run["head_branch"] == "main"
+                and run["head_sha"] == sha
+                and run["conclusion"] == "success"
+            ):
+                return sha
+    return APPROVAL_BASE
+
+
+def require_reviewed_history(root: str, commit: str, tree: str) -> None:
+    ancestors = git("rev-list", "--first-parent", f"{commit}^1").splitlines()
+    base = reviewed_base(root, ancestors)
+    # A reviewed recovery PR can restore the exact approved files.
+    approved_tree = git("rev-parse", f"{base}^{{tree}}")
+    if tree == approved_tree:
+        return
+    blocked = None
+    outstanding = ancestors[: ancestors.index(base)]
+    later_main = {commit, *outstanding}
+    for sha in reversed(outstanding):
+        later_main.remove(sha)
+        merged_tree = git("rev-parse", f"{sha}^{{tree}}")
+        if blocked and merged_tree != approved_tree:
+            continue
+        try:
+            pull = pull_for_commit(root, sha, later_main)
+            if pull["merge_commit_sha"] != sha:
+                continue  # The approval check belongs to this PR's final commit.
+            require_approval(root, pull)
+        except ValueError as error:
+            if blocked is None:
+                blocked = f"Unreviewed change on main at {sha}: {error}"
+        else:
+            approved_tree, blocked = merged_tree, None
+    if blocked and tree != approved_tree:
+        raise ValueError(blocked)
 
 
 def expected_proof(pull: dict[str, Any], tree: str) -> dict[str, str | int]:
@@ -106,9 +236,11 @@ def verify(repository: str, commit: str) -> ReleaseProof | None:
         print("::notice::A newer commit is on main. Skipping this release.")
         return None
 
-    pages = api(f"{root}/commits/{commit}/pulls", "--paginate", "--slurp")
-    pull = merged_pull_request([pull for page in pages for pull in page], commit)
-    expected = expected_proof(pull, git("rev-parse", "HEAD^{tree}"))
+    pull = pull_for_commit(root, commit)
+    require_approval(root, pull)
+    tree = git("rev-parse", "HEAD^{tree}")
+    require_reviewed_history(root, commit, tree)
+    expected = expected_proof(pull, tree)
     runs = api(
         f"{root}/actions/workflows/pre-merge.yml/runs",
         "-X",
@@ -134,9 +266,7 @@ def verify(repository: str, commit: str) -> ReleaseProof | None:
                     f"PR #{expected['pr']} passed pre-merge tests in run {run['id']}."
                 )
                 return proof
-    raise ValueError(
-        "Pre-merge tests must pass on the exact tree merged into main."
-    )
+    raise ValueError("Pre-merge tests must pass on the exact tree merged into main.")
 
 
 if __name__ == "__main__":

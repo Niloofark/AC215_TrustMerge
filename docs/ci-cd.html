@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TrustMerge CI/CD workflow</title>
+<style>
+  :root { color-scheme: light dark; --paper: #faf9f5; --ink: #172d37; --muted: #405665; --line: #73878a; --card: #fff; --pass: #e1f1e9; --stop: #faece3; }
+  @media (prefers-color-scheme: dark) {
+    :root { --paper: #14252c; --ink: #eef6f4; --muted: #c0d0d5; --line: #9caeb4; --card: #1e333d; --pass: #1c4138; --stop: #4a352e; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 1rem/1.45 Inter, system-ui, sans-serif; }
+  main { max-width: 60rem; margin: auto; }
+  h1 { margin: 2rem 1.75rem 0; font-size: 1.25rem; }
+  section { padding: 1.75rem; background: var(--paper); }
+  h2 { margin: 0 0 1rem; font: 600 clamp(1.65rem, 4vw, 2.4rem)/1.12 Georgia, serif; }
+  h3 { margin: 0; font-size: 1.1rem; }
+  p { margin: .35rem 0 0; color: var(--muted); }
+  .node { padding: .85rem 1rem; border: 1px solid var(--line); border-radius: .45rem; background: var(--card); }
+  .pass { background: var(--pass); }
+  .stop { background: var(--stop); }
+  .split { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .75rem; }
+  .recovery { margin-top: .75rem; padding-top: .65rem; border-top: 1px solid var(--line); }
+  .arrow { height: 1.65rem; display: grid; place-items: center; color: var(--muted); font-weight: bold; }
+  @media (max-width: 40rem) {
+    section { padding: 1rem; }
+    .split { grid-template-columns: 1fr; border-left: 2px solid var(--line); padding-left: .75rem; }
+  }
+  @media print { section { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main>
+<h1>TrustMerge CI/CD workflow</h1>
+<section id="pull-request" aria-labelledby="ci-title">
+  <h2 id="ci-title">From pull request to tested images</h2>
+  <div class="node"><h3>Open or update a pull request</h3><p>The fast checks, review and pre-merge tests have different triggers.</p></div>
+  <div class="arrow" aria-hidden="true">↓</div>
+  <div class="split">
+    <div class="node"><h3>Fast checks</h3><p>On PR updates, build affected components and run lint and unit tests.</p></div>
+    <div class="node"><h3>Review</h3><p>Claude posts feedback on ready PRs. A teammate approves the final commit before merge.</p></div>
+    <div class="node"><h3>Pre-merge tests</h3><p>Open a ready PR or mark it ready. After a change, reapply <code>run pre-merge</code>. Test the proposed merge, including the CSV and Jev browser flows.</p></div>
+  </div>
+  <div class="arrow" aria-hidden="true">↓</div>
+  <div class="node pass"><h3>Ready to merge</h3><p>Pre-merge saves the tested file tree and four image IDs. The API, frontend, MCP and worker images are kept for seven days.</p></div>
+</section>
+<section id="production" aria-labelledby="cd-title">
+  <h2 id="cd-title">From merge to Cloud Run</h2>
+  <div class="node"><h3>Merge into <code>main</code></h3><p>Workflow and infrastructure checks must pass before the release starts.</p></div>
+  <div class="arrow" aria-hidden="true">↓</div>
+  <div class="node"><h3>Verify the release</h3><p>Check approval for the final PR commit and intervening merges. Match the merged files to the pre-merge proof. Verify the saved images by ID and the registry images by digest.</p></div>
+  <div class="arrow" aria-hidden="true">↓</div>
+  <div class="split">
+    <div class="node stop"><h3>Verification fails</h3><p>Stop before changing production traffic. The run log identifies the failed check.</p></div>
+    <div class="node pass"><h3>Already live</h3><p>If images and settings match, check service health. A healthy rerun finishes without a rollout.</p></div>
+    <div class="node"><h3>Rollout needed</h3><p>Stage preview revisions, update the jobs service and worker, then check the public job store when public access is on. Switch traffic and check the live review app.</p>
+      <p class="recovery"><strong>If the rollout fails after changes</strong><br>Attempt to restore the previous traffic and job configuration. Check the release log for the result.</p></div>
+  </div>
+</section>
+</main>
+</body>
+</html>
