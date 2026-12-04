@@ -147,7 +147,7 @@ Open a draft PR while you work. Mark it ready when you want the full pre-merge r
 | PR changes only Cloud Run infrastructure | Pulumi type checks and mock tests. |
 | PR changes only docs or screenshots | Workflow selection checks. Changes to shared formats or unknown paths run all fast component checks. |
 | PR opened, reopened or marked ready, or a ready PR receives `run pre-merge` | All unit and integration suites, the 50% Python coverage gates, infrastructure checks, worker smoke, the full real HTTP suite and two Chromium smoke tests. |
-| Merge or push to `main` | Workflow and infrastructure checks. Release requires approval for the final PR commit and a successful pre-merge run for the merged tree. It promotes the saved images by digest. [Release approval](../infra/cloud-run/release/README.md#approve-a-release) |
+| Merge or push to `main` | Workflow and infrastructure checks. Release requires human approval of the final PR commit before merge and a successful pre-merge run for the merged tree and promotes its saved images by digest. |
 | Push to `milestone4` or manual Tests run | All component suites, worker smoke, the full real HTTP suite and all nine Chromium tests. |
 
 One pre-merge Chromium test uploads a CSV, reviews a result and exports it. The other runs a company through Jev matching and fusion with a local test service. Manual and milestone runs also include the other seven Chromium tests. Run the full suite locally with `scripts/check.sh e2e`. To run the same selection as pre-merge, use `TM_E2E_ONLY="--grep @premerge" scripts/check.sh e2e`.
