@@ -155,12 +155,18 @@ Python tests live under `containers/<part>/tests/`. Unit tests cover individual 
 
 Continuous integration (CI) checks a change before merge. Continuous deployment (CD) can send a tested merge to production. In TrustMerge, merging into `main` is the production release step.
 
+![Pull-request workflow showing fast checks, review and pre-merge tests leading to four saved runtime images.](docs/screenshots/ci-pull-request.png)
+
 | When | What GitHub Actions does |
 |---|---|
 | You open or update a pull request (PR) | **Tests** builds the affected components and runs lint and unit tests. **Claude PR Reviewer** posts feedback on ready PRs. A green reviewer check means the comment was posted. A teammate reviews the final commit. |
 | You open a ready PR or mark a draft ready | **Pre-merge tests** checks the proposed merge with the base branch. It runs all component suites, infrastructure checks, worker smoke tests and HTTP tests. Chromium checks CSV upload through export and Jev matching through fusion. Jev uses a local test service. |
 | You push again to a ready PR, or its base changes | Apply the `run pre-merge` label to test the new merge candidate. Remove the label first if it is already there. Get approval again if the PR commit changed. |
 | You push to `milestone4` or start **Tests** manually | All component suites and all nine browser tests run. These triggers only test the code. |
+
+![Cloud Run release workflow showing verification, a healthy rerun, a new rollout and recovery after failure.](docs/screenshots/cd-production.png)
+
+[Downloadable HTML diagrams](docs/ci-cd.html) · Open the HTML file in a browser to view either diagram at any screen size.
 
 **Production release.** After a merge to `main`, **Tests** checks the workflow logic and infrastructure. **Deploy to Cloud Run** checks that a teammate approved the final PR commit before merge and still has write access. It checks earlier merges since the last verified release too. A later PR cannot carry an unapproved change into production. The merged files must also match what pre-merge tested. On the current private repo plan, GitHub allows a merge without approval, but the release stops there.
 
