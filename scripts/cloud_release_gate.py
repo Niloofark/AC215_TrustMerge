@@ -53,7 +53,7 @@ query($owner: String!, $repo: String!, $pr: Int!, $endCursor: String) {
   repository(owner: $owner, name: $repo) {
     pullRequest(number: $pr) {
       comments(first: 100, after: $endCursor) {
-        nodes { author { ... on User { databaseId } } body lastEditedAt }
+        nodes { author { ... on User { databaseId } } body lastEditedAt isMinimized }
         pageInfo { hasNextPage endCursor }
       }
     }
@@ -84,6 +84,7 @@ def author_approved_release(root: str, pull: dict[str, Any], command: str) -> bo
             if (
                 (comment["author"] or {}).get("databaseId") == SELF_APPROVER_ID
                 and comment["lastEditedAt"] is None
+                and comment["isMinimized"] is False
                 and comment["body"].strip() == command
             ):
                 return can_review(root, author["login"])
@@ -93,6 +94,7 @@ def author_approved_release(root: str, pull: dict[str, Any], command: str) -> bo
 def require_approval(root: str, pull: dict[str, Any]) -> None:
     pages = api(f"{root}/pulls/{pull['number']}/reviews", "--paginate", "--slurp")
     opinions: dict[str, dict[str, Any]] = {}
+    after_merge: dict[str, str] = {}
     for page in pages:
         # GitHub lists submitted reviews in chronological order.
         for review in page:
@@ -102,9 +104,11 @@ def require_approval(root: str, pull: dict[str, Any]) -> None:
                 and user["id"] != pull["user"]["id"]
                 and review["state"] in {"APPROVED", "CHANGES_REQUESTED", "DISMISSED"}
                 and review.get("submitted_at")
-                and review["submitted_at"] <= pull["merged_at"]
             ):
-                opinions[user["login"]] = review
+                if review["submitted_at"] <= pull["merged_at"]:
+                    opinions[user["login"]] = review
+                else:
+                    after_merge[user["login"]] = review["state"]
 
     approved = False
     for login, review in opinions.items():
@@ -118,6 +122,11 @@ def require_approval(root: str, pull: dict[str, Any]) -> None:
         return
     message = f"PR #{pull['number']} needs release approval for {pull['head']['sha']}."
     if pull["user"]["id"] == SELF_APPROVER_ID:
+        for login, state in after_merge.items():
+            if state == "CHANGES_REQUESTED" and can_review(root, login):
+                raise ValueError(
+                    "A teammate's post-merge request for changes is still open."
+                )
         command = f"/approve-release {pull['head']['sha']}"
         if author_approved_release(root, pull, command):
             return

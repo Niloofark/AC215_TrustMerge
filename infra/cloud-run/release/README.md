@@ -18,7 +18,7 @@ A teammate with write access can approve the final PR commit in a review before 
 /approve-release <full PR head SHA>
 ```
 
-Replace the placeholder with the 40-character SHA. Edited comments do not count. If the PR head changes, post a new approval. The gate checks current write access and blocks release on an unresolved pre-merge request for changes from a writer. The comment records release approval only. The team still reviews PRs before merging.
+Replace the placeholder with the 40-character SHA. The comment must be visible and unedited. A maintainer can hide an approval comment to withdraw it before verification. If the PR head changes, post a new approval. The gate checks current write access and checks pre-merge review decisions. An open request for changes from a writer after merge also blocks author approval. The comment records release approval only. The team still reviews PRs before merging.
 
 ## Recover a stopped release
 
