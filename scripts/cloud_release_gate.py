@@ -45,9 +45,56 @@ def can_review(root: str, login: str) -> bool:
     return access["permission"] in {"write", "admin"}
 
 
+# GitHub account ID for farzingkh. A login can be renamed or reused.
+SELF_APPROVER_ID = 12436700
+
+APPROVAL_COMMENTS = """
+query($owner: String!, $repo: String!, $pr: Int!, $endCursor: String) {
+  repository(owner: $owner, name: $repo) {
+    pullRequest(number: $pr) {
+      comments(first: 100, after: $endCursor) {
+        nodes { author { ... on User { databaseId } } body lastEditedAt isMinimized }
+        pageInfo { hasNextPage endCursor }
+      }
+    }
+  }
+}
+"""
+
+
+def author_approved_release(root: str, pull: dict[str, Any], command: str) -> bool:
+    author = pull["user"]
+    owner, repo = root.removeprefix("repos/").split("/")
+    pages = api(
+        "graphql",
+        "--paginate",
+        "--slurp",
+        "-f",
+        f"query={APPROVAL_COMMENTS}",
+        "-f",
+        f"owner={owner}",
+        "-f",
+        f"repo={repo}",
+        "-F",
+        f"pr={pull['number']}",
+    )
+    for page in pages:
+        comments = page["data"]["repository"]["pullRequest"]["comments"]["nodes"]
+        for comment in comments:
+            if (
+                (comment["author"] or {}).get("databaseId") == SELF_APPROVER_ID
+                and comment["lastEditedAt"] is None
+                and comment["isMinimized"] is False
+                and comment["body"].strip() == command
+            ):
+                return can_review(root, author["login"])
+    return False
+
+
 def require_approval(root: str, pull: dict[str, Any]) -> None:
     pages = api(f"{root}/pulls/{pull['number']}/reviews", "--paginate", "--slurp")
     opinions: dict[str, dict[str, Any]] = {}
+    after_merge: dict[str, str] = {}
     for page in pages:
         # GitHub lists submitted reviews in chronological order.
         for review in page:
@@ -57,9 +104,11 @@ def require_approval(root: str, pull: dict[str, Any]) -> None:
                 and user["id"] != pull["user"]["id"]
                 and review["state"] in {"APPROVED", "CHANGES_REQUESTED", "DISMISSED"}
                 and review.get("submitted_at")
-                and review["submitted_at"] <= pull["merged_at"]
             ):
-                opinions[user["login"]] = review
+                if review["submitted_at"] <= pull["merged_at"]:
+                    opinions[user["login"]] = review
+                else:
+                    after_merge[user["login"]] = review["state"]
 
     approved = False
     for login, review in opinions.items():
@@ -69,10 +118,22 @@ def require_approval(root: str, pull: dict[str, Any]) -> None:
             raise ValueError("A teammate's request for changes is still open.")
         if review["commit_id"] == pull["head"]["sha"]:
             approved = True
-    if not approved:
-        raise ValueError(
-            "A teammate with write access must approve the final PR commit before merge."
-        )
+    if approved:
+        return
+    message = f"PR #{pull['number']} needs release approval for {pull['head']['sha']}."
+    if pull["user"]["id"] == SELF_APPROVER_ID:
+        for login, state in after_merge.items():
+            if state == "CHANGES_REQUESTED" and can_review(root, login):
+                raise ValueError(
+                    "A teammate's post-merge request for changes is still open."
+                )
+        command = f"/approve-release {pull['head']['sha']}"
+        if author_approved_release(root, pull, command):
+            return
+        message += f" As the author, post a new PR comment containing only: {command}"
+    raise ValueError(
+        message + " A teammate with write access can approve before merge."
+    )
 
 
 # Production was verified at this commit before approval tracking began.
