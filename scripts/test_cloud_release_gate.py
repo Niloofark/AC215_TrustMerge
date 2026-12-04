@@ -6,7 +6,9 @@ from unittest.mock import Mock, patch
 
 from cloud_release_gate import (
     APPROVAL_BASE,
+    APPROVAL_COMMENTS,
     CHECKPOINT,
+    SELF_APPROVER_ID,
     merged_pull_request,
     read_proof,
     require_approval,
@@ -57,6 +59,68 @@ class ReleaseGateTests(unittest.TestCase):
                 api.side_effect = [[reviews], {"permission": permission}]
                 with self.assertRaises(ValueError):
                     require_approval("repos/owner/repo", self.pull)
+
+    @patch("cloud_release_gate.api")
+    def test_author_release_comment(self, api):
+        pull = dict(self.pull, user={"id": SELF_APPROVER_ID, "login": "farzingkh"})
+        comment = {
+            "author": {"databaseId": SELF_APPROVER_ID},
+            "body": "/approve-release pr-head",
+            "lastEditedAt": None,
+        }
+
+        def page(nodes):
+            return {
+                "data": {"repository": {"pullRequest": {"comments": {"nodes": nodes}}}}
+            }
+
+        for changes, permission, allowed in [
+            ({}, "write", True),
+            ({}, "read", False),
+            ({"body": "/approve-release older"}, "write", False),
+            ({"body": "> /approve-release pr-head"}, "write", False),
+            ({"lastEditedAt": "2026-12-02T22:00:00Z"}, "write", False),
+            ({"author": {"databaseId": 456}}, "admin", False),
+            ({"author": None}, "admin", False),
+        ]:
+            with self.subTest(changes=changes, permission=permission):
+                api.side_effect = [
+                    [[]],
+                    [page([]), page([comment | changes])],
+                    {"permission": permission},
+                ]
+                if allowed:
+                    require_approval("repos/owner/repo", pull)
+                    api.assert_any_call(
+                        "graphql",
+                        "--paginate",
+                        "--slurp",
+                        "-f",
+                        f"query={APPROVAL_COMMENTS}",
+                        "-f",
+                        "owner=owner",
+                        "-f",
+                        "repo=repo",
+                        "-F",
+                        "pr=83",
+                    )
+                    api.assert_called_with(
+                        "repos/owner/repo/collaborators/farzingkh/permission"
+                    )
+                else:
+                    with self.assertRaisesRegex(ValueError, "/approve-release pr-head"):
+                        require_approval("repos/owner/repo", pull)
+
+    @patch("cloud_release_gate.api")
+    def test_author_comment_cannot_clear_changes_requested(self, api):
+        pull = dict(self.pull, user={"id": SELF_APPROVER_ID, "login": "farzingkh"})
+        api.side_effect = [
+            [[dict(self.review, state="CHANGES_REQUESTED")]],
+            {"permission": "write"},
+        ]
+        with self.assertRaisesRegex(ValueError, "request for changes"):
+            require_approval("repos/owner/repo", pull)
+        self.assertEqual(api.call_count, 2)
 
     @patch("cloud_release_gate.api")
     def test_paginated_review_replaced_by_approval_then_comment(self, api):

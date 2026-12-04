@@ -39,7 +39,7 @@
   <div class="arrow" aria-hidden="true">↓</div>
   <div class="split">
     <div class="node"><h3>Fast checks</h3><p>On PR updates, build affected components and run lint and unit tests.</p></div>
-    <div class="node"><h3>Review</h3><p>Claude posts feedback on ready PRs. A teammate approves the final commit before merge.</p></div>
+    <div class="node"><h3>Review</h3><p>Claude posts feedback on ready PRs. A teammate reviews the final commit before merge.</p></div>
     <div class="node"><h3>Pre-merge tests</h3><p>Open a ready PR or mark it ready. After a change, reapply <code>run pre-merge</code>. Test the proposed merge, including the CSV and Jev browser flows.</p></div>
   </div>
   <div class="arrow" aria-hidden="true">↓</div>
@@ -49,7 +49,7 @@
   <h2 id="cd-title">From merge to Cloud Run</h2>
   <div class="node"><h3>Merge into <code>main</code></h3><p>Workflow and infrastructure checks must pass before the release starts.</p></div>
   <div class="arrow" aria-hidden="true">↓</div>
-  <div class="node"><h3>Verify the release</h3><p>Check approval for the final PR commit and intervening merges. Match the merged files to the pre-merge proof. Verify the saved images by ID and the registry images by digest.</p></div>
+  <div class="node"><h3>Verify the release</h3><p>Check approval for this PR and earlier merges. A teammate can approve before merge. On his own PRs, Farzin can also post a release approval with the final commit SHA. Match the merged files to the pre-merge proof. Verify the saved images by ID and the registry images by digest.</p></div>
   <div class="arrow" aria-hidden="true">↓</div>
   <div class="split">
     <div class="node stop"><h3>Verification fails</h3><p>Stop before changing production traffic. The run log identifies the failed check.</p></div>
