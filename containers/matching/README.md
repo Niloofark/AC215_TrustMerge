@@ -8,8 +8,8 @@ only fixed column is `name`, which it blocks on.
 
 ## Run it
 
-Requires Docker Desktop (running, with 12 GB of memory or more: matching peaks at about 2.3 GiB on the benchmark, but the
-worker plans 8 GiB per training process) and ingestion's output in
+Requires Docker Desktop (running, with 12 GB of memory or more: matching peaks at about 2.3 GiB on the benchmark and
+4.1 GiB on a 2,000-row upload chunk, but the worker plans 8 GiB per training process) and ingestion's output in
 `data/normalized/`. From the repo root, `scripts/pipeline.sh match` builds the image and runs all 7 steps as the one-shot Compose
 service `matching` (`cli.py all`), and `scripts/pipeline.sh run` runs it between ingestion and fusion.
 
