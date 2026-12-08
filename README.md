@@ -136,6 +136,8 @@ Each worker's matching peaks at about 8 GiB on the full benchmark, so run N work
 
 **Job times.** On the small benchmark copy that the system tests use (`containers/worker/tests/fixtures/baseline_small`, 1,200 Forbes rows) with one worker, a 30-row upload took about 20 s (preparing 8 s, matching 6 s, merging, fusing and publishing 4 s, from the worker's log) and a 450-row upload, in 3 chunks of 200 rows, took 38 s (from the job's own timestamps; it was the first job in a new stack, so it also trained the benchmark pairs' models). Both were measured on 2026-11-30 on a 6-CPU machine. On the full 10,069-row DBpedia upload, one worker processed six 2,000-row chunks in 4.3 minutes (2,324 rows/min) and used 8,081 MiB at peak. One 20,000-row chunk took 34.5 minutes (292 rows/min) and reached the worker's 10 GiB memory cap (10,240 MiB); four direct API status polls returned 503, but the job succeeded. This is a chunk-size comparison, not a 1-vs-2-worker speed test: only 11 GB was available, below the plan's 20 GB limit for two workers. See the [throughput results](docs/evidence/ms4-throughput/README.md) and the [chunk-size limitation](#limitations-of-milestone-4).
 
+The [shared-model experiment](containers/matching/README.md#experiment-sharing-models-across-chunks) compares matching time, correct links and wrong links when all chunks use one fit per source pair.
+
 **Without the app.** `docker compose exec worker tm-worker submit-local <csv> <mapping csv>` starts a job from the command line; see the [worker README](containers/worker/README.md#tm-worker-submit-local).
 
 ### Tests
