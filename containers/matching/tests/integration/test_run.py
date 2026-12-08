@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
+from splink.internals.dialects import DuckDBDialect
 
 import cli
 
@@ -239,6 +240,29 @@ def test_a_rerun_gives_the_same_files(run: Path, normalized: Path, schema: Path)
     again = _match(normalized, schema, normalized.parent / "again")
     for name in ("candidates.csv", "pairs.csv", "membership.csv", "metrics.json"):
         assert (again / name).read_bytes() == (run / name).read_bytes(), name
+
+
+def test_a_rerun_that_samples_for_u_gives_the_same_files(
+    normalized: Path, schema: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, restore_logging: None
+) -> None:
+    # Fewer than the smallest pair's 144 record pairs, so Splink samples instead of using every pair
+    monkeypatch.setattr(cli, "U_SAMPLE_PAIRS", 60)
+    clauses = []
+    sample_sql = DuckDBDialect.random_sample_sql
+
+    def spy(self, proportion, *args, **kwargs):
+        clauses.append(sample_sql(self, proportion, *args, **kwargs))
+        return clauses[-1]
+
+    monkeypatch.setattr(DuckDBDialect, "random_sample_sql", spy)
+    first = _match(normalized, schema, tmp_path / "first")
+    assert len(clauses) == 3 and all(
+        f"REPEATABLE({cli.SEED})" in c for c in clauses
+    )  # one seeded sample per pair
+    assert json.loads((first / "manifest.json").read_text())["params"]["u_sample_pairs"] == 60
+    second = _match(normalized, schema, tmp_path / "second")
+    for name in ("candidates.csv", "pairs.csv", "membership.csv", "metrics.json"):
+        assert (second / name).read_bytes() == (first / name).read_bytes(), name
 
 
 def test_the_stages_one_at_a_time_write_what_all_writes(run: Path, normalized: Path, schema: Path) -> None:

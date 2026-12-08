@@ -8,7 +8,8 @@ only fixed column is `name`, which it blocks on.
 
 ## Run it
 
-Requires Docker Desktop (running, with 12 GB of memory or more: matching peaks at about 8 GiB) and ingestion's output in
+Requires Docker Desktop (running, with 12 GB of memory or more: matching peaks at about 2.3 GiB on the benchmark, but the
+worker plans 8 GiB per training process) and ingestion's output in
 `data/normalized/`. From the repo root, `scripts/pipeline.sh match` builds the image and runs all 7 steps as the one-shot Compose
 service `matching` (`cli.py all`), and `scripts/pipeline.sh run` runs it between ingestion and fusion.
 
@@ -123,9 +124,9 @@ records: [`docs/evidence/ms3-matching-fallback/`](../../docs/evidence/ms3-matchi
 
 ## Saved models
 
-Training is most of matching's time: about 45 of the 50 seconds on the benchmark go to estimating the u values,
-which compare all of the roughly 20 million pairs of each DBpedia pair. With `--model-store DIR`, `score` saves each
-trained pair's model and reuses it while nothing it was trained on has changed:
+Training is most of matching's time: a trained run on the benchmark takes about 15 seconds, 13 of them training
+the three pairs (the u values come from a sample of 5 million pairs per pair: [Sampling the u values](#sampling-the-u-values)). With
+`--model-store DIR`, `score` saves each trained pair's model and reuses it while nothing it was trained on has changed:
 
 - **Where:** `DIR/<a>__<b>/<key>/model.json` and `meta.json` (what the key is made of, the training counts and
   prior, the commit). On Agent Platform `DIR` is `gs://trustmerge-models/matching` (the step's
@@ -139,7 +140,7 @@ trained pair's model and reuses it while nothing it was trained on has changed:
 - **Load or train:** a pair whose key is in the store is scored with its saved model, as a borrowed pair is
   (`score_with_model`); the rest train as before and save their model. `pairs.csv`, `membership.csv` and
   `metrics.json` are byte-for-byte the same either way (`tests/integration/test_model_store.py`; on the benchmark a run with every
-  model loaded takes about 6 seconds instead of 50). `score.json` records under `model_store` each pair's key and
+  model loaded takes about 6 seconds instead of 15). `score.json` records under `model_store` each pair's key and
   whether it was loaded.
 - **New or changed sources:** adding a source trains only its own pairs; re-ingesting one source retrains only the
   pairs it is in. Older keys stay in the store, so going back to earlier data finds its models again.
@@ -161,9 +162,36 @@ trained pair's model and reuses it while nothing it was trained on has changed:
 (`0`: one per pair to train, at most one per CPU and one per 8 GiB of the container's memory, so 3 on the 32 GB
 step; the default `1` trains one at a time). Only pairs without a saved model go to the workers. The models and every output file are the same as one at a time (`tests/integration/test_workers.py`);
 what changes is the time and the memory: on 4 cores the benchmark took 43 s instead of 50 and peaked at 12 GiB
-instead of 8, because the two DBpedia pairs, each about 8 GiB at its peak, run side by side. The Agent Platform
+instead of 8, because the two DBpedia pairs, each about 8 GiB at its peak, run side by side. Those figures predate the
+u-value sample: a DBpedia pair now peaks at about 2.3 GiB, but the 8 GiB budget per process is unchanged. The Agent Platform
 pipelines run the Matching step with `--workers 0` on 16 CPUs and 32 GB. Compose keeps the default, so Docker
 Desktop's 12 GB is still enough.
+
+## Sampling the u values
+
+Splink estimates the u values (how often two different companies agree by chance) from at most `U_SAMPLE_PAIRS`
+random record pairs, seeded with `SEED` (`cli.py`). The cap is **5 million**. It used to be 100 million, above every
+pair's count for chunks up to about 9,900 rows, so Splink compared all of a large pair's ~20 million pairs (bigger
+chunks were sampled, without a seed). A 2,000-row upload chunk then peaked at
+11.1 GiB, and under the cloud worker's 4 cores and 10 GiB it was killed for running out of memory. At 5 million it
+peaks at 4.1 GiB, finishes in 34 s instead of 70, and fits those limits.
+
+![Accuracy by cap](../../docs/evidence/ms4-u-sample-grid/accuracy.png)
+
+![Memory and time by cap](../../docs/evidence/ms4-u-sample-grid/memory_time.png)
+
+- **How it was chosen:** 7 caps × 5 seeds, on the benchmark's validation labels and on a hard-DBpedia upload chunk
+  whose rows know their DBpedia record. 5 million is the smallest cap where, on every seed, the benchmark has no
+  more than 2 fewer true pairs and 1 more labelled non-match than the full count, and the upload no more than 2 fewer
+  rows with their own record and 2 more with a wrong one (1 million fails on 25 wrong rows against 18). Smaller caps swing with the seed
+  (2 million: 287 to 292 true pairs). Grid, tables and scripts:
+  [`docs/evidence/ms4-u-sample-grid/`](../../docs/evidence/ms4-u-sample-grid/README.md).
+- **The seed is 1, not 0:** Splink's DuckDB code treats seed 0 as no seed, so a sample with it changes every run.
+  `tests/integration/test_run.py` forces a sample, checks it is seeded, and checks a rerun writes the same files.
+- **Only the u-value step is capped:** it no longer grows with `TM_CHUNK_ROWS`; blocking, EM and scoring still do
+  (only 2,000-row chunks were measured).
+- **The result moves a little:** with seed 1 the benchmark keeps 291 of 335 true pairs instead of 292, with the same
+  7 labelled non-matches. A seed is not a setting to tune: across seeds 5 million gives 291 or 292.
 
 ## Merging the chunks of one upload
 
@@ -266,16 +294,19 @@ Same normalized data:
 | MS2 (EM learns every weight, cutoff 0.01) | 0.806 (270) | 10 |
 | Categories measured, cutoff 0.01 | 0.860 (288) | 8 |
 | Categories measured, cutoff 0.001 | 0.881 (295) | 9 |
-| **The same, with one record per source in a cluster (default)** | **0.872 (292)** | 7 |
+| The same, with one record per source in a cluster, u values from every pair | 0.872 (292) | 7 |
+| **The same, u values from a 5-million-pair sample (default)** | **0.869 (291)** | 7 |
 
 The rows with measured categories break tied scores by record ID in the one-to-one step (step 5). Measured before
 that, with PyDI's own tie order on a Mac, the cutoff 0.01 and 0.001 rows were 0.851 (285) with 12 and 0.878 (294)
-with 13; the MS2 row is from then. The last row gives up three true pairs for two fewer labelled non-matches, but the labels only
+with 13; the MS2 row is from then. The one-record-per-source rule gives up three true pairs for two fewer labelled non-matches, but the labels only
 sample the pairs: what the rule changes most is fusion (below).
 
-The numbers in the last row come from the copy of `data/matching/` in DVC (`data/matching.dvc`): after
+The every-pair row's numbers come from the copy of `data/matching/` in DVC (`data/matching.dvc`): after
 `scripts/data.sh pull`, `validation_checks` in its `metrics.json` holds them, and its `manifest.json` names the commit
-that made it. The two rows above it come from the earlier copy, made at commit `57f9e45` before the rule (the cutoff
+that made it. The default row is the same run with the 5-million sample
+([evidence](../../docs/evidence/ms4-u-sample-grid/README.md)); the DVC copy and the fusion score below are not yet
+remade with it. The two rows above those come from the earlier copy, made at commit `57f9e45` before the rule (the cutoff
 0.01 row with `cluster --cutoff 0.01` on it).
 
 The default cutoff is 0.001, chosen on these validation pairs (`score --cutoff 0.001`, then `cluster` at each
@@ -324,7 +355,7 @@ assets and revenue). Forbes also has two companies of its own. One of them, Toyo
 with Toyota Motor and becomes a candidate pair with FullContact's Toyota Motor; the one-to-one step keeps it out
 of that cluster. The tests check that each company ends up in one cluster and the Forbes-only ones stay alone,
 that every pair keeps twelve links, that `--cutoff` reaches the one-to-one step, that a rerun writes the
-same files, that the three stages run one at a time write the same files as `all`, and that `cluster` alone
+same files (also when a tiny `U_SAMPLE_PAIRS` makes Splink sample the u values), that the three stages run one at a time write the same files as `all`, and that `cluster` alone
 accepts a stricter cutoff and refuses a looser one. They also check that every trained pair reports in `metrics.json`
 how many links step 6 dropped (none, for twelve clean companies), and that a weak DBpedia–FullContact link that
 would chain Exelon to Gannett is dropped and counted.

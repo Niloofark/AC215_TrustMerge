@@ -47,7 +47,7 @@ Saved models (--model-store DIR, on Vertex AI gs://trustmerge-models/matching): 
 model in DIR/<a>__<b>/<key>/ (model.json, meta.json). The key is the sha256 of everything training depends on: both
 sources' normalized files, the schema, the training settings, the Splink and DuckDB versions and MODEL_FORMAT. When a
 model with that key is in the store, the pair is scored with it and not trained again (the same pairs.csv, about 6
-seconds instead of 50 for the benchmark); otherwise the pair is trained and its model saved. So adding a source
+seconds instead of 15 for the benchmark); otherwise the pair is trained and its model saved. So adding a source
 trains only its new pairs, and changing one source retrains only the pairs it is in. --retrain trains every pair
 and overwrites its saved model. Only models that pass the training checks are saved; borrowed models are not.
 With --wandb, each newly saved model is also logged to W&B as the artifact matching-model-<a>__<b> (tracking.py).
@@ -109,12 +109,11 @@ DEFAULT_CUTOFF = 0.001
 BLOCK_COL = "name"
 # A category's weights are measured on cross-source pairs with identical names (step 4), if there are at least this many
 MIN_SAME_NAME_PAIRS = 30
-# Pairs used to estimate how often non-matches agree by chance (Splink's u values). Above the
-# number of possible pairs (about 20 million for Companies), Splink uses all of them instead of a
-# random sample, so every run gives the same output
-U_SAMPLE_PAIRS = 100_000_000
-# Random seed, only used if Splink ever has to sample
-SEED = 0
+# Random pairs sampled to estimate how often non-matches agree by chance (Splink's u values); memory grows with it.
+# Chosen by docs/evidence/ms4-u-sample-grid
+U_SAMPLE_PAIRS = 5_000_000
+# Seed for that sample. Not 0: Splink's DuckDB code treats 0 as no seed and samples differently each run
+SEED = 1
 # Fewest record pairs each training pass must see for a pair's model to count as trained. Splink asks for "at
 # least a few hundred"; the benchmark's pairs see 312 to 7,750 (change with --min-training-pairs; 0 turns the size
 # checks off)
