@@ -1,0 +1,4193 @@
+{
+  "configuration": {
+    "matcher_commit": "dc81e0f22905b3e4c2881fab841e99f1a47e49c9",
+    "madi_commit": "062058d09c8abd97026e6d4e9908b433753f58d3",
+    "python": "3.12.3",
+    "packages": {
+      "splink": "4.0.17",
+      "duckdb": "1.5.6",
+      "pandas": "2.3.3",
+      "uma-pydi": "0.2.1"
+    },
+    "chunk_rows": 2000,
+    "u_sample_pairs": 5000000,
+    "seed": 1,
+    "training_minimum": 100,
+    "score_cutoff": 0.001,
+    "borrowed_link_cutoff": 0.5,
+    "cpus": 4,
+    "memory_gib": 10,
+    "swap": false,
+    "storage": "tmpfs",
+    "workers": 1,
+    "schema_sha256": "2b198a554bab5d2f72fcf6e5972d3855e9ac47bd1ae88ccacebbb1a6c5601e81"
+  },
+  "10069": {
+    "accuracy": {
+      "upload_rows": 10069,
+      "known": 9465,
+      "correct": 7934,
+      "wrong": 138,
+      "wrong_without_known_counterpart": 88,
+      "matrix": {
+        "No direct candidate": {
+          "rows": 406,
+          "correct": 0,
+          "wrong": 1,
+          "unmatched": 405
+        },
+        "Below scoring cutoff": {
+          "rows": 0,
+          "correct": 0,
+          "wrong": 0,
+          "unmatched": 0
+        },
+        "Below link cutoff": {
+          "rows": 1047,
+          "correct": 39,
+          "wrong": 9,
+          "unmatched": 999
+        },
+        "Lost one-to-one": {
+          "rows": 68,
+          "correct": 0,
+          "wrong": 13,
+          "unmatched": 55
+        },
+        "Cluster conflict": {
+          "rows": 49,
+          "correct": 0,
+          "wrong": 27,
+          "unmatched": 22
+        },
+        "Direct link kept": {
+          "rows": 7895,
+          "correct": 7895,
+          "wrong": 0,
+          "unmatched": 0
+        }
+      },
+      "benchmark_labels": {
+        "positive": 335,
+        "positive_linked": 291,
+        "negative": 613,
+        "negative_linked": 7
+      }
+    },
+    "borrowed_cutoff_sensitivity": {
+      "0.25": {
+        "known": 9465,
+        "correct": 8419,
+        "wrong": 151,
+        "unmatched": 1499,
+        "benchmark_labels": {
+          "positive": 335,
+          "positive_linked": 291,
+          "negative": 613,
+          "negative_linked": 7
+        }
+      },
+      "0.5": {
+        "known": 9465,
+        "correct": 7934,
+        "wrong": 138,
+        "unmatched": 1997,
+        "benchmark_labels": {
+          "positive": 335,
+          "positive_linked": 291,
+          "negative": 613,
+          "negative_linked": 7
+        }
+      },
+      "0.75": {
+        "known": 9465,
+        "correct": 7519,
+        "wrong": 119,
+        "unmatched": 2431,
+        "benchmark_labels": {
+          "positive": 335,
+          "positive_linked": 291,
+          "negative": 613,
+          "negative_linked": 7
+        }
+      }
+    },
+    "runs": {
+      "baseline-1": {
+        "seconds": 175.081,
+        "steps": {
+          "000": 58.0232,
+          "001": 25.3723,
+          "002": 25.1212,
+          "003": 25.766,
+          "004": 26.6554,
+          "005": 10.0801,
+          "merge": 4.0454
+        },
+        "rows": 10069,
+        "arm": "baseline",
+        "trial": 1,
+        "upload_sha256": "1c1c6e4cd2b97629760045ebf9f217b95dfcc6c7fd2591f99f566061c61e1f41",
+        "events": {
+          "early_rejections": 0,
+          "block_hits": 0,
+          "score_hits": 0,
+          "reference_candidates_reused": 0,
+          "prediction_inputs_reused": 0
+        },
+        "rejected_pairs": {},
+        "final_hashes": {
+          "pairs.csv": "5ff0c8473002c3ef9a6af2707535c9b7bdff60507bf6d76a9d7444619d3296e8",
+          "membership.csv": "b6bc50e8958d2403dd3949141182100617f13e6459bdacdab327e2d1af2abd29"
+        },
+        "final_equal": {
+          "pairs.csv": true,
+          "membership.csv": true
+        },
+        "changed_dbpedia_assignments": 0,
+        "final_pair_differences": {},
+        "chunk_mismatches": [],
+        "model_decision_differences": [],
+        "compared_effective_models": 36,
+        "effective_model_differences": [],
+        "changed_match_probabilities": 0,
+        "max_abs_match_probability_delta": 0.0,
+        "other_effective_model_differences": [],
+        "differing_score_report_fields": {}
+      },
+      "baseline-2": {
+        "seconds": 150.3119,
+        "steps": {
+          "000": 38.7732,
+          "001": 24.4102,
+          "002": 24.5562,
+          "003": 23.6644,
+          "004": 25.4438,
+          "005": 9.4853,
+          "merge": 3.9781
+        },
+        "rows": 10069,
+        "arm": "baseline",
+        "trial": 2,
+        "upload_sha256": "1c1c6e4cd2b97629760045ebf9f217b95dfcc6c7fd2591f99f566061c61e1f41",
+        "events": {
+          "early_rejections": 0,
+          "block_hits": 0,
+          "score_hits": 0,
+          "reference_candidates_reused": 0,
+          "prediction_inputs_reused": 0
+        },
+        "rejected_pairs": {},
+        "final_hashes": {
+          "pairs.csv": "5ff0c8473002c3ef9a6af2707535c9b7bdff60507bf6d76a9d7444619d3296e8",
+          "membership.csv": "b6bc50e8958d2403dd3949141182100617f13e6459bdacdab327e2d1af2abd29"
+        },
+        "final_equal": {
+          "pairs.csv": true,
+          "membership.csv": true
+        },
+        "changed_dbpedia_assignments": 0,
+        "final_pair_differences": {},
+        "chunk_mismatches": [],
+        "model_decision_differences": [],
+        "compared_effective_models": 36,
+        "effective_model_differences": [
+          [
+            "000",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ]
+        ],
+        "changed_match_probabilities": 354,
+        "max_abs_match_probability_delta": 2.9282132274488504e-15,
+        "other_effective_model_differences": [],
+        "differing_score_report_fields": {}
+      },
+      "both-1": {
+        "seconds": 119.2622,
+        "steps": {
+          "000": 41.7881,
+          "001": 15.8337,
+          "002": 16.9177,
+          "003": 13.1586,
+          "004": 23.3631,
+          "005": 3.4768,
+          "merge": 4.7232
+        },
+        "rows": 10069,
+        "arm": "both",
+        "trial": 1,
+        "upload_sha256": "1c1c6e4cd2b97629760045ebf9f217b95dfcc6c7fd2591f99f566061c61e1f41",
+        "events": {
+          "early_rejections": 11,
+          "block_hits": 15,
+          "score_hits": 15,
+          "reference_candidates_reused": 1277175,
+          "prediction_inputs_reused": 1277175
+        },
+        "rejected_pairs": {
+          "dbpedia_hard__forbes": 6,
+          "dbpedia_hard__fullcontact": 4,
+          "dbpedia__dbpedia_hard": 1
+        },
+        "final_hashes": {
+          "pairs.csv": "5ff0c8473002c3ef9a6af2707535c9b7bdff60507bf6d76a9d7444619d3296e8",
+          "membership.csv": "b6bc50e8958d2403dd3949141182100617f13e6459bdacdab327e2d1af2abd29"
+        },
+        "final_equal": {
+          "pairs.csv": true,
+          "membership.csv": true
+        },
+        "changed_dbpedia_assignments": 0,
+        "final_pair_differences": {},
+        "chunk_mismatches": [],
+        "model_decision_differences": [],
+        "compared_effective_models": 36,
+        "effective_model_differences": [
+          [
+            "000",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ]
+        ],
+        "changed_match_probabilities": 279,
+        "max_abs_match_probability_delta": 1.790234627208065e-15,
+        "other_effective_model_differences": [],
+        "differing_score_report_fields": {
+          "untrained_levels": 11
+        }
+      },
+      "both-2": {
+        "seconds": 107.9301,
+        "steps": {
+          "000": 38.929,
+          "001": 15.6029,
+          "002": 14.7331,
+          "003": 13.0711,
+          "004": 19.1288,
+          "005": 2.4729,
+          "merge": 3.9916
+        },
+        "rows": 10069,
+        "arm": "both",
+        "trial": 2,
+        "upload_sha256": "1c1c6e4cd2b97629760045ebf9f217b95dfcc6c7fd2591f99f566061c61e1f41",
+        "events": {
+          "early_rejections": 11,
+          "block_hits": 15,
+          "score_hits": 15,
+          "reference_candidates_reused": 1277175,
+          "prediction_inputs_reused": 1277175
+        },
+        "rejected_pairs": {
+          "dbpedia_hard__forbes": 6,
+          "dbpedia_hard__fullcontact": 4,
+          "dbpedia__dbpedia_hard": 1
+        },
+        "final_hashes": {
+          "pairs.csv": "5ff0c8473002c3ef9a6af2707535c9b7bdff60507bf6d76a9d7444619d3296e8",
+          "membership.csv": "b6bc50e8958d2403dd3949141182100617f13e6459bdacdab327e2d1af2abd29"
+        },
+        "final_equal": {
+          "pairs.csv": true,
+          "membership.csv": true
+        },
+        "changed_dbpedia_assignments": 0,
+        "final_pair_differences": {},
+        "chunk_mismatches": [],
+        "model_decision_differences": [],
+        "compared_effective_models": 36,
+        "effective_model_differences": [
+          [
+            "000",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ]
+        ],
+        "changed_match_probabilities": 311,
+        "max_abs_match_probability_delta": 1.6653345369377348e-15,
+        "other_effective_model_differences": [],
+        "differing_score_report_fields": {
+          "untrained_levels": 11
+        }
+      },
+      "early-1": {
+        "seconds": 113.5207,
+        "steps": {
+          "000": 34.3047,
+          "001": 15.7377,
+          "002": 16.6425,
+          "003": 15.8428,
+          "004": 21.2442,
+          "005": 5.2596,
+          "merge": 4.4853
+        },
+        "rows": 10069,
+        "arm": "early",
+        "trial": 1,
+        "upload_sha256": "1c1c6e4cd2b97629760045ebf9f217b95dfcc6c7fd2591f99f566061c61e1f41",
+        "events": {
+          "early_rejections": 11,
+          "block_hits": 0,
+          "score_hits": 0,
+          "reference_candidates_reused": 0,
+          "prediction_inputs_reused": 0
+        },
+        "rejected_pairs": {
+          "dbpedia_hard__forbes": 6,
+          "dbpedia_hard__fullcontact": 4,
+          "dbpedia__dbpedia_hard": 1
+        },
+        "final_hashes": {
+          "pairs.csv": "5ff0c8473002c3ef9a6af2707535c9b7bdff60507bf6d76a9d7444619d3296e8",
+          "membership.csv": "b6bc50e8958d2403dd3949141182100617f13e6459bdacdab327e2d1af2abd29"
+        },
+        "final_equal": {
+          "pairs.csv": true,
+          "membership.csv": true
+        },
+        "changed_dbpedia_assignments": 0,
+        "final_pair_differences": {},
+        "chunk_mismatches": [],
+        "model_decision_differences": [],
+        "compared_effective_models": 36,
+        "effective_model_differences": [
+          [
+            "000",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ]
+        ],
+        "changed_match_probabilities": 311,
+        "max_abs_match_probability_delta": 3.1086244689504383e-15,
+        "other_effective_model_differences": [],
+        "differing_score_report_fields": {
+          "untrained_levels": 11
+        }
+      },
+      "early-2": {
+        "seconds": 109.674,
+        "steps": {
+          "000": 33.5944,
+          "001": 15.2074,
+          "002": 15.9539,
+          "003": 14.6379,
+          "004": 20.8933,
+          "005": 5.2868,
+          "merge": 4.0996
+        },
+        "rows": 10069,
+        "arm": "early",
+        "trial": 2,
+        "upload_sha256": "1c1c6e4cd2b97629760045ebf9f217b95dfcc6c7fd2591f99f566061c61e1f41",
+        "events": {
+          "early_rejections": 11,
+          "block_hits": 0,
+          "score_hits": 0,
+          "reference_candidates_reused": 0,
+          "prediction_inputs_reused": 0
+        },
+        "rejected_pairs": {
+          "dbpedia_hard__forbes": 6,
+          "dbpedia_hard__fullcontact": 4,
+          "dbpedia__dbpedia_hard": 1
+        },
+        "final_hashes": {
+          "pairs.csv": "5ff0c8473002c3ef9a6af2707535c9b7bdff60507bf6d76a9d7444619d3296e8",
+          "membership.csv": "b6bc50e8958d2403dd3949141182100617f13e6459bdacdab327e2d1af2abd29"
+        },
+        "final_equal": {
+          "pairs.csv": true,
+          "membership.csv": true
+        },
+        "changed_dbpedia_assignments": 0,
+        "final_pair_differences": {},
+        "chunk_mismatches": [],
+        "model_decision_differences": [],
+        "compared_effective_models": 36,
+        "effective_model_differences": [
+          [
+            "000",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ]
+        ],
+        "changed_match_probabilities": 382,
+        "max_abs_match_probability_delta": 7.577272143066693e-15,
+        "other_effective_model_differences": [],
+        "differing_score_report_fields": {
+          "untrained_levels": 11
+        }
+      },
+      "reuse-1": {
+        "seconds": 181.0792,
+        "steps": {
+          "000": 54.0044,
+          "001": 27.6775,
+          "002": 29.1672,
+          "003": 26.4477,
+          "004": 29.6076,
+          "005": 8.965,
+          "merge": 5.2085
+        },
+        "rows": 10069,
+        "arm": "reuse",
+        "trial": 1,
+        "upload_sha256": "1c1c6e4cd2b97629760045ebf9f217b95dfcc6c7fd2591f99f566061c61e1f41",
+        "events": {
+          "early_rejections": 0,
+          "block_hits": 15,
+          "score_hits": 15,
+          "reference_candidates_reused": 1277175,
+          "prediction_inputs_reused": 1277175
+        },
+        "rejected_pairs": {},
+        "final_hashes": {
+          "pairs.csv": "5ff0c8473002c3ef9a6af2707535c9b7bdff60507bf6d76a9d7444619d3296e8",
+          "membership.csv": "b6bc50e8958d2403dd3949141182100617f13e6459bdacdab327e2d1af2abd29"
+        },
+        "final_equal": {
+          "pairs.csv": true,
+          "membership.csv": true
+        },
+        "changed_dbpedia_assignments": 0,
+        "final_pair_differences": {},
+        "chunk_mismatches": [],
+        "model_decision_differences": [],
+        "compared_effective_models": 36,
+        "effective_model_differences": [
+          [
+            "000",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ]
+        ],
+        "changed_match_probabilities": 281,
+        "max_abs_match_probability_delta": 5.551115123125783e-16,
+        "other_effective_model_differences": [],
+        "differing_score_report_fields": {}
+      },
+      "reuse-2": {
+        "seconds": 133.7933,
+        "steps": {
+          "000": 38.1275,
+          "001": 20.5961,
+          "002": 21.2604,
+          "003": 21.4093,
+          "004": 22.1607,
+          "005": 6.4017,
+          "merge": 3.8368
+        },
+        "rows": 10069,
+        "arm": "reuse",
+        "trial": 2,
+        "upload_sha256": "1c1c6e4cd2b97629760045ebf9f217b95dfcc6c7fd2591f99f566061c61e1f41",
+        "events": {
+          "early_rejections": 0,
+          "block_hits": 15,
+          "score_hits": 15,
+          "reference_candidates_reused": 1277175,
+          "prediction_inputs_reused": 1277175
+        },
+        "rejected_pairs": {},
+        "final_hashes": {
+          "pairs.csv": "5ff0c8473002c3ef9a6af2707535c9b7bdff60507bf6d76a9d7444619d3296e8",
+          "membership.csv": "b6bc50e8958d2403dd3949141182100617f13e6459bdacdab327e2d1af2abd29"
+        },
+        "final_equal": {
+          "pairs.csv": true,
+          "membership.csv": true
+        },
+        "changed_dbpedia_assignments": 0,
+        "final_pair_differences": {},
+        "chunk_mismatches": [],
+        "model_decision_differences": [],
+        "compared_effective_models": 36,
+        "effective_model_differences": [
+          [
+            "000",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ]
+        ],
+        "changed_match_probabilities": 248,
+        "max_abs_match_probability_delta": 2.1094237467877974e-15,
+        "other_effective_model_differences": [],
+        "differing_score_report_fields": {}
+      }
+    }
+  },
+  "20000": {
+    "accuracy": {
+      "upload_rows": 20000,
+      "known": 18798,
+      "correct": 7676,
+      "wrong": 632,
+      "wrong_without_known_counterpart": 91,
+      "matrix": {
+        "No direct candidate": {
+          "rows": 805,
+          "correct": 0,
+          "wrong": 1,
+          "unmatched": 804
+        },
+        "Below scoring cutoff": {
+          "rows": 0,
+          "correct": 0,
+          "wrong": 0,
+          "unmatched": 0
+        },
+        "Below link cutoff": {
+          "rows": 2088,
+          "correct": 37,
+          "wrong": 9,
+          "unmatched": 2042
+        },
+        "Lost one-to-one": {
+          "rows": 8222,
+          "correct": 12,
+          "wrong": 511,
+          "unmatched": 7699
+        },
+        "Cluster conflict": {
+          "rows": 56,
+          "correct": 0,
+          "wrong": 20,
+          "unmatched": 36
+        },
+        "Direct link kept": {
+          "rows": 7627,
+          "correct": 7627,
+          "wrong": 0,
+          "unmatched": 0
+        }
+      },
+      "benchmark_labels": {
+        "positive": 335,
+        "positive_linked": 291,
+        "negative": 613,
+        "negative_linked": 7
+      }
+    },
+    "borrowed_cutoff_sensitivity": {
+      "0.25": {
+        "known": 18798,
+        "correct": 8109,
+        "wrong": 671,
+        "unmatched": 11220,
+        "benchmark_labels": {
+          "positive": 335,
+          "positive_linked": 291,
+          "negative": 613,
+          "negative_linked": 7
+        }
+      },
+      "0.5": {
+        "known": 18798,
+        "correct": 7676,
+        "wrong": 632,
+        "unmatched": 11692,
+        "benchmark_labels": {
+          "positive": 335,
+          "positive_linked": 291,
+          "negative": 613,
+          "negative_linked": 7
+        }
+      },
+      "0.75": {
+        "known": 18798,
+        "correct": 7297,
+        "wrong": 494,
+        "unmatched": 12209,
+        "benchmark_labels": {
+          "positive": 335,
+          "positive_linked": 291,
+          "negative": 613,
+          "negative_linked": 7
+        }
+      }
+    },
+    "runs": {
+      "baseline-1": {
+        "seconds": 266.343,
+        "steps": {
+          "000": 43.6841,
+          "001": 23.5463,
+          "002": 24.0364,
+          "003": 23.8126,
+          "004": 25.4043,
+          "005": 24.6859,
+          "006": 23.6952,
+          "007": 23.7407,
+          "008": 22.9973,
+          "009": 24.2073,
+          "merge": 6.5316
+        },
+        "rows": 20000,
+        "arm": "baseline",
+        "trial": 1,
+        "upload_sha256": "b7725892412a5d14a3790ff9309ab7a61c0631e5d20b0ccb7b54bf1327c0b38b",
+        "events": {
+          "early_rejections": 0,
+          "block_hits": 0,
+          "score_hits": 0,
+          "reference_candidates_reused": 0,
+          "prediction_inputs_reused": 0
+        },
+        "rejected_pairs": {},
+        "final_hashes": {
+          "pairs.csv": "30a4cdf1a432f3b122a83c1e9e2c326522b320e007be3b597ca71cf949d32e78",
+          "membership.csv": "5a582ffa85352addfa02eff6c4e9d59729b138da36549b42fd9f733836a38d7b"
+        },
+        "final_equal": {
+          "pairs.csv": true,
+          "membership.csv": true
+        },
+        "changed_dbpedia_assignments": 0,
+        "final_pair_differences": {},
+        "chunk_mismatches": [],
+        "model_decision_differences": [],
+        "compared_effective_models": 60,
+        "effective_model_differences": [],
+        "changed_match_probabilities": 0,
+        "max_abs_match_probability_delta": 0.0,
+        "other_effective_model_differences": [],
+        "differing_score_report_fields": {}
+      },
+      "baseline-2": {
+        "seconds": 270.1404,
+        "steps": {
+          "000": 42.9707,
+          "001": 25.0603,
+          "002": 24.6751,
+          "003": 24.2058,
+          "004": 24.8768,
+          "005": 24.4782,
+          "006": 23.3801,
+          "007": 24.2571,
+          "008": 24.2979,
+          "009": 25.1081,
+          "merge": 6.8286
+        },
+        "rows": 20000,
+        "arm": "baseline",
+        "trial": 2,
+        "upload_sha256": "b7725892412a5d14a3790ff9309ab7a61c0631e5d20b0ccb7b54bf1327c0b38b",
+        "events": {
+          "early_rejections": 0,
+          "block_hits": 0,
+          "score_hits": 0,
+          "reference_candidates_reused": 0,
+          "prediction_inputs_reused": 0
+        },
+        "rejected_pairs": {},
+        "final_hashes": {
+          "pairs.csv": "30a4cdf1a432f3b122a83c1e9e2c326522b320e007be3b597ca71cf949d32e78",
+          "membership.csv": "5a582ffa85352addfa02eff6c4e9d59729b138da36549b42fd9f733836a38d7b"
+        },
+        "final_equal": {
+          "pairs.csv": true,
+          "membership.csv": true
+        },
+        "changed_dbpedia_assignments": 0,
+        "final_pair_differences": {},
+        "chunk_mismatches": [],
+        "model_decision_differences": [],
+        "compared_effective_models": 60,
+        "effective_model_differences": [
+          [
+            "000",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "006",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "006",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "006",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "006",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "006",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "006",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "007",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "007",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "007",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "007",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "007",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "007",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "008",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "008",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "008",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "008",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "008",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "008",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "009",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "009",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "009",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "009",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "009",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "009",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ]
+        ],
+        "changed_match_probabilities": 550,
+        "max_abs_match_probability_delta": 3.2057689836051395e-15,
+        "other_effective_model_differences": [],
+        "differing_score_report_fields": {}
+      },
+      "both-1": {
+        "seconds": 206.0711,
+        "steps": {
+          "000": 42.3263,
+          "001": 15.8388,
+          "002": 16.7305,
+          "003": 14.443,
+          "004": 21.1573,
+          "005": 21.2951,
+          "006": 16.0757,
+          "007": 14.7792,
+          "008": 15.3779,
+          "009": 21.0484,
+          "merge": 6.9973
+        },
+        "rows": 20000,
+        "arm": "both",
+        "trial": 1,
+        "upload_sha256": "b7725892412a5d14a3790ff9309ab7a61c0631e5d20b0ccb7b54bf1327c0b38b",
+        "events": {
+          "early_rejections": 16,
+          "block_hits": 27,
+          "score_hits": 27,
+          "reference_candidates_reused": 2298915,
+          "prediction_inputs_reused": 2298915
+        },
+        "rejected_pairs": {
+          "dbpedia_hard__forbes": 10,
+          "dbpedia_hard__fullcontact": 6
+        },
+        "final_hashes": {
+          "pairs.csv": "30a4cdf1a432f3b122a83c1e9e2c326522b320e007be3b597ca71cf949d32e78",
+          "membership.csv": "5a582ffa85352addfa02eff6c4e9d59729b138da36549b42fd9f733836a38d7b"
+        },
+        "final_equal": {
+          "pairs.csv": true,
+          "membership.csv": true
+        },
+        "changed_dbpedia_assignments": 0,
+        "final_pair_differences": {},
+        "chunk_mismatches": [],
+        "model_decision_differences": [],
+        "compared_effective_models": 60,
+        "effective_model_differences": [
+          [
+            "000",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "006",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "006",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "006",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "006",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "006",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "006",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "007",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "007",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "007",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "007",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "007",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "007",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "008",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "008",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "008",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "008",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "008",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "008",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "009",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "009",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "009",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "009",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "009",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "009",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ]
+        ],
+        "changed_match_probabilities": 580,
+        "max_abs_match_probability_delta": 7.854827899222983e-15,
+        "other_effective_model_differences": [],
+        "differing_score_report_fields": {
+          "untrained_levels": 16
+        }
+      },
+      "both-2": {
+        "seconds": 180.6538,
+        "steps": {
+          "000": 37.2468,
+          "001": 12.8938,
+          "002": 13.3864,
+          "003": 12.6671,
+          "004": 19.6705,
+          "005": 19.0068,
+          "006": 13.0703,
+          "007": 13.4488,
+          "008": 12.9424,
+          "009": 19.419,
+          "merge": 6.9007
+        },
+        "rows": 20000,
+        "arm": "both",
+        "trial": 2,
+        "upload_sha256": "b7725892412a5d14a3790ff9309ab7a61c0631e5d20b0ccb7b54bf1327c0b38b",
+        "events": {
+          "early_rejections": 16,
+          "block_hits": 27,
+          "score_hits": 27,
+          "reference_candidates_reused": 2298915,
+          "prediction_inputs_reused": 2298915
+        },
+        "rejected_pairs": {
+          "dbpedia_hard__forbes": 10,
+          "dbpedia_hard__fullcontact": 6
+        },
+        "final_hashes": {
+          "pairs.csv": "30a4cdf1a432f3b122a83c1e9e2c326522b320e007be3b597ca71cf949d32e78",
+          "membership.csv": "5a582ffa85352addfa02eff6c4e9d59729b138da36549b42fd9f733836a38d7b"
+        },
+        "final_equal": {
+          "pairs.csv": true,
+          "membership.csv": true
+        },
+        "changed_dbpedia_assignments": 0,
+        "final_pair_differences": {},
+        "chunk_mismatches": [],
+        "model_decision_differences": [],
+        "compared_effective_models": 60,
+        "effective_model_differences": [
+          [
+            "000",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "006",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "006",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "006",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "006",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "006",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "006",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "007",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "007",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "007",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "007",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "007",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "007",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "008",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "008",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "008",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "008",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "008",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "008",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "009",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "009",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "009",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "009",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "009",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "009",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ]
+        ],
+        "changed_match_probabilities": 550,
+        "max_abs_match_probability_delta": 1.4432899320127035e-15,
+        "other_effective_model_differences": [],
+        "differing_score_report_fields": {
+          "untrained_levels": 16
+        }
+      },
+      "early-1": {
+        "seconds": 198.6772,
+        "steps": {
+          "000": 34.9946,
+          "001": 15.3128,
+          "002": 16.0785,
+          "003": 14.997,
+          "004": 21.6384,
+          "005": 21.4741,
+          "006": 15.3251,
+          "007": 15.8013,
+          "008": 15.254,
+          "009": 21.1015,
+          "merge": 6.6986
+        },
+        "rows": 20000,
+        "arm": "early",
+        "trial": 1,
+        "upload_sha256": "b7725892412a5d14a3790ff9309ab7a61c0631e5d20b0ccb7b54bf1327c0b38b",
+        "events": {
+          "early_rejections": 16,
+          "block_hits": 0,
+          "score_hits": 0,
+          "reference_candidates_reused": 0,
+          "prediction_inputs_reused": 0
+        },
+        "rejected_pairs": {
+          "dbpedia_hard__forbes": 10,
+          "dbpedia_hard__fullcontact": 6
+        },
+        "final_hashes": {
+          "pairs.csv": "30a4cdf1a432f3b122a83c1e9e2c326522b320e007be3b597ca71cf949d32e78",
+          "membership.csv": "5a582ffa85352addfa02eff6c4e9d59729b138da36549b42fd9f733836a38d7b"
+        },
+        "final_equal": {
+          "pairs.csv": true,
+          "membership.csv": true
+        },
+        "changed_dbpedia_assignments": 0,
+        "final_pair_differences": {},
+        "chunk_mismatches": [],
+        "model_decision_differences": [],
+        "compared_effective_models": 60,
+        "effective_model_differences": [
+          [
+            "000",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "006",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "006",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "006",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "006",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "006",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "006",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "007",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "007",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "007",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "007",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "007",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "007",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "008",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "008",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "008",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "008",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "008",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "008",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "009",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "009",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "009",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "009",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "009",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "009",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ]
+        ],
+        "changed_match_probabilities": 490,
+        "max_abs_match_probability_delta": 1.4432899320127035e-15,
+        "other_effective_model_differences": [],
+        "differing_score_report_fields": {
+          "untrained_levels": 16
+        }
+      },
+      "early-2": {
+        "seconds": 203.8025,
+        "steps": {
+          "000": 34.2718,
+          "001": 15.4938,
+          "002": 16.3324,
+          "003": 15.6985,
+          "004": 22.1787,
+          "005": 21.7732,
+          "006": 15.7075,
+          "007": 15.8623,
+          "008": 15.116,
+          "009": 24.11,
+          "merge": 7.2569
+        },
+        "rows": 20000,
+        "arm": "early",
+        "trial": 2,
+        "upload_sha256": "b7725892412a5d14a3790ff9309ab7a61c0631e5d20b0ccb7b54bf1327c0b38b",
+        "events": {
+          "early_rejections": 16,
+          "block_hits": 0,
+          "score_hits": 0,
+          "reference_candidates_reused": 0,
+          "prediction_inputs_reused": 0
+        },
+        "rejected_pairs": {
+          "dbpedia_hard__forbes": 10,
+          "dbpedia_hard__fullcontact": 6
+        },
+        "final_hashes": {
+          "pairs.csv": "30a4cdf1a432f3b122a83c1e9e2c326522b320e007be3b597ca71cf949d32e78",
+          "membership.csv": "5a582ffa85352addfa02eff6c4e9d59729b138da36549b42fd9f733836a38d7b"
+        },
+        "final_equal": {
+          "pairs.csv": true,
+          "membership.csv": true
+        },
+        "changed_dbpedia_assignments": 0,
+        "final_pair_differences": {},
+        "chunk_mismatches": [],
+        "model_decision_differences": [],
+        "compared_effective_models": 60,
+        "effective_model_differences": [
+          [
+            "000",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "006",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "006",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "006",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "006",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "006",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "007",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "007",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "007",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "007",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "007",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "008",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "008",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "008",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "008",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "008",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "009",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "009",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "009",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "009",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "009",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ]
+        ],
+        "changed_match_probabilities": 530,
+        "max_abs_match_probability_delta": 1.887379141862766e-15,
+        "other_effective_model_differences": [],
+        "differing_score_report_fields": {
+          "untrained_levels": 16
+        }
+      },
+      "reuse-1": {
+        "seconds": 309.3152,
+        "steps": {
+          "000": 53.3098,
+          "001": 28.5492,
+          "002": 25.8598,
+          "003": 27.4922,
+          "004": 28.233,
+          "005": 28.5423,
+          "006": 27.1451,
+          "007": 26.6336,
+          "008": 29.1863,
+          "009": 27.6067,
+          "merge": 6.7558
+        },
+        "rows": 20000,
+        "arm": "reuse",
+        "trial": 1,
+        "upload_sha256": "b7725892412a5d14a3790ff9309ab7a61c0631e5d20b0ccb7b54bf1327c0b38b",
+        "events": {
+          "early_rejections": 0,
+          "block_hits": 27,
+          "score_hits": 27,
+          "reference_candidates_reused": 2298915,
+          "prediction_inputs_reused": 2298915
+        },
+        "rejected_pairs": {},
+        "final_hashes": {
+          "pairs.csv": "30a4cdf1a432f3b122a83c1e9e2c326522b320e007be3b597ca71cf949d32e78",
+          "membership.csv": "5a582ffa85352addfa02eff6c4e9d59729b138da36549b42fd9f733836a38d7b"
+        },
+        "final_equal": {
+          "pairs.csv": true,
+          "membership.csv": true
+        },
+        "changed_dbpedia_assignments": 0,
+        "final_pair_differences": {},
+        "chunk_mismatches": [],
+        "model_decision_differences": [],
+        "compared_effective_models": 60,
+        "effective_model_differences": [
+          [
+            "000",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "006",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "006",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "006",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "006",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "006",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "006",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "007",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "007",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "007",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "007",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "007",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "007",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "008",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "008",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "008",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "008",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "008",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "008",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "009",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "009",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "009",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "009",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "009",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "009",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ]
+        ],
+        "changed_match_probabilities": 610,
+        "max_abs_match_probability_delta": 5.134781488891349e-16,
+        "other_effective_model_differences": [],
+        "differing_score_report_fields": {}
+      },
+      "reuse-2": {
+        "seconds": 254.5992,
+        "steps": {
+          "000": 48.3515,
+          "001": 21.5779,
+          "002": 22.0019,
+          "003": 21.4417,
+          "004": 22.5099,
+          "005": 23.3595,
+          "006": 20.8608,
+          "007": 22.6968,
+          "008": 21.4652,
+          "009": 23.4205,
+          "merge": 6.9122
+        },
+        "rows": 20000,
+        "arm": "reuse",
+        "trial": 2,
+        "upload_sha256": "b7725892412a5d14a3790ff9309ab7a61c0631e5d20b0ccb7b54bf1327c0b38b",
+        "events": {
+          "early_rejections": 0,
+          "block_hits": 27,
+          "score_hits": 27,
+          "reference_candidates_reused": 2298915,
+          "prediction_inputs_reused": 2298915
+        },
+        "rejected_pairs": {},
+        "final_hashes": {
+          "pairs.csv": "30a4cdf1a432f3b122a83c1e9e2c326522b320e007be3b597ca71cf949d32e78",
+          "membership.csv": "5a582ffa85352addfa02eff6c4e9d59729b138da36549b42fd9f733836a38d7b"
+        },
+        "final_equal": {
+          "pairs.csv": true,
+          "membership.csv": true
+        },
+        "changed_dbpedia_assignments": 0,
+        "final_pair_differences": {},
+        "chunk_mismatches": [],
+        "model_decision_differences": [],
+        "compared_effective_models": 60,
+        "effective_model_differences": [
+          [
+            "000",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "000",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "001",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "002",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "003",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "004",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "005",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "006",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "006",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "006",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "006",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "006",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "006",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "007",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "007",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "007",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "007",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "007",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "007",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "008",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "008",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "008",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "008",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "008",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "008",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "009",
+            "dbpedia__dbpedia_hard.json",
+            "comparisons"
+          ],
+          [
+            "009",
+            "dbpedia__forbes.json",
+            "comparisons"
+          ],
+          [
+            "009",
+            "dbpedia__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "009",
+            "dbpedia_hard__forbes.json",
+            "comparisons"
+          ],
+          [
+            "009",
+            "dbpedia_hard__fullcontact.json",
+            "comparisons"
+          ],
+          [
+            "009",
+            "forbes__fullcontact.json",
+            "comparisons"
+          ]
+        ],
+        "changed_match_probabilities": 640,
+        "max_abs_match_probability_delta": 9.908740494779522e-15,
+        "other_effective_model_differences": [],
+        "differing_score_report_fields": {}
+      }
+    }
+  }
+}

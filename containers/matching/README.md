@@ -169,6 +169,68 @@ instead of 8, because the two DBpedia pairs, each about 8 GiB at its peak, run s
 pipelines run the Matching step with `--workers 0` on 16 CPUs and 32 GB. Compose keeps the default, so Docker
 Desktop's 12 GB is still enough.
 
+## Experiment: faster matching and missed links
+
+**Check the training data before fitting a model.** On the 20,000-row batch, this cut matching and merge time from **268.2 to 201.2 seconds** on average. It saved 67.0 seconds (25.0%). On the original 10,069-row upload it saved 51.1 seconds (31.4%). Every upload row kept the same DBpedia assignment in all four methods and both trials.
+
+### Matching and merge time
+
+| Method | 10,069 rows · runs 1 / 2 (s) | Mean (s) | 20,000 rows · runs 1 / 2 (s) | Mean (s) |
+|---|---:|---:|---:|---:|
+| Current matcher | 175.1 / 150.3 | 162.7 | 266.3 / 270.1 | 268.2 |
+| Early training check | 113.5 / 109.7 | 111.6 | 198.7 / 203.8 | 201.2 |
+| Reuse reference candidates and scores | 181.1 / 133.8 | 157.4 | 309.3 / 254.6 | 282.0 |
+| Both changes | 119.3 / 107.9 | 113.6 | 206.1 / 180.7 | 193.4 |
+
+![Matching and merge time for the four methods on both uploads](../../docs/evidence/matching-efficiency/matching-time.png)
+
+We processed 2,000-row chunks in sequence on four cores with a 10 GiB memory limit, no swap and RAM-backed storage. Each method started with an empty model store and reference cache. The two trials ran in opposite orders. Times include the first model fit, chunk matches, cache reads and writes, and the final merge. Ingestion and fusion are outside this timer. Two measurements per method show the observed spread on this machine.
+
+**Why the early check helps.** The current matcher can fit a model, then discard it because the first training pass had fewer than 100 example pairs. Counting those pairs first avoided 11 of 18 possible upload fits on the original and 16 of 30 on the replay. Those pairs still went through the usual fallback, which scores the chunk using a model trained on other sources.
+
+**The reference cache had mixed timing.** On the 20,000-row replay it reused all three fixed reference comparisons across the last nine chunks, avoiding 2,298,915 candidate scores per run. By itself it was 43.0 seconds slower than baseline in one trial and 15.5 seconds faster in the other. Adding it to the early check averaged 7.9 seconds faster on the replay and 2.0 seconds slower on the original. Start with the early check. The benefit of a separate cache needs more runs on the target worker and storage.
+
+**Accuracy and output checks.** The 16 runs covered 128 chunks. Every chunk's candidate, score and membership file matched its baseline byte for byte. So did the final scores and memberships. Of 768 saved models checked against the first baseline, 644 had small differences in the fitted agreement probabilities, including repeated baseline runs. The largest absolute change was 9.9e-15. Every starting probability, donor, training-pair count and model choice agreed. A skipped fit leaves the count of untrained comparison levels blank. [Reproduction steps and audit data](../../docs/evidence/matching-efficiency/README.md).
+
+### Where correct links were lost
+
+On the **original upload**, 9,465 rows had a known DBpedia counterpart. The baseline linked 7,934 correctly, leaving 1,531 misses. The borrowed-model link cutoff accounted for 1,008 of those misses (65.8%). The 20,000-row replay repeated 9,931 company rows. Only one copy can join a given DBpedia record, and one-to-one selection accounted for 73.8% of misses there. Use the original upload to judge accuracy.
+
+| First stage that lost the direct link, among final misses | Original · 10,069 rows | Replay · 20,000 rows |
+|---|---:|---:|
+| Names never formed a candidate pair | 406 | 805 |
+| Below the 0.001 score output cutoff | 0 | 0 |
+| Below the link cutoff | 1,008 | 2,051 |
+| Lost one-to-one selection | 68 | 8,210 |
+| Would put two records from one source in a cluster | 49 | 56 |
+| **Missed known counterparts** | **1,531** | **11,122** |
+
+Each missed row is counted once. A correct pair can lose its direct link but still join through a third source. This recovered 39 original rows and 49 replay rows. The table counts only the remaining misses. The [raw results](../../docs/evidence/matching-efficiency/results.json) separate these recoveries, wrong links and unmatched rows at every stage.
+
+![Where known DBpedia counterparts were lost on the original and replay uploads](../../docs/evidence/matching-efficiency/missed-counterparts.png)
+
+### What a lower link cutoff changed
+
+Some source pairs have too little training data and borrow a model trained on other sources. We re-ran the final merge with three link cutoffs for these borrowed models. The scores, candidates, trained-model cutoff and cluster rules stayed fixed.
+
+| Borrowed-model cutoff | Original correct links | Original wrong links | Replay correct links | Replay wrong links |
+|---:|---:|---:|---:|---:|
+| 0.25 | 8,419 | 151 | 8,109 | 671 |
+| **0.50 · current** | **7,934** | **138** | **7,676** | **632** |
+| 0.75 | 7,519 | 119 | 7,297 | 494 |
+
+On the original upload, 0.25 raised recall from **83.8% to 88.9%**. That gave 485 more correct links and 13 more wrong links overall. On the replay it added 433 correct links and 39 wrong ones. Wrong links count every uploaded row assigned to the wrong DBpedia record, including rows without a known counterpart.
+
+All three cutoffs linked 291 of 335 positive benchmark validation pairs and 7 of 613 negative pairs on both uploads. Those benchmark checks alone would miss the difference. Test 0.25 on a separate, labeled company upload before choosing a new default.
+
+![Changes in correct and wrong links as the borrowed-model cutoff moves](../../docs/evidence/matching-efficiency/cutoff-accuracy.png)
+
+### How this fits the earlier experiments
+
+- **Sampling.** A grid of seven sample caps and five seeds tested how often two unrelated records agree by chance. The 5-million cap and seed 1 completed a 2,000-row reference-plus-upload chunk within the worker's memory budget. All methods here use those settings. [Sampling grid and results](https://github.com/Niloofark/AC215_TrustMerge/blob/54f2802c56f6e6feddbd21b18c4d485c984febd7/docs/evidence/ms4-u-sample-grid/README.md).
+- **Sharing upload models.** One model fitted on 4,000 upload rows saved 48 seconds on the original upload, but lost 660 correct links and added 564 wrong links. The early check here still lets each chunk choose its own model. [Shared-model report and accuracy graphs](https://github.com/Niloofark/AC215_TrustMerge/blob/76fa2637f1d4925bb95eca32c2e28e4c1ecc7e06/containers/matching/README.md#experiment-sharing-models-across-chunks).
+- **CSV and Parquet.** The earlier 20,000-row format test timed the full local job, including ingestion and fusion. It averaged 427.8 seconds with CSV candidates and 406.4 seconds with Parquet candidates. Both formats produced the same matches. The ten chunks' candidate files shrank from 372.22 MiB to 7.65 MiB. All methods in the new experiment use Parquet for candidates. [Format comparison and checks](https://github.com/Niloofark/AC215_TrustMerge/pull/94).
+
 ## Merging the chunks of one upload
 
 The app matches a big upload in chunks. Each chunk is one run of `cli.py all` on the benchmark sources plus some of the
