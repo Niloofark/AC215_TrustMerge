@@ -248,6 +248,7 @@ def test_a_rerun_that_samples_for_u_gives_the_same_files(
     # Fewer than the smallest pair's 144 record pairs, so Splink samples instead of using every pair
     monkeypatch.setattr(cli, "U_SAMPLE_PAIRS", 60)
     clauses = []
+    # Private Splink API that builds the sample clause; recheck it when Splink is upgraded
     sample_sql = DuckDBDialect.random_sample_sql
 
     def spy(self, proportion, *args, **kwargs):

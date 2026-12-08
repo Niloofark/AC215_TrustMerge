@@ -579,7 +579,7 @@ def memory_limit(paths: tuple[str | Path, ...] = CGROUP_MEMORY_FILES) -> int | N
 
 def resolve_workers(requested: int, pairs_to_train: int) -> int:
     """How many pairs to train at once: --workers N as given; --workers 0 one per pair to train, at most one per
-    CPU and one per WORKER_MEMORY of memory (a large pair peaks at about 8 GiB)."""
+    CPU and one per WORKER_MEMORY of memory (a large pair peaked at about 8 GiB before the u-value sample)."""
     if requested > 0:
         wanted = requested
     else:

@@ -84,6 +84,8 @@ were measured.
 ## Limits of this evidence
 
 - One machine, one upload chunk, five seeds. The labels only cover a sample of pairs.
+- The cap was chosen partly on the first 2,000 rows of hard `dbpedia.csv`. Nothing reports on the hard use case today;
+  a hard-tier number reported later should say so.
 - The grid's accuracy runs were made with the temporary one-thread pin. Seed 1 of every cap, rerun without it, gave
   the same files byte for byte ([timing.tsv](timing.tsv) comes from those reruns); seeds 2 to 5 were not rerun.
 - Fusion was not rerun. The fusion score in the matching README (0.819) is on clusters made with the old setting.
