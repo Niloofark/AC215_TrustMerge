@@ -5,6 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 
+import duckdb
 import pandas as pd
 import pytest
 
@@ -98,8 +99,16 @@ def test_the_manifest_records_settings_and_file_hashes(
     schema.write_text("{}")
     out = tmp_path / "out"
     out.mkdir()
-    for name in ("candidates.csv", "pairs.csv", "membership.csv", "metrics.json", "block.json", "score.json"):
+    for name in (
+        "candidates.parquet",
+        "pairs.csv",
+        "membership.csv",
+        "metrics.json",
+        "block.json",
+        "score.json",
+    ):
         (out / name).write_text(name)
+    (out / "block.json").write_text(json.dumps({"candidate_format": "parquet"}))
     args = argparse.Namespace(
         out_dir=out, schema=str(schema), normalized_dir=str(tmp_path), cutoff=0.2, borrowed_cutoff=0.6
     )
@@ -124,7 +133,7 @@ def test_the_manifest_records_settings_and_file_hashes(
     assert manifest["outputs"] == {
         str(out / name): hashlib.sha256((out / name).read_bytes()).hexdigest()
         for name in (
-            "candidates.csv",
+            "candidates.parquet",
             "pairs.csv",
             "membership.csv",
             "metrics.json",
@@ -297,3 +306,24 @@ def test_no_trained_links_and_no_borrowed_links_keep_the_columns() -> None:
     # Trained links alone work without borrowed ones
     kept, dropped = cli.keep_one_record_per_source(raw, _scored([("d1", "f1", 0.5, "dbpedia__forbes")]))
     assert _links(kept) == {("d1", "f1")} and dropped == {}
+
+
+@pytest.mark.parametrize("rows", [[], [("0007", "NULL"), ("0007", "NULL"), ('x,"y', "Élodie\n2")]])
+def test_candidate_parquet_keeps_string_ids_row_order_and_empty_schema(tmp_path, rows):
+    columns = ["record_id_l", "record_id_r"]
+    path = tmp_path / "candidates.parquet"
+    cli.write_candidates(tmp_path, pd.DataFrame(rows, columns=columns))
+    with duckdb.connect() as con:
+        schema = con.execute("DESCRIBE SELECT * FROM read_parquet(?)", [str(path)]).fetchall()
+    assert [(name, kind) for name, kind, *_ in schema] == [(name, "VARCHAR") for name in columns]
+    assert list(cli.read_candidates(path).itertuples(index=False, name=None)) == rows
+
+
+def test_parquet_reads_only_the_named_file_and_uses_ids_from_its_columns(tmp_path):
+    parent = tmp_path / "record_id_l=directory"
+    for name in ("chunk-?", "chunk-1"):
+        folder = parent / name
+        folder.mkdir(parents=True)
+        cli.write_candidates(folder, pd.DataFrame({"record_id_l": [name], "record_id_r": ["001"]}))
+    got = cli.read_candidates(parent / "chunk-?" / "candidates.parquet")
+    assert list(got.itertuples(index=False, name=None)) == [("chunk-?", "001")]

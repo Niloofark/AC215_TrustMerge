@@ -1,6 +1,6 @@
 """TrustMerge matching, in three stages that can run one at a time:
 
-    python cli.py block    [options]   Steps 1-3: load sources, list candidate pairs  -> candidates.csv
+    python cli.py block    [options]   Steps 1-3: load sources, list candidate pairs  -> candidates.parquet
     python cli.py score    [options]   Step 4:    train Splink, score the candidates   -> pairs.csv, models/
     python cli.py cluster  [options]   Steps 5-7: one-to-one links, then clusters      -> membership.csv, metrics.json
     python cli.py [all]    [options]   all three in order (what Compose runs)
@@ -32,7 +32,7 @@ read-only check that never feeds back into matching.
 Comments marked [from MaDI P1] copy MaDI-Bench's human-designed PyDI pipeline; everything else is ours.
 
 Outputs in --out-dir (fusion reads membership.csv and pairs.csv with --clusters pipeline):
-    candidates.csv   record_id_l, record_id_r              every pair that shares a name word      (block)
+    candidates.parquet   record_id_l, record_id_r              every pair that shares a name word      (block)
     pairs.csv        record_id_l, record_id_r, match_probability   candidates scored >= --cutoff   (score)
     models/          the Splink model that scored each pair, to inspect its weights (borrowed: the   (score)
                      donor's, with the borrowed prior)
@@ -64,6 +64,7 @@ up to N pairs at once, each in its own process with its own DuckDB. The models a
 
 import argparse
 import copy
+import glob
 import hashlib
 import inspect
 import itertools
@@ -77,8 +78,10 @@ from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 from importlib.metadata import version
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any, NamedTuple
 
+import duckdb
 import networkx as nx
 import pandas as pd
 import splink.comparison_level_library as cll
@@ -135,12 +138,11 @@ MODEL_FORMAT = 1
 # The sha256 of the code a saved model depends on (training_code_sha256). tests/integration/test_model_store.py fails when that
 # code changes, so whoever changes it decides: raise MODEL_FORMAT if saved models no longer fit, then update this
 # (a comment or a rename only needs this updated). Not part of the key, so such edits don't retrain every pair
-TRAINING_CODE_SHA256 = "8d6cf4fef2f1ef46a8368e784444d3591990d5c2233102584b8511831ba82de6"
+TRAINING_CODE_SHA256 = "0562bbdfd025de89eb53a381e92044b772db06cc42b59065898b7b048a7346be"
 
 STAGES = ("block", "score", "cluster")
 PAIR_COLUMNS = ["record_id_l", "record_id_r", "match_probability"]
 MANIFEST_OUTPUTS = (
-    "candidates.csv",
     "pairs.csv",
     "membership.csv",
     "metrics.json",
@@ -424,7 +426,7 @@ def train_and_score(a, b, left, right, kinds, candidates, cutoff):
             unique_id_column_name="unique_id",
             source_dataset_column_name="source",
             comparisons=settings["comparisons"],
-            # Two records are compared if they share a candidate pair id, i.e. exactly the pairs in candidates.csv
+            # Two records are compared if they share a candidate pair id, i.e. exactly the pairs from blocking
             blocking_rules_to_generate_predictions=[
                 block_on("candidate_ids", arrays_to_explode=["candidate_ids"])
             ],
@@ -628,7 +630,7 @@ def borrowed_prior(n_left, n_right, share):
 def score_with_model(a, b, left, right, kinds, candidates, cutoff, model):
     """Score the pair (a, b)'s candidates with another pair's trained model, used as it is (nothing re-estimated).
 
-    The donor's settings already compare records that share a candidate pair id, so this pair's own candidates.csv
+    The donor's settings already compare records that share a candidate pair id, so this pair's own candidate file
     rows are what gets scored."""
     compared = [c["output_column_name"] for c in model["comparisons"]]
     add_candidate_ids(left, right, candidates)
@@ -930,6 +932,43 @@ def read_pairs(path: str | Path, columns: list[str]) -> pd.DataFrame:
     return pd.read_csv(path, dtype={c: str for c in columns if c.startswith("record_id")})[columns]
 
 
+def candidate_path(out_dir: Path, blocked: dict[str, Any] | None) -> Path:
+    """Older block reports describe a CSV. A standalone Jev chunk can omit the report."""
+    parquet = out_dir / "candidates.parquet"
+    if blocked is None:
+        return parquet if parquet.is_file() else out_dir / "candidates.csv"
+    fmt = blocked.get("candidate_format", "csv")
+    if fmt not in ("csv", "parquet"):
+        raise ValueError(f"Unknown candidate format in {out_dir / 'block.json'}: {fmt!r}")
+    return out_dir / f"candidates.{fmt}"
+
+
+def write_candidates(out_dir: Path, candidates: pd.DataFrame) -> None:
+    """Publish a complete Parquet file with two string columns, even for an empty block."""
+    with TemporaryDirectory(dir=out_dir) as tmp:
+        path = Path(tmp) / "candidates.parquet"
+        with duckdb.connect(config={"threads": "1"}) as con:
+            con.register("candidate_rows", candidates)
+            con.execute(
+                "COPY (SELECT record_id_l::VARCHAR AS record_id_l, record_id_r::VARCHAR AS record_id_r "
+                "FROM candidate_rows) TO ? (FORMAT PARQUET, COMPRESSION SNAPPY)",
+                [str(path)],
+            )
+        path.replace(out_dir / path.name)
+
+
+def read_candidates(path: Path) -> pd.DataFrame:
+    if not path.is_file():
+        raise FileNotFoundError(f"{path} not found: run the earlier stage first (python cli.py block)")
+    if path.suffix == ".csv":
+        return pd.read_csv(path, dtype=str, keep_default_na=False)[["record_id_l", "record_id_r"]]
+    with duckdb.connect(config={"threads": "1"}) as con:
+        return con.execute(
+            "SELECT record_id_l, record_id_r FROM read_parquet(?, hive_partitioning=false)",
+            [glob.escape(str(path))],
+        ).fetchdf()
+
+
 def input_hashes(args: argparse.Namespace, raw: dict[str, pd.DataFrame]) -> dict[str, str]:
     """sha256 of the schema and of each source's normalized file, by file name (the folders differ in and out of
     the container). block.json and score.json record them, so a later stage can tell the inputs changed."""
@@ -960,7 +999,7 @@ def run_block(
     prepared: dict[str, pd.DataFrame],
     labels: dict[frozenset[str], bool],
 ) -> None:
-    """Steps 1-3: write candidates.csv (every cross-source pair that shares a name word) and block.json."""
+    """Steps 1-3: write candidates.parquet (every cross-source pair that shares a name word) and block.json."""
     log.info("Step 3: list candidate pairs (names share a word)")
     out, report = [pd.DataFrame(columns=["record_id_l", "record_id_r"])], {}
     for a, b in source_pairs(raw):
@@ -979,15 +1018,17 @@ def run_block(
         log.info("  %s-%s: %d candidate pairs", a, b, len(pairs))
         out.append(pairs)
     candidates = pd.concat(out, ignore_index=True)
-    candidates.to_csv(args.out_dir / "candidates.csv", index=False)
+    write_candidates(args.out_dir, candidates)
     write_json(
         args.out_dir / "block.json",
         {
             "inputs": input_hashes(args, raw),
+            "candidate_format": "parquet",
             "pairs": report,
             "check": label_check("block", labels, pair_set(candidates)),
         },
     )
+    (args.out_dir / "candidates.csv").unlink(missing_ok=True)
 
 
 def run_score(
@@ -1001,8 +1042,9 @@ def run_score(
 
     A pair that can't be trained borrows a trained pair's model (see the module docstring)."""
     inputs = input_hashes(args, raw)
-    check_inputs(read_json(args.out_dir / "block.json"), inputs, "block")
-    candidates = read_pairs(args.out_dir / "candidates.csv", ["record_id_l", "record_id_r"])
+    blocked = read_json(args.out_dir / "block.json")
+    check_inputs(blocked, inputs, "block")
+    candidates = read_candidates(candidate_path(args.out_dir, blocked))
     (args.out_dir / "models").mkdir(exist_ok=True)
     source = pd.concat([df[["record_id", "source"]] for df in raw.values()]).set_index("record_id")["source"]
 
@@ -1292,7 +1334,7 @@ def write_manifest(
     args: argparse.Namespace,
     raw: dict[str, pd.DataFrame],
     scored: dict[str, Any],
-    outputs: tuple[str, ...] | list[str] = MANIFEST_OUTPUTS,
+    outputs: tuple[str, ...] | list[str] | None = None,
     extra_inputs: list[Path] | None = None,
     extra_params: dict[str, Any] | None = None,
 ) -> None:
@@ -1303,6 +1345,9 @@ def write_manifest(
     inputs = (
         [Path(args.schema)] + [Path(args.normalized_dir) / f"{s}.csv" for s in raw] + (extra_inputs or [])
     )
+    if outputs is None:
+        candidate = candidate_path(args.out_dir, read_json(args.out_dir / "block.json"))
+        outputs = (candidate.name, *MANIFEST_OUTPUTS)
     outputs = [args.out_dir / f for f in outputs]
     write_json(
         args.out_dir / "manifest.json",

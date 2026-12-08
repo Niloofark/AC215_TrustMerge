@@ -237,7 +237,7 @@ def test_the_cutoff_decides_which_pairs_can_link(run: Path, normalized: Path, sc
 
 def test_a_rerun_gives_the_same_files(run: Path, normalized: Path, schema: Path) -> None:
     again = _match(normalized, schema, normalized.parent / "again")
-    for name in ("candidates.csv", "pairs.csv", "membership.csv", "metrics.json"):
+    for name in ("candidates.parquet", "pairs.csv", "membership.csv", "metrics.json"):
         assert (again / name).read_bytes() == (run / name).read_bytes(), name
 
 
@@ -245,8 +245,30 @@ def test_the_stages_one_at_a_time_write_what_all_writes(run: Path, normalized: P
     out = normalized.parent / "stages"
     for stage in ("block", "score", "cluster"):
         _match(normalized, schema, out, stage)
-    for name in ("candidates.csv", "pairs.csv", "membership.csv", "metrics.json"):
+    for name in ("candidates.parquet", "pairs.csv", "membership.csv", "metrics.json"):
         assert (out / name).read_bytes() == (run / name).read_bytes(), name
+
+
+def test_an_old_csv_block_can_resume_and_then_upgrade(run, normalized, schema, tmp_path):
+    out = tmp_path / "legacy"
+    out.mkdir()
+    blocked = json.loads((run / "block.json").read_text())
+    assert blocked.pop("candidate_format") == "parquet"
+    (out / "block.json").write_text(json.dumps(blocked))
+    csv_path = out / "candidates.csv"
+    parquet = out / "candidates.parquet"
+    cli.read_candidates(run / parquet.name).to_csv(csv_path, index=False)
+    parquet.write_bytes(b"stale file from another run")
+    for stage in ("score", "cluster"):
+        _match(normalized, schema, out, stage)
+    for filename in ("pairs.csv", "membership.csv"):
+        assert (out / filename).read_bytes() == (run / filename).read_bytes()
+    outputs = json.loads((out / "manifest.json").read_text())["outputs"]
+    assert outputs[str(csv_path)] == cli.sha256(csv_path)
+    assert str(parquet) not in outputs
+    _match(normalized, schema, out, "block")
+    assert not csv_path.exists()
+    assert parquet.read_bytes() == (run / parquet.name).read_bytes()
 
 
 def test_cluster_alone_tries_a_stricter_cutoff_but_not_a_looser_one(
