@@ -1,4 +1,4 @@
-name: Deploy to Cloud Run
+name: Deploy to production
 
 on:
   workflow_run:
@@ -58,7 +58,7 @@ jobs:
     needs: verify
     if: needs.verify.outputs.release == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     concurrency:
       group: trustmerge-production-release
       cancel-in-progress: false
@@ -97,11 +97,18 @@ jobs:
         with:
           workload_identity_provider: projects/587577989771/locations/global/workloadIdentityPools/trustmerge-github/providers/production-release
           service_account: tm-github-release@trustmerge.iam.gserviceaccount.com
+      - uses: google-github-actions/get-gke-credentials@v3
+        with:
+          cluster_name: trustmerge
+          location: us-central1-a
+          project_id: trustmerge
       - uses: google-github-actions/setup-gcloud@v3
+        with:
+          install_components: gke-gcloud-auth-plugin
       - uses: pulumi/actions@v6
         with:
           pulumi-version: '3.277.0'
-      - name: Release and verify Cloud Run
+      - name: Release and verify on GKE
         env:
           GH_TOKEN: ${{ github.token }}
           JEV_SECRET_VERSION: ${{ vars.TRUSTMERGE_JEV_SECRET_VERSION }}
