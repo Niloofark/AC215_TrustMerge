@@ -70,7 +70,7 @@ from .benchmark_adapter import (
 )
 from .calibrated import apply_scores, schema_checks, score_candidates
 from .candidates import build_candidates, load_normalized, load_source_dates
-from .claude_transport import DEFAULT_CLAUDE_MODEL, ClaudeTransport
+from .claude_transport import CACHE_VERSION, DEFAULT_CLAUDE_MODEL, ClaudeTransport
 from .config import (
     APP_THRESHOLD,
     ATTRIBUTES,
@@ -238,7 +238,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     if jev:
         args.jev_max_usd = JEV_MAX_USD if args.jev_max_usd is None else args.jev_max_usd
         args.jev_workers = WORKERS if args.jev_workers is None else args.jev_workers
-        cache_name = f"llm-{args.llm}-cache.jsonl" if args.llm else "fusion-cache.jsonl"
+        cache_name = f"llm-{args.llm}-{CACHE_VERSION}-cache.jsonl" if args.llm else "fusion-cache.jsonl"
         args.jev_cache = args.jev_cache or str(
             Path(os.environ.get("TM_JEV_CACHE_DIR", "/data/jev")) / cache_name
         )

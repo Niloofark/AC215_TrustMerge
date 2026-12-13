@@ -102,6 +102,27 @@ def test_text_without_usable_answers_gives_an_empty_answer_per_question(text):
     assert read_claude_answers(text, QUESTIONS) == {"name": {}, "founded": {}}
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        '{"answers": {"founded": {"noul": 0.9}}}',
+        '{"answers": {"founded": {"noul": 0.9}}, "notes": "checked the 2016 records"}',
+        'Here is my answer:\n{"founded": {"noul": 0.9}}\nThe founding year matches two sources {mostly}.',
+        '{"task": "noted"} then {"founded": {"noul": 0.9}}',
+        '```json\n{"founded": {"noul": 0.9}}\n```\nI am fairly sure.',
+    ],
+    ids=["wrapped", "wrapped-with-notes", "text-around", "two-objects", "fence-and-text"],
+)
+def test_answers_are_found_in_the_shapes_claude_writes(text):
+    assert read_claude_answers(text, QUESTIONS)["founded"] == {"noul": 0.9}
+
+
+def test_claudes_text_is_kept_with_the_answer_but_not_the_key():
+    _, _, raw = ask(FakeClaude(text='Sure. {"founded": {"noul": 0.7}}'))
+    reply = json.loads(raw)
+    assert reply["text"] == 'Sure. {"founded": {"noul": 0.7}}' and KEY not in raw.decode()
+
+
 def test_a_fenced_json_answer_is_read():
     assert read_claude_answers('```json\n{"founded": {"noul": 0.9}}\n```', QUESTIONS)["founded"] == {
         "noul": 0.9
@@ -210,7 +231,7 @@ def test_an_llm_run_labels_its_values_llm_and_uses_its_own_cache(tmp_path, anthr
     decisions = [json.loads(line) for line in (out / "fusion_decisions.jsonl").read_text().splitlines()]
     assert any(d["method"] == "llm:" + DEFAULT_CLAUDE_MODEL for d in decisions)
     assert not any(d["method"].startswith("jev:") for d in decisions)
-    cache = tmp_path / "jev" / "llm-claude-cache.jsonl"
+    cache = tmp_path / "jev" / "llm-claude-v2-cache.jsonl"
     assert cache.is_file() and KEY not in cache.read_text()
 
 

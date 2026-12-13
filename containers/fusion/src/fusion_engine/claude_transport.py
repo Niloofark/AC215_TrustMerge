@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 from typing import Any
 
 from .jev_client import Transport, urllib_transport
@@ -27,6 +26,9 @@ DEFAULT_CLAUDE_MODEL = "claude-sonnet-5-5"
 # Sonnet 5.5 refuses temperature, top_p and top_k (HTTP 400); the effort level is how to keep answers short and cheap
 EFFORT = "low"
 MAX_TOKENS = 4096
+TEXT_KEPT = 20_000  # characters of Claude's text kept with each answer in the cache
+# Part of the default cache file name: answers read with an earlier version of the prompt or reader are not reused
+CACHE_VERSION = "v2"
 # US$ per million tokens, only to count spending against --jev-max-usd. Set TM_LLM_USD_PER_M_IN and
 # TM_LLM_USD_PER_M_OUT to the current list price of the model; these defaults are on the high side on purpose.
 USD_PER_M_IN = 3.0
@@ -40,7 +42,8 @@ SYSTEM = """You resolve conflicting company data. You get a JSON object with a "
 - A question of type "noul" asks whether one statement is true. Give "noul": the probability, from 0 to 1, that it is
   true.
 
-Reply with one JSON object and nothing else, with one entry per question name, for example:
+Reply with one JSON object and nothing else (no text before or after it, no wrapper key), with one entry per
+question name, for example:
 {"name": {"choice": "a", "probabilities": {"a": 0.8, "b": 0.15, "none": 0.05}}, "founded": {"noul": 0.9}}"""
 
 
@@ -52,23 +55,38 @@ def _price(name: str, default: float) -> float:
     return value if value >= 0 else default
 
 
-def _json_object(text: str) -> dict[str, Any]:
-    """The JSON object in Claude's text, also when it is wrapped in a code fence. {} if there is none."""
-    text = re.sub(r"^\s*```(?:json)?\s*|\s*```\s*$", "", text.strip())
-    start, end = text.find("{"), text.rfind("}")
-    if start < 0 or end < start:
-        return {}
-    try:
-        value = json.loads(text[start : end + 1])
-    except ValueError:
-        return {}
-    return value if isinstance(value, dict) else {}
+def _json_objects(text: str) -> list[dict[str, Any]]:
+    """Every JSON object in Claude's text, in order: inside a code fence or not, with text around it."""
+    decoder = json.JSONDecoder()
+    found, i = [], text.find("{")
+    while i >= 0:
+        try:
+            value, end = decoder.raw_decode(text, i)
+        except ValueError:
+            i = text.find("{", i + 1)
+            continue
+        if isinstance(value, dict):
+            found.append(value)
+        i = text.find("{", end)
+    return found
+
+
+def _answer_object(text: str, names: set[str]) -> dict[str, Any]:
+    """The object that answers the questions: the first one with a question name as a key, also when it is wrapped
+    in another key such as "answers". {} if there is none."""
+    for value in _json_objects(text):
+        if names & set(value):
+            return value
+        for inner in value.values():
+            if isinstance(inner, dict) and names & set(inner):
+                return inner
+    return {}
 
 
 def read_claude_answers(text: str, questions: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """One entry per asked question. An answer that is missing or not usable becomes {}, which the Jev reader treats
     as no usable answer (the tuned rules' value, confidence 0). Never a key that was not asked."""
-    parsed = _json_object(text)
+    parsed = _answer_object(text, set(questions))
     answers: dict[str, dict[str, Any]] = {}
     for name, question in questions.items():
         given = parsed.get(name)
@@ -153,5 +171,7 @@ class ClaudeTransport:
             "answers": read_claude_answers(text, request["questions"]),
             "usage": {"input_tokens": tokens_in, "output_tokens": tokens_out, "cost": round(cost, 6)},
             "stop_reason": reply.get("stop_reason"),
+            # Claude's own words, so an answer that could not be read can be checked
+            "text": text[:TEXT_KEPT],
         }
         return 200, reply_headers, json.dumps(out, ensure_ascii=False).encode("utf-8")
