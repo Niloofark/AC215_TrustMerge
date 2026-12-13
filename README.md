@@ -61,6 +61,99 @@ Follow the [local Docker setup](containers/mcp/README.md) to connect Claude Desk
 
 The MCP server offers the [company card](containers/mcp/src/trustmerge_mcp/widget/company_card.html) by default. Hosts that support MCP Apps can show it for extracted fields and job results. You can also review and confirm an update in chat. To test the card on its own, run `node --test containers/mcp/tests/unit/widget_harness.test.mjs` from the repository root. The [private Cloud Run staging service](containers/mcp/README.md#private-cloud-run-staging) supports tool discovery.
 
+## Milestone 5 deliverables
+
+Milestone 5 asks for the application on Kubernetes with manual scaling, CI/CD that deploys to the cluster on merge,
+at least 70% test coverage with a list of what is untested, an ML workflow that retrains and only deploys models that
+meet a threshold, the final results, a video, a blog post and the showcase (due 15 December, 22:00 ET). This section
+grows as each part lands; the parts below are fusion, evaluation, the validation gate and the final test split.
+
+### Final results on the test split
+
+The benchmark's held-out test split (100 companies, 610 graded values) was run **once**, with the rules, models and
+thresholds frozen on validation and committed before the run. Each threshold comes from that method's own validation
+run, at the 5% promise. Full table, differences with intervals, costs and limits:
+[MS5 final comparison](docs/evidence/ms5-final/README.md).
+
+| Method | Accuracy [95%] | Accepted at the frozen threshold | Wrong | Upper bound on their error |
+|---|---|---|---|---|
+| Tuned rules | 0.820 [0.784, 0.855] | 0 | | |
+| Calibrated model (the app's) | 0.820 [0.784, 0.855] | 0 | | |
+| Jev, MS5 rules | 0.833 [0.797, 0.868] | 115 | 4 | 7.8% |
+| Claude (general LLM), MS5 rules | 0.831 [0.793, 0.866] | 174 | 2 | **3.6%** |
+| Vote: tuned rules, Jev and Claude agree (chosen on validation) | 0.820 [0.784, 0.855] | 275 | 12 | 7.0% |
+
+- **The method chosen on validation, the vote, missed the 5% promise on the test split** (bound 7.0%; on validation
+  4.8%). The rule for choosing it was fixed before any run, so this is the honest result: its validation threshold
+  was too optimistic.
+- **Claude with the MS5 rules kept the promise on the test split** (174 values accepted, 2 wrong), but it was not
+  the method chosen on validation, so it is a finding to confirm, not a claim.
+- **The MS5 picking rule held**: Jev and Claude are more accurate with it (0.833 and 0.831) than without it (0.815
+  and 0.792) and than the tuned rules (0.820). Jev's better ranking of right and wrong values on validation did not
+  hold on the test split.
+- **The app keeps its promise by accepting nothing.** Its calibrated model, retrained on the new clusters and passed
+  by the validation gate, finds no 5% threshold, so every value goes to review ([The 5% promise](#the-5-promise)).
+
+### Validation gate: only models that meet the thresholds are deployed
+
+`fusion-gate` compares a newly trained confidence model with the deployed one, on the out-of-fold numbers each
+`fusion-train` writes to its `metrics.json`, and writes its decision to `gate.json` in the new model's folder (exit 0:
+deploy; 1: blocked, the current model stays; 2: a folder or metric is missing). Team decision (option A,
+[decisions](docs/decisions.md)): a new model may not make the confidence worse; a model with no 5% threshold may still
+deploy, because it then accepts nothing.
+
+| Check | Threshold |
+|---|---|
+| Trained on the validation split (never test), same gold version, enough data | at least 100 companies and 600 graded values |
+| Calibration: expected calibration error (ECE) of its out-of-fold probabilities | at most 0.05 |
+| Probability quality: Brier score | at most the current model's + 0.005 |
+| Automation: values auto-accepted at its frozen 5% threshold | at least as many as the current model |
+| The 5% promise: if it has a threshold, the upper bound on the accepted values' error | at most 5% |
+
+```bash
+R=/data/runs/<validation run>
+containers/fusion/docker-shell.sh fusion-features --run $R
+containers/fusion/docker-shell.sh fusion-train --run $R --tolerance 0.05 --wandb
+containers/fusion/docker-shell.sh fusion-gate --candidate $R/model --current /data/models/<deployed model folder>
+```
+
+On 13 Dec 2026 the model trained on the clusters after PR #92 (`20261213-1910_tuned_validation_pipeline__logreg`,
+W&B `bs6wwpse`) passed every check against the deployed `20261111-051511_tuned_validation_pipeline__logreg`: ECE
+0.042, Brier 0.1146 against 0.1163, no 5% threshold for either. The automatic retraining step is to call `fusion-gate`
+after training and deploy only on exit 0.
+
+### Jev and a general LLM in MS5
+
+- **MS5 rules for Jev** ([how they were chosen](docs/evidence/ms5-jev/README.md)): Jev picks the value only for city,
+  founded and industry, where it beat the tuned rules on validation; and a value keeps Jev's confidence only where
+  Jev and the tuned rules chose the same value, else 0 (review). `--jev-raw` keeps the MS4 behaviour for comparison.
+- **A general LLM on the same questions**: `fusion-run --method jev --llm claude` asks Claude (`claude-sonnet-5-5`,
+  effort low) exactly Jev's questions and reads its answers with the same code; it needs `ANTHROPIC_API_KEY` in the
+  repo's git-ignored `.env`. Answers are cached (`data/jev/llm-claude-v2-cache.jsonl`), and `--jev-max-usd` caps the
+  spend. Jev returns probabilities from its model; Claude states its confidence in its answer.
+- **The final test split for Jev and the LLM**: `--split test --final --from-run <its own validation run>` uses the
+  threshold frozen on that validation run, and refuses one of another model.
+- Cost of the final runs: Jev about US$0.004 per 100 companies; Claude about US$0.9 per 100 companies (counted at a
+  price above its list price), 3 to 4 s per company.
+
+### Changes since Milestone 4
+
+- Fusion and evaluation: the MS5 Jev rules, the general-LLM comparison, the final test split for Jev, the validation
+  gate (`fusion-gate`), the final comparison script ([`compare.py`](docs/evidence/ms5-final/compare.py)), and
+  evaluation tests of the benchmark's scoring rules for companies (evaluation coverage 62.4% to 72.3%; the untested
+  parts are listed in [docs/testing.md](docs/testing.md#what-has-no-tests)).
+- Matching samples 5 million pairs for its u values, seeded, so an upload chunk fits the cloud worker's memory (PR #92).
+
+### Limitations of Milestone 5
+
+- **No method in the app meets the 5% promise yet**, so the app automates nothing; the LLM results above show a way
+  there (Claude kept 5% on the test split) that needs a second, independent check before it is trusted.
+- **100 companies per split.** The intervals are wide, and a threshold chosen on 100 companies can miss on the next
+  100, as the vote did.
+- **Claude may know these companies** from its training, so its answers may not come from the records alone.
+- One Claude answer on the test split was not fully read (it wrote a corrected second answer; 3 values went to review).
+  The reader was left unchanged after the test.
+
 ## Milestone 4 deliverables
 
 The [Milestone 4 page](https://harvard-iacs.github.io/2026-AC215/milestone4/) asks for the application (frontend and API) in containers, a design document, CI, tests with a coverage report, test documentation, and a team presentation. It is due on 1 December at 22:00 ET: the `milestone4` branch, and its full commit hash on Canvas. Each requirement, its status, and where to find it.
@@ -520,6 +613,7 @@ A value is auto-accepted only while we are 95% sure that at most 5% of the accep
 |---|---|---|---|---|
 | The MS2 matcher (`20261026-2241_tuned_validation_pipeline`, cloud run `train-20261110-0242`; used by the demo run below) | 135 | 2 (1.5%) | 4.6% | Yes, threshold 0.957 |
 | The current matcher, one record per source (`train-20261111-051511`, W&B `m41d6019`; used by the upload pipeline) | 108 at its best | 2 (1.9%) | 5.7% | Not yet |
+| MS5: the matcher after PR #92 (`20261213-1910_tuned_validation_pipeline__logreg`, W&B `bs6wwpse`; passed `fusion-gate`) | 180 at its best | 6 (3.3%) | 6.5% | Not yet; on the test split it accepts nothing |
 
 - The current model's two wrong values among its 108 most confident are values every source agrees on and the benchmark's answer differs from (Steinhoff International's country, Dish Network's revenue), so better matching can't remove them; only a model that scores them lower can.
 - It would take 124 accepted values with only 2 wrong among them to bring the bound under 5%. More labelled validation companies, or fewer wrong values near the top, is the way there, not a looser limit.

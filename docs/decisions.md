@@ -2,6 +2,16 @@
 
 What we have agreed on, newest first. "Proposed" means we still talk it through at the next meeting.
 
+## 2026-12-13 (MS5 fusion and evaluation, proposed by Niloofar)
+
+| # | Decision | Why |
+|---|---|---|
+| 34 | Jev's MS5 rules: Jev picks the value only for city, founded and industry; a value keeps Jev's confidence only where Jev and the tuned rules chose the same value, else 0. `--jev-raw` keeps the MS4 behaviour for comparison. The same rules apply to the general LLM | On the MS4 validation runs Jev was more accurate than the tuned rules only on those three attributes and clearly worse on names, and the two methods agreeing was the strongest sign of a right value ([ms5-jev](evidence/ms5-jev/README.md)). A threshold per attribute was rejected: too few values per attribute for a 5% bound |
+| 35 | The validation gate (`fusion-gate`), option A: a retrained confidence model is deployed only if it is trained on validation with at least 100 companies and 600 graded values, has ECE at most 0.05, a Brier score at most the current model's + 0.005, auto-accepts at least as many values at 5% as the current model, and keeps the 5% bound if it has a threshold. A model with no 5% threshold may deploy | The course asks that only models meeting thresholds are deployed. Option B (block every model without a 5% threshold) would block every model today; a model with no threshold accepts nothing, so it cannot break the promise |
+| 36 | The final method is chosen on validation by a rule fixed before the runs: the most values auto-accepted at the 5% bound, then the more accurate; if none, the calibrated model. The test split reports it and every other method. The validation results and the choice were committed (`006948f`) before any test run | Choosing on the test split would pick the luckiest method and leave nothing unseen to check it. Applied on 13 Dec: the vote was chosen and missed 5% on the test split ([ms5-final](evidence/ms5-final/README.md)) |
+| 37 | A general LLM (Claude, `claude-sonnet-5-5`) answers Jev's exact questions for the comparison promised in MS1. Terminal runs only, on the public benchmark's records; the app and the worker do not call it | A fair comparison needs the same questions, values and reading of the answers. Keeping it out of the app keeps the data rule and the cost unchanged |
+| 38 | After the test run, the Claude reader is not changed, although one test answer (a corrected second answer) was not fully read | Changing the method after seeing test results would make the test split no longer held out. The effect is 3 values sent to review; reading the last complete answer is left for later |
+
 ## 2026-12-02 (MS4 Jev, from Farzin)
 
 | # | Decision | Why |
