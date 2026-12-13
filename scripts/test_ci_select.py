@@ -12,7 +12,11 @@ class SelectionTests(unittest.TestCase):
     def parts(self, plan):
         return {row["part"] for row in plan["runtime"] + plan["components"]}
 
-    def test_frontend_style_edit_runs_frontend_checks_only(self):
+    def suites(self, plan):
+        rows = plan["runtime"] + plan["components"]
+        return {row["part"]: row["suite"] for row in rows}
+
+    def test_frontend_style_diff_selects_only_frontend(self):
         plan = select(["containers/frontend/src/styles.css"])
         self.assertEqual(self.parts(plan), {"frontend"})
         self.assertEqual(plan["system"], "none")
@@ -20,7 +24,7 @@ class SelectionTests(unittest.TestCase):
             [row["image"] for row in plan["runtime"]], ["runtime-frontend"]
         )
 
-    def test_pulumi_changes_use_the_infrastructure_workflow(self):
+    def test_cloud_run_pulumi_diff_selects_no_components(self):
         plan = select(
             ["infra/cloud-run/foundation/index.ts", ".github/workflows/pulumi.yml"]
         )
@@ -61,7 +65,7 @@ class SelectionTests(unittest.TestCase):
             "fusion", self.parts(select(["containers/matching/jev_client.py"]))
         )
 
-    def test_docs_shared_changes_and_releases(self):
+    def test_diff_selection_for_docs_and_shared_paths(self):
         self.assertEqual(self.parts(select(["docs/testing.md"])), set())
         self.assertEqual(
             self.parts(select(["docs/shared_formats/examples/jobs.json"])),
@@ -112,18 +116,58 @@ class SelectionTests(unittest.TestCase):
             [], 0, b"containers/frontend/src/styles.css\0"
         )
         update = for_event("pull_request", ref)
-        self.assertEqual(self.parts(update), {"frontend"})
+        self.assertEqual(self.suites(update), {"frontend": "unit", "api": "full"})
         self.assertEqual(update["system"], "none")
         self.assertEqual(update["component_suite"], "unit")
         self.assertIn("--no-renames", diff.call_args.args[0])
         self.assertIn("HEAD^1", diff.call_args.args[0])
 
+    def test_pre_merge_runs_every_part_full(self):
+        ready = for_event("pull_request", "refs/pull/58/merge", pre_merge=True)
+        self.assertEqual(self.suites(ready), dict.fromkeys(CHECKS, "full"))
+
     @patch("ci_select.subprocess.run")
-    def test_unavailable_pr_base_runs_all_unit_checks(self, diff):
+    def test_unavailable_pr_base_runs_all_unit_checks_and_api_full(self, diff):
         diff.return_value = subprocess.CompletedProcess([], 128)
         suite = for_event("pull_request", "refs/pull/58/merge")
-        self.assertEqual(self.parts(suite), CHECKS.keys())
+        self.assertEqual(
+            self.suites(suite), dict.fromkeys(CHECKS, "unit") | {"api": "full"}
+        )
         self.assertEqual(suite["system"], "none")
+        self.assertEqual(suite["component_suite"], "unit")
+
+    @patch("ci_select.subprocess.run")
+    def test_every_pr_update_runs_the_api_integration_tests(self, diff):
+        contract = {"frontend": "unit"} | {
+            part: "unit" for part in CHECKS.keys() & {"mcp"}
+        }
+        for paths, expected in (
+            ([], {}),
+            (["docs/testing.md"], {}),
+            (["infra/gke/index.ts", "infra/cloud-run/foundation/index.ts"], {}),
+            (["containers/frontend/src/styles.css"], {"frontend": "unit"}),
+            (["containers/api/src/trustmerge_api/review.py"], contract),
+        ):
+            with self.subTest(paths=paths):
+                diff.return_value = subprocess.CompletedProcess(
+                    [], 0, b"".join(p.encode() + b"\0" for p in paths)
+                )
+                update = for_event("pull_request", "refs/pull/58/merge")
+                self.assertEqual(self.suites(update), expected | {"api": "full"})
+                self.assertEqual(update["system"], "none")
+                self.assertEqual(update["component_suite"], "unit")
+
+    def test_gke_pulumi_diff_selects_no_components(self):
+        plan = select(["infra/gke/index.ts", "infra/gke/Pulumi.yaml"])
+        self.assertEqual(plan["runtime"] + plan["components"], [])
+
+    def test_component_workflow_uses_matrix_suite_with_input_fallback(self):
+        root = Path(__file__).resolve().parents[1]
+        workflow = (root / ".github/workflows/component-tests.yml").read_text()
+        self.assertIn(
+            "SUITE: ${{ matrix.suite || inputs.suite }}",
+            [line.strip() for line in workflow.splitlines()],
+        )
 
     def test_every_application_pytest_module_has_a_runnable_suite(self):
         containers = Path(__file__).resolve().parents[1] / "containers"
