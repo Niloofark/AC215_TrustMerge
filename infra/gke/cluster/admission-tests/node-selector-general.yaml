@@ -1,7 +1,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: ms4-admission-valid
+  name: ms4-admission-node-selector-general
   namespace: ms4-jobs
   labels:
     trustmerge.dev/job-id: "0000000000000000"
