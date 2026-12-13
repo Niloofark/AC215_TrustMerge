@@ -5,8 +5,10 @@ components, the pipelines and one flag per pipeline; each flag compiles its pipe
 submits it to Agent Platform Pipelines, running as tm-train.
 
     python cli.py --training_pipeline          ingestion, matching, fusion (tuned), features, then a Vertex AI
-                                               custom training job on the fusion image, logged in W&B
-    python cli.py --ingestion | --matching | --fusion | --features | --training [--work_id train-<stamp>]
+                                               custom training job on the fusion image, logged in W&B, then the
+                                               validation gate (fusion-gate) and, if it accepts the model, promote
+    python cli.py --ingestion | --matching | --fusion | --features | --training | --gate | --promote
+                  [--work_id train-<stamp>]
                                                one step of the training pipeline as a pipeline of its own
     python cli.py --upload_pipeline --csv FILE --source NAME [--mapping FILE]
                                                add a source: ingestion, matching, fusion (calibrated) on the three
@@ -23,6 +25,7 @@ artifacts, so their order is set with .after() and caching is off (a cached step
 import argparse
 import csv
 import io
+import json
 import os
 import random
 import re
@@ -38,6 +41,7 @@ import yaml
 from kfp import compiler, dsl
 
 from model import model_training
+from promote import promote_model
 
 GCP_PROJECT = os.environ.get("GCP_PROJECT", "trustmerge")
 GCP_REGION = os.environ.get("GCP_REGION", "us-central1")
@@ -70,10 +74,15 @@ WANDB_SECRET = "projects/trustmerge/secrets/wandb-api-key/versions/latest"
 WANDB_ENTITY = "niloofar_karimi-harvard-university"
 WANDB_PROJECT = "trustmerge"
 TRAIN_MACHINE = "n1-standard-4"  # CPU: the model is a logistic regression
-# The upload pipeline's fusion: the confidence model it uses, changed only on purpose (not by a new training run).
-# Trained by train-20261111-051511 on the three-stage matcher's clusters with one record per source. No threshold
-# meets any tolerance (lowest error bound 5.7%), so upload runs accept nothing and every value goes to review (see
-# the README)
+# The confidence model in use: the training pipeline's Promote step copies a model the gate accepted to
+# gs://trustmerge-models/current/ and records which one in current.json (promote.py). The upload pipeline's
+# calibrated fusion reads current/, and so does the gate, as the model a new one has to beat
+CURRENT_MODEL = f"{MODELS}/current"
+CURRENT_POINTER = f"{MODELS}/current.json"
+# The model current/ started from (`scripts/deploy.sh promote` with this name seeds it once). Trained by
+# train-20261111-051511 on the three-stage matcher's clusters with one record per source. No threshold meets any
+# tolerance (lowest error bound 5.7%), so upload runs on it accept nothing and every value goes to review (see the
+# README)
 UPLOAD_MODEL = "20261111-051511_tuned_validation_pipeline__logreg"
 RUNS = "/gcs/trustmerge-data/runs"
 BENCHMARK_SOURCES = ("forbes", "dbpedia", "fullcontact")
@@ -227,7 +236,7 @@ def steps(tag: str) -> types.SimpleNamespace:
                 "--method",
                 "calibrated",
                 "--model",
-                f"{MODELS}/{UPLOAD_MODEL}",
+                CURRENT_MODEL,
                 "--split",
                 "validation",
                 "--clusters",
@@ -251,12 +260,35 @@ def steps(tag: str) -> types.SimpleNamespace:
             ],
         )
 
+    @dsl.container_component
+    def gate(candidate_dir: str, current_dir: str):
+        # The validation gate (fusion-gate, in the fusion image; its interface is in the README, "Validation
+        # gate"): exits 0 and writes decision "deploy" to <candidate>/gate.json when the new model is not worse
+        # than the current one on validation; exits 1 with decision "reject" otherwise, which fails this step,
+        # so Promote does not run
+        return dsl.ContainerSpec(
+            image=image("fusion", tag),
+            command=[],
+            args=[
+                "timeout",
+                TIME_LIMIT,
+                "fusion-gate",
+                "--candidate",
+                candidate_dir,
+                "--current",
+                current_dir,
+                "--out",
+                f"{candidate_dir}/gate.json",
+            ],
+        )
+
     return types.SimpleNamespace(
         ingestion=ingestion,
         matching=matching,
         fusion_tuned=fusion_tuned,
         features=features,
         fusion_calibrated=fusion_calibrated,
+        gate=gate,
     )
 
 
@@ -300,6 +332,27 @@ def training_paths(stamp: str) -> dict[str, str]:
         "run_dir": f"{work}/runs/{run_id}",
         "model_dir": f"{MODELS}/{run_id}__logreg",
     }
+
+
+def gs_url(path: str) -> str:
+    """A /gcs/<bucket>/... mount path as the gs://<bucket>/... URL it stands for."""
+    if not path.startswith("/gcs/"):
+        raise ValueError(f"{path} is not under the /gcs/ mount")
+    return "gs://" + path.removeprefix("/gcs/")
+
+
+def write_run_record(folder: Path, stamp: str) -> dict[str, str]:
+    """Write <folder>/training_run.json: the training run's job ID and where its model, gate decision and the
+    current-model pointer are, as gs:// URLs."""
+    p = training_paths(stamp)
+    record = {
+        "job_id": p["job_id"],
+        "model": gs_url(p["model_dir"]),
+        "gate": gs_url(f"{p['model_dir']}/gate.json"),
+        "current": gs_url(CURRENT_POINTER),
+    }
+    (folder / "training_run.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+    return record
 
 
 def training_tasks(tag: str, stamp: str, only: str | None = None) -> None:
@@ -352,6 +405,14 @@ def training_tasks(tag: str, stamp: str, only: str | None = None) -> None:
             .set_display_name("Training")
             .set_caching_options(False)
         ),
+        "Gate": lambda: configure(
+            s.gate(candidate_dir=p["model_dir"], current_dir=CURRENT_MODEL), "Gate", tag, cpu="2", memory="8G"
+        ),
+        "Promote": lambda: (
+            promote_model(model_dir=p["model_dir"], models_root=MODELS, commit=tag)
+            .set_display_name("Promote")
+            .set_caching_options(False)
+        ),
     }
     previous = None
     for name, make in tasks.items():
@@ -364,7 +425,8 @@ def training_tasks(tag: str, stamp: str, only: str | None = None) -> None:
 
 
 def training_pipeline(tag: str, stamp: str):
-    """Ingestion -> Matching -> Fusion (tuned, validation) -> Features -> Training (custom job, W&B)."""
+    """Ingestion -> Matching -> Fusion (tuned, validation) -> Features -> Training (custom job, W&B) -> Gate
+    (fusion-gate against the current model) -> Promote (only after the gate accepts the model)."""
 
     @dsl.pipeline(name="trustmerge-training-pipeline")
     def pipeline():
@@ -553,6 +615,8 @@ STEP_FLAGS = {
     "fusion": "Fusion",
     "features": "Features",
     "training": "Training",
+    "gate": "Gate",
+    "promote": "Promote",
 }
 
 
@@ -561,7 +625,7 @@ def main(argv=None):
     parser.add_argument(
         "--training_pipeline",
         action="store_true",
-        help="Training pipeline: ingestion, matching, fusion, features, training (W&B)",
+        help="Training pipeline: ingestion, matching, fusion, features, training (W&B), gate, promote",
     )
     for flag, name in STEP_FLAGS.items():
         parser.add_argument(f"--{flag}", action="store_true", help=f"Run just the {name} step")
@@ -610,6 +674,9 @@ def main(argv=None):
         stamp = new_stamp()
         path = compile_pipeline(training_pipeline(args.tag, stamp), "training_pipeline")
         print(f"compiled {path}; work folder {training_paths(stamp)['work']}")
+        # Where this run's model and gate decision will be, for scripts and the retrain workflow's summary
+        record = write_run_record(path.parent, stamp)
+        print(f"model folder {record['model']}; gate decision {record['gate']}")
         if not args.compile_only:
             submit(
                 path,

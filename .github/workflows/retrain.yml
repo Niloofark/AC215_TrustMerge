@@ -1,0 +1,147 @@
+# Retrain the calibrated confidence model on Agent Platform (Vertex AI) Pipelines when the code or data the training
+# pipeline runs changes on main, or by hand (Actions > Retrain > Run workflow). Laid out like the course's ML
+# pipeline workflow (dlops-io/cheese-app-v4, .github/workflows/ml-pipeline.yml): tests first, then one job, one run at
+# a time, that builds the images of this commit and runs the pipeline. The pipeline ends with the validation gate
+# (fusion-gate) and, only if the gate accepts the new model, Promote, which makes it gs://trustmerge-models/current/.
+# scripts/retrain_select.py decides which pushes retrain; the README ("Automatic retraining") has the one-time setup.
+name: Retrain
+run-name: Retrain the confidence model (${{ github.event_name == 'workflow_dispatch' && 'by hand' || github.sha }})
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      compile_only:
+        description: Compile the training pipeline and stop (no images, no cloud run)
+        type: boolean
+        default: false
+      upload_bench:
+        description: Upload the benchmark files to the bucket first (scripts/deploy.sh bench)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  select:
+    name: Does this commit retrain?
+    runs-on: ubuntu-latest
+    outputs:
+      retrain: ${{ steps.which.outputs.retrain }}
+      bench: ${{ steps.which.outputs.bench }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - run: python3 -m unittest discover -s scripts -p 'test_retrain_select.py'
+      - id: which
+        env:
+          UPLOAD_BENCH: ${{ inputs.upload_bench && 'true' || 'false' }}
+        run: python3 scripts/retrain_select.py | tee -a "$GITHUB_STEP_SUMMARY"
+
+  ci:
+    name: Pipeline tests (${{ matrix.part }})
+    needs: select
+    if: needs.select.outputs.retrain == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: true
+      matrix:
+        part: [ingestion, matching, fusion, ml-workflow]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Lint and full tests with the coverage floor
+        run: scripts/check.sh --suite full "${{ matrix.part }}"
+
+  retrain:
+    name: Train, gate and promote on Agent Platform
+    needs: [select, ci]
+    if: needs.select.outputs.retrain == 'true'
+    runs-on: ubuntu-latest
+    # Matching, fusion and the training job each have a one-hour limit (containers/ml-workflow, TIME_LIMIT)
+    timeout-minutes: 300
+    # One retrain at a time, and a new push waits instead of cancelling a pipeline that is already paid for
+    concurrency:
+      group: retrain-confidence-model
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      WIF_PROVIDER: ${{ vars.TRUSTMERGE_RETRAIN_WIF_PROVIDER }}
+      SERVICE_ACCOUNT: ${{ vars.TRUSTMERGE_RETRAIN_SA }}
+      COMPILE_ONLY: ${{ inputs.compile_only && 'true' || 'false' }}
+    steps:
+      - name: Check the Google Cloud identity is set up
+        id: identity
+        run: |
+          if [[ "$COMPILE_ONLY" == true ]]; then
+            echo "ready=false" >>"$GITHUB_OUTPUT"
+          elif [[ -n "$WIF_PROVIDER" && -n "$SERVICE_ACCOUNT" ]]; then
+            echo "ready=true" >>"$GITHUB_OUTPUT"
+          elif [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            echo "::error::Set the repository variables TRUSTMERGE_RETRAIN_WIF_PROVIDER and TRUSTMERGE_RETRAIN_SA (README, Automatic retraining)"
+            exit 1
+          else
+            # Before the one-time setup, a merge only says why nothing was trained, so main does not turn red
+            echo "::notice::Retraining is not set up: the repository variables TRUSTMERGE_RETRAIN_WIF_PROVIDER and TRUSTMERGE_RETRAIN_SA are empty"
+            echo "ready=false" >>"$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: google-github-actions/auth@v3
+        if: steps.identity.outputs.ready == 'true'
+        id: auth
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.SERVICE_ACCOUNT }}
+          # deploy.sh mounts this file (a workload identity configuration, not a key) into its containers
+          create_credentials_file: true
+      - name: Upload the benchmark files the pipeline reads
+        if: steps.identity.outputs.ready == 'true' && needs.select.outputs.bench == 'true'
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ steps.auth.outputs.credentials_file_path }}
+        run: scripts/deploy.sh bench
+      - name: Build and push the pipeline images of this commit
+        if: steps.identity.outputs.ready == 'true'
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ steps.auth.outputs.credentials_file_path }}
+        run: scripts/deploy.sh pipelines
+      - name: Run the training pipeline (ingestion, matching, fusion, features, training, gate, promote)
+        if: steps.identity.outputs.ready == 'true'
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ steps.auth.outputs.credentials_file_path }}
+        run: scripts/deploy.sh train
+      - name: Compile the training pipeline only
+        if: env.COMPILE_ONLY == 'true'
+        run: containers/ml-workflow/docker-shell.sh python cli.py --training_pipeline --compile_only
+      - name: Summary
+        if: always() && (steps.identity.outputs.ready == 'true' || env.COMPILE_ONLY == 'true')
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ steps.auth.outputs.credentials_file_path }}
+        run: |
+          {
+            echo "### Training run"
+            echo
+            echo '```json'
+            cat containers/ml-workflow/compiled/training_run.json 2>/dev/null || echo "{}"
+            echo '```'
+            echo
+            echo "A failed **Gate** step means fusion-gate rejected the new model: it was not promoted, and its"
+            echo "gate.json (above) says why. The model in use stays the one in current.json."
+            if [[ "$COMPILE_ONLY" != true ]]; then
+              echo
+              echo "### Current model"
+              echo
+              echo '```json'
+              scripts/deploy.sh current 2>&1 || echo "(no current.json yet)"
+              echo '```'
+            fi
+          } >>"$GITHUB_STEP_SUMMARY"

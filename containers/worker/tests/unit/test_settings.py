@@ -183,3 +183,24 @@ def test_recovery_timing_override_requires_test_hooks():
     assert load_settings({**config, "TM_TEST_HOOKS": "1"}).test_recovery_ttl_s == 9
     with pytest.raises(ValueError, match="TM_TEST_RECOVERY_TTL_S"):
         load_settings({"TM_TEST_HOOKS": "1", "TM_TEST_RECOVERY_TTL_S": "1"})
+
+
+def test_the_promoted_model_is_used_when_its_copy_is_on_the_share(tmp_path):
+    from tm_worker.settings import default_calibrated_model
+
+    current, pinned = tmp_path / "current", tmp_path / "pinned"
+    assert default_calibrated_model(current, pinned) == pinned  # nothing promoted yet
+    current.mkdir()
+    # An empty or half-copied folder is not a model
+    assert default_calibrated_model(current, pinned) == pinned
+    (current / "model.json").write_text("{}")
+    assert default_calibrated_model(current, pinned) == current
+
+
+def test_tm_calibrated_model_dir_overrides_the_promoted_model(tmp_path, monkeypatch):
+    import tm_worker.settings as settings
+
+    (tmp_path / "model.json").write_text("{}")
+    monkeypatch.setattr(settings, "CURRENT_CALIBRATED_MODEL", str(tmp_path))
+    assert load_settings({}).calibrated_model_dir == tmp_path
+    assert load_settings({"TM_CALIBRATED_MODEL_DIR": "/models/x"}).calibrated_model_dir == Path("/models/x")
