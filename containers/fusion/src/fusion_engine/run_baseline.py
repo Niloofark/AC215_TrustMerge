@@ -13,6 +13,10 @@ Examples (inside the container, data/ mounted at /data):
     python -m fusion_engine.run_baseline --method calibrated --model /data/runs/<run_id>/model --clusters pipeline
     # Jev picks among the source values and gives the confidence (needs OPENROUTER_API_KEY; tuned rules from --from-run)
     python -m fusion_engine.run_baseline --method jev --split none --clusters pipeline --from-run /data/runs/<run_id>
+    # FINAL test evaluation of Jev (once, MS5): its threshold frozen from a Jev validation run
+    python -m fusion_engine.run_baseline --method jev --split test --clusters pipeline --from-run /data/runs/<jev run> --final
+    # a general LLM (Claude) answers the same questions (needs ANTHROPIC_API_KEY); --jev-raw: the MS4 behaviour
+    python -m fusion_engine.run_baseline --method jev --llm claude --split validation --clusters pipeline --from-run ...
 
 Writes data/runs/<run_id>/ in the API's run-folder format (containers/api/README.md):
 fused.csv, candidates.csv, membership.csv, scores.json, run.json, plus fusion's own files
@@ -66,6 +70,7 @@ from .benchmark_adapter import (
 )
 from .calibrated import apply_scores, schema_checks, score_candidates
 from .candidates import build_candidates, load_normalized, load_source_dates
+from .claude_transport import DEFAULT_CLAUDE_MODEL, ClaudeTransport
 from .config import (
     APP_THRESHOLD,
     ATTRIBUTES,
@@ -84,7 +89,7 @@ from .decision import decide
 from .error_analysis import breakdown, categorize
 from .industry import MODES as INDUSTRY_MODES
 from .industry import for_app, map_industry_candidates
-from .jev_client import WORKERS, JevClient, JevError, Transport
+from .jev_client import WORKERS, JevClient, JevError, JevKeyMissing, Transport
 from .jev_fusion import apply_picks, clusters_fully_answered, score_with_jev
 from .model import load as load_model
 from .scoring import MadiScorer, lenient_match
@@ -184,6 +189,19 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument(
         "--jev-upload-only", action="store_true", help="score only companies containing an uploaded record"
     )
+    ap.add_argument(
+        "--llm",
+        choices=["claude"],
+        default=None,
+        help="--method jev: a general LLM answers Jev's questions instead of Jev (needs ANTHROPIC_API_KEY; model "
+        f"$TM_LLM_MODEL, default {DEFAULT_CLAUDE_MODEL})",
+    )
+    ap.add_argument(
+        "--jev-raw",
+        action="store_true",
+        help="--method jev: the MS4 behaviour (picks every value, its probability is always the confidence), "
+        "without the MS5 rules (JEV_PICK_ATTRIBUTES and the agreement rule); for comparison",
+    )
     ap.add_argument("--n-boot", type=int, default=N_BOOT)
     ap.add_argument(
         "--industry-map",
@@ -206,11 +224,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         ("--jev-cache", args.jev_cache),
         ("--jev-workers", args.jev_workers),
         ("--limit", args.limit),
+        ("--llm", args.llm),
+        ("--jev-raw", args.jev_raw or None),
     ):
         if value is not None and not jev:
             ap.error(f"{flag} is only used with --method jev")
-    if jev and args.split == "test":
-        ap.error("Jev runs on validation and unlabelled data only until MS5")
+    if args.llm and args.jev_upload_only:
+        ap.error("--llm is for the comparison runs, not for uploads")
     if jev and not args.from_run:
         ap.error("--method jev needs --from-run <validation run> for the tuned rules")
     if args.jev_upload_only and not (jev and args.split == "none" and args.added_source):
@@ -218,8 +238,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     if jev:
         args.jev_max_usd = JEV_MAX_USD if args.jev_max_usd is None else args.jev_max_usd
         args.jev_workers = WORKERS if args.jev_workers is None else args.jev_workers
+        cache_name = f"llm-{args.llm}-cache.jsonl" if args.llm else "fusion-cache.jsonl"
         args.jev_cache = args.jev_cache or str(
-            Path(os.environ.get("TM_JEV_CACHE_DIR", "/data/jev")) / "fusion-cache.jsonl"
+            Path(os.environ.get("TM_JEV_CACHE_DIR", "/data/jev")) / cache_name
         )
     if calibrated and not args.model:
         ap.error("--method calibrated needs --model <folder written by fusion-train>")
@@ -332,7 +353,8 @@ def main(argv: list[str] | None = None, *, jev_transport: Transport | None = Non
         except FileExistsError:
             raise SystemExit(f"run folder {out} already exists; choose another --run-id") from None
     else:
-        base = f"{datetime.now(UTC):%Y%m%d-%H%M}_{args.method}_{args.split}_{args.clusters}"
+        kind = f"llm-{args.llm}" if args.llm else args.method
+        base = f"{datetime.now(UTC):%Y%m%d-%H%M}_{kind}_{args.split}_{args.clusters}"
         out = new_run_dir(Path(args.out_root), base)
     run_id = out.name
     logging.basicConfig(
@@ -420,6 +442,8 @@ def main(argv: list[str] | None = None, *, jev_transport: Transport | None = Non
         if prior_metrics.get("split") != "validation" or prior_metrics.get("method") not in allowed:
             names = ", ".join(allowed[:-1]) + " or " + allowed[-1] if len(allowed) > 1 else allowed[0]
             raise SystemExit(f"--from-run must be a validation run of method {names}")
+        if args.method == "jev" and args.split == "test" and prior_metrics.get("method") != "jev":
+            raise SystemExit("--split test with --method jev needs --from-run <a Jev validation run>")
     if args.method == "naive":
         choices = naive_choices()
     elif args.method == "calibrated":
@@ -461,14 +485,33 @@ def main(argv: list[str] | None = None, *, jev_transport: Transport | None = Non
         else:
             order = graded + sorted(set(membership["cluster_id"].astype(str)) - set(graded))
         try:
-            client = JevClient(args.jev_cache, max_usd=args.jev_max_usd, transport=jev_transport)
+            client = _answer_client(args, jev_transport)
+            # the test split's threshold must come from a validation run of the same model and rules
+            if args.split == "test":
+                prior_jev = prior_metrics.get("jev") or {}
+                if (
+                    prior_jev.get("model") != client.expected_model
+                    or bool(prior_jev.get("raw")) != args.jev_raw
+                ):
+                    raise SystemExit(
+                        "--split test needs --from-run <a validation run of the same model, with the same --jev-raw>"
+                    )
             result = score_with_jev(cands, choices, client, order, args.limit, args.jev_workers)
         except JevError:
             shutil.rmtree(out, ignore_errors=True)  # leave no half-written run behind
             raise
         cands["score"] = result.scores
-        apply_picks(decisions, cands, result, client.expected_model, upload_clusters=upload_clusters)
+        apply_picks(
+            decisions,
+            cands,
+            result,
+            client.expected_model,
+            upload_clusters=upload_clusters,
+            label_prefix="llm" if args.llm else "jev",
+            ms5_rules=not args.jev_raw,
+        )
         jev_info = {**client.summary(result.answers), "limit": args.limit, "clusters_sent": len(result.sent)}
+        jev_info.update(llm=args.llm, raw=args.jev_raw)
         if upload_clusters is not None:
             jev_info.update(scope="upload", upload_clusters=len(upload_clusters))
         if has_gold:  # some graded companies may get no Jev pick (--limit, or answers we cannot use)
@@ -583,8 +626,9 @@ def main(argv: list[str] | None = None, *, jev_transport: Transport | None = Non
                 metrics["test_at_validation_threshold"] = apply_threshold(
                     cells.fillna({"confidence": -1}), threshold
                 )
-        elif args.method == "jev":
-            threshold = None  # nothing is auto-accepted on a Jev score until one is validated
+        elif args.method == "jev" and args.split == "validation":
+            # the app accepts no Jev value; a Jev test run uses this run's validation thresholds
+            threshold = None
         elif args.split == "validation":
             threshold = next(t for t in thresholds["ucb"] if t["tolerance"] == args.tolerance)["threshold"]
         else:  # test: thresholds frozen from validation
@@ -650,7 +694,8 @@ def main(argv: list[str] | None = None, *, jev_transport: Transport | None = Non
     run_info = {
         "run_id": run_id,
         "method": run_label(args.method, args.clusters, args.membership, created),
-        "description": f"{_METHOD_TEXT[args.method]} on {args.clusters} clusters, {args.split} split.",
+        "description": f"{_METHOD_TEXT[f'llm-{args.llm}' if args.llm else args.method]} on {args.clusters} clusters,"
+        f" {args.split} split.",
         "created_at": created.isoformat(timespec="seconds"),
         "split": args.split,
         "clusters": args.clusters,
@@ -750,7 +795,27 @@ _METHOD_TEXT = {
     "tuned": "Tuned rules (best rule per attribute on validation)",
     "calibrated": "Tuned rules with calibrated confidence (MS3 model)",
     "jev": "Jev (TypeSafe decision model) picks among the sources' values and gives the confidence",
+    "llm-claude": "A general LLM (Claude) answers Jev's questions: it picks among the sources' values and states a "
+    "confidence",
 }
+
+
+def _answer_client(args: argparse.Namespace, transport: Transport | None) -> JevClient:
+    """The client that answers the questions: Jev, or with --llm a general LLM behind the same client."""
+    if not args.llm:
+        return JevClient(args.jev_cache, max_usd=args.jev_max_usd, transport=transport)
+    key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
+    if not key:
+        raise JevKeyMissing("ANTHROPIC_API_KEY is not set")
+    model = os.environ.get("TM_LLM_MODEL") or DEFAULT_CLAUDE_MODEL
+    return JevClient(
+        args.jev_cache,
+        model=model,
+        expected_model=model,
+        max_usd=args.jev_max_usd,
+        api_key=key,
+        transport=ClaudeTransport(transport),
+    )
 
 
 # The API's default for a run whose run.json has "threshold": null (containers/api, runs.ACCEPT_NOTHING).
