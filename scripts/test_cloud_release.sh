@@ -214,7 +214,7 @@ check_digest_config() {
 
 check_rollout_timeouts() {
     awk '
-        /^apply .*previous.yaml/ { limit = 180; previous = 0 }
+        /^apply .*previous\.yaml/ { limit = 180; previous = 0 }
         /^rollout / {
             if ($NF !~ /^--timeout=[0-9]+s$/) exit 1
             seconds = substr($NF, 11, length($NF) - 11) + 0
