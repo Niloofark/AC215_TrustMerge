@@ -1,0 +1,69 @@
+# TrustMerge apps on GKE
+
+Pulumi project `trustmerge-gke-apps`, stack `production`. It deploys the TrustMerge workloads to namespace `trustmerge` on the GKE cluster `trustmerge`:
+
+- `review-app`: the review site, 2 pods. nginx adds the API key and forwards `/api/` to `review-api`.
+- `review-api`: 1 pod. It reads runs from bucket `trustmerge-data` through a read-only GCS FUSE mount at `/data/gcs`. Only `review-app` pods can reach it, on port 9000.
+- `jobs-web`: the public job form, 2 pods. Each pod runs nginx and the API. The API creates one worker Job per submission in `ms4-jobs` from ConfigMap `ms4-worker-job`.
+- `mcp`: the MCP server at `https://mcp.<domain>/mcp`, 1 pod. It checks Google ID tokens itself and calls the API through `review-app`.
+- One Ingress on the static IP `trustmerge-gke`, with an HTTPS redirect and a ManagedCertificate for `app`, `jobs` and `mcp`.
+
+The cluster stack (`infra/gke/cluster`) creates the namespaces, service accounts, Secret `api-key` and the release Role, and exports the `sslip.io` hostname for the static IP. No purchased domain or separately managed DNS records are needed. This stack does not read the cluster stack's state. Its Kubernetes provider uses your current kubeconfig context, and it stops unless that context is `gke_trustmerge_<clusterLocation>_trustmerge`.
+
+## Config
+
+| Key | Value |
+|---|---|
+| `clusterName` | `trustmerge` |
+| `clusterLocation` | `us-central1-a` |
+| `staticIpName` | `trustmerge-gke` |
+| `domain` | The cluster stack's `domain` output: `<static-ip-with-dashes>.sslip.io`, e.g. `34-1-2-3.sslip.io`. Use the bare hostname without a scheme, path, or trailing dot. The Ingress adds the `app.`, `jobs.`, and `mcp.` prefixes. |
+| `apiDigest`, `frontendDigest`, `mcpDigest`, `workerDigest` | 64 hex characters of each image's registry digest, without `sha256:` |
+| `jevSecretVersion` | Empty, or the number of the `trustmerge-ms4-jev` secret version. When empty, `TM_CLOUD_JEV_SECRET_VERSION` is omitted from both the worker Job template and the `jobs-web` API environment. |
+| `demoEndsAt` | ISO time with a timezone, the same value as the public-jobs stack |
+| `publicAccess` | `true` adds the `jobs` host and the review site's Submit a job link |
+| `mcpPrincipals` | Comma list of the emails that may call MCP, without `user:` |
+
+The release sets only the four digests and `jevSecretVersion`. It may only update the Deployments `review-app`, `review-api`, `jobs-web` and `mcp`, and ConfigMap `ms4-worker-job`.
+
+Output `workerEnvNames` lists the env names in the worker Job template. The cluster's admission policy allows those names plus `TM_CLOUD_JOB_ID`.
+
+## Test
+
+```bash
+npm ci --ignore-scripts --no-audit
+npm test
+```
+
+The tests use Pulumi mocks. They need no cloud access and no cluster.
+
+## Publish bootstrap images
+
+The first apply needs images built from the PR head. Publish linux/amd64 images and read their digests:
+
+```bash
+registry=us-central1-docker.pkg.dev/trustmerge/trustmerge
+revision=$(git rev-parse HEAD)
+tag=${revision:0:12}
+for part in api frontend mcp; do
+  git archive "$revision:containers/$part" |
+    docker build --platform linux/amd64 --target runtime -t "$registry/$part:$tag" -
+done
+infra/cloud-run/public-jobs/worker-image/build.sh "$revision"
+docker tag "trustmerge-ms4-worker:$tag" "$registry/ms4-worker:$tag"
+for part in api frontend mcp ms4-worker; do docker push "$registry/$part:$tag"; done
+for part in api frontend mcp ms4-worker; do
+  gcloud artifacts docker images describe "$registry/$part:$tag" --format='value(image_summary.digest)'
+done
+```
+
+## Apply and verify
+
+Farzin approves each step. Use a separate gcloud configuration so your own login stays untouched: set `CLOUDSDK_CONFIG` to a new empty folder outside the repo, then activate the deploy key that Farzin provides. Use the team Pulumi state backend.
+
+1. Publish the bootstrap images as above.
+2. Run `gcloud container clusters get-credentials trustmerge --zone us-central1-a --project trustmerge`. Set every config key above with `pulumi config set`.
+3. Run `pulumi preview`. Check that it only creates resources. Then run `pulumi up`.
+4. Wait until `kubectl get managedcertificate trustmerge -n trustmerge` shows `Active`. This can take up to an hour after DNS resolves.
+5. Check the hosts: `curl -fsS https://app.<domain>/api/health` and, with `publicAccess`, `curl -fsS https://jobs.<domain>/api/health`. Check that `curl -fsS https://mcp.<domain>/healthz` returns 200 and that `curl -s -o /dev/null -w '%{http_code}' https://mcp.<domain>/mcp` returns 401 without a token.
+6. Check the release rights: `kubectl auth can-i --list --as=tm-github-release@trustmerge.iam.gserviceaccount.com -n trustmerge`.
