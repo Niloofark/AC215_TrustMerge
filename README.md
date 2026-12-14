@@ -97,8 +97,10 @@ run, at the 5% promise. Full table, differences with intervals, costs and limits
 ### Validation gate: only models that meet the thresholds are deployed
 
 `fusion-gate` compares a newly trained confidence model with the deployed one, on the out-of-fold numbers each
-`fusion-train` writes to its `metrics.json`, and writes its decision to `gate.json` in the new model's folder (exit 0:
-deploy; 1: blocked, the current model stays; 2: a folder or metric is missing). Team decision (option A,
+`fusion-train` writes to its `metrics.json`, and writes its decision to `gate.json` in the new model's folder, or to
+the file given with `--out` (its folder is created). The file holds `decision` (`deploy` or `reject`, the field to
+read), `reason` (the first failed check) and every check under `checks`. Exit 0: deploy; 1: blocked, the current model
+stays; 2: a folder or metric is missing, or the decision cannot be written. Team decision (option A,
 [decisions](docs/decisions.md)): a new model may not make the confidence worse; a model with no 5% threshold may still
 deploy, because it then accepts nothing.
 
@@ -114,13 +116,13 @@ deploy, because it then accepts nothing.
 R=/data/runs/<validation run>
 containers/fusion/docker-shell.sh fusion-features --run $R
 containers/fusion/docker-shell.sh fusion-train --run $R --tolerance 0.05 --wandb
-containers/fusion/docker-shell.sh fusion-gate --candidate $R/model --current /data/models/<deployed model folder>
+containers/fusion/docker-shell.sh fusion-gate --candidate $R/model --current /data/models/<deployed model folder>  # writes $R/model/gate.json
 ```
 
 On 13 Dec 2026 the model trained on the clusters after PR #92 (`20261213-1910_tuned_validation_pipeline__logreg`,
 W&B `bs6wwpse`) passed every check against the deployed `20261111-051511_tuned_validation_pipeline__logreg`: ECE
 0.042, Brier 0.1146 against 0.1163, no 5% threshold for either. The automatic retraining step is to call `fusion-gate`
-after training and deploy only on exit 0: the training pipeline's Gate and Promote steps do this
+after training and deploy only on exit 0 (or when `decision` is `deploy`). The training pipeline's Gate and Promote steps do this
 ([Automatic retraining](#automatic-retraining-ms5)).
 
 ### Coverage floor and automatic retraining
@@ -128,7 +130,7 @@ after training and deploy only on exit 0: the training pipeline's Gate and Promo
 | Requirement | Status | Where |
 |---|---|---|
 | Test coverage of at least 70%, with the floor raised to 70 and the untested parts listed | Done: `COVERAGE_FLOOR=70` in `scripts/check.sh` fails any Python part below 70%, and every part passes it (ingestion 86%, matching 95%, fusion 83%, evaluation 72%, ml-workflow 88%, api 95%, worker 96%, mcp 93%). New tests: fusion's borrowed P1/P4 clusters and `fusion-clusters` CLI, its error-report helpers, matching's W&B tracking, the Gate and Promote steps, the worker's choice of model | [docs/testing.md](docs/testing.md#what-each-parts-tests-cover), [what has no tests](docs/testing.md#what-has-no-tests) |
-| Automatic retraining when data or code changes, deploying only a model the validation gate accepts | Built; needs PR #98 (`fusion-gate --out` and the `decision` field; until then the workflow trains nothing) and the one-time GCP setup. A push to `main` that changes ingestion, matching, fusion or ml-workflow code, or the benchmark inputs, runs the [Retrain workflow](.github/workflows/retrain.yml): the pipeline parts' tests, then the training pipeline on Agent Platform, which now ends with **Gate** (`fusion-gate` against the current model) and **Promote** (points `gs://trustmerge-models/current.json` at an accepted model, which the upload pipeline and the worker use) | [Automatic retraining](#automatic-retraining-ms5), [ml-workflow README](containers/ml-workflow/README.md#validation-gate-and-promote) |
+| Automatic retraining when data or code changes, deploying only a model the validation gate accepts | Built; needs the one-time GCP setup. A push to `main` that changes ingestion, matching, fusion or ml-workflow code, or the benchmark inputs, runs the [Retrain workflow](.github/workflows/retrain.yml): the pipeline parts' tests, then the training pipeline on Agent Platform, which now ends with **Gate** (`fusion-gate` against the current model) and **Promote** (points `gs://trustmerge-models/current.json` at an accepted model, which the upload pipeline and the worker use) | [Automatic retraining](#automatic-retraining-ms5), [ml-workflow README](containers/ml-workflow/README.md#validation-gate-and-promote) |
 
 ### Jev and a general LLM in MS5
 
@@ -403,7 +405,7 @@ TrustMerge works on tables, not text or images, so the course's track for vision
 | `infra/cloud-run/` | Pulumi programs for the [state bucket](infra/cloud-run/state/README.md), [demo data](infra/cloud-run/demo-data/README.md), [on-demand public jobs](infra/cloud-run/public-jobs/README.md) and [GitHub release identity](infra/cloud-run/release/README.md). The earlier always-on design has its own [Redis and Filestore foundation](infra/cloud-run/foundation/README.md) and [private workloads](infra/cloud-run/workloads/README.md). |
 | `data/raw/madi/` | Committed MaDI-Bench inputs at the team-pinned revision ([provenance](data/raw/madi/SOURCE.md)) |
 | `data/normalized/` | Committed source CSVs and the cached schema mapping |
-| `data/matching/` | Matching output: `candidates.csv`, `pairs.csv`, `membership.csv`, `metrics.json`, the stage reports `block.json` and `score.json`, the trained models, and a manifest; ignored by Git and versioned with DVC (`data/matching.dvc`) |
+| `data/matching/` | Matching output: `candidates.parquet`, `pairs.csv`, `membership.csv`, `metrics.json`, the stage reports `block.json` and `score.json`, the trained models, and a manifest; ignored by Git and versioned with DVC (`data/matching.dvc`) |
 | `data/eval/` | Evaluation results, one JSON file per graded run or membership; ignored by Git |
 | `data/runs/<run_id>/` | Runs read by the API: fusion runs from `scripts/pipeline.sh run` and imported runs such as `p1_stored`; versioned with DVC through `data/runs.dvc` ([Data versioning](#data-versioning)) |
 | `data/reviews/<run_id>.jsonl` | Append-only reviewer decision logs, in the team's review format; ignored by Git |
@@ -1193,7 +1195,7 @@ scripts/data.sh push                          # upload before pushing the commit
 | Container | Reads | Version recorded in |
 |---|---|---|
 | ingestion | `data/raw/madi/use cases/companies/base/input/` and the cached `data/normalized/schema_mapping.csv` | `data/raw/madi/SOURCE.md` and `data/normalized/manifest.json` |
-| matching | `data/normalized/*.csv` and, from `data/raw/madi/`, the target schema | `data/matching/manifest.json`: library versions, settings (cutoff, minimum training pairs, borrowed cutoff, match share, seed, sample size), the Git commit (`GIT_SHA`, set by `scripts/pipeline.sh run` and `scripts/pipeline.sh match`), and the sha256 of every input and of `candidates.csv`, `pairs.csv`, `membership.csv`, `metrics.json`, `block.json`, and `score.json` (not the saved models). `metrics.json` records the blocking and how each pair of sources was trained. A fusion run on these clusters records the sha256 of the `membership.csv` and `pairs.csv` it read |
+| matching | `data/normalized/*.csv` and, from `data/raw/madi/`, the target schema | `data/matching/manifest.json`: library versions, settings (cutoff, minimum training pairs, borrowed cutoff, match share, seed, sample size), the Git commit (`GIT_SHA`, set by `scripts/pipeline.sh run` and `scripts/pipeline.sh match`), and the sha256 of every input and of `candidates.parquet`, `pairs.csv`, `membership.csv`, `metrics.json`, `block.json`, and `score.json` (not the saved models). `metrics.json` records the blocking and how each pair of sources was trained. A fusion run on these clusters records the sha256 of the `membership.csv` and `pairs.csv` it read |
 | fusion | `data/normalized/*.csv`, `sources.json`, and, from `data/raw/madi/`, the gold clusters, the gold labels, the GICS taxonomy, and the raw source tables (only to classify errors); with `--clusters pipeline` (as used by `scripts/pipeline.sh run`), matching's `data/matching/membership.csv` replaces the gold clusters | A `manifest.json` in each run folder ([team guide](docs/team_guide.md), section 5.6): code version, Git commit, MaDI-Bench commit and gold version, split, method, clusters, parameters, and the sha256 of every normalized input. The run folders are versioned through `data/runs.dvc` |
 | evaluation | A run folder (`fused.csv`, `membership.csv`) or a `membership.csv`, and the MaDI-Bench gold in `data/raw/madi/` | Each result in `data/eval/` records the evaluation version, the MaDI-Bench commit, the Git commit, and the sha256 of every input |
 | api | Stored fusion runs and its own reviewer decisions under `data/`, plus a bundled P1 sample run committed with its code; the [API README](containers/api/README.md) has the layout | Not recorded by the API itself: it serves whichever run folders exist. `data/runs/`, which holds the fusion and imported runs, is tracked by DVC; the decision logs are not yet. Its code, the sample, and its dependencies are fixed by the Git commit and `containers/api/uv.lock` |
