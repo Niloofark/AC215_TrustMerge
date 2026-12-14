@@ -123,3 +123,19 @@ def test_the_cli_exits_2_when_a_metric_is_missing(tmp_path, capsys, broken):
         (new / "metrics.json").write_text(json.dumps(m))
     assert gate.main(["--candidate", str(new), "--current", str(cur)]) == 2
     assert "fusion-gate:" in capsys.readouterr().err and not (new / "gate.json").exists()
+
+
+def test_the_decision_and_reason_are_what_the_promote_step_reads(tmp_path):
+    ok = gate.check(metrics(model_version="new"), metrics())
+    assert ok["decision"] == "deploy" and ok["reason"] == "not worse than the current model"
+    bad = gate.check(metrics(candidates__calibrated__ece=0.2), metrics())
+    assert bad["decision"] == "reject" and bad["reason"].startswith("failed: ECE at most 0.05")
+
+
+def test_out_writes_the_decision_where_the_pipeline_asks(tmp_path):
+    new = write(tmp_path / "new", metrics(model_version="new"))
+    out = tmp_path / "elsewhere" / "gate.json"
+    out.parent.mkdir()
+    argv = ["--candidate", str(new), "--current", str(write(tmp_path / "cur", metrics())), "--out", str(out)]
+    assert gate.main(argv) == 0
+    assert json.loads(out.read_text())["decision"] == "deploy" and not (new / "gate.json").exists()
