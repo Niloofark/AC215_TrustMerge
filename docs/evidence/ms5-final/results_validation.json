@@ -1,0 +1,303 @@
+{
+  "split": "validation",
+  "n_boot": 2000,
+  "seed": 0,
+  "results": {
+    "tuned": {
+      "run_id": "20261213-1910_tuned_validation_pipeline",
+      "values": 614,
+      "scored": 603,
+      "accuracy": 0.819,
+      "accuracy_95": [
+        0.787,
+        0.851
+      ],
+      "auc": 0.593,
+      "auc_95": [
+        0.53,
+        0.657
+      ],
+      "threshold": null,
+      "tolerance": 0.01,
+      "accepted": 0,
+      "wrong": 0,
+      "error_bound": null,
+      "requests": null,
+      "cost_usd": null,
+      "latency_p50_s": null,
+      "model": null
+    },
+    "calibrated": {
+      "run_id": "20261213-1910_tuned_validation_pipeline__logreg",
+      "values": 614,
+      "scored": 603,
+      "accuracy": 0.819,
+      "accuracy_95": [
+        0.787,
+        0.851
+      ],
+      "auc": 0.704,
+      "auc_95": [
+        0.655,
+        0.756
+      ],
+      "threshold": null,
+      "tolerance": 0.05,
+      "accepted": 0,
+      "wrong": 0,
+      "error_bound": null,
+      "requests": null,
+      "cost_usd": null,
+      "latency_p50_s": null,
+      "model": null
+    },
+    "jev": {
+      "run_id": "20261213-1919_jev_validation_pipeline",
+      "values": 614,
+      "scored": 603,
+      "accuracy": 0.821,
+      "accuracy_95": [
+        0.79,
+        0.852
+      ],
+      "auc": 0.785,
+      "auc_95": [
+        0.743,
+        0.827
+      ],
+      "threshold": 0.93,
+      "tolerance": 0.05,
+      "accepted": 98,
+      "wrong": 1,
+      "error_bound": 0.0475,
+      "requests": 159,
+      "cost_usd": 0.006308,
+      "latency_p50_s": 0.2289,
+      "model": "typesafe/jev-1.13-20260917"
+    },
+    "jev-ms4": {
+      "run_id": "20261213-1920_jev_validation_pipeline",
+      "values": 614,
+      "scored": 603,
+      "accuracy": 0.798,
+      "accuracy_95": [
+        0.764,
+        0.833
+      ],
+      "auc": 0.745,
+      "auc_95": [
+        0.698,
+        0.796
+      ],
+      "threshold": null,
+      "tolerance": 0.05,
+      "accepted": 0,
+      "wrong": 0,
+      "error_bound": null,
+      "requests": 259,
+      "cost_usd": 0.00963,
+      "latency_p50_s": 0.2304,
+      "model": "typesafe/jev-1.13-20260917"
+    },
+    "claude": {
+      "run_id": "20261213-1936_llm-claude_validation_pipeline",
+      "values": 614,
+      "scored": 603,
+      "accuracy": 0.818,
+      "accuracy_95": [
+        0.786,
+        0.849
+      ],
+      "auc": 0.769,
+      "auc_95": [
+        0.729,
+        0.81
+      ],
+      "threshold": 0.92,
+      "tolerance": 0.05,
+      "accepted": 167,
+      "wrong": 2,
+      "error_bound": 0.0372,
+      "requests": 105,
+      "cost_usd": 0.973164,
+      "latency_p50_s": 3.5016,
+      "model": "claude-sonnet-5-5"
+    },
+    "claude-ms4": {
+      "run_id": "20261213-1938_llm-claude_validation_pipeline",
+      "values": 614,
+      "scored": 603,
+      "accuracy": 0.779,
+      "accuracy_95": [
+        0.74,
+        0.815
+      ],
+      "auc": 0.745,
+      "auc_95": [
+        0.7,
+        0.792
+      ],
+      "threshold": 0.91,
+      "tolerance": 0.05,
+      "accepted": 171,
+      "wrong": 3,
+      "error_bound": 0.0447,
+      "requests": 105,
+      "cost_usd": 0.973164,
+      "latency_p50_s": 3.5016,
+      "model": "claude-sonnet-5-5"
+    },
+    "calibrated+jev": {
+      "run_id": "20261213-1910_tuned_validation_pipeline__logreg+20261213-1919_jev_validation_pipeline",
+      "values": 614,
+      "scored": 603,
+      "accuracy": 0.819,
+      "accuracy_95": [
+        0.787,
+        0.851
+      ],
+      "auc": 0.714,
+      "auc_95": [
+        0.663,
+        0.765
+      ],
+      "threshold": null,
+      "tolerance": null,
+      "accepted": 0,
+      "wrong": 0,
+      "error_bound": null,
+      "requests": null,
+      "cost_usd": null,
+      "latency_p50_s": null,
+      "model": null
+    },
+    "vote": {
+      "run_id": "20261213-1910_tuned_validation_pipeline+20261213-1919_jev_validation_pipeline+20261213-1936_llm-claude_validation_pipeline",
+      "values": 614,
+      "scored": 603,
+      "accuracy": 0.819,
+      "accuracy_95": [
+        0.787,
+        0.851
+      ],
+      "auc": 0.779,
+      "auc_95": [
+        0.738,
+        0.819
+      ],
+      "threshold": 0.61,
+      "tolerance": null,
+      "accepted": 269,
+      "wrong": 7,
+      "error_bound": 0.0483,
+      "requests": null,
+      "cost_usd": null,
+      "latency_p50_s": null,
+      "model": null
+    }
+  },
+  "differences": {
+    "calibrated": {
+      "accuracy": 0.0,
+      "accuracy_95": [
+        0.0,
+        0.0
+      ],
+      "auc": 0.111,
+      "auc_95": [
+        0.04,
+        0.178
+      ],
+      "values": 614
+    },
+    "jev": {
+      "accuracy": 0.002,
+      "accuracy_95": [
+        -0.011,
+        0.013
+      ],
+      "auc": 0.191,
+      "auc_95": [
+        0.117,
+        0.267
+      ],
+      "values": 614
+    },
+    "jev-ms4": {
+      "accuracy": -0.021,
+      "accuracy_95": [
+        -0.042,
+        -0.003
+      ],
+      "auc": 0.151,
+      "auc_95": [
+        0.076,
+        0.228
+      ],
+      "values": 614
+    },
+    "claude": {
+      "accuracy": -0.002,
+      "accuracy_95": [
+        -0.016,
+        0.013
+      ],
+      "auc": 0.176,
+      "auc_95": [
+        0.108,
+        0.245
+      ],
+      "values": 614
+    },
+    "claude-ms4": {
+      "accuracy": -0.041,
+      "accuracy_95": [
+        -0.068,
+        -0.015
+      ],
+      "auc": 0.152,
+      "auc_95": [
+        0.083,
+        0.223
+      ],
+      "values": 614
+    },
+    "calibrated+jev": {
+      "accuracy": 0.0,
+      "accuracy_95": [
+        0.0,
+        0.0
+      ],
+      "auc": 0.121,
+      "auc_95": [
+        0.053,
+        0.185
+      ],
+      "values": 614
+    },
+    "vote": {
+      "accuracy": 0.0,
+      "accuracy_95": [
+        0.0,
+        0.0
+      ],
+      "auc": 0.185,
+      "auc_95": [
+        0.128,
+        0.245
+      ],
+      "values": 614
+    }
+  },
+  "frozen_thresholds": {
+    "tuned": null,
+    "calibrated": null,
+    "jev": 0.93,
+    "jev-ms4": null,
+    "claude": 0.92,
+    "claude-ms4": 0.91,
+    "calibrated+jev": null,
+    "vote": 0.61
+  },
+  "choice": "vote"
+}

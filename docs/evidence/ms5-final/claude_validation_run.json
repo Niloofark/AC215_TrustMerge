@@ -1,0 +1,25 @@
+{
+  "run_id": "20261213-1936_llm-claude_validation_pipeline",
+  "split": "validation",
+  "method": "jev",
+  "threshold": 0.92,
+  "tolerance": 0.05,
+  "jev": {
+    "model": "claude-sonnet-5-5",
+    "requests": 105,
+    "cached": 5,
+    "cost_usd": 0.973164,
+    "spent_usd": 0.926142,
+    "input_tokens": 119078,
+    "output_tokens": 41062,
+    "latency_p50_s": 3.5016,
+    "latency_p95_s": 5.5661,
+    "limit": 100,
+    "clusters_sent": 105,
+    "llm": "claude",
+    "raw": false,
+    "graded_clusters": 100,
+    "graded_clusters_sent": 100,
+    "graded_clusters_answered": 100
+  }
+}

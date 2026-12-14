@@ -117,15 +117,17 @@ timeout 3600 fusion-gate --candidate /gcs/trustmerge-models/<stamp>_tuned_valida
     --out /gcs/trustmerge-models/<stamp>_tuned_validation_pipeline__logreg/gate.json
 ```
 
-`fusion-gate` is Niloofar's (fusion, MS5). The pipeline relies on this interface:
+`fusion-gate` is Niloofar's (`containers/fusion/src/fusion_engine/gate.py`; the checks are in the root README,
+[Validation gate](../../README.md#validation-gate-only-models-that-meet-the-thresholds-are-deployed)). The pipeline
+uses it like this; `--out` and the `decision` and `reason` fields come with PR #98:
 
 | | |
 |---|---|
-| `--candidate DIR` | The new model folder from `fusion-train` (`model.json`, `metrics.json`, ...) |
-| `--current DIR` | The model in use. The folder may not exist yet (before the first promotion); then there is nothing to beat |
-| `--out FILE` | Where to write the decision, as JSON: `decision` (`"deploy"` or `"reject"`), `reason` (one sentence), and the numbers compared, `candidate_metrics` and `current_metrics` (`null` without a current model) |
-| Rule | `deploy` when the new model is not worse than the current one on validation. A model with no 5% threshold may deploy, but auto-accepts nothing |
-| Exit code | 0 for `deploy`, 1 for `reject` (the step fails and Promote does not run), anything else for an error. `gate.json` is written in both the 0 and 1 cases |
+| `--candidate DIR` | The new model folder from `fusion-train`; the gate reads its `metrics.json` |
+| `--current DIR` | The model in use, `current/`; the gate reads its `metrics.json`. It has to exist: seed it once with `scripts/deploy.sh promote <model>` |
+| `--out FILE` | Where to write the decision (default `<candidate>/gate.json`), as JSON: `decision` (`"deploy"` or `"reject"`), `reason` (the first failed check, or "not worse than the current model"), `deploy`, `auto_accepts`, the numbers compared (`candidate`, `current`) and every check (`checks`) |
+| Rule | `deploy` when the new model passes every check: trained on validation with the same gold version and enough data, ECE at most 0.05, Brier at most the current model's + 0.005, at least as many values auto-accepted at 5%, and a threshold (if any) within the 5% bound. A model with no 5% threshold may deploy, but auto-accepts nothing |
+| Exit code | 0 for `deploy`; 1 for `reject` (the step fails and Promote does not run; `gate.json` is written); 2 when a folder or metric is missing (no `gate.json`; the step fails the same way) |
 
 **Promote** (`promote.py`) is a Python component on `python:3.12-slim` with only the standard library. It runs only
 after Gate succeeded, and reads `gate.json` again: unless the decision is `deploy` it changes nothing. Otherwise it

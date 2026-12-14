@@ -32,15 +32,15 @@ Each Python check reports line coverage. The full unit and integration run must 
 
 ## What each part's tests cover
 
-Counts and coverage as measured with `scripts/check.sh --suite full <part>` on 2026-12-13, on `main` (e4d714e) plus
+Counts and coverage as measured with `scripts/check.sh --suite full <part>` on 2026-12-13, on `main` (935b520) plus
 the MS5 coverage and retraining changes (line coverage of the part's own code, tests excluded). The floor is 70%.
 
 | Part | Tests | Coverage | What they cover |
 |---|---:|---:|---|
 | ingestion | 57 | 86% | Name and country normalization (`& Co.`, list values), the cached schema mapping and its validation, `sources.json` and `manifest.json` (versioning), the CLI on small sources |
 | matching | 186 | 95% | Attribute types and the cleaned columns Splink compares, loading sources, each pair's training (refusals, untrained levels), the borrowed-model fallback for small sources, one-to-one links, clustering that never puts two records of one source together, output files and stale-input checks, saved models (reuse, retraining, damaged files, W&B logging, the W&B key read from Secret Manager, each trained pair logged as an aliased artifact), training pairs in parallel, the `merge` step that combines the matches of several chunks (the same one-to-one and one-record-per-source rules, independent of chunk order), and the Jev matcher on a fake service |
-| fusion | 245 (+2 skipped) | 83% | Rule baselines and the tuned rules, value agreement, candidates and clusters (including clusters borrowed from P1 and P4 and the `fusion-clusters` CLI), features and the calibrated confidence model, error reports, industry mapping, the prediction service (`fusion-serve`), W&B tracking with fakes, shared output formats, Jev fusion with its fake client and cost cap. The 2 skipped tests need a full MaDI-Bench clone: they check the vendored scorer is byte-identical and scores like the original |
-| evaluation | 24 (+1 skipped) | **62%, below the floor** | Grading fusion runs and matching output against the committed gold, refusing a run fused on another split, the CLI. The skipped test needs a full MaDI-Bench clone. Its own code is 95–100% covered; the 327 missed lines are in the vendored scorer (`_madi/`). Niloofar is bringing it to 70% in her MS5 PR; until that lands, `scripts/check.sh evaluation` fails at the 70% floor |
+| fusion | 296 (+2 skipped) | 83% | Rule baselines and the tuned rules, value agreement, candidates and clusters (including clusters borrowed from P1 and P4 and the `fusion-clusters` CLI), features and the calibrated confidence model, error reports, industry mapping, the prediction service (`fusion-serve`), W&B tracking with fakes, shared output formats, Jev fusion with its fake client and cost cap; in MS5 also the Jev rules (picking per attribute, the agreement rule), the final test split for Jev, the general-LLM comparison against a fake Claude, and the validation gate (`fusion-gate`). The 2 skipped tests need a full MaDI-Bench clone: they check the vendored scorer is byte-identical and scores like the original |
+| evaluation | 118 (+1 skipped) | 72% | Grading fusion runs and matching output against the committed gold, refusing a run fused on another split, the CLI; in MS5 also the vendored scorer's rules for companies (the comparator of each attribute and its edge cases, list and member parsing, which record a company is graded against, refusing a submission it cannot anchor). The skipped test needs a full MaDI-Bench clone |
 | ml-workflow | 36 | 88% | The Kubeflow pipelines compile to the shape Agent Platform runs, upload-run IDs and inputs, the training job definition, the local rerun commands; the Gate step after Training (`fusion-gate` against the current model) and Promote after Gate, the one-step `--gate` and `--promote` flags, `training_run.json`; Promote itself: a model becomes current only when `gate.json` says deploy, the current folder is replaced (not merged), the pointer records the previous model |
 | api | 675 (+2 skipped) | 95% | Every route through FastAPI's `TestClient`: runs, summary, review queue, decisions and the append-only review log, CSV export with provenance, the decision log, uploads, the API key, logging and metrics, key-people agreement, the P1 importer; the job routes (validation and error order, idempotency, the Redis job store against a real `redis-server`, retry, `/api/capabilities`, the shared job formats, app runs listed next to the benchmark runs); `openapi.json` matches the API. |
 | worker | 373 (+1 skipped) | 96% | The settings and their limits (including the promoted model on the share, with the pinned one as fallback), the job and chunk formats against their JSON Schemas, the capabilities report, the RQ worker against a real `redis-server`, and the real job steps with fake stage commands: no Gemini call, chunk splitting, stage order, fan-in (two chunks finishing together queue the merge once), failures, timeouts that kill a stage and its children, atomic publish, lost workers marked failed, records surviving a Redis kill, `submit-local` and `tm-worker smoke`. Coverage is `tm_worker` only |
@@ -52,23 +52,26 @@ the MS5 coverage and retraining changes (line coverage of the part's own code, t
 Fusion and evaluation coverage includes the vendored MaDI-Bench scorer (`_madi/`), which is only partly exercised
 here. The vendored files are excluded from Ruff, because they must stay byte-identical to the pinned clone.
 
-## What is not tested (MS5)
+## What has no tests
 
-The parts and files below have no automated tests, or tests that leave much of them unexercised. Each is named with
-the reason, so a reader knows what the coverage numbers above do not say.
+The course asks for a list of the functions and modules that lack tests: functions that no test runs at all, and
+parts with no automated tests or no coverage measurement, each with the reason.
 
-| Part or file | What is missing | Why |
-|---|---|---|
-| Evaluation (62%) | Below the 70% floor until Niloofar's MS5 PR lands | The missed lines are the vendored MaDI-Bench scorer (`_madi/fusion_rules.py` 46%, `_madi/fusion_gold.py` 54%, `_madi/fusion_score.py` 68%); evaluation's own code is 95–100% |
-| Frontend | Line coverage is not measured | Vitest runs 280 unit and component tests and the build type-checks everything, but `npm run test` (`vitest run`) has no coverage reporter and no floor |
-| `fusion/src/fusion_engine/inspect_benchmark.py` (0%) | No tests | A step-0 script that printed the benchmark's file layout once, before the adapter was written; no part imports it |
-| `fusion/src/fusion_engine/error_report.py` (62%) | `load_p1`, `load_p3`, `load_p4`, `rebuild_p4_cleaning`, `run`, `cli` | They read the stored outputs of a full MaDI-Bench clone (P1, P3, P4) and run P4's own cleaning script, which CI does not have. The reshaping, the error categories, the summary and the examples are tested |
-| Vendored `_madi/` in fusion (46–68%) and evaluation | Only the paths TrustMerge calls | Copied unchanged from the pinned MaDI-Bench; 2 skipped tests compare it byte for byte with a full clone when one is present |
-| `infra/cloud-run/` (Pulumi, TypeScript) | No deployment in CI | Type checks and Pulumi mock tests only (`pulumi.yml`); real deploys are checked by the release workflow's smoke checks after merge |
-| `scripts/*.sh` (`deploy.sh`, `pipeline.sh`, `data.sh`, `app.sh`, ...) | No unit tests | They call Docker, gcloud and DVC on real projects; `check.sh` and the CI workflows run several of them, and `test_cloud_release.sh` covers the release script. `deploy.sh promote` was checked by hand against a fake `gcloud` |
-| `.github/workflows/retrain.yml` and the training pipeline on Agent Platform | No cloud run in CI | A run trains on Vertex AI and costs money. CI compiles the pipeline (Gate after Training, Promote after Gate), tests Promote on folders, and `test_retrain_select.py` checks which pushes retrain |
-| `fusion-gate` | Not in this branch | Niloofar's fusion CLI, on her unpushed MS5 branch; the ml-workflow tests check only that the Gate step calls it with the agreed arguments ([interface](../containers/ml-workflow/README.md#validation-gate-and-promote)) |
-| `notebooks/fusion_error_analysis.ipynb` | Not run in CI | An analysis notebook; no part imports it |
+| Part | Module | Not tested | Why |
+|---|---|---|---|
+| fusion, evaluation | `_madi/fusion_rules.py` | The comparators of the other MaDI-Bench domains (music, games, products, papers): `authors_tokenset_equality`, `case_folded_set_equality`, `casefold_match`, `count_drift_match`, `full_date_match`, `gold_elements_present`, `hardware_strict_spec_match`, `punct_collapse_match`, `unicode_fold_tokens`, `usb_if_hardware_strict` | Vendored and byte-identical to the benchmark; TrustMerge grades companies only. Evaluation tests every companies comparator |
+| fusion, evaluation | `_madi/fusion_gold.py`, `_madi/fusion_score.py` | Reading gold from the benchmark's source files (`source_record_ids` and helpers), the papers author keys, the products id translation | Vendored; other domains or a full clone only |
+| fusion | `inspect_benchmark.py` | The whole module | A one-off script that printed the benchmark's files in MS1 |
+| fusion | `error_report.py` | Rebuilding the MaDI pipelines' own outputs (`load_p1`, `load_p3`, `load_p4`, `rebuild_p4_cleaning`, `run`, `cli`) | Needs the full MaDI-Bench clone with the pipelines' outputs; the error categories it uses are tested |
+| fusion | `agreement.py` | `bootstrap_by_cluster` | The slow, general bootstrap; the fast `bootstrap_ratio` used in runs is tested |
+| fusion | `features.py`, `train.py`, `serve.py`, `gate.py` | The `cli()` and `parse_args()` wrappers | Thin wrappers; the functions they call are tested (`fusion-gate` through `main`) |
+| evaluation | `cli.py` | `cli()` | A thin wrapper around `main`, which is tested |
+| frontend | all | Line coverage is not measured | Vitest runs 280 unit and component tests and the build type-checks everything, but `npm run test` (`vitest run`) has no coverage reporter and no floor |
+| infra | `infra/cloud-run/` (Pulumi, TypeScript) | Deploying for real | Type checks and Pulumi mock tests only (`pulumi.yml`); the release workflow's smoke checks test a real deploy after merge |
+| scripts | `deploy.sh`, `pipeline.sh`, `data.sh`, `app.sh` and the other shell scripts | No unit tests | They call Docker, gcloud and DVC on real projects; `check.sh` and the CI workflows run several of them, and `test_cloud_release.sh` covers the release script. `deploy.sh promote` was checked by hand against a fake `gcloud` |
+| ml-workflow | `.github/workflows/retrain.yml`, the training pipeline on Agent Platform | A cloud run | A run trains on Vertex AI and costs money. CI compiles the pipeline (Gate after Training, Promote after Gate), tests Promote on folders, and `test_retrain_select.py` checks which pushes retrain; `fusion-gate` itself is tested in fusion |
+| ml-workflow | `cli.py` | `submit()` running a real job, `prepare_work_folder` against the bucket, `main()` submitting | They call Agent Platform and Cloud Storage; their arguments and the compiled pipelines are tested |
+| notebooks | `fusion_error_analysis.ipynb` | Not run in CI | An analysis notebook; no part imports it |
 
 ## Checks for the job worker
 

@@ -1,0 +1,8 @@
+{
+  "run_id": "20261213-1910_tuned_validation_pipeline__logreg",
+  "split": "validation",
+  "method": "calibrated (out-of-fold)",
+  "threshold": null,
+  "tolerance": 0.05,
+  "jev": null
+}
