@@ -2,6 +2,12 @@
 
 The tuned rules still make the pick inside the option Jev prefers, so a fused value is always a value a source gave
 (keypeople: a union of source lists). Record ids are never sent to Jev.
+
+Two choices made on the validation split (docs/evidence/ms5-jev/README.md):
+- Jev's pick is used only for JEV_PICK_ATTRIBUTES, where it was more accurate than the tuned rules; for the other
+  attributes the tuned rules' value stays.
+- A value keeps Jev's probability as its confidence only when Jev and the tuned rules chose the same value. When they
+  disagree, the confidence is 0, so the value goes to review.
 """
 
 from __future__ import annotations
@@ -49,6 +55,11 @@ NONE_TEXT = "None of these values is correct"
 NOT_SENT = "Not sent to Jev (--limit), so the value is the tuned rules' pick."
 NOT_ANSWERED = "Jev gave no usable answer, so the value is the tuned rules' pick."
 NONE_JUDGED = "Jev judged none of the source values correct, so the value is the tuned rules' pick."
+DISAGREE = "Jev and the tuned rules chose different values, so this value goes to review."
+RULES_NO_VALUE = "The tuned rules gave no value to compare with Jev's pick, so this value goes to review."
+# Jev picks the value only for these attributes; it was more accurate than the tuned rules on them on the validation
+# split (founded +0.056, city +0.050, industry +0.010) and less accurate on name (-0.090). Frozen before the test split.
+JEV_PICK_ATTRIBUTES = frozenset({"city", "founded", "industry"})
 
 Key = tuple[str, str]
 
@@ -290,20 +301,37 @@ def apply_picks(
     model_version: str,
     *,
     upload_clusters: set[str] | None = None,
+    label_prefix: str = "jev",
+    ms5_rules: bool = True,
 ) -> None:
-    """Set each decision's value, confidence and scores from Jev's answers, in place. `cands` has its `score` column."""
+    """Set each decision's value, confidence and scores from Jev's answers, in place. `cands` has its `score` column.
+
+    With ms5_rules (the default), Jev's pick replaces the tuned rules' value only for JEV_PICK_ATTRIBUTES, and when
+    Jev and the tuned rules disagree (or Jev gave no usable pick), the value's candidate scores are set to 0 in
+    `cands`, so its confidence is 0 here and in the app, which recomputes it from candidates.csv. Without them (the
+    MS4 behaviour, kept for comparison), Jev picks every value and its probability is always the confidence.
+    `label_prefix` names the answering model in `method` (jev, or llm for a general LLM)."""
     # The scores, confidence and reason below repeat calibrated.apply_scores on purpose; keep them in step.
     weak = cands["weak"].astype(bool) if "weak" in cands.columns else pd.Series(False, index=cands.index)
     groups = {k: g for k, g in cands.assign(_weak=weak).groupby(["cluster_id", "attribute"])}
-    label = "jev:" + model_version.split("/")[-1]
+    label = f"{label_prefix}:" + model_version.split("/")[-1]
     for key, d in decisions.items():
         g = groups.get(key)
         if g is None:
             continue
         answered = key[0] in result.sent and result.picks.get(key) is not None
-        if answered:
-            d.chosen_value = result.picks[key]
+        rules_value = d.chosen_value
+        agree = (
+            answered and rules_value is not None and values_agree(d.attribute, result.picks[key], rules_value)
+        )
+        jev_picks = not ms5_rules or d.attribute in JEV_PICK_ATTRIBUTES
+        if answered and (agree or jev_picks):
+            if jev_picks:
+                d.chosen_value = result.picks[key]
             d.method = label
+        if ms5_rules and not agree:  # no Jev confidence for a value the two methods did not both choose
+            cands.loc[g.index, "score"] = 0.0
+            g = g.assign(score=0.0)
         agreeing = [
             s
             for s, v, w in zip(g["source"], g["value"], g["_weak"], strict=True)
@@ -328,6 +356,8 @@ def apply_picks(
             int(g.loc[g["_weak"], "source"].nunique()),
             d.attribute,
         )
+        if ms5_rules and answered and not agree and d.chosen_value is not None:
+            d.reason = RULES_NO_VALUE if rules_value is None else DISAGREE
         if not answered and d.chosen_value is not None:
             if key[0] not in result.sent:
                 d.reason = NOT_SENT

@@ -39,8 +39,8 @@ code, tests excluded).
 |---|---:|---:|---|
 | ingestion | 57 | 85.6% | Name and country normalization (`& Co.`, list values), the cached schema mapping and its validation, `sources.json` and `manifest.json` (versioning), the CLI on small sources |
 | matching | 179 | 93.2% | Attribute types and the cleaned columns Splink compares, loading sources, each pair's training (refusals, untrained levels), the borrowed-model fallback for small sources, one-to-one links, clustering that never puts two records of one source together, output files and stale-input checks, saved models (reuse, retraining, damaged files, W&B logging), training pairs in parallel, the `merge` step that combines the matches of several chunks (the same one-to-one and one-record-per-source rules, independent of chunk order), and the Jev matcher on a fake service |
-| fusion | 228 (+2 skipped) | 81.0% | Rule baselines and the tuned rules, value agreement, candidates and clusters, features and the calibrated confidence model, error reports, industry mapping, the prediction service (`fusion-serve`), W&B tracking with fakes, shared output formats, Jev fusion with its fake client and cost cap. The 2 skipped tests need a full MaDI-Bench clone: they check the vendored scorer is byte-identical and scores like the original |
-| evaluation | 24 (+1 skipped) | 62.4% | Grading fusion runs and matching output against the committed gold, refusing a run fused on another split, the CLI. The skipped test needs a full MaDI-Bench clone |
+| fusion | 279 (+2 skipped) | 82% (12 Dec) | Rule baselines and the tuned rules, value agreement, candidates and clusters, features and the calibrated confidence model, error reports, industry mapping, the prediction service (`fusion-serve`), W&B tracking with fakes, shared output formats, Jev fusion with its fake client and cost cap; in MS5 also the Jev rules (picking per attribute, the agreement rule), the final test split for Jev, the general-LLM comparison against a fake Claude, and the validation gate (`fusion-gate`). The 2 skipped tests need a full MaDI-Bench clone: they check the vendored scorer is byte-identical and scores like the original |
+| evaluation | 118 (+1 skipped) | 72.3% (12 Dec) | Grading fusion runs and matching output against the committed gold, refusing a run fused on another split, the CLI; in MS5 also the vendored scorer's rules for companies (the comparator of each attribute and its edge cases, list and member parsing, which record a company is graded against, refusing a submission it cannot anchor). The skipped test needs a full MaDI-Bench clone |
 | ml-workflow | 24 | 77.4% | The Kubeflow pipelines compile to the shape Agent Platform runs, upload-run IDs and inputs, the training job definition, the local rerun commands |
 | api | 480 (+14 skipped) | 98.3% | Every route through FastAPI's `TestClient`: runs, summary, review queue, decisions and the append-only review log, CSV export with provenance, the decision log, uploads, the API key, logging and metrics, key-people agreement, the P1 importer; the job routes (validation and error order, idempotency, the Redis job store against a real `redis-server`, retry, `/api/capabilities`, the shared job formats, app runs listed next to the benchmark runs); `openapi.json` matches the API. The 14 skips in this historical run were system tests. The component runner now selects unit and integration tests directly |
 | worker | 326 | 96.7% | The settings and their limits, the job and chunk formats against their JSON Schemas, the capabilities report, the RQ worker against a real `redis-server`, and the real job steps with fake stage commands: no Gemini call, chunk splitting, stage order, fan-in (two chunks finishing together queue the merge once), failures, timeouts that kill a stage and its children, atomic publish, lost workers marked failed, records surviving a Redis kill, `submit-local` and `tm-worker smoke`. Coverage is `tm_worker` only |
@@ -50,6 +50,22 @@ code, tests excluded).
 
 Fusion and evaluation coverage includes the vendored MaDI-Bench scorer (`_madi/`), which is only partly exercised
 here. The vendored files are excluded from Ruff, because they must stay byte-identical to the pinned clone.
+
+## What has no tests
+
+The course asks for a list of the functions and modules that lack tests. Each part adds its own; fusion and
+evaluation as measured on 12 Dec 2026 (functions that no test runs at all):
+
+| Part | Module | Not tested | Why |
+|---|---|---|---|
+| fusion, evaluation | `_madi/fusion_rules.py` | The comparators of the other MaDI-Bench domains (music, games, products, papers): `authors_tokenset_equality`, `case_folded_set_equality`, `casefold_match`, `count_drift_match`, `full_date_match`, `gold_elements_present`, `hardware_strict_spec_match`, `punct_collapse_match`, `unicode_fold_tokens`, `usb_if_hardware_strict` | Vendored and byte-identical to the benchmark; TrustMerge grades companies only. Evaluation tests every companies comparator |
+| fusion, evaluation | `_madi/fusion_gold.py`, `_madi/fusion_score.py` | Reading gold from the benchmark's source files (`source_record_ids` and helpers), the papers author keys, the products id translation | Vendored; other domains or a full clone only |
+| fusion | `inspect_benchmark.py` | The whole module | A one-off script that printed the benchmark's files in MS1 |
+| fusion | `error_report.py` | Rebuilding the MaDI pipelines' own outputs (`load_p1`, `load_p3`, `load_p4`, `rebuild_p4_cleaning`, `run`, `cli`) | Needs the full MaDI-Bench clone with the pipelines' outputs; the error categories it uses are tested |
+| fusion | `clusters.py` | `build`, `from_membership`, `cli` | The MS2 command that wrote matching-free cluster files; replaced by matching's `membership.csv` |
+| fusion | `agreement.py` | `bootstrap_by_cluster` | The slow, general bootstrap; the fast `bootstrap_ratio` used in runs is tested |
+| fusion | `features.py`, `train.py`, `serve.py`, `gate.py` | The `cli()` and `parse_args()` wrappers | Thin wrappers; the functions they call are tested (`fusion-gate` through `main`) |
+| evaluation | `cli.py` | `cli()` | A thin wrapper around `main`, which is tested |
 
 ## Checks for the job worker
 

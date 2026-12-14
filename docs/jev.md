@@ -27,6 +27,25 @@ state and named questions, and it answers each question with a probability. Trus
   the pairs whose names share a word. They are ordered by Splink's probability, then shared name words, then
   record ID. Matching's `merge` stage turns Jev's pairs into links. A question Jev does not answer makes no link.
 
+## MS5: when Jev's answer is used, and a general LLM on the same questions
+
+- **The MS5 rules** ([decision 34](decisions.md), [how they were chosen](evidence/ms5-jev/README.md)). Jev's pick
+  replaces the tuned rules' value only for city, founded and industry. A value keeps Jev's probability as its
+  confidence only where Jev and the tuned rules chose the same value; where they disagree, or Jev gave no usable
+  answer, the value's candidate scores are set to 0, so its confidence is 0 in fusion and in the app, and it goes to
+  review with the reason "Jev and the tuned rules chose different values". `fusion-run --method jev --jev-raw` keeps
+  the MS4 behaviour (Jev picks every value; its probability is always the confidence) for comparison.
+- **A general LLM** ([decision 37](decisions.md)). `fusion-run --method jev --llm claude` sends each of Jev's requests
+  to Claude (`claude-sonnet-5-5` by default, `TM_LLM_MODEL` to change it; effort low, no temperature, which Sonnet
+  5.5 refuses) and reads its JSON answer with the same code, so the questions, the cache, the retries and the spend
+  cap are Jev's. The key is `ANTHROPIC_API_KEY` in the repo's git-ignored `.env`; it is sent only as `x-api-key` and
+  never written to the cache, which keeps Claude's text with each answer (`data/jev/llm-claude-v2-cache.jsonl`).
+  Claude states its confidence in its answer, while Jev's probabilities come from its model. Its values are labelled
+  `llm:claude-sonnet-5-5`. Terminal runs only; the app and the worker never call it.
+- **The final test split.** `--split test --final --from-run <a validation run of the same model and --jev-raw>`
+  uses the threshold frozen on that run (pass `--tolerance 0.05`; the default is 1%), and refuses a validation run of
+  another model. Results: [MS5 final comparison](evidence/ms5-final/README.md).
+
 ## What nobody may do with it
 
 - **Nothing is accepted on a Jev score.** A Jev fusion run writes `threshold: null` in `run.json`, so the app
