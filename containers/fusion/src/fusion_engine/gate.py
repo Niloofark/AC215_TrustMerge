@@ -98,6 +98,8 @@ def check(candidate: dict[str, Any], current: dict[str, Any]) -> dict[str, Any]:
             or (new["error_ucb"] is not None and new["error_ucb"] <= new["tolerance"] + 1e-12),
             "no threshold: accepts nothing"
             if new["threshold"] is None
+            else f"no bound recorded for threshold {new['threshold']}"
+            if new["error_ucb"] is None
             else f"bound {new['error_ucb']:.4f} at threshold {new['threshold']}",
         ),
     ]

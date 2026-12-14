@@ -66,6 +66,14 @@ def test_each_check_blocks_a_worse_model_on_its_own(change, check):
     assert not decision["deploy"] and failed(decision) == [check]
 
 
+def test_a_threshold_without_a_recorded_bound_fails_the_check_instead_of_crashing():
+    odd = metrics(frozen_threshold={"tolerance": 0.05, "threshold": 0.9, "accepted": 10, "error_ucb": None})
+    decision = gate.check(odd, metrics())
+    assert not decision["deploy"]
+    assert failed(decision) == ["a threshold keeps the error bound within the tolerance"]
+    assert "no bound recorded" in decision["checks"][-1]["value"]
+
+
 def test_a_model_that_accepts_fewer_values_than_the_current_one_is_blocked():
     current = metrics(
         frozen_threshold={"tolerance": 0.05, "threshold": 0.9, "accepted": 124, "error_ucb": 0.049}

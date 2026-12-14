@@ -491,7 +491,8 @@ def main(argv: list[str] | None = None, *, jev_transport: Transport | None = Non
                 prior_jev = prior_metrics.get("jev") or {}
                 if (
                     prior_jev.get("model") != client.expected_model
-                    or bool(prior_jev.get("raw")) != args.jev_raw
+                    or "raw" not in prior_jev  # written before MS5: its thresholds used the MS4 confidence
+                    or bool(prior_jev["raw"]) != args.jev_raw
                 ):
                     raise SystemExit(
                         "--split test needs --from-run <a validation run of the same model, with the same --jev-raw>"

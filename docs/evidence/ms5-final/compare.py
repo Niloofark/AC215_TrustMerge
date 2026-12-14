@@ -18,6 +18,8 @@ Two combinations of the runs, decided before any MS5 run (no new model calls; bu
 - calibrated+jev: the calibrated model's value and confidence, but confidence 0 where Jev chose another value;
 - vote: the tuned rules' value, with the lower of Jev's and Claude's confidence where the tuned rules, Jev and
   Claude all chose the same value, else 0.
+"The same value" here is the same text of chosen_value, stricter than fusion's agreement rule (values_agree, which
+also accepts, for example, key people in another order): the vote can only accept fewer values, never more.
 Their 5% thresholds are chosen on validation (`--split validation` writes them to results_validation.json) and
 applied unchanged on test.
 

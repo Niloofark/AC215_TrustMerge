@@ -56,6 +56,7 @@ NOT_SENT = "Not sent to Jev (--limit), so the value is the tuned rules' pick."
 NOT_ANSWERED = "Jev gave no usable answer, so the value is the tuned rules' pick."
 NONE_JUDGED = "Jev judged none of the source values correct, so the value is the tuned rules' pick."
 DISAGREE = "Jev and the tuned rules chose different values, so this value goes to review."
+RULES_NO_VALUE = "The tuned rules gave no value to compare with Jev's pick, so this value goes to review."
 # Jev picks the value only for these attributes; it was more accurate than the tuned rules on them on the validation
 # split (founded +0.056, city +0.050, industry +0.010) and less accurate on name (-0.090). Frozen before the test split.
 JEV_PICK_ATTRIBUTES = frozenset({"city", "founded", "industry"})
@@ -356,7 +357,7 @@ def apply_picks(
             d.attribute,
         )
         if ms5_rules and answered and not agree and d.chosen_value is not None:
-            d.reason = DISAGREE
+            d.reason = RULES_NO_VALUE if rules_value is None else DISAGREE
         if not answered and d.chosen_value is not None:
             if key[0] not in result.sent:
                 d.reason = NOT_SENT

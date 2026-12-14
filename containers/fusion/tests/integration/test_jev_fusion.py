@@ -25,6 +25,7 @@ from fusion_engine.jev_fusion import (
     NONE_OPTION,
     NONE_TEXT,
     NOT_ANSWERED,
+    RULES_NO_VALUE,
     SCORE_CAP,
     apply_picks,
     build_request,
@@ -459,6 +460,20 @@ def test_raw_mode_keeps_the_ms4_behaviour_for_comparison(tmp_path):
     d = decisions[("c1", "name")]
     assert d.chosen_value == "Acme Holdings" and d.confidence == 0.9 and d.reason != DISAGREE
     assert d.method == "llm:" + DEFAULT_RESPONSE_MODEL.split("/")[-1]
+
+
+def test_when_the_rules_gave_no_value_the_reason_says_so(tmp_path):
+    cands = founded_cands()
+    rules = choices()
+    client = client_for(tmp_path, FakeJev())
+    decisions = fuse_all(group_candidates(cands), rules, "run")
+    decisions[("c1", "founded")].chosen_value = None  # the tuned rules made no pick
+    result = score_with_jev(cands, rules, client, ["c1"])
+    cands["score"] = result.scores
+    apply_picks(decisions, cands, result, client.expected_model)
+    d = decisions[("c1", "founded")]
+    assert d.chosen_value == result.picks[("c1", "founded")] and d.confidence == 0.0
+    assert d.reason == RULES_NO_VALUE
 
 
 def test_a_disagreement_in_one_attribute_leaves_the_others_scores_alone(tmp_path):
@@ -917,6 +932,22 @@ def test_the_test_split_uses_the_threshold_frozen_on_the_jev_validation_run(tmp_
 def test_the_test_split_refuses_rules_from_a_run_that_is_not_jev(tmp_path):
     with pytest.raises(SystemExit, match="Jev validation run"):
         run_baseline.main(final_test_args(tmp_path, FIXTURES / "validation_run", "20261212-1300_jev_test"))
+
+
+def test_the_test_split_refuses_a_jev_run_made_before_ms5(tmp_path):
+    prior = jev_validation_run(tmp_path, 0.85)
+    metrics = json.loads((prior / "metrics.json").read_text())
+    del metrics["jev"]["raw"]  # MS4 runs did not record it: their thresholds used the MS4 confidence
+    (prior / "metrics.json").write_text(json.dumps(metrics))
+    with pytest.raises(SystemExit, match="same --jev-raw"):
+        run_baseline.main(final_test_args(tmp_path, prior, "20261213-1300_jev_test"), jev_transport=FakeJev())
+
+
+def test_the_test_split_refuses_a_threshold_frozen_with_the_other_rules(tmp_path):
+    prior = jev_validation_run(tmp_path, 0.85)  # made with the MS5 rules
+    args = [*final_test_args(tmp_path, prior, "20261213-1300_jev_test"), "--jev-raw"]
+    with pytest.raises(SystemExit, match="same --jev-raw"):
+        run_baseline.main(args, jev_transport=FakeJev())
 
 
 def test_a_gold_run_that_asked_about_every_graded_company_needs_no_such_warning(tmp_path):
