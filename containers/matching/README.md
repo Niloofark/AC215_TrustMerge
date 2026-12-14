@@ -22,7 +22,7 @@ only the part you change, inside the container, with the code and data live-moun
 
 | Command | Steps | Writes | Prints (check against MaDI's validation labels) |
 |---|---|---|---|
-| `python cli.py block` | 1-3: load sources, list candidate pairs | `candidates.csv`, `block.json` | candidates per pair of sources; true pairs kept by blocking |
+| `python cli.py block` | 1-3: load sources, list candidate pairs | `candidates.parquet`, `block.json` | candidates per pair of sources; true pairs kept by blocking |
 | `python cli.py score` | 4: train Splink, score the candidates | `pairs.csv`, `models/`, `score.json` | each pair's category weights; true pairs scored at or above `--cutoff` |
 | `python cli.py cluster` | 5-7: one-to-one links, clusters | `membership.csv`, `metrics.json`, `manifest.json` | links per pair; true pairs in the same cluster, and labelled non-matches that are |
 | `python cli.py` or `python cli.py all` | 1-7 | everything | all of the above |
@@ -69,7 +69,7 @@ Options (each has a default that works inside the container):
 |---|---|
 | 1. Read the schema | Reads `target_schema.json` and labels each column by type: text (name, city), category (country, industry), date (founded), number (assets, revenue) or list (keypeople). |
 | 2. Load sources | Loads every `*.csv` in `data/normalized/` except `schema_mapping.csv`. Each file is a source named after the file, and its `record_id` must be unique. Makes the cleaned columns Splink compares: lowercase text and its word list, lowercase categories, the year of each date, numbers, and parsed lists. |
-| 3. Candidate pairs (`block`) | 3 sources give 3 pairs. For each pair, lists every two records whose names share a word of 2+ letters (MaDI P1's `TokenBlocker`) in `candidates.csv`. Only these pairs are scored. |
+| 3. Candidate pairs (`block`) | 3 sources give 3 pairs. For each pair, lists every two records whose names share a word of 2+ letters (MaDI P1's `TokenBlocker`) in `candidates.parquet`. Only these pairs are scored. |
 | 4. Train and score (`score`) | For each pair of sources, compares only the columns both sources fill in. Each column gets similarity levels from its type:<br>**text**: exact, word overlap ≥ 0.6, Jaro-Winkler ≥ 0.88, any shared word<br>**category**: same<br>**date**: same year, within 2 years<br>**number**: within 1%, 5%, 10%<br>**list**: at least one item shared<br>Every column also has "missing" (no evidence either way) and "else" (evidence against).<br>One Splink model per pair, with no labels. The share of matches is estimated from identical names; u values (how often non-matches agree by chance) from all possible pairs; m values (how often matches agree) by EM, run twice, on identical names and then on the same category plus the same first 3 letters of the name. **Categories (country, industry) are the exception:** their m values are measured, not learned: the share of identical-name pairs that disagree on them (at least 30 such pairs, kept between 1% and 99%), fixed before EM. See "Why categories are measured" below. Every candidate pair gets a match probability; `pairs.csv` keeps those at or above `--cutoff`.<br>A pair counts as **trained** only if Splink raised no error, both training passes saw at least `--min-training-pairs` pairs (Splink asks for "at least a few hundred"; the benchmark's pairs see 312 to 7,750), and no similarity level was left untrained; a pair whose source has no names is **skipped**. A pair that is not trained **borrows** a trained pair's model (below). When no pair can be trained, matching stops and says why. |
 | 5. Cutoff and one-to-one (`cluster`) | Keeps pairs at or above `--cutoff` (a borrowed pair: `--borrowed-cutoff`), then the greedy one-to-one step of PyDI's `GreedyOneToOneMatchingAlgorithm`: strongest pair first, and each record keeps only its best link to the other source. Tied scores go by record ID; PyDI's own sort left their order to the machine, so a Mac and the cloud could cluster the same pairs differently. |
 | 6. Clusters | A cluster holds at most one record per source. The links are added strongest first (ties by record ID), those of trained pairs before borrowed ones, and a link that would put two records of one source into one cluster is dropped; `metrics.json` counts them per pair. Without that rule, weak links chained different companies together: at cutoff 0.001, Forbes's Linde and Principal Financial Group shared a cluster of seven records. Records joined by the links that remain share a cluster (connected components). Unlinked records are clusters of one. Cluster IDs (`c00000`…) are numbered by each cluster's smallest `record_id`, so reruns give the same IDs. |
@@ -80,12 +80,16 @@ Options (each has a default that works inside the container):
 | File | Contents |
 |---|---|
 | `membership.csv` | `record_id, source, cluster_id`: every record exactly once. Fusion merges each cluster into one company. |
-| `candidates.csv` | `record_id_l, record_id_r`: every pair whose names share a word (step 3). |
+| `candidates.parquet` | `record_id_l, record_id_r`: every pair whose names share a word (step 3). |
 | `pairs.csv` | `record_id_l, record_id_r, match_probability`: every candidate scored at or above `--cutoff`, linked or not. Fusion gives each record its highest probability within its cluster. |
 | `metrics.json` | Per pair of sources: the columns compared, candidates, category mismatch rates, pairs at or above the cutoff, the cutoff and the links kept, and how the pair was trained: `mode` (`trained`, `borrowed` or `skipped`), for a borrowed pair `borrowed_from` and `borrowed_links_dropped`, for a trained pair `links_dropped_same_source` (links step 6 dropped), `training_pairs` (pairs each training pass saw), `untrained_levels`, `prior` (the chance that two random records match) and `reason` (why it is not trained, else null). Plus `validation_checks` from all three stages. |
 | `block.json`, `score.json` | Each stage's own report, with the sha256 of the schema and every source it read; `cluster` gathers them into `metrics.json`. If a source or the schema changed since, `score` and `cluster` stop and say which stage to rerun, so a single-stage rerun never mixes old pairs with new records. |
 | `models/` | The Splink model that scored each pair, with its weights. For a borrowed pair, the donor's model with the borrowed starting chance. |
-| `manifest.json` | Library versions, settings and the sha256 of every file read and of `candidates.csv`, `pairs.csv`, `membership.csv`, `metrics.json`, `block.json` and `score.json` (not `models/`). |
+| `manifest.json` | Library versions, settings and the sha256 of every file read and of `candidates.parquet`, `pairs.csv`, `membership.csv`, `metrics.json`, `block.json` and `score.json` (not `models/`). |
+
+Blocking writes the two record IDs as strings in Snappy-compressed Parquet using DuckDB.
+Scoring, clustering and Jev can resume older chunks that have `candidates.csv`.
+Re-running blocking replaces that file with `candidates.parquet`. Uploads and the files fusion reads still use CSV.
 
 Record IDs are copied unchanged from the normalized files. For example, Exelon's three records share a cluster:
 
@@ -107,7 +111,7 @@ trains on noise. Such a pair borrows a model trained in the same run (in `score`
 - **Its weights as they are,** both the m values (how often matches agree, including the measured category ones)
   and the u values (how often non-matches agree by chance). Re-learning u values on a tiny table would count the
   true matches among the "random" pairs and squeeze the scores of right and wrong links together.
-- **The same candidates:** the donor's model scores the new pair's own rows of `candidates.csv`.
+- **The same candidates:** the donor's model scores the new pair's own rows of `candidates.parquet`.
 - **Its starting chance** (how likely two random records match) is `--match-share / max(n_left, n_right)`: with
   the default share of 1, every record of the smaller source is expected to be in the other one. That is an upper
   bound, so:

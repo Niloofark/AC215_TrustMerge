@@ -6,8 +6,8 @@ if [ -z "$BASH_VERSION" ]; then exec bash "$0" "$@"; fi  # started as `sh check.
 set -eo pipefail
 
 ALL_PARTS="ingestion matching fusion evaluation ml-workflow api worker frontend compose"
-# Minimum line coverage, in percent, of each Python part's code (Milestone 4 asks for at least 50).
-COVERAGE_FLOOR=50
+# Minimum line coverage, in percent, of each Python part's code (Milestone 5 asks for at least 70; MS4 asked for 50).
+COVERAGE_FLOOR=70
 
 usage() {
     cat >&2 <<EOF

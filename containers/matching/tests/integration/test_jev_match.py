@@ -13,6 +13,7 @@ import pytest
 from test_merge import Spec, clusters, make_job, merge
 from test_run import restore_logging  # noqa: F401 (the fixture)
 
+import cli
 import jev_client
 import jev_match
 from jev_client import DEFAULT_MODEL, DEFAULT_RESPONSE_MODEL
@@ -234,6 +235,22 @@ def test_the_example_request_is_what_the_code_builds(tmp_path):
 
 
 # ---- answers and the pairs file
+
+
+def test_jev_reads_parquet_candidates_and_refuses_a_stale_csv(tmp_path):
+    chunk = standard(tmp_path / "chunk")
+    out = chunk / "matching"
+    csv_path = out / "candidates.csv"
+    run(chunk, tmp_path, FakeJev())
+    expected = (out / "jev_pairs.csv").read_bytes()
+    cli.write_candidates(out, cli.read_candidates(csv_path))
+    (out / "block.json").write_text(json.dumps({"candidate_format": "parquet"}))
+    csv_path.write_text("record_id_l,record_id_r\n")
+    run(chunk, tmp_path, FakeJev())
+    assert (out / "jev_pairs.csv").read_bytes() == expected
+    (out / "candidates.parquet").unlink()
+    with pytest.raises(jev_match.InputError, match=r"candidates\.parquet"):
+        run(chunk, tmp_path, FakeJev())
 
 
 def test_jev_pairs_csv_format_and_content(tmp_path):

@@ -211,7 +211,7 @@ def test_the_stages_one_at_a_time_write_what_all_writes_when_a_pair_borrows(
     out = tmp_path / "stages"
     for stage in ("block", "score", "cluster"):
         _match(out4.parent / "normalized", schema, out, stage)
-    for name in ("candidates.csv", "pairs.csv", "membership.csv", "metrics.json", "score.json"):
+    for name in ("candidates.parquet", "pairs.csv", "membership.csv", "metrics.json", "score.json"):
         assert (out / name).read_bytes() == (out4 / name).read_bytes(), name
 
 

@@ -20,9 +20,15 @@ The JSON files give counts for the full upload, each chunk and the upload identi
 
 ## Run it
 
-From the repository root, install the two locked environments. The commands below run on Linux with a writable RAM-backed scratch directory, four available cores numbered 0 through 3 and a systemd user session. Set the CPU list to match the host if needed.
+Start from the repository root and create a disposable worktree at the original experiment commit. Its scripts use the original CSV input path; the matching pipeline on `main` now uses Parquet. Enter the pinned worktree before installing either locked environment or running the scripts.
+
+The commands below run on Linux with a writable RAM-backed scratch directory, four available cores numbered 0 through 3 and a systemd user session. Set the CPU list to match the host if needed.
 
 ```bash
+repro="$(mktemp -d)/shared-chunk-models"
+git worktree add --detach "$repro" 76fa2637f1d4925bb95eca32c2e28e4c1ecc7e06
+cd "$repro"
+
 uv sync --frozen --project containers/ingestion
 uv sync --frozen --project containers/matching
 exp="$PWD/docs/evidence/shared-chunk-models"
@@ -36,4 +42,4 @@ done
 uv run --no-project --with matplotlib==3.11.2 python "$exp/plot.py"
 ```
 
-Each run requires a fresh job directory. It leaves its logs, fitted models and final memberships there for inspection. The report uses the small [original upload results](results-10069.json) and [stress fixture results](results-20000.json). Each file includes timings, counts, model modes and input hashes. The audit reads the models written by every shared chunk, checks the comparison weights and modes against the fit, and counts uploaded rows whose assigned DBpedia record changed.
+Each run requires a fresh job directory. It leaves its logs, fitted models and final memberships there for inspection. Compare the regenerated JSON and plots in the disposable checkout with the unchanged [original upload results](results-10069.json), [stress fixture results](results-20000.json) and plots in the matching README on `main`. Each JSON file includes timings, counts, model modes and input hashes. Compare the counts, modes and hashes, but expect elapsed times and timing plots to vary by run and host. The audit reads the models written by every shared chunk, checks the comparison weights and modes against the fit, and counts uploaded rows whose assigned DBpedia record changed.

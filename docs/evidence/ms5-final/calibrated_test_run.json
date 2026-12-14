@@ -1,0 +1,8 @@
+{
+  "run_id": "20261213-2115_calibrated_test_pipeline",
+  "split": "test",
+  "method": "calibrated",
+  "threshold": null,
+  "tolerance": 0.05,
+  "jev": null
+}
