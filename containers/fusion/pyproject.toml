@@ -31,6 +31,7 @@ fusion-errors = "fusion_engine.error_report:cli"
 fusion-features = "fusion_engine.features:cli"
 fusion-train = "fusion_engine.train:cli"
 fusion-serve = "fusion_engine.serve:cli"
+fusion-gate = "fusion_engine.gate:cli"
 
 # Build the package from src/fusion_engine with hatchling.
 [build-system]

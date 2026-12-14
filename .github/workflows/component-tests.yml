@@ -24,7 +24,8 @@ jobs:
         include: ${{ fromJSON(inputs.checks) }}
     env:
       PART: ${{ matrix.part }}
-      SUITE: ${{ inputs.suite }}
+      # A PR update can run one part in full while the rest run unit.
+      SUITE: ${{ matrix.suite || inputs.suite }}
       IMAGE: ${{ matrix.image }}
     steps:
       - uses: actions/checkout@v4
@@ -45,7 +46,7 @@ jobs:
           TM_CI_BAKED: '1'
           TM_CI_WORKER_BASE: trustmerge-worker:latest
         run: scripts/ci-image.sh build "$IMAGE" "$GITHUB_SHA"
-      - name: Run lint and ${{ inputs.suite }} checks
+      - name: Run lint and ${{ matrix.suite || inputs.suite }} checks
         id: check
         env:
           TM_CI_PREBUILT: '1'

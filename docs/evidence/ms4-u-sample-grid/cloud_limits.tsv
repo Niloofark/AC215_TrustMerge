@@ -1,0 +1,4 @@
+setting	spill_to	result	seconds	peak
+100000000	disk	out-of-memory kill	51	over 10 GiB
+100000000	memory (like Cloud Run)	out-of-memory kill	53	over 10 GiB
+5000000	memory (like Cloud Run)	finished	37	4280 MiB
