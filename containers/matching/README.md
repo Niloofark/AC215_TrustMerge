@@ -199,8 +199,10 @@ peaks at 4.1 GiB, finishes in 34 s instead of 70, and fits those limits.
 
 ## Experiment: sharing models across chunks
 
-**Keep per-chunk training as the default.** On the original 10,069-row upload, fitting once per source pair
-saved 48 seconds but lost 660 correct DBpedia links and added 564 wrong ones. All six chunks lost correct links.
+**Keep per-chunk training as the default.** On the original 10,069-row upload, the shared run was 48 seconds
+faster but had 660 fewer correct DBpedia links and 564 more wrong ones. All six chunks had fewer correct links.
+The shared fit used trained models for two upload pairs at a 0.001 cutoff; the per-chunk runs borrowed models
+for those pairs at 0.5. The comparison does not isolate the effect of sharing weights across chunks.
 
 We compared the standard matcher with an experimental scorer that fits once on 4,000 randomly selected upload rows
 (seed 1) plus the three benchmark sources. Each chunk then uses the selected weights and the usual cutoff for that
@@ -222,13 +224,12 @@ from **83.8% to 76.9%**. The wrong-link rate across all 10,069 rows rose from **
 The decline also reached records outside the fit sample. Among those 6,069 upload rows, correct links fell
 from 4,777 to 4,352 and wrong links rose from 80 to 427. Across the entire upload, 881 DBpedia assignments changed.
 
-The per-chunk fits borrowed models for all three upload comparisons. The shared fit accepted upload-specific
-models for Forbes and FullContact. That changed both their weights and their link cutoff, from 0.5 for a
-borrowed model to 0.001 for an accepted one. This comparison measures their combined effect.
+The per-chunk fits borrowed models for all three upload comparisons. Forbes and FullContact were the two
+sources for which the shared fit accepted upload-specific models, changing both weights and cutoffs.
 On the benchmark validation labels, correct links went from 291 to 292 of 335 and wrong links from 7 to 9.
 Those benchmark counts alone would hide the loss on the upload.
 
-**Replay stress test.** Sharing cut matching time by **50.6%**. On this fixture both arms used fallback models
+**Replay stress test.** The shared run took **50.6% less matching time**. On this fixture both arms borrowed models
 for all three upload comparisons, and every uploaded row kept the same DBpedia assignment. Both arms kept
 291 of 335 true benchmark pairs and linked 7 labeled non-matches. The fixture repeats 9,931 company rows with
 new upload IDs. Two copies compete for one benchmark record under the one-record-per-source rule, which limits
