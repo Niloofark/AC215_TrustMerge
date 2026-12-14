@@ -5,10 +5,12 @@ the new run, the training job here writes gs://trustmerge-models/<stamp>_tuned_v
 Gate step (`fusion-gate`, in the fusion image) writes gate.json into that folder, and this step:
 
 1. reads <model>/gate.json and stops, changing nothing, unless its decision is "deploy";
-2. copies the model folder to gs://trustmerge-models/current/ (the folder the upload pipeline's calibrated fusion
-   reads, and the worker reads at /data/models/current when it is there);
-3. writes gs://trustmerge-models/current.json last: which model is current, the gate's decision, the commit and the
-   time, and the model it replaced (for a rollback with `scripts/deploy.sh promote <model>`).
+2. rewrites gs://trustmerge-models/current.json in one step: which model is current, the gate's decision, the commit
+   and the time, and the model it replaced (for a rollback with `scripts/deploy.sh promote <model>`).
+
+Nothing is copied: model folders are never changed after training, and every reader resolves current.json to the
+folder it names when it starts (RESOLVE_CURRENT in cli.py for the upload pipeline's fusion and the gate). So a reader
+sees the old model or the new one, never a half-copied folder, and a failed promotion leaves the old pointer.
 
 The pipeline only runs this step after Gate succeeded (fusion-gate exits non-zero when it rejects a model, which
 fails the Gate step and skips this one), and the step checks gate.json itself as well, so a model is never promoted
@@ -22,7 +24,6 @@ from kfp import dsl
 @dsl.component(base_image="python:3.12-slim")
 def promote_model(model_dir: str, models_root: str, commit: str) -> str:
     import json
-    import shutil
     from datetime import UTC, datetime
     from pathlib import Path
 
@@ -44,25 +45,21 @@ def promote_model(model_dir: str, models_root: str, commit: str) -> str:
     if pointer.is_file():
         previous = json.loads(pointer.read_text(encoding="utf-8")).get("model")
 
-    # Cloud Storage has no folder rename, so the current folder is replaced in place: remove it, then copy. The
-    # pointer is written last, so current.json never names a model before its files are in current/.
-    current = root / "current"
-    if current.exists():
-        shutil.rmtree(current)
-    shutil.copytree(model, current)
+    if model.parent != root:
+        raise RuntimeError(f"{model} is not a model folder in {root}")
 
     bucket = root.name  # /gcs/<bucket>
     record = {
         "model": model.name,
         "path": f"gs://{bucket}/{model.name}",
-        "current": f"gs://{bucket}/current",
         "gate": gate,
         "commit": commit,
         "promoted_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "previous": previous,
     }
+    # One object write: a reader gets the whole old pointer or the whole new one
     staging = root / "current.json.tmp"
     staging.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
     staging.replace(pointer)
-    print(f"Promoted {model.name} (previous: {previous}); gs://{bucket}/current/ now holds it")
+    print(f"Promoted {model.name} (previous: {previous}): gs://{bucket}/current.json names it")
     return model.name

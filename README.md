@@ -128,7 +128,7 @@ after training and deploy only on exit 0: the training pipeline's Gate and Promo
 | Requirement | Status | Where |
 |---|---|---|
 | Test coverage of at least 70%, with the floor raised to 70 and the untested parts listed | Done: `COVERAGE_FLOOR=70` in `scripts/check.sh` fails any Python part below 70%, and every part passes it (ingestion 86%, matching 95%, fusion 83%, evaluation 72%, ml-workflow 88%, api 95%, worker 96%, mcp 93%). New tests: fusion's borrowed P1/P4 clusters and `fusion-clusters` CLI, its error-report helpers, matching's W&B tracking, the Gate and Promote steps, the worker's choice of model | [docs/testing.md](docs/testing.md#what-each-parts-tests-cover), [what has no tests](docs/testing.md#what-has-no-tests) |
-| Automatic retraining when data or code changes, deploying only a model the validation gate accepts | Built; needs PR #98 (`fusion-gate --out` and the `decision` field) and the one-time GCP setup. A push to `main` that changes ingestion, matching, fusion or ml-workflow code, or the benchmark inputs, runs the [Retrain workflow](.github/workflows/retrain.yml): the pipeline parts' tests, then the training pipeline on Agent Platform, which now ends with **Gate** (`fusion-gate` against the current model) and **Promote** (copies an accepted model to `gs://trustmerge-models/current/`, which the upload pipeline and the worker read) | [Automatic retraining](#automatic-retraining-ms5), [ml-workflow README](containers/ml-workflow/README.md#validation-gate-and-promote) |
+| Automatic retraining when data or code changes, deploying only a model the validation gate accepts | Built; needs PR #98 (`fusion-gate --out` and the `decision` field; until then the workflow trains nothing) and the one-time GCP setup. A push to `main` that changes ingestion, matching, fusion or ml-workflow code, or the benchmark inputs, runs the [Retrain workflow](.github/workflows/retrain.yml): the pipeline parts' tests, then the training pipeline on Agent Platform, which now ends with **Gate** (`fusion-gate` against the current model) and **Promote** (points `gs://trustmerge-models/current.json` at an accepted model, which the upload pipeline and the worker use) | [Automatic retraining](#automatic-retraining-ms5), [ml-workflow README](containers/ml-workflow/README.md#validation-gate-and-promote) |
 
 ### Jev and a general LLM in MS5
 
@@ -918,7 +918,7 @@ scripts/deploy.sh train            # the images of the current commit; about 25 
 - *The Training step* evaluates the confidence model out of fold (5 folds split by company, on the validation companies) and writes the results to `metrics.json` in the model folder: calibration (ECE, Brier score, log loss), accuracy with a bootstrap interval, how many values can be auto-accepted at 1%, 2% and 5% error (one-sided 95% upper bound) next to MS2's agreement confidence, and the threshold frozen for the 5% tolerance (`null` when none meets it). `reliability.csv`, `curve.csv` and `curve_rules_pick.csv` hold the reliability table and the accuracy-coverage curves. The main numbers and the charts are logged to W&B.
 - *The Gate step decides whether a new model is used* (MS5): `fusion-gate` compares it with the current model on validation, and only a model it accepts reaches the Promote step ([Automatic retraining](#automatic-retraining-ms5)). Before MS5 no step decided this: the upload pipeline used the model named by `UPLOAD_MODEL` until someone changed that line.
 
-As in the course's pipeline, the training step is a small Python component that starts a Vertex AI custom training job and waits for it, so the training shows under **Agent Platform › Training** as a serverless run of its own. The job runs the fusion image itself rather than a separately packaged trainer, so the cloud trains with the same code as the container. It gets the W&B secret's name, never the key; fusion reads the key from Secret Manager when the job starts ([Credentials and secrets](#credentials-and-secrets)). A new model is used only after the Gate step accepts it and Promote copies it to `gs://trustmerge-models/current/` (MS5; `UPLOAD_MODEL` is now the model `current/` is seeded with).
+As in the course's pipeline, the training step is a small Python component that starts a Vertex AI custom training job and waits for it, so the training shows under **Agent Platform › Training** as a serverless run of its own. The job runs the fusion image itself rather than a separately packaged trainer, so the cloud trains with the same code as the container. It gets the W&B secret's name, never the key; fusion reads the key from Secret Manager when the job starts ([Credentials and secrets](#credentials-and-secrets)). A new model is used only after the Gate step accepts it and Promote names it in `gs://trustmerge-models/current.json` (MS5; `UPLOAD_MODEL` is now the model used while there is no `current.json`).
 
 The Vertex AI training job's configuration (`containers/ml-workflow/model.py`, with the machine, time limit and names set in `cli.py`):
 
@@ -969,23 +969,27 @@ instead of cancelling a pipeline that is already running.
 
 The training pipeline now has seven steps: Ingestion → Matching → Fusion → Features → Training → **Gate** → **Promote**.
 
-- **Gate** runs `fusion-gate` from the fusion image on the new model folder and the current one
-  (`gs://trustmerge-models/current/`), and writes the decision to `<new model>/gate.json` with `--out` (PR #98). The
-  checks are the ones in [Validation gate](#validation-gate-only-models-that-meet-the-thresholds-are-deployed). A
-  model that fails one is rejected: `fusion-gate` exits 1, the Gate step fails, and Promote does not run. A missing
-  folder or metric (also a `current/` that was never seeded) exits 2 and fails the step the same way. A model with no
-  5% threshold can pass, but auto-accepts nothing ([interface](containers/ml-workflow/README.md#validation-gate-and-promote)).
-- **Promote** runs only after Gate succeeded, and checks `gate.json` again: when the decision is `deploy`, it copies the
-  model folder to `gs://trustmerge-models/current/` and then writes `gs://trustmerge-models/current.json` (the model,
-  the gate's decision, the commit, the time, and the model it replaced).
-- What reads the current model: the upload pipeline's calibrated fusion (`--model /gcs/trustmerge-models/current`), the
-  next Gate, and the worker, which uses `/data/models/current` when a copy is on its data share and the pinned
-  `20261111-051511` model otherwise (`TM_CALIBRATED_MODEL_DIR` still overrides both).
+- **The current model** is the folder `gs://trustmerge-models/current.json` names; while there is none, the pinned
+  `UPLOAD_MODEL` (`20261111-051511_tuned_validation_pipeline__logreg`). Model folders are never changed after
+  training, and each step that uses the current model reads `current.json` when it starts, so nothing has to be seeded
+  and no step sees a half-copied model ([how](containers/ml-workflow/README.md#validation-gate-and-promote)).
+- **Gate** runs `fusion-gate` from the fusion image on the new model folder and the current one, and writes the
+  decision to `<new model>/gate.json` with `--out` (PR #98). The checks are the ones in
+  [Validation gate](#validation-gate-only-models-that-meet-the-thresholds-are-deployed). A model that fails one is
+  rejected: `fusion-gate` exits 1, the Gate step fails, and Promote does not run. A missing folder or metric exits 2
+  and fails the step the same way. A model with no 5% threshold can pass, but auto-accepts nothing. Until `main`'s
+  `fusion-gate` has `--out` and the `decision` field (PR #98), the workflow trains nothing and says why.
+- **Promote** runs only after Gate succeeded, and checks `gate.json` again: when the decision is `deploy`, it rewrites
+  `gs://trustmerge-models/current.json` in one write (the model, the gate's decision, the commit, the time, and the
+  model it replaced). It copies nothing.
+- What uses the current model: the upload pipeline's calibrated fusion, the next Gate, and the worker, which uses the
+  folder `/data/models/current.json` names when both are on its data share (copied by hand,
+  [worker README](containers/worker/README.md#the-calibrated-model)) and the pinned model otherwise
+  (`TM_CALIBRATED_MODEL_DIR` still overrides both).
 
 ```bash
 scripts/deploy.sh current                 # which model is in use, and the gate decision that put it there
-scripts/deploy.sh promote <model folder>  # by hand, without the gate: a rollback to the "previous" model in current.json,
-                                          # or once, to seed current/ with the model in UPLOAD_MODEL
+scripts/deploy.sh promote <model folder>  # by hand, without the gate: a rollback to the "previous" model in current.json
 ```
 
 The workflow's summary page shows the training run's model folder and `gate.json`, and the current model.
@@ -993,9 +997,8 @@ The workflow's summary page shows the training run's model folder and `gate.json
 **One-time setup** (someone with IAM rights in the `trustmerge` project; until it is done, a push only notes that
 retraining is not set up, and a manual run fails with that message):
 
-1. Seed the current model once: `scripts/deploy.sh promote 20261111-051511_tuned_validation_pipeline__logreg` (or
-   `20261213-1910_tuned_validation_pipeline__logreg`, which passed the gate against it on 13 Dec). Until then the
-   upload pipeline has no `current/` folder to read, and the Gate step fails with exit 2 (no current model to compare).
+1. Optional: `scripts/deploy.sh promote 20261213-1910_tuned_validation_pipeline__logreg` makes the model that passed
+   the gate on 13 Dec the current one. Without it, the pinned `UPLOAD_MODEL` is current.
 2. Create a workload identity provider for GitHub in the pool `trustmerge-github`, limited to this repository's `main`
    branch (attribute condition `assertion.repository == "Niloofark/AC215_TrustMerge" && assertion.ref == "refs/heads/main"`),
    like the `production-release` provider the release workflow uses ([release identity](infra/cloud-run/release/README.md)).
@@ -1013,7 +1016,7 @@ pipeline run (about 25 minutes, mostly on the 16-CPU matching step; see [Cost](#
 
 ### The upload pipeline
 
-The upload pipeline adds a source of companies to the three benchmark sources and makes a new run to review: ingestion maps and normalizes all four, matching pairs the new source with each of the others, and calibrated fusion, with the current model (`gs://trustmerge-models/current/`), writes the run to `gs://trustmerge-data/runs/upload-<time>-<id>/`, where the deployed API lists it. From the terminal:
+The upload pipeline adds a source of companies to the three benchmark sources and makes a new run to review: ingestion maps and normalizes all four, matching pairs the new source with each of the others, and calibrated fusion, with the current model (the folder `gs://trustmerge-models/current.json` names), writes the run to `gs://trustmerge-data/runs/upload-<time>-<id>/`, where the deployed API lists it. From the terminal:
 
 ```bash
 scripts/deploy.sh upload <csv> <source> [<mapping.csv>]   # paths from the repo root

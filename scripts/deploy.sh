@@ -76,9 +76,9 @@ Usage: scripts/deploy.sh <command>   (-h for this help)
                            validation gate, and promote if the gate accepts the new model); writes
                            containers/ml-workflow/compiled/training_run.json (the model and gate.json it will write)
   current                  print gs://trustmerge-models/current.json: the confidence model in use and its gate decision
-  promote <model>          make gs://trustmerge-models/<model>/ the current model by hand, without the gate: copy it
-                           to gs://trustmerge-models/current/ and rewrite current.json. For a rollback (current.json
-                           names the previous model) and to seed current/ once with the model in UPLOAD_MODEL
+  promote <model>          make gs://trustmerge-models/<model>/ the current model by hand, without the gate: rewrite
+                           current.json to name it. For a rollback (current.json names the previous model). Without
+                           a current.json, the pipelines use the model in UPLOAD_MODEL
 
 Settings (environment): TM_GCP_PROJECT (trustmerge), TM_GCP_REGION (us-central1), TM_SERVICE (trustmerge-api),
 TM_APP_SERVICE (trustmerge-app), TM_REGISTRY_REPO (trustmerge), TM_RUNS_BUCKET (trustmerge-data), TM_MODELS_BUCKET (trustmerge-models),
@@ -480,9 +480,19 @@ case "$command" in
     local-check)
         if [ "$#" -ne 1 ]; then usage; exit 2; fi
         run_id="$1"; tag="$(image_tag)"
-        # The upload pipeline's fusion reads the current model (gs://<models bucket>/current/, CURRENT_MODEL in
-        # containers/ml-workflow/cli.py). If a model was promoted after the cloud run, the comparison can differ
-        model=current
+        # The upload pipeline's fusion uses the model current.json names, or UPLOAD_MODEL while there is none
+        # (RESOLVE_CURRENT in containers/ml-workflow/cli.py), so the same pointer and folder are copied here. If a
+        # model was promoted after the cloud run, the comparison can differ
+        pointer="$(gcloud_run gcloud storage cat "gs://$MODELS_BUCKET/current.json" 2>/dev/null || true)"
+        if [ -n "$pointer" ]; then
+            model="$(python3 -c 'import json, sys; print(json.loads(sys.argv[1])["model"])' "$pointer")"
+        else
+            model="$(sed -n 's/^UPLOAD_MODEL = "\(.*\)"$/\1/p' containers/ml-workflow/cli.py)"
+        fi
+        if [[ ! "$model" =~ ^[A-Za-z0-9_-][A-Za-z0-9._-]*$ ]]; then
+            echo "local-check: current.json names no model folder" >&2
+            exit 1
+        fi
         work="$(mktemp -d)"
         gcs="$work/gcs"
         mkdir -p "$gcs/trustmerge-data/pipeline/$run_id" "$gcs/trustmerge-data/runs" "$gcs/trustmerge-models" "$work/cloud"
@@ -491,6 +501,7 @@ case "$command" in
         gcloud_run gcloud storage cp -r "gs://$RUNS_BUCKET/pipeline/$run_id/input" "/out/gcs/trustmerge-data/pipeline/$run_id/"
         gcloud_run gcloud storage cp -r "gs://$RUNS_BUCKET/bench" /out/gcs/trustmerge-data/
         gcloud_run gcloud storage cp -r "gs://$MODELS_BUCKET/$model" /out/gcs/trustmerge-models/
+        if [ -n "$pointer" ]; then printf '%s\n' "$pointer" > "$gcs/trustmerge-models/current.json"; fi
         gcloud_run gcloud storage cp "gs://$RUNS_BUCKET/runs/$run_id/fused.csv" "gs://$RUNS_BUCKET/runs/$run_id/run.json" \
             "gs://$RUNS_BUCKET/pipeline/$run_id/matching/metrics.json" /out/cloud/
         unset GCLOUD_OUT_DIR
@@ -543,23 +554,22 @@ PY
             echo "promote: give a model folder name in gs://$MODELS_BUCKET/, e.g. $(sed -n 's/^UPLOAD_MODEL = "\(.*\)"$/\1/p' containers/ml-workflow/cli.py)" >&2
             exit 2
         fi
-        # Same layout as the pipeline's Promote step (containers/ml-workflow/promote.py): the folder, then the pointer
-        # last. The values are arguments of bash -c, never part of its script
+        # Same as the pipeline's Promote step (containers/ml-workflow/promote.py): only current.json changes, in one
+        # object write; the model folder is never copied or changed. The values are arguments of bash -c, never part
+        # of its script
         gcloud_run bash -ec '
             bucket=$1 model=$2 commit=$3
             gcloud storage ls "gs://$bucket/$model/model.json" >/dev/null
             previous=$(gcloud storage cat "gs://$bucket/current.json" 2>/dev/null \
                 | python3 -c "import json, sys; print(json.load(sys.stdin).get(\"model\") or \"\")" 2>/dev/null || true)
-            gcloud storage rm -r --quiet "gs://$bucket/current/" 2>/dev/null || true
-            gcloud storage cp -r "gs://$bucket/$model/*" "gs://$bucket/current/"
             python3 -c "import json, sys
 from datetime import UTC, datetime
 bucket, model, commit, previous = sys.argv[1:5]
-print(json.dumps({\"model\": model, \"path\": f\"gs://{bucket}/{model}\", \"current\": f\"gs://{bucket}/current\",
+print(json.dumps({\"model\": model, \"path\": f\"gs://{bucket}/{model}\",
     \"gate\": {\"decision\": \"manual\", \"reason\": \"scripts/deploy.sh promote\"}, \"commit\": commit,
     \"promoted_at\": datetime.now(UTC).strftime(\"%Y-%m-%dT%H:%M:%SZ\"), \"previous\": previous or None}, indent=2))
 " "$bucket" "$model" "$commit" "$previous" | gcloud storage cp - "gs://$bucket/current.json"
-            echo "gs://$bucket/current/ now holds $model (previous: ${previous:-none})"
+            echo "gs://$bucket/current.json now names $model (previous: ${previous:-none})"
         ' _ "$MODELS_BUCKET" "$model" "$(git rev-parse --short=12 HEAD)" ;;
     url)
         case "${1:-}" in

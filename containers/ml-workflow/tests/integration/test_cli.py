@@ -121,7 +121,10 @@ def test_steps_keep_the_entrypoint_and_pass_each_argument_alone(tmp_path, monkey
     assert len(containers) == 5  # ingestion, matching, fusion, features, gate
     for container in containers:
         assert not container.get("command")  # command=[]: the image's entrypoint runs the arguments
-        assert container["args"][:2] == ["timeout", "3600"]
+        args = container["args"]
+        # The fusion steps that read the current model start by resolving it (RESOLVE_CURRENT)
+        start = 7 if args[:4] == RESOLVER else 0
+        assert args[start : start + 2] == ["timeout", "3600"]
     args = step_args(spec, "Ingestion")
     assert args[args.index("--input-dir") + 1] == BENCH_INPUT
     assert args[args.index("--output-dir") + 1] == f"/gcs/trustmerge-data/pipeline/train-{STAMP}/normalized"
@@ -173,7 +176,8 @@ def rows(text):
 
 
 RID = "upload-20261111-153012-ab12"
-MODEL = "/gcs/trustmerge-models/current"
+MODEL = "@CURRENT_MODEL@"  # resolved through current.json when the step starts (RESOLVE_CURRENT)
+RESOLVER = ["sh", "-c", cli.RESOLVE_CURRENT, "resolve-current"]
 
 
 def test_upload_pipeline_runs_ingestion_matching_fusion_in_order(tmp_path, monkeypatch):
@@ -199,6 +203,12 @@ def test_upload_fusion_uses_the_current_model_and_writes_to_the_runs_folder(tmp_
     commands = {name: args for name, _, args in cli.resolved_steps(spec, values)}
     args = commands["Fusion"]
     assert args[args.index("--model") + 1] == MODEL
+    assert args[:7] == [
+        *RESOLVER,
+        "/gcs/trustmerge-models/current.json",
+        "/gcs/trustmerge-models",
+        cli.UPLOAD_MODEL,
+    ]
     assert args[args.index("--out-root") + 1] == "/gcs/trustmerge-data/runs"
     assert args[args.index("--method") + 1] == "calibrated"
     assert [args[args.index(f) + 1] for f in ("--run-id", "--added-source", "--started-from")] == [
@@ -389,9 +399,10 @@ def test_the_gate_compares_the_new_model_with_the_current_one(tmp_path, monkeypa
     spec = compiled(tmp_path, monkeypatch, cli.training_pipeline(TAG, STAMP), "t")
     model_dir = cli.training_paths(STAMP)["model_dir"]
     args = step_args(spec, "Gate")
-    assert args[:3] == ["timeout", "3600", "fusion-gate"]
+    assert args[:4] == RESOLVER
+    assert args[7:10] == ["timeout", "3600", "fusion-gate"]
     assert args[args.index("--candidate") + 1] == model_dir
-    assert args[args.index("--current") + 1] == "/gcs/trustmerge-models/current"
+    assert args[args.index("--current") + 1] == MODEL
     assert args[args.index("--out") + 1] == f"{model_dir}/gate.json"
     (gate,) = [
         e["container"]
@@ -442,3 +453,57 @@ def test_gs_urls_only_come_from_the_mount():
     assert cli.gs_url("/gcs/trustmerge-models/current") == "gs://trustmerge-models/current"
     with pytest.raises(ValueError, match="not under the /gcs/ mount"):
         cli.gs_url("/data/models/current")
+
+
+def resolve(root: Path, *command: str):
+    """Run RESOLVE_CURRENT as a step would, with the models bucket at `root`; `command` is echoed back."""
+    import subprocess
+
+    return subprocess.run(
+        [
+            "sh",
+            "-c",
+            cli.RESOLVE_CURRENT,
+            "resolve-current",
+            str(root / "current.json"),
+            str(root),
+            "pinned",
+            "printf",
+            "%s|",
+            *command,
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def model(root: Path, name: str) -> None:
+    (root / name).mkdir(parents=True)
+    (root / name / "model.json").write_text("{}")
+
+
+def test_the_current_model_is_the_folder_current_json_names(tmp_path):
+    model(tmp_path, "pinned")
+    model(tmp_path, "new")
+    (tmp_path / "current.json").write_text(json.dumps({"model": "new"}))
+    done = resolve(tmp_path, "--current", "@CURRENT_MODEL@", "a b", "--out")
+    assert done.returncode == 0, done.stderr
+    assert done.stdout == f"--current|{tmp_path}/new|a b|--out|"
+
+
+def test_without_current_json_the_pinned_model_is_current(tmp_path):
+    model(tmp_path, "pinned")
+    done = resolve(tmp_path, "--model", "@CURRENT_MODEL@")
+    assert done.stdout == f"--model|{tmp_path}/pinned|"
+
+
+@pytest.mark.parametrize(
+    "pointer", ['{"model": "../x"}', '{"model": ""}', "not json", '{"model": "missing"}']
+)
+def test_a_pointer_that_names_no_model_folder_stops_the_step(tmp_path, pointer):
+    model(tmp_path, "pinned")
+    (tmp_path / "current.json").write_text(pointer)
+    done = resolve(tmp_path, "@CURRENT_MODEL@")
+    assert done.returncode == 2
+    assert done.stdout == ""

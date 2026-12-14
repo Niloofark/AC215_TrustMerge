@@ -1,5 +1,6 @@
 """Settings: defaults, allowed ranges, command arrays and the test hooks."""
 
+import json
 from pathlib import Path
 
 import pytest
@@ -185,22 +186,39 @@ def test_recovery_timing_override_requires_test_hooks():
         load_settings({"TM_TEST_HOOKS": "1", "TM_TEST_RECOVERY_TTL_S": "1"})
 
 
-def test_the_promoted_model_is_used_when_its_copy_is_on_the_share(tmp_path):
+def test_the_model_current_json_names_is_used_when_it_is_on_the_share(tmp_path):
     from tm_worker.settings import default_calibrated_model
 
-    current, pinned = tmp_path / "current", tmp_path / "pinned"
-    assert default_calibrated_model(current, pinned) == pinned  # nothing promoted yet
-    current.mkdir()
-    # An empty or half-copied folder is not a model
-    assert default_calibrated_model(current, pinned) == pinned
-    (current / "model.json").write_text("{}")
-    assert default_calibrated_model(current, pinned) == current
+    pointer, pinned = tmp_path / "current.json", tmp_path / "pinned"
+    assert default_calibrated_model(pointer, pinned) == pinned  # nothing promoted yet
+    pointer.write_text(json.dumps({"model": "new"}))
+    assert default_calibrated_model(pointer, pinned) == pinned  # the folder is not on the share
+    (tmp_path / "new").mkdir()
+    assert default_calibrated_model(pointer, pinned) == pinned  # not a model folder
+    (tmp_path / "new" / "model.json").write_text("{}")
+    assert default_calibrated_model(pointer, pinned) == tmp_path / "new"
+
+
+@pytest.mark.parametrize(
+    "text", ["not json", "[]", '{"model": "../elsewhere"}', '{"model": ""}', '{"model": 3}']
+)
+def test_a_pointer_it_cannot_use_falls_back_to_the_pinned_model(tmp_path, text):
+    from tm_worker.settings import default_calibrated_model
+
+    pointer = tmp_path / "models" / "current.json"
+    pointer.parent.mkdir()
+    pointer.write_text(text)
+    (tmp_path / "elsewhere").mkdir()
+    (tmp_path / "elsewhere" / "model.json").write_text("{}")
+    assert default_calibrated_model(pointer, tmp_path / "pinned") == tmp_path / "pinned"
 
 
 def test_tm_calibrated_model_dir_overrides_the_promoted_model(tmp_path, monkeypatch):
     import tm_worker.settings as settings
 
-    (tmp_path / "model.json").write_text("{}")
-    monkeypatch.setattr(settings, "CURRENT_CALIBRATED_MODEL", str(tmp_path))
-    assert load_settings({}).calibrated_model_dir == tmp_path
+    (tmp_path / "m").mkdir()
+    (tmp_path / "m" / "model.json").write_text("{}")
+    (tmp_path / "current.json").write_text(json.dumps({"model": "m"}))
+    monkeypatch.setattr(settings, "CURRENT_CALIBRATED_POINTER", str(tmp_path / "current.json"))
+    assert load_settings({}).calibrated_model_dir == tmp_path / "m"
     assert load_settings({"TM_CALIBRATED_MODEL_DIR": "/models/x"}).calibrated_model_dir == Path("/models/x")

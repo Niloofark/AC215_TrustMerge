@@ -2,7 +2,7 @@
 # pipeline runs changes on main, or by hand (Actions > Retrain > Run workflow). Laid out like the course's ML
 # pipeline workflow (dlops-io/cheese-app-v4, .github/workflows/ml-pipeline.yml): tests first, then one job, one run at
 # a time, that builds the images of this commit and runs the pipeline. The pipeline ends with the validation gate
-# (fusion-gate) and, only if the gate accepts the new model, Promote, which makes it gs://trustmerge-models/current/.
+# (fusion-gate) and, only if the gate accepts the new model, Promote, which names it in gs://trustmerge-models/current.json.
 # scripts/retrain_select.py decides which pushes retrain; the README ("Automatic retraining") has the one-time setup.
 name: Retrain
 run-name: Retrain the confidence model (${{ github.event_name == 'workflow_dispatch' && 'by hand' || github.sha }})
@@ -31,15 +31,18 @@ jobs:
     outputs:
       retrain: ${{ steps.which.outputs.retrain }}
       bench: ${{ steps.which.outputs.bench }}
+      gate_ready: ${{ steps.which.outputs.gate_ready }}
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          # The whole history, so a push of several commits is compared with main before the push (BEFORE)
+          fetch-depth: 0
           persist-credentials: false
       - run: python3 -m unittest discover -s scripts -p 'test_retrain_select.py'
       - id: which
         env:
           UPLOAD_BENCH: ${{ inputs.upload_bench && 'true' || 'false' }}
+          BEFORE: ${{ github.event.before }}
         run: python3 scripts/retrain_select.py | tee -a "$GITHUB_STEP_SUMMARY"
 
   ci:
@@ -77,11 +80,20 @@ jobs:
       WIF_PROVIDER: ${{ vars.TRUSTMERGE_RETRAIN_WIF_PROVIDER }}
       SERVICE_ACCOUNT: ${{ vars.TRUSTMERGE_RETRAIN_SA }}
       COMPILE_ONLY: ${{ inputs.compile_only && 'true' || 'false' }}
+      GATE_READY: ${{ needs.select.outputs.gate_ready }}
     steps:
-      - name: Check the Google Cloud identity is set up
+      - name: Check the Google Cloud identity and the gate are set up
         id: identity
         run: |
           if [[ "$COMPILE_ONLY" == true ]]; then
+            echo "ready=false" >>"$GITHUB_OUTPUT"
+          elif [[ "$GATE_READY" != true ]]; then
+            # Every Gate step would fail, so no paid pipeline runs: fusion-gate needs --out and the decision field
+            if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+              echo "::error::fusion-gate in this commit has no --out or no decision field (PR #98): nothing was trained"
+              exit 1
+            fi
+            echo "::warning::fusion-gate in this commit has no --out or no decision field (PR #98): nothing was trained"
             echo "ready=false" >>"$GITHUB_OUTPUT"
           elif [[ -n "$WIF_PROVIDER" && -n "$SERVICE_ACCOUNT" ]]; then
             echo "ready=true" >>"$GITHUB_OUTPUT"
@@ -125,7 +137,8 @@ jobs:
       - name: Summary
         if: always() && (steps.identity.outputs.ready == 'true' || env.COMPILE_ONLY == 'true')
         env:
-          GOOGLE_APPLICATION_CREDENTIALS: ${{ steps.auth.outputs.credentials_file_path }}
+          # Empty on compile-only runs, which never read it
+          CREDENTIALS_FILE: ${{ steps.auth.outputs.credentials_file_path }}
         run: |
           {
             echo "### Training run"
@@ -135,13 +148,14 @@ jobs:
             echo '```'
             echo
             echo "A failed **Gate** step means fusion-gate rejected the new model: it was not promoted, and its"
-            echo "gate.json (above) says why. The model in use stays the one in current.json."
+            echo "gate.json (above) says why. The model in use stays the one current.json names."
             if [[ "$COMPILE_ONLY" != true ]]; then
               echo
               echo "### Current model"
               echo
               echo '```json'
-              scripts/deploy.sh current 2>&1 || echo "(no current.json yet)"
+              GOOGLE_APPLICATION_CREDENTIALS="$CREDENTIALS_FILE" scripts/deploy.sh current 2>&1 \
+                || echo "(no current.json yet: the pipelines use UPLOAD_MODEL)"
               echo '```'
             fi
           } >>"$GITHUB_STEP_SUMMARY"
