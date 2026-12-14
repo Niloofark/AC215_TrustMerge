@@ -13,14 +13,14 @@ Each Python application keeps its tests beside its own dependencies in `containe
 | Integration | Code working across a boundary, such as FastAPI routing, a CLI writing files, or a worker using Redis | `containers/api/tests/integration/test_api.py` calls the routes with FastAPI's `TestClient`. |
 | System | The running Compose application, including nginx, the API, Redis and workers | `containers/api/tests/system/test_system_api.py` sends real HTTP requests. `containers/frontend/e2e/` drives the same stack in Chromium. |
 
-Each Python check reports line coverage. The full unit and integration run must reach 50% for each part. A unit-only report shows how much the fast suite exercised. Tests use fixed data and local substitutes for paid cloud services. The optional cloud integration tests need local Firestore and Storage emulators. Three benchmark comparisons need a full MaDI-Bench clone.
+Each Python check reports line coverage. The full unit and integration run must reach 70% for each part (MS5; it was 50% for MS4). A unit-only report shows how much the fast suite exercised. Tests use fixed data and local substitutes for paid cloud services. The optional cloud integration tests need local Firestore and Storage emulators. Three benchmark comparisons need a full MaDI-Bench clone.
 
 ## Tools
 
 | Tool | Used for |
 |---|---|
 | [pytest](https://docs.pytest.org/) | Python unit and integration tests in every Python part |
-| [pytest-cov](https://pytest-cov.readthedocs.io/) | Line coverage of the Python parts; `--cov-fail-under=50` fails the check below 50% |
+| [pytest-cov](https://pytest-cov.readthedocs.io/) | Line coverage of the Python parts; `--cov-fail-under=70` (`COVERAGE_FLOOR` in `scripts/check.sh`) fails the check below 70% |
 | [Ruff](https://docs.astral.sh/ruff/) | Python lint (`ruff check`: pycodestyle, Pyflakes, isort, bugbear, pyupgrade, Ruff's own rules) and formatting (`ruff format --check`), same settings in every part |
 | [Vitest](https://vitest.dev/) | Frontend unit and component tests, with the API mocked |
 | `tsc` | Frontend type check, run by `npm run build` |
@@ -32,18 +32,19 @@ Each Python check reports line coverage. The full unit and integration run must 
 
 ## What each part's tests cover
 
-Counts and coverage as measured on this branch with `scripts/check.sh` on 2026-11-30 (line coverage of the part's own
-code, tests excluded).
+Counts and coverage as measured with `scripts/check.sh --suite full <part>` on 2026-12-13, on `main` (935b520) plus
+the MS5 coverage and retraining changes (line coverage of the part's own code, tests excluded). The floor is 70%.
 
 | Part | Tests | Coverage | What they cover |
 |---|---:|---:|---|
-| ingestion | 57 | 85.6% | Name and country normalization (`& Co.`, list values), the cached schema mapping and its validation, `sources.json` and `manifest.json` (versioning), the CLI on small sources |
-| matching | 179 | 93.2% | Attribute types and the cleaned columns Splink compares, loading sources, each pair's training (refusals, untrained levels), the borrowed-model fallback for small sources, one-to-one links, clustering that never puts two records of one source together, output files and stale-input checks, saved models (reuse, retraining, damaged files, W&B logging), training pairs in parallel, the `merge` step that combines the matches of several chunks (the same one-to-one and one-record-per-source rules, independent of chunk order), and the Jev matcher on a fake service |
-| fusion | 279 (+2 skipped) | 82% (12 Dec) | Rule baselines and the tuned rules, value agreement, candidates and clusters, features and the calibrated confidence model, error reports, industry mapping, the prediction service (`fusion-serve`), W&B tracking with fakes, shared output formats, Jev fusion with its fake client and cost cap; in MS5 also the Jev rules (picking per attribute, the agreement rule), the final test split for Jev, the general-LLM comparison against a fake Claude, and the validation gate (`fusion-gate`). The 2 skipped tests need a full MaDI-Bench clone: they check the vendored scorer is byte-identical and scores like the original |
-| evaluation | 118 (+1 skipped) | 72.3% (12 Dec) | Grading fusion runs and matching output against the committed gold, refusing a run fused on another split, the CLI; in MS5 also the vendored scorer's rules for companies (the comparator of each attribute and its edge cases, list and member parsing, which record a company is graded against, refusing a submission it cannot anchor). The skipped test needs a full MaDI-Bench clone |
-| ml-workflow | 24 | 77.4% | The Kubeflow pipelines compile to the shape Agent Platform runs, upload-run IDs and inputs, the training job definition, the local rerun commands |
-| api | 480 (+14 skipped) | 98.3% | Every route through FastAPI's `TestClient`: runs, summary, review queue, decisions and the append-only review log, CSV export with provenance, the decision log, uploads, the API key, logging and metrics, key-people agreement, the P1 importer; the job routes (validation and error order, idempotency, the Redis job store against a real `redis-server`, retry, `/api/capabilities`, the shared job formats, app runs listed next to the benchmark runs); `openapi.json` matches the API. The 14 skips in this historical run were system tests. The component runner now selects unit and integration tests directly |
-| worker | 326 | 96.7% | The settings and their limits, the job and chunk formats against their JSON Schemas, the capabilities report, the RQ worker against a real `redis-server`, and the real job steps with fake stage commands: no Gemini call, chunk splitting, stage order, fan-in (two chunks finishing together queue the merge once), failures, timeouts that kill a stage and its children, atomic publish, lost workers marked failed, records surviving a Redis kill, `submit-local` and `tm-worker smoke`. Coverage is `tm_worker` only |
+| ingestion | 57 | 86% | Name and country normalization (`& Co.`, list values), the cached schema mapping and its validation, `sources.json` and `manifest.json` (versioning), the CLI on small sources |
+| matching | 186 | 95% | Attribute types and the cleaned columns Splink compares, loading sources, each pair's training (refusals, untrained levels), the borrowed-model fallback for small sources, one-to-one links, clustering that never puts two records of one source together, output files and stale-input checks, saved models (reuse, retraining, damaged files, W&B logging, the W&B key read from Secret Manager, each trained pair logged as an aliased artifact), training pairs in parallel, the `merge` step that combines the matches of several chunks (the same one-to-one and one-record-per-source rules, independent of chunk order), and the Jev matcher on a fake service |
+| fusion | 296 (+2 skipped) | 83% | Rule baselines and the tuned rules, value agreement, candidates and clusters (including clusters borrowed from P1 and P4 and the `fusion-clusters` CLI), features and the calibrated confidence model, error reports, industry mapping, the prediction service (`fusion-serve`), W&B tracking with fakes, shared output formats, Jev fusion with its fake client and cost cap; in MS5 also the Jev rules (picking per attribute, the agreement rule), the final test split for Jev, the general-LLM comparison against a fake Claude, and the validation gate (`fusion-gate`). The 2 skipped tests need a full MaDI-Bench clone: they check the vendored scorer is byte-identical and scores like the original |
+| evaluation | 118 (+1 skipped) | 72% | Grading fusion runs and matching output against the committed gold, refusing a run fused on another split, the CLI; in MS5 also the vendored scorer's rules for companies (the comparator of each attribute and its edge cases, list and member parsing, which record a company is graded against, refusing a submission it cannot anchor). The skipped test needs a full MaDI-Bench clone |
+| ml-workflow | 43 | 88% | The Kubeflow pipelines compile to the shape Agent Platform runs, upload-run IDs and inputs, the training job definition, the local rerun commands; the Gate step after Training (`fusion-gate` against the current model) and Promote after Gate, the one-step `--gate` and `--promote` flags, `training_run.json`; the shell prelude that resolves `current.json` to the current model (the pinned model without one, a stop on a bad pointer); Promote itself: a model becomes current only when `gate.json` says deploy, only `current.json` changes, the pointer records the previous model |
+| api | 675 (+2 skipped) | 95% | Every route through FastAPI's `TestClient`: runs, summary, review queue, decisions and the append-only review log, CSV export with provenance, the decision log, uploads, the API key, logging and metrics, key-people agreement, the P1 importer; the job routes (validation and error order, idempotency, the Redis job store against a real `redis-server`, retry, `/api/capabilities`, the shared job formats, app runs listed next to the benchmark runs); `openapi.json` matches the API. |
+| worker | 378 (+1 skipped) | 96% | The settings and their limits (including the model `current.json` names on the share, with the pinned one as fallback), the job and chunk formats against their JSON Schemas, the capabilities report, the RQ worker against a real `redis-server`, and the real job steps with fake stage commands: no Gemini call, chunk splitting, stage order, fan-in (two chunks finishing together queue the merge once), failures, timeouts that kill a stage and its children, atomic publish, lost workers marked failed, records surviving a Redis kill, `submit-local` and `tm-worker smoke`. Coverage is `tm_worker` only |
+| mcp | 33 pytest + 10 Node | 93% | The MCP server's tools against a fake API (`api_client`, `server`, `models`, `settings`), the stdio flow end to end (`e2e_check.py`), and the widget harness in Node |
 | frontend | 280 | not measured | API client, routes and thresholds, queue and review helpers, keyboard shortcuts, the cell review card, provenance panel, review and export pages, the source catalog, the nginx configuration template, and the job screens: the new-job form and its mapping, the job page and its polling, the stage stepper, the error messages, the Recent jobs list |
 | e2e (system), API | 14 | n/a | Over HTTP to the API container: health, the sample run is listed, the review queue is least confident first, a decision is saved, counted, logged and exported, invalid requests are refused (5 tests); and the job flow on real jobs (5 tests, plus 4 restart tests that `check.sh` runs in 3 phases). The system runner selects them separately from `scripts/check.sh api`. Job tests skip when jobs are off. [Details](#system-tests-of-the-job-flow) |
 | e2e (system), browser | 9 | n/a | `/api/health` answers through the app's `/api/` path; accepting a value on `p1_sample` saves it, the reviewed count goes up by one and the next value opens; the export page downloads the CSV with provenance, which includes the accepted value (3 tests); and the job flow: a CSV and one company turned into runs, a reload during a job, a failed job and Retry, a file over 25 MB, and Jev matching and fusion through the local service (6 tests) |
@@ -53,8 +54,8 @@ here. The vendored files are excluded from Ruff, because they must stay byte-ide
 
 ## What has no tests
 
-The course asks for a list of the functions and modules that lack tests. Each part adds its own; fusion and
-evaluation as measured on 12 Dec 2026 (functions that no test runs at all):
+The course asks for a list of the functions and modules that lack tests: functions that no test runs at all, and
+parts with no automated tests or no coverage measurement, each with the reason.
 
 | Part | Module | Not tested | Why |
 |---|---|---|---|
@@ -62,10 +63,15 @@ evaluation as measured on 12 Dec 2026 (functions that no test runs at all):
 | fusion, evaluation | `_madi/fusion_gold.py`, `_madi/fusion_score.py` | Reading gold from the benchmark's source files (`source_record_ids` and helpers), the papers author keys, the products id translation | Vendored; other domains or a full clone only |
 | fusion | `inspect_benchmark.py` | The whole module | A one-off script that printed the benchmark's files in MS1 |
 | fusion | `error_report.py` | Rebuilding the MaDI pipelines' own outputs (`load_p1`, `load_p3`, `load_p4`, `rebuild_p4_cleaning`, `run`, `cli`) | Needs the full MaDI-Bench clone with the pipelines' outputs; the error categories it uses are tested |
-| fusion | `clusters.py` | `build`, `from_membership`, `cli` | The MS2 command that wrote matching-free cluster files; replaced by matching's `membership.csv` |
 | fusion | `agreement.py` | `bootstrap_by_cluster` | The slow, general bootstrap; the fast `bootstrap_ratio` used in runs is tested |
 | fusion | `features.py`, `train.py`, `serve.py`, `gate.py` | The `cli()` and `parse_args()` wrappers | Thin wrappers; the functions they call are tested (`fusion-gate` through `main`) |
 | evaluation | `cli.py` | `cli()` | A thin wrapper around `main`, which is tested |
+| frontend | all | Line coverage is not measured | Vitest runs 280 unit and component tests and the build type-checks everything, but `npm run test` (`vitest run`) has no coverage reporter and no floor |
+| infra | `infra/cloud-run/` (Pulumi, TypeScript) | Deploying for real | Type checks and Pulumi mock tests only (`pulumi.yml`); the release workflow's smoke checks test a real deploy after merge |
+| scripts | `deploy.sh`, `pipeline.sh`, `data.sh`, `app.sh` and the other shell scripts | No unit tests | They call Docker, gcloud and DVC on real projects; `check.sh` and the CI workflows run several of them, and `test_cloud_release.sh` covers the release script. `deploy.sh promote` was checked by hand against a fake `gcloud` |
+| ml-workflow | `.github/workflows/retrain.yml`, the training pipeline on Agent Platform | A cloud run | A run trains on Vertex AI and costs money. CI compiles the pipeline (Gate after Training, Promote after Gate), tests Promote on folders, and `test_retrain_select.py` checks which pushes retrain; `fusion-gate` itself is tested in fusion |
+| ml-workflow | `cli.py` | `submit()` running a real job, `prepare_work_folder` against the bucket, `main()` submitting | They call Agent Platform and Cloud Storage; their arguments and the compiled pipelines are tested |
+| notebooks | `fusion_error_analysis.ipynb` | Not run in CI | An analysis notebook; no part imports it |
 
 ## Checks for the job worker
 
@@ -73,7 +79,7 @@ MS4 part F adds a worker (the process that runs a queued job) and two checks for
 
 | Check | What it does |
 |---|---|
-| `scripts/check.sh worker` | The worker's `uv.lock` check, Ruff, and pytest with line coverage that fails under 50% (`--cov=tm_worker`). Its tests start their own `redis-server` on a free port in a temporary folder, and replace the ingestion, matching and fusion commands with small fake scripts. They need no network and no other stack's Redis |
+| `scripts/check.sh worker` | The worker's `uv.lock` check, Ruff, and pytest with line coverage that fails under 70% (`--cov=tm_worker`). Its tests start their own `redis-server` on a free port in a temporary folder, and replace the ingestion, matching and fusion commands with small fake scripts. They need no network and no other stack's Redis |
 | `scripts/check.sh worker-image` | Builds the worker's runtime image, runs each stage command with `--help`, then runs `tm-worker smoke`: ingestion, matching and fusion on a small committed fixture plus a 30-row upload, and checks that `fused.csv` exists. It proves that the three stages run in one image |
 
 ```bash
@@ -162,8 +168,9 @@ Open a draft PR while you work. Mark it ready when you want the full pre-merge r
 | PR opened, updated or reopened | Lint and unit checks for affected components. Frontend changes also check types, the build, the generated API client and the rendered nginx configuration. |
 | PR changes only Cloud Run infrastructure | Pulumi type checks and mock tests. |
 | PR changes only docs or screenshots | Workflow selection checks. Changes to shared formats or unknown paths run all fast component checks. |
-| PR opened, reopened or marked ready, or a ready PR receives `run pre-merge` | All unit and integration suites, the 50% Python coverage gates, infrastructure checks, worker smoke, the full real HTTP suite and two Chromium smoke tests. |
+| PR opened, reopened or marked ready, or a ready PR receives `run pre-merge` | All unit and integration suites, the 70% Python coverage gates, infrastructure checks, worker smoke, the full real HTTP suite and two Chromium smoke tests. |
 | Merge or push to `main` | Workflow and infrastructure checks. Release requires approval for the final PR commit and a successful pre-merge run for the merged tree. It promotes the saved images by digest. [Release approval](../infra/cloud-run/release/README.md#approve-a-release) |
+| Push to `main` that changes ingestion, matching, fusion or ml-workflow code, or the benchmark inputs | The [Retrain workflow](../.github/workflows/retrain.yml): the four pipeline parts' full suites, then the training pipeline on Agent Platform, ending with the validation gate and Promote ([Automatic retraining](../README.md#automatic-retraining-ms5)). `scripts/test_retrain_select.py` checks which pushes retrain; the Tests workflow runs it on every PR |
 | Push to `milestone4` or manual Tests run | All component suites, worker smoke, the full real HTTP suite and all nine Chromium tests. |
 
 One pre-merge Chromium test uploads a CSV, reviews a result and exports it. The other runs a company through Jev matching and fusion with a local test service. Manual and milestone runs also include the other seven Chromium tests. Run the full suite locally with `scripts/check.sh e2e`. To run the same selection as pre-merge, use `TM_E2E_ONLY="--grep @premerge" scripts/check.sh e2e`.

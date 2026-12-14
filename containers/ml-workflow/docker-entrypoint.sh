@@ -6,8 +6,13 @@ set -e
 source /.venv/bin/activate
 
 if [ -n "$GOOGLE_APPLICATION_CREDENTIALS" ] && [ -r "$GOOGLE_APPLICATION_CREDENTIALS" ]; then
-    # gcloud prints why it failed (unreadable file, revoked key, ...) without printing the key itself
-    gcloud auth activate-service-account --key-file "$GOOGLE_APPLICATION_CREDENTIALS" --quiet >&2
+    # gcloud prints why it failed (unreadable file, revoked key, ...) without printing the key itself.
+    # In GitHub Actions the file is a workload identity configuration (no key), which takes `auth login --cred-file`
+    if grep -q '"external_account"' "$GOOGLE_APPLICATION_CREDENTIALS"; then
+        gcloud auth login --cred-file "$GOOGLE_APPLICATION_CREDENTIALS" --quiet >&2
+    else
+        gcloud auth activate-service-account --key-file "$GOOGLE_APPLICATION_CREDENTIALS" --quiet >&2
+    fi
     gcloud config set project "$GCP_PROJECT" --quiet >/dev/null 2>&1
 fi
 
