@@ -97,8 +97,10 @@ run, at the 5% promise. Full table, differences with intervals, costs and limits
 ### Validation gate: only models that meet the thresholds are deployed
 
 `fusion-gate` compares a newly trained confidence model with the deployed one, on the out-of-fold numbers each
-`fusion-train` writes to its `metrics.json`, and writes its decision to `gate.json` in the new model's folder (exit 0:
-deploy; 1: blocked, the current model stays; 2: a folder or metric is missing). Team decision (option A,
+`fusion-train` writes to its `metrics.json`, and writes its decision to `gate.json` in the new model's folder, or to
+the file given with `--out` (its folder is created). The file holds `decision` (`deploy` or `reject`, the field to
+read), `reason` (the first failed check) and every check under `checks`. Exit 0: deploy; 1: blocked, the current model
+stays; 2: a folder or metric is missing, or the decision cannot be written. Team decision (option A,
 [decisions](docs/decisions.md)): a new model may not make the confidence worse; a model with no 5% threshold may still
 deploy, because it then accepts nothing.
 
@@ -114,13 +116,13 @@ deploy, because it then accepts nothing.
 R=/data/runs/<validation run>
 containers/fusion/docker-shell.sh fusion-features --run $R
 containers/fusion/docker-shell.sh fusion-train --run $R --tolerance 0.05 --wandb
-containers/fusion/docker-shell.sh fusion-gate --candidate $R/model --current /data/models/<deployed model folder>
+containers/fusion/docker-shell.sh fusion-gate --candidate $R/model --current /data/models/<deployed model folder>  # writes $R/model/gate.json
 ```
 
 On 13 Dec 2026 the model trained on the clusters after PR #92 (`20261213-1910_tuned_validation_pipeline__logreg`,
 W&B `bs6wwpse`) passed every check against the deployed `20261111-051511_tuned_validation_pipeline__logreg`: ECE
 0.042, Brier 0.1146 against 0.1163, no 5% threshold for either. The automatic retraining step is to call `fusion-gate`
-after training and deploy only on exit 0.
+after training and deploy only on exit 0 (or when `decision` is `deploy`).
 
 ### Jev and a general LLM in MS5
 

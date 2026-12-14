@@ -3,9 +3,11 @@
     fusion-gate --candidate <new model folder> --current <deployed model folder>
 
 Reads the two folders' metrics.json (written by fusion-train: out-of-fold numbers on the validation companies) and
-writes <candidate>/gate.json (or --out) with the decision ("decision": "deploy" or "reject", and "reason") and every
-check; the training pipeline's Promote step reads "decision". Exit 0: deploy; 1: blocked; 2: a folder or metric is
-missing. Team decision (MS5, option A): a model whose 5% threshold is null may still be deployed, because it then
+writes <candidate>/gate.json (or --out, creating its folder) with the decision ("decision": "deploy" or "reject", and
+"reason") and every check; the training pipeline's Promote step reads "decision". "decision" is the field to read;
+"deploy" (true or false) is kept for older callers and always agrees with it. "reason" names only the first failed
+check; "checks" lists all of them. Exit 0: deploy; 1: blocked; 2: a folder or metric is missing, or the decision cannot
+be written. Team decision (MS5, option A): a model whose 5% threshold is null may still be deployed, because it then
 auto-accepts nothing and every value goes to review; what it may not do is make the confidence worse.
 
 The checks and their thresholds:
@@ -133,7 +135,12 @@ def main(argv: list[str] | None = None) -> int:
         print(f"fusion-gate: {exc}", file=sys.stderr)
         return EXIT_BAD_INPUT
     out = Path(args.out) if args.out else Path(args.candidate) / "gate.json"
-    out.write_text(json.dumps(decision, indent=2), encoding="utf-8")
+    try:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(decision, indent=2), encoding="utf-8")
+    except OSError as exc:
+        print(f"fusion-gate: cannot write {out}: {exc}", file=sys.stderr)
+        return EXIT_BAD_INPUT
     for row in decision["checks"]:
         print(f"{'PASS' if row['passed'] else 'FAIL'}  {row['check']}: {row['value']}")
     print("deploy" if decision["deploy"] else "blocked: the current model stays")
