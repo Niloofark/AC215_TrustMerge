@@ -88,7 +88,7 @@ We tested how many company facts TrustMerge could accept without human review. O
 | Final comparison | [Test results](#final-results-on-the-test-split) and [reproduction details](docs/evidence/ms5-final/README.md) |
 | Kubernetes and CI/CD | [Live GKE demo](#try-it), [successful release](https://github.com/Niloofark/AC215_TrustMerge/actions/runs/49643769093) and [scaling demonstration](#milestone-5-kubernetes-deployment). |
 | Test coverage | [70% minimum per Python component](#coverage-floor-and-automatic-retraining) and [untested paths](docs/testing.md#what-has-no-tests) |
-| Model validation and retraining | [Validation gate](#validation-gate-only-models-that-meet-the-thresholds-are-deployed) and [retraining workflow](.github/workflows/retrain.yml). The [manual run](docs/evidence/ms5-final/gke.md#separate-retraining-workflow) stopped at image upload before cloud training. |
+| Model validation and retraining | The [manual retry](https://github.com/Niloofark/AC215_TrustMerge/actions/runs/49652175592) trained and promoted a model for the upload pipeline. [Evidence for both attempts](docs/evidence/ms5-final/gke.md#separate-retraining-workflow) and [validation checks](docs/evidence/ms5-final/retrain-gate.json). |
 
 ### Final results on the test split
 
@@ -981,6 +981,8 @@ The first cloud run, `train-20261110-0242`, trained a model that matches the one
 
 ### Automatic retraining (MS5)
 
+**15 December result:** The [cloud run](https://github.com/Niloofark/AC215_TrustMerge/actions/runs/49652175592) promoted `20261215-214306_tuned_validation_pipeline__logreg` for the upload pipeline and future validation gates. The worker's separate model copy was not updated. Neither model found a threshold that met the 5% error limit, so the calibrated method still sends every value to review. After the run we cleared the two GitHub variables and disabled the retraining provider. Future paid runs require reconfiguration.
+
 The calibrated confidence model is retrained when what it is trained from changes, and a new model replaces the one in
 use only if a validation gate accepts it. As in the course's ML pipeline workflow (`cheese-app-v4`,
 `.github/workflows/ml-pipeline.yml` and `scripts/run-ml-pipeline.sh`, which train into `models/<run>/` and then point
@@ -1027,8 +1029,7 @@ The workflow's summary page shows the training run's model folder and `gate.json
 **One-time setup** (someone with IAM rights in the `trustmerge` project; until it is done, a push only notes that
 retraining is not set up, and a manual run fails with that message):
 
-1. Optional: `scripts/deploy.sh promote 20261213-1910_tuned_validation_pipeline__logreg` makes the model that passed
-   the gate on 13 Dec the current one. Without it, the pinned `UPLOAD_MODEL` is current.
+1. Check `scripts/deploy.sh current` before starting. The pinned `UPLOAD_MODEL` is the fallback only when there is no `current.json`.
 2. Create a workload identity provider for GitHub in the pool `trustmerge-github`, limited to this repository's `main`
    branch (attribute condition `assertion.repository == "Niloofark/AC215_TrustMerge" && assertion.ref == "refs/heads/main"`),
    like the `production-release` provider the release workflow uses ([release identity](infra/cloud-run/release/README.md)).

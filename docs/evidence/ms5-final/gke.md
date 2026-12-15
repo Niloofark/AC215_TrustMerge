@@ -56,6 +56,7 @@ for model in "$candidate" "$current"; do
 done
 status=0
 fusion-gate --candidate "$work/$candidate" --current "$work/$current" --out "$work/gate.json" || status=$?
+echo "fusion-gate exit: $status (expected 1)"
 test "$status" -eq 1 && test -s "$work/gate.json" &&
   diff -u <(jq -S . "$work/gate.json") <(jq -S . docs/evidence/ms5-final/gate.json)
 ```
@@ -64,4 +65,10 @@ Both models' `oof_cells.csv` files contain 614 rows and 100 distinct gold IDs. T
 
 ## Separate retraining workflow
 
-[Manual run 49647697888](https://github.com/Niloofark/AC215_TrustMerge/actions/runs/49647697888) passed the ingestion, matching, fusion and ML workflow tests and authenticated to Google Cloud. [Artifact Registry denied the image upload](https://github.com/Niloofark/AC215_TrustMerge/actions/runs/49647697888/job/152915849805) (`artifactregistry.repositories.uploadArtifacts`). The pipeline step was skipped. No new cloud model was trained or promoted. The two GitHub variables were removed and the retraining provider was disabled. The [separate validation result](gate.json) compares two existing models.
+**First attempt.** [Manual run 49647697888](https://github.com/Niloofark/AC215_TrustMerge/actions/runs/49647697888) passed the ingestion, matching, fusion and ML workflow tests and authenticated to Google Cloud. [Artifact Registry denied the image upload](https://github.com/Niloofark/AC215_TrustMerge/actions/runs/49647697888/job/152915849805). This attempt stopped before training.
+
+**Successful retry.** With a temporary writer grant on the TrustMerge image repository, [manual run 49652175592](https://github.com/Niloofark/AC215_TrustMerge/actions/runs/49652175592) ran Vertex AI pipeline `train-20261215-214306` in `us-central1`. All seven stages succeeded: ingestion, matching, tuned fusion, features, model training, gate and promotion. The pipeline finished at 22:18:46 UTC.
+
+The [cloud gate result](retrain-gate.json) matched an independent calculation using both models' stored metrics. All seven checks passed on 100 validation clusters and 614 graded values. Calibration error was 0.0422. Brier score improved from 0.1163 to 0.1146. Neither model had a qualifying 5% threshold, so neither automatically accepted any values.
+
+At 22:18:41 UTC, `gs://trustmerge-models/current.json` recorded model `20261215-214306_tuned_validation_pipeline__logreg` and commit `770e7b1a35ed`. This selects the model for future upload pipelines and gate comparisons. The GKE worker's separate copy was not changed. We removed both GitHub variables, disabled the retraining provider and removed the temporary repository writer grant.
