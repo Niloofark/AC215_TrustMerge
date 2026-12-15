@@ -91,7 +91,7 @@ class CloudHandles:
         self._lock = threading.Lock()
         # The Job template is read and checked once, at startup.
         if dispatcher is None and settings.k8s_job_template:
-            template = load_job_template(settings.k8s_job_template)
+            template = load_job_template(settings.k8s_job_template, settings.k8s_job_namespace)
             dispatcher = KubernetesDispatcher(template, settings.k8s_job_namespace)
         self._dispatcher = dispatcher
 

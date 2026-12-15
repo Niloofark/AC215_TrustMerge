@@ -662,7 +662,7 @@ def _k8s_store(on_gke, monkeypatch, failure):
     from trustmerge_api.jobs.k8s_dispatch import KubernetesDispatcher, load_job_template
 
     store, rows, handles = _fake_firestore(monkeypatch, on_gke)
-    template = load_job_template(RENDERED_JOB)
+    template = load_job_template(RENDERED_JOB, "ms4-jobs")
     api = Mock(spec=client.BatchV1Api)
     api.create_namespaced_job.side_effect = failure
     handles.dispatcher.return_value = KubernetesDispatcher(template, "ms4-jobs", api=api)
@@ -812,6 +812,29 @@ def test_handles_load_the_job_template_once_at_startup(on_gke, tmp_path):
     assert CloudHandles(on_gke, dispatcher=fake).dispatcher() is fake
     with pytest.raises(RuntimeError, match="TM_K8S_JOB_TEMPLATE"):
         CloudHandles(replace(on_gke, k8s_job_template="")).dispatcher()
+
+
+@pytest.mark.parametrize(
+    ("template_ns", "settings_ns", "ok"),
+    [
+        ("ms4-jobs", "ms4-jobs", True),
+        (None, "other-jobs", True),
+        ("ms4-jobs", "other-jobs", False),
+    ],
+)
+def test_the_app_checks_the_template_namespace_at_startup(on_gke, tmp_path, template_ns, settings_ns, ok):
+    template = json.loads(RENDERED_JOB.read_text())
+    if template_ns is None:
+        del template["metadata"]["namespace"]
+    path = tmp_path / "job.json"
+    path.write_text(json.dumps(template))
+    settings = replace(on_gke, k8s_job_template=str(path), k8s_job_namespace=settings_ns)
+    if ok:
+        app = create_app(settings)
+        assert app.state.services.cloud_handles.dispatcher().namespace == settings_ns
+    else:
+        with pytest.raises(ValueError, match=r"metadata\.namespace must be unset or other-jobs"):
+            create_app(settings)
 
 
 def test_cloud_error_mapping_only_retries_service_errors():

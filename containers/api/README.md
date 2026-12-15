@@ -361,6 +361,7 @@ The API checks the template at startup and refuses to start if it is wrong. The
 template needs:
 
 - an empty `metadata.name`;
+- `metadata.namespace` either unset or equal to `TM_K8S_JOB_NAMESPACE`;
 - `spec.backoffLimit` set to the integer `0`;
 - `spec.parallelism` and `spec.completions` either unset or the integer `1`;
 - `spec.template.spec.restartPolicy` set to `Never`;
@@ -377,10 +378,12 @@ in-cluster credentials. The `jobs-web` service account needs only the
 `job-dispatcher` Role in the Jobs namespace, which grants `create` and `get` on
 `batch/jobs`. That Role comes from the cluster stack (PR #102).
 
-The API loads the Kubernetes client on the first launch, not at startup. Redis
-and Cloud Run modes, local runs and tests never import the SDK or need cluster
-credentials. A missing in-cluster config therefore shows up on the first
-submission, not when the pod starts.
+The API imports the Kubernetes SDK only in Kubernetes mode, at startup, when it
+checks the template. Redis and Cloud Run modes never import it. The API loads
+the in-cluster credentials and builds the client on the first launch, so the
+template check runs without a cluster. The unit tests import the SDK directly. A
+missing in-cluster config therefore shows up on the first submission, not when
+the pod starts.
 
 | Reply | Outcome | Launch budget |
 |---|---|---|
@@ -394,16 +397,20 @@ any backend outage. Then the same request can be sent again at once.
 Troubleshooting:
 
 - **Every submission answers 503, and the log says "Kubernetes refused a Job
-  (HTTP 403)".** `jobs-web` lacks `create` on Jobs in the namespace. Check the
-  RoleBinding and `TM_K8S_JOB_NAMESPACE`, then run
+  (HTTP 403)".** Either `jobs-web` lacks `create` on Jobs in the namespace, or
+  the namespace's ResourceQuota is used up. Kubernetes answers 403 `exceeded
+  quota` even when RBAC is valid, for example when 30 Jobs exist and none has
+  reached its TTL yet. Check RBAC with
   `kubectl auth can-i create jobs.batch -n ms4-jobs --as system:serviceaccount:trustmerge:jobs-web`.
+  Also check the RoleBinding and `TM_K8S_JOB_NAMESPACE`. Check the quota with
+  `kubectl describe quota -n ms4-jobs`.
 - **Every submission answers 503, and the log says "in-cluster credentials are
   not available".** The pod has no service-account token. This is a
   `ConfigException`; check `automountServiceAccountToken` on `jobs-web` and the
   `KUBERNETES_SERVICE_HOST` env.
 
 In both cases each attempt is refunded, so the retries use no launch budget. The
-503s continue until the cluster setting is fixed.
+503s continue until the cluster setting is fixed or finished Jobs free quota.
 
 One company and CSV submissions use the same job routes and idempotency keys as
 Compose. Only the browser that submitted a job can list or poll it. Splink and

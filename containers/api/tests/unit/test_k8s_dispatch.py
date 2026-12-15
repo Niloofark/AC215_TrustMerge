@@ -19,6 +19,7 @@ from trustmerge_api.config import load_settings
 from trustmerge_api.jobs.k8s_dispatch import KubernetesDispatcher, build_job, load_job_template
 
 JOB_ID = "0123456789abcdef"
+NS = "ms4-jobs"
 RENDERED = Path(__file__).resolve().parents[1] / "fixtures" / "k8s" / "worker-job.json"
 
 
@@ -48,15 +49,31 @@ def _write(tmp_path, body) -> str:
 
 
 def test_a_valid_template_loads(tmp_path):
-    assert load_job_template(_write(tmp_path, _template())) == _template()
+    assert load_job_template(_write(tmp_path, _template()), NS) == _template()
     one = _template()
     one["spec"].update(parallelism=1, completions=1)
-    assert load_job_template(_write(tmp_path, one)) == one
+    assert load_job_template(_write(tmp_path, one), NS) == one
+
+
+@pytest.mark.parametrize("namespace", [None, "", NS])
+def test_the_template_namespace_may_be_omitted_or_match(tmp_path, namespace):
+    body = _template()
+    if namespace is not None:
+        body["metadata"]["namespace"] = namespace
+    assert load_job_template(_write(tmp_path, body), NS) == body
+
+
+@pytest.mark.parametrize("namespace", ["default", "ms4-jobs-2", ["ms4-jobs"]])
+def test_a_template_for_another_namespace_is_refused(tmp_path, namespace):
+    body = _template()
+    body["metadata"]["namespace"] = namespace
+    with pytest.raises(ValueError, match=r"metadata\.namespace must be unset or ms4-jobs"):
+        load_job_template(_write(tmp_path, body), NS)
 
 
 def test_the_rendered_worker_template_loads_and_builds_a_valid_job():
     """The fixture is infra/gke/apps workerJobTemplate rendered with the admission sample's values."""
-    template = load_job_template(RENDERED)
+    template = load_job_template(RENDERED, NS)
     spec = template["spec"]
     assert (spec["backoffLimit"], spec["parallelism"], spec["completions"]) == (0, 1, 1)
     assert spec["ttlSecondsAfterFinished"] == 3600
@@ -126,17 +143,17 @@ def test_a_bad_template_is_refused(tmp_path, change, message):
     body = _template()
     change(body)
     with pytest.raises(ValueError, match=message):
-        load_job_template(_write(tmp_path, body))
+        load_job_template(_write(tmp_path, body), NS)
 
 
 def test_a_missing_or_unparsable_template_is_refused(tmp_path):
     with pytest.raises(ValueError, match="not a readable JSON file"):
-        load_job_template(tmp_path / "absent.json")
+        load_job_template(tmp_path / "absent.json", NS)
     (tmp_path / "bad.json").write_text("{")
     with pytest.raises(ValueError, match="not a readable JSON file"):
-        load_job_template(tmp_path / "bad.json")
+        load_job_template(tmp_path / "bad.json", NS)
     with pytest.raises(ValueError, match="one JSON object"):
-        load_job_template(_write(tmp_path, [_template()]))
+        load_job_template(_write(tmp_path, [_template()]), NS)
 
 
 def test_the_job_is_named_labelled_and_given_the_job_id():

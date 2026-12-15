@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any, Literal, Protocol
 from urllib3.exceptions import HTTPError
 
 if TYPE_CHECKING:
-    # The SDK is imported on first use, so Redis and Cloud Run modes never load it.
+    # Only Kubernetes mode imports the SDK, when it checks the template at startup.
     from kubernetes.client import BatchV1Api
     from kubernetes.client.exceptions import ApiException
 
@@ -33,8 +33,8 @@ class JobDispatcher(Protocol):
     def dispatch(self, job_id: str, attempt: int) -> DispatchOutcome: ...
 
 
-def load_job_template(path: str | Path) -> dict[str, Any]:
-    """Read and check the Job manifest; raise ValueError with a plain message if it is unusable."""
+def load_job_template(path: str | Path, namespace: str) -> dict[str, Any]:
+    """Read and check the Job manifest for `namespace`; raise ValueError with a plain message if unusable."""
     try:
         template = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError):
@@ -46,6 +46,9 @@ def load_job_template(path: str | Path) -> dict[str, Any]:
     metadata = template.get("metadata") or {}
     if not isinstance(metadata, dict) or metadata.get("name"):
         raise ValueError("TM_K8S_JOB_TEMPLATE must leave metadata.name empty")
+    # A body namespace that differs from the URL's is a 400 after the launch is charged.
+    if metadata.get("namespace") not in (None, "", namespace):
+        raise ValueError(f"TM_K8S_JOB_TEMPLATE metadata.namespace must be unset or {namespace}")
     spec = template.get("spec")
     pod = (spec or {}).get("template") if isinstance(spec, dict) else None
     pod_spec = (pod or {}).get("spec") if isinstance(pod, dict) else None
