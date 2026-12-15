@@ -201,13 +201,13 @@ The full Compose system suite exercises the job queue, chunked uploads, matching
 | Documented local URLs | Done: the app at <http://localhost:3000>, the API's docs at <http://localhost:9000/docs> | [Run the app](#run-the-app) |
 | A screenshot or demo of the frontend calling the API | Done: the Sources, Review and Export screens with a real API, and the new job screens (New job, a running job, a failed job, the run a job made) | [Screenshots](#ms4-screenshots), [Application screenshots](#application-screenshots) |
 | Loading, error and empty states in the frontend | Done on the existing pages: "Loading the review queue…", "Could not load … Check that the API is running", "Nothing is waiting for review", "No values match these filters", "No runs available". The job pages have the same three states: "Loading the job…", "Could not load the job: …" and "This job does not exist", and a Recent jobs list says "No jobs yet" | `containers/frontend/src/pages/`, `containers/frontend/src/components/LoadError.tsx` |
-| CI that builds, lints and tests on every push and pull request | Done: PR #44 is merged (`9e76444`). PR updates run affected checks. Opening a ready PR or marking a draft ready starts pre-merge. After pushing to a ready PR, apply the `run pre-merge` label before merging. Pushes to `milestone4` and manual runs also run it | [CI/CD](#cicd-from-pull-request-to-cloud-run), [`tests.yml`](.github/workflows/tests.yml) |
+| CI that builds, lints and tests on every push and pull request | Done: PR #44 is merged (`9e76444`). PR updates run affected checks. Opening a ready PR or marking a draft ready starts pre-merge. After pushing to a ready PR, apply the `run pre-merge` label before merging. Pushes to `milestone4` and manual runs also run it | [CI/CD](#cicd-from-pull-request-to-production), [`tests.yml`](.github/workflows/tests.yml) |
 | Unit, integration and system tests, with their results reported | Done: the MS3 unit and integration tests, 14 API system tests over HTTP and 9 Playwright tests (the job flow among them, on real jobs in Compose, with a Redis restart and a worker killed mid-job), and the worker's own 326 tests with a check that runs all three stage tools in its image | [Tests](#tests), [docs/testing.md](docs/testing.md) |
 | Coverage of at least 50% for the API and backend code, in CI | Done in PR #44, and the worker's in PR #47: every Python part fails below 50% (measured 62% to 98%; the worker 97%) | [docs/testing.md](docs/testing.md#what-each-parts-tests-cover) |
 | Test documentation: the tools, and how to run the tests by hand | Done | [docs/testing.md](docs/testing.md) |
 | README with the components, setup and usage | This section and the sections below it | |
 | Presentation, with every member able to explain every part | Outline written: seven slides, a presenter for each, and a table of likely questions | [docs/ms4-presentation.md](docs/ms4-presentation.md) |
-| The `milestone4` branch and its full commit hash on Canvas | Done: `milestone4` points at the submitted commit, and its full hash is on Canvas. The push to `milestone4` runs the full system suite, so the submitted commit has a CI run of its own | [CI/CD](#cicd-from-pull-request-to-cloud-run) |
+| The `milestone4` branch and its full commit hash on Canvas | Done: `milestone4` points at the submitted commit, and its full hash is on Canvas. The push to `milestone4` runs the full system suite, so the submitted commit has a CI run of its own | [CI/CD](#cicd-from-pull-request-to-production) |
 
 ### Run the app
 
@@ -282,7 +282,7 @@ Python tests live under `containers/<part>/tests/`. Unit tests cover individual 
 
 <a id="ci"></a>
 
-### CI/CD from pull request to Cloud Run
+### CI/CD from pull request to production
 
 The diagrams below show the MS4 Cloud Run process. For MS5, [Deploy to production](.github/workflows/cloud-run-release.yml) targets [GKE](#milestone-5-kubernetes-deployment). After the checks on `main`, the release gate verifies approval and the tested merge. The workflow reuses four pre-merge images and [updates the GKE workloads and worker template by digest](scripts/cloud-release.sh). Merging alone does not confirm deployment.
 
