@@ -11,6 +11,8 @@ from unittest.mock import Mock
 import pytest
 from fastapi.testclient import TestClient
 from google.cloud import firestore
+from kubernetes.client.exceptions import ApiException
+from urllib3.exceptions import ReadTimeoutError
 
 from trustmerge_api.config import load_settings
 from trustmerge_api.jobs.browser import COOKIE_NAME, MAX_AGE_SECONDS
@@ -18,6 +20,7 @@ from trustmerge_api.jobs.cloud import CloudHandles, CloudJobStore, submission_di
 from trustmerge_api.main import create_app
 
 ORIGIN = "https://jobs.example.org"
+RENDERED_JOB = Path(__file__).resolve().parents[1] / "fixtures" / "k8s" / "worker-job.json"
 
 
 def _token() -> str:
@@ -571,6 +574,267 @@ def test_uncertain_and_refused_launch_keep_the_same_submission(public, monkeypat
     rows[params["job_id"]]["createdAt"] -= timedelta(hours=2)
     assert store.status(params["job_id"], "owner").error.code == "worker_lost"
     assert dispatch.call_count == 3
+
+
+@pytest.fixture
+def on_gke(public):
+    return replace(
+        public, cloud_job_name="", k8s_job_template="/config/job.json", k8s_job_namespace="ms4-jobs"
+    )
+
+
+K8S_PARAMS = dict(
+    subject="owner",
+    key="k8s-key-123",
+    job_id="d" * 16,
+    spec={"source_name": "sample", "n_rows": 1},
+    csv_bytes=b"id,name\n1,Example\n",
+)
+
+
+def test_an_invalid_kubernetes_job_name_does_not_charge_dispatch(on_gke, monkeypatch):
+    store, rows, handles = _fake_firestore(monkeypatch, on_gke)
+    with pytest.raises(ValueError, match="valid Kubernetes name"):
+        store.create_job(**(K8S_PARAMS | {"job_id": "bad_ID"}))
+    assert rows["active"] == {"reserved": 1}
+    assert rows["bad_ID"]["dispatchCount"] == 0
+    handles.dispatcher.assert_not_called()
+
+
+def test_a_confirmed_kubernetes_job_marks_the_launch(on_gke, monkeypatch):
+    store, rows, handles = _fake_firestore(monkeypatch, on_gke)
+    dispatch = handles.dispatcher.return_value.dispatch
+    dispatch.return_value = "confirmed"
+    status, created = store.create_job(**K8S_PARAMS)
+    assert created and status.state == "queued"
+    dispatch.assert_called_once_with("d" * 16, 1)
+    assert rows["d" * 16]["dispatchConfirmed"] is True
+    assert rows["active"]["dispatches"] == 1
+    handles.jobs.assert_not_called()
+
+
+def test_a_refused_kubernetes_job_refunds_the_budget(on_gke, monkeypatch):
+    from trustmerge_api.jobs.cloud import CloudError
+
+    store, rows, handles = _fake_firestore(monkeypatch, on_gke)
+    dispatch = handles.dispatcher.return_value.dispatch
+    dispatch.side_effect = ["refused", "confirmed"]
+    with pytest.raises(CloudError, match="transient"):
+        store.create_job(**K8S_PARAMS)
+    assert rows["active"]["dispatches"] == 0
+    assert rows["d" * 16]["dispatchConfirmed"] is False
+    # The refunded slot can be used again at once, as the next attempt.
+    store.create_job(**K8S_PARAMS)
+    assert [c.args for c in dispatch.call_args_list] == [("d" * 16, 1), ("d" * 16, 2)]
+    assert rows["active"]["dispatches"] == 1 and rows["d" * 16]["dispatchConfirmed"] is True
+
+
+def test_an_uncertain_kubernetes_job_stays_charged(on_gke, monkeypatch):
+    from trustmerge_api.jobs.cloud import CloudError
+
+    store, rows, handles = _fake_firestore(monkeypatch, on_gke)
+    dispatch = handles.dispatcher.return_value.dispatch
+    dispatch.side_effect = ["uncertain", "confirmed"]
+    with pytest.raises(CloudError, match="transient"):
+        store.create_job(**K8S_PARAMS)
+    assert rows["active"]["dispatches"] == 1
+    assert rows["d" * 16]["dispatchConfirmed"] is False
+    with pytest.raises(CloudError, match="dispatch_pending"):
+        store.create_job(**K8S_PARAMS)
+    assert dispatch.call_count == 1
+    # Still pending just inside the 12-minute grace period.
+    rows["d" * 16]["nextDispatchAt"] = datetime.now(UTC) + timedelta(seconds=30)
+    with pytest.raises(CloudError, match="dispatch_pending"):
+        store.create_job(**K8S_PARAMS)
+    assert dispatch.call_count == 1
+    # Only the grace logic starts a new attempt.
+    rows["d" * 16]["nextDispatchAt"] = datetime.now(UTC) - timedelta(seconds=1)
+    store.create_job(**K8S_PARAMS)
+    assert dispatch.call_args.args == ("d" * 16, 2)
+    assert rows["active"] == {"reserved": 1, "dispatches": 2}
+    assert rows["d" * 16]["dispatchConfirmed"] is True
+
+
+def _k8s_store(on_gke, monkeypatch, failure):
+    """A store whose dispatcher is the real KubernetesDispatcher over a mocked BatchV1Api."""
+    from kubernetes import client
+
+    from trustmerge_api.jobs.k8s_dispatch import KubernetesDispatcher, load_job_template
+
+    store, rows, handles = _fake_firestore(monkeypatch, on_gke)
+    template = load_job_template(RENDERED_JOB, "ms4-jobs")
+    api = Mock(spec=client.BatchV1Api)
+    api.create_namespaced_job.side_effect = failure
+    handles.dispatcher.return_value = KubernetesDispatcher(template, "ms4-jobs", api=api)
+    return store, rows, api
+
+
+@pytest.mark.parametrize(("status", "reason"), [(429, "TooManyRequests"), (422, "Invalid")])
+def test_a_kubernetes_refusal_refunds_one_dispatch_and_allows_an_immediate_replay(
+    on_gke, monkeypatch, status, reason
+):
+    from trustmerge_api.jobs.cloud import CloudError
+
+    store, rows, api = _k8s_store(on_gke, monkeypatch, [ApiException(status=status, reason=reason), Mock()])
+    with pytest.raises(CloudError, match="transient"):
+        store.create_job(**K8S_PARAMS)
+    row = rows["d" * 16]
+    assert rows["active"] == {"reserved": 1, "dispatches": 0}  # reserved is never refunded
+    assert row["dispatchConfirmed"] is False and row["nextDispatchAt"] <= datetime.now(UTC)
+    status_, created = store.create_job(**K8S_PARAMS)
+    assert not created and status_.state == "queued"
+    names = [c.kwargs["body"]["metadata"]["name"] for c in api.create_namespaced_job.call_args_list]
+    assert names == [f"ms4-{'d' * 16}-1", f"ms4-{'d' * 16}-2"]
+    assert rows["active"] == {"reserved": 1, "dispatches": 1}
+    assert row["dispatchConfirmed"] is True
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        ApiException(status=401, reason="Unauthorized"),
+        ApiException(status=503, reason="Unavailable"),
+        ApiException(status=0, reason="SSLError"),  # how the client reports a TLS failure
+        ReadTimeoutError(None, "/apis", "read timed out"),
+        TimeoutError("timed out"),
+    ],
+    ids=["401", "503", "tls", "read-timeout", "timeout"],
+)
+def test_an_uncertain_kubernetes_reply_stays_charged_for_the_grace_period(on_gke, monkeypatch, failure):
+    from trustmerge_api.jobs.cloud import DISPATCH_GRACE, CloudError
+
+    store, rows, api = _k8s_store(on_gke, monkeypatch, failure)
+    before = datetime.now(UTC)
+    with pytest.raises(CloudError, match="transient"):
+        store.create_job(**K8S_PARAMS)
+    row = rows["d" * 16]
+    assert rows["active"] == {"reserved": 1, "dispatches": 1}
+    assert row["dispatchConfirmed"] is False and row["nextDispatchAt"] >= before + DISPATCH_GRACE
+    with pytest.raises(CloudError, match="dispatch_pending"):
+        store.create_job(**K8S_PARAMS)
+    assert api.create_namespaced_job.call_count == 1
+
+
+def _refusal_after(rows, change):
+    def dispatch(job_id, attempt):
+        change(rows[job_id])
+        return "refused"
+
+    return dispatch
+
+
+@pytest.mark.parametrize(
+    ("label", "change"),
+    [
+        # Another API process already moved to the next attempt.
+        ("stale attempt", lambda row: row.update(dispatchCount=2)),
+        # The worker already claimed the job.
+        ("changed state", lambda row: row.update(state="running")),
+        # A refund for this attempt is already written (e.g. a lost commit reply).
+        (
+            "already refunded",
+            lambda row: row.update(dispatchConfirmed=False, nextDispatchAt=datetime.now(UTC)),
+        ),
+    ],
+)
+def test_a_refusal_refunds_only_the_current_unrefunded_attempt(on_gke, monkeypatch, label, change):
+    from trustmerge_api.jobs.cloud import CloudError
+
+    store, rows, handles = _fake_firestore(monkeypatch, on_gke)
+    handles.dispatcher.return_value.dispatch.side_effect = _refusal_after(rows, change)
+    with pytest.raises(CloudError, match="transient"):
+        store.create_job(**K8S_PARAMS)
+    assert rows["active"] == {"reserved": 1, "dispatches": 1}, label
+
+
+def test_a_failed_refund_write_leaves_the_attempt_charged(on_gke, monkeypatch):
+    from google.api_core.exceptions import ServiceUnavailable
+
+    from trustmerge_api.jobs.cloud import CloudError
+
+    store, rows, handles = _fake_firestore(monkeypatch, on_gke)
+    tx = handles.firestore.return_value.transaction.return_value
+
+    def refuse_then_fail_writes(job_id, attempt):
+        tx.update.side_effect = ServiceUnavailable("write lost")
+        return "refused"
+
+    handles.dispatcher.return_value.dispatch.side_effect = refuse_then_fail_writes
+    with pytest.raises(ServiceUnavailable):
+        store.create_job(**K8S_PARAMS)
+    assert rows["active"] == {"reserved": 1, "dispatches": 1}
+    assert rows["d" * 16]["dispatchConfirmed"] is False
+    assert rows["d" * 16]["nextDispatchAt"] > datetime.now(UTC)
+    with pytest.raises(CloudError, match="dispatch_pending"):
+        store.create_job(**K8S_PARAMS)
+    assert handles.dispatcher.return_value.dispatch.call_count == 1
+
+
+def test_no_kubernetes_job_is_created_after_the_demo_cutoff(on_gke, monkeypatch):
+    from trustmerge_api.jobs.cloud import CloudError
+
+    store, rows, handles = _fake_firestore(monkeypatch, on_gke)
+    dispatch = handles.dispatcher.return_value.dispatch
+    dispatch.return_value = "uncertain"
+    with pytest.raises(CloudError, match="transient"):
+        store.create_job(**K8S_PARAMS)
+    rows["d" * 16]["nextDispatchAt"] = datetime.now(UTC) - timedelta(seconds=1)
+    store.demo_ends_at = datetime.now(UTC) - timedelta(seconds=1)
+    # A new submission is refused before anything is reserved.
+    with pytest.raises(CloudError, match="demo_closed"):
+        store.create_job(**(K8S_PARAMS | {"key": "k8s-key-new", "job_id": "e" * 16}))
+    assert "e" * 16 not in rows
+    # A replay of the queued job returns its status without a new attempt.
+    status, created = store.create_job(**K8S_PARAMS)
+    assert not created and status.state == "queued"
+    # A dispatch that races the cutoff is refused before it is charged.
+    with pytest.raises(CloudError, match="demo_closed"):
+        store._mark_ready_and_dispatch("d" * 16)
+    assert dispatch.call_count == 1
+    assert rows["active"] == {"reserved": 1, "dispatches": 1}
+    assert rows["d" * 16]["dispatchCount"] == 1
+
+
+def test_handles_load_the_job_template_once_at_startup(on_gke, tmp_path):
+    from trustmerge_api.jobs.k8s_dispatch import KubernetesDispatcher
+
+    template = json.loads(RENDERED_JOB.read_text())
+    path = tmp_path / "job.json"
+    path.write_text(json.dumps(template))
+    handles = CloudHandles(replace(on_gke, k8s_job_template=str(path)))
+    path.unlink()
+    dispatcher = handles.dispatcher()
+    assert isinstance(dispatcher, KubernetesDispatcher)
+    assert (dispatcher.template, dispatcher.namespace) == (template, "ms4-jobs")
+    with pytest.raises(ValueError, match="TM_K8S_JOB_TEMPLATE"):
+        CloudHandles(on_gke)  # /config/job.json does not exist here
+    fake = Mock()
+    assert CloudHandles(on_gke, dispatcher=fake).dispatcher() is fake
+    with pytest.raises(RuntimeError, match="TM_K8S_JOB_TEMPLATE"):
+        CloudHandles(replace(on_gke, k8s_job_template="")).dispatcher()
+
+
+@pytest.mark.parametrize(
+    ("template_ns", "settings_ns", "ok"),
+    [
+        ("ms4-jobs", "ms4-jobs", True),
+        (None, "other-jobs", True),
+        ("ms4-jobs", "other-jobs", False),
+    ],
+)
+def test_the_app_checks_the_template_namespace_at_startup(on_gke, tmp_path, template_ns, settings_ns, ok):
+    template = json.loads(RENDERED_JOB.read_text())
+    if template_ns is None:
+        del template["metadata"]["namespace"]
+    path = tmp_path / "job.json"
+    path.write_text(json.dumps(template))
+    settings = replace(on_gke, k8s_job_template=str(path), k8s_job_namespace=settings_ns)
+    if ok:
+        app = create_app(settings)
+        assert app.state.services.cloud_handles.dispatcher().namespace == settings_ns
+    else:
+        with pytest.raises(ValueError, match=r"metadata\.namespace must be unset or other-jobs"):
+            create_app(settings)
 
 
 def test_cloud_error_mapping_only_retries_service_errors():

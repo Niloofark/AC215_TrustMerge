@@ -122,7 +122,7 @@ The API reads the same names for the settings it shares ([API settings](../api/R
 | `TM_BASELINE_DATA_DIR` | `<TM_BENCH>/use cases/companies/base/input/data` | The benchmark's source CSVs |
 | `TM_BASELINE_MAPPING` | `/data/normalized/schema_mapping.csv` | The benchmark's saved schema mapping |
 | `TM_FROZEN_TUNED_RUN` | `/opt/tm_worker/frozen/tuned_validation` | The run fusion takes its tuned rules from |
-| `TM_CALIBRATED_MODEL_DIR` | `/data/models/20261111-051511_tuned_validation_pipeline__logreg` | The calibrated confidence model ([below](#the-calibrated-model)) |
+| `TM_CALIBRATED_MODEL_DIR` | The folder `/data/models/current.json` names if it holds a model, else `/data/models/20261111-051511_tuned_validation_pipeline__logreg` | The calibrated confidence model ([below](#the-calibrated-model)) |
 | `TM_CHUNK_ROWS` | `2000` | Rows per matching chunk (200 to 20,000) |
 | `TM_JEV_ENABLED` | `false` | Turns Jev on. Jev fusion needs a key too (`OPENROUTER_API_KEY`); Jev matching also needs the Jev matcher in the image |
 | `OPENROUTER_API_KEY` | empty | Jev's key. Not a `TM_` name; Compose passes it from your environment or `.env`, empty if unset |
@@ -147,12 +147,25 @@ The key itself is never written.
 
 ### The calibrated model
 
-`DEFAULT_CALIBRATED_MODEL` in `src/tm_worker/settings.py` is the model folder of the training pipeline run
-`train-20261111-051511`: `gs://trustmerge-models/20261111-051511_tuned_validation_pipeline__logreg/`. It is the model
-the upload pipeline uses (`UPLOAD_MODEL` in `containers/ml-workflow/cli.py`). It is not in Git or DVC on this
-branch. To use it, copy the folder to `data/models/20261111-051511_tuned_validation_pipeline__logreg` (Compose mounts
-`data/` at `/data`) or point `TM_CALIBRATED_MODEL_DIR` at another copy. While the folder is missing, the worker
-reports the calibrated method as not available.
+The worker uses the model the training pipeline's gate last accepted, when it is on the data share:
+`/data/models/current.json` names it (a copy of `gs://trustmerge-models/current.json`;
+[Automatic retraining](../../README.md#automatic-retraining-ms5)), and the worker uses `/data/models/<that model>/` if
+that folder has a `model.json`. **Nothing copies them to the share automatically**: after a promotion, copy both by
+hand, the model folder first and `current.json` last:
+
+```bash
+model=$(gcloud storage cat gs://trustmerge-models/current.json | python3 -c 'import json, sys; print(json.load(sys.stdin)["model"])')
+gcloud storage cp -r "gs://trustmerge-models/$model" data/models/
+gcloud storage cp gs://trustmerge-models/current.json data/models/current.json
+```
+
+A `current.json` it cannot read, or one naming a folder that is not there, is ignored. Then it uses
+`DEFAULT_CALIBRATED_MODEL` in `src/tm_worker/settings.py`, the model folder of the training pipeline run
+`train-20261111-051511`: `gs://trustmerge-models/20261111-051511_tuned_validation_pipeline__logreg/`, the model in
+use before the gate (`UPLOAD_MODEL` in `containers/ml-workflow/cli.py`). Neither is in Git or DVC. Copy it to
+`data/models/20261111-051511_tuned_validation_pipeline__logreg` (Compose mounts `data/` at `/data`), or point
+`TM_CALIBRATED_MODEL_DIR` at another copy, which overrides both. While no model folder is
+found, the worker reports the calibrated method as not available.
 
 ## `tm-worker smoke`
 
@@ -177,7 +190,7 @@ scripts/check.sh worker
 ```
 
 This runs the checks in the worker's development container: `uv.lock` is current, Ruff lint and formatting, and
-pytest with coverage (at least 50%). The dev image has a real `redis-server`, so the queue tests use a real Redis,
+pytest with coverage (at least 70%). The dev image has a real `redis-server`, so the queue tests use a real Redis,
 not a fake: its tests kill it with SIGKILL and restart it on the same append-only file. The stage tools are not in the
 dev image; the tests use the fake stage tools in `tests/fake_stages/`, which record each call (arguments and the
 environment's names) and write small files shaped like the real ones. `scripts/check.sh worker-image` covers the real

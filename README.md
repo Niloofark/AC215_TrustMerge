@@ -3,10 +3,9 @@
 [![Tests on main](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/tests.yml/badge.svg?branch=main&event=push)](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/tests.yml?query=branch%3Amain+event%3Apush)
 [![Claude PR Reviewer (latest PR run)](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/pr-reviewer.yml/badge.svg?event=pull_request)](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/pr-reviewer.yml?query=event%3Apull_request)
 [![Pulumi infrastructure checks](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/pulumi.yml/badge.svg?event=pull_request)](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/pulumi.yml?query=event%3Apull_request)
-[![Deploy to Cloud Run from main](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/cloud-run-release.yml/badge.svg?branch=main&event=workflow_run)](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/cloud-run-release.yml?query=branch%3Amain+event%3Aworkflow_run)
-[![Python coverage floor of 50%](https://img.shields.io/badge/Python_coverage_floor-50%25-blue)](scripts/check.sh)
-[![Open the review app](https://img.shields.io/badge/Open-review_app-blue)](https://trustmerge-app-587577989771.us-central1.run.app)
-[![Open the public job form](https://img.shields.io/badge/Open-job_form-blue)](https://trustmerge-ms4-jobs-587577989771.us-central1.run.app/jobs/new)
+[![Deploy to production](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/cloud-run-release.yml/badge.svg?branch=main&event=workflow_run)](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/cloud-run-release.yml?query=branch%3Amain+event%3Aworkflow_run)
+[![Python coverage floor of 70%](https://img.shields.io/badge/Python_coverage_floor-70%25-blue)](scripts/check.sh)
+[![MS5 Kubernetes deployment](https://img.shields.io/badge/MS5-Kubernetes-blue)](#milestone-5-kubernetes-deployment)
 [![MCP server setup for Claude Desktop](https://img.shields.io/badge/MCP-Claude_Desktop-blue)](containers/mcp/README.md)
 [![Company card for MCP Apps](https://img.shields.io/badge/Company_card-MCP_Apps-blue)](#mcp-server-and-company-card)
 [![Jev company jobs](https://img.shields.io/badge/Jev-company_jobs-blue)](#jev-in-the-frontend)
@@ -17,15 +16,31 @@ Organizations hold the same company under different names across systems, and th
 
 Ingestion (which also normalizes the source tables), matching, fusion, evaluation, the API, and the review app are implemented. `scripts/pipeline.sh run` runs ingestion, matching, fusion, the API, and the app end to end; `scripts/pipeline.sh fusion` measures fusion alone with the benchmark's gold clusters ([Run the whole pipeline](#run-the-whole-pipeline)). Evaluation grades runs and matching output with the benchmark's own scorer (`scripts/pipeline.sh eval`). Each value's confidence comes from the run: the calibrated model's score when fusion wrote one (MS3), otherwise the share of sources that agree, which the API computes with the same formula as fusion (the [API README](containers/api/README.md) has the scoring rules). For MS3, the API and the review app run on Cloud Run, the model is trained on Vertex AI and tracked in W&B, and two pipelines run the containers on Agent Platform (Vertex AI) Pipelines ([Milestone 3 deliverables](#milestone-3-deliverables)).
 
+## Milestone 5: Kubernetes deployment
+
+TrustMerge separates interactive review from batch processing. On Google Kubernetes Engine (GKE), a reviewer can browse saved results while a worker processes an upload on a separate node pool.
+
+**Deployment status:** The `trustmerge` cluster is running in `us-central1-a` with two ready general-purpose nodes. The admission dry-run accepted the valid worker Job and denied all 32 invalid fixtures. The four application deployments and worker template are installed. External HTTPS checks passed for the review site, job form and MCP health endpoint; `/mcp` rejected an unauthenticated request. The first automated release and a real GKE job and scaling run are pending.
+
+| Workload | How it works on GKE |
+|---|---|
+| Review app and API | `app.<domain>` serves the review site without Google sign-in. Two `review-app` pods forward requests to one internal `review-api` pod. Export decisions before a restart: the review log is local to that API pod. |
+| Job form and workers | `jobs.<domain>` is closed by default. When enabled, a browser cookie identifies the visitor’s jobs. `jobs-web` submits a Kubernetes Job to the `ms4-jobs` namespace. Finished Jobs are removed after an hour. |
+| MCP | `mcp.<domain>/mcp` requires a Google ID token from an allowed caller. The public `/healthz` endpoint checks availability without granting access to MCP. |
+
+**First deployment.** Apply the [cluster stack](infra/gke/cluster/README.md) first. Its static IP determines `<domain>`. Then follow the [apps guide](infra/gke/apps/README.md) to install the workloads and worker template with `publicAccess=false`. Verify HTTPS, Job admission and access controls before opening the form. These stacks must exist before the first automated GKE release.
+
+**Scaling demonstration.** During an approved test window, scale `review-app` and `jobs-web` from two replicas to four and back to two. Submit one job and record the batch pool growing from zero nodes to one and returning to zero. Capture the replica counts, Job events, quota use and exported CSV. Close the form at least 15 minutes before `demoEndsAt` and verify from outside the cluster that submissions are blocked.
+
 ## Try it
 
-The [public MS4 review app](https://trustmerge-app-587577989771.us-central1.run.app) lets you inspect saved runs, review values and download a CSV. The server adds the API key for calls through `/api/`.
+The [MS5 GKE review app](https://app.136-81-200-17.sslip.io/) lets you inspect saved runs, review values and download a CSV. The server adds the API key for calls through `/api/`.
 
-Choose **Submit a job** or open the [public job form](https://trustmerge-ms4-jobs-587577989771.us-central1.run.app/jobs/new). You can upload a CSV or enter one company without signing in. Use the same browser to reopen the job, review its results and export a CSV.
+Choose **Submit a job** or open the [GKE public job form](https://jobs.136-81-200-17.sslip.io/jobs/new). You can upload a CSV or enter one company without signing in. Use the same browser to reopen the job, review its results and export a CSV. The GKE form is scheduled to close by **December 23, 2026 at 10 p.m. ET** and shares a 30-job budget with Cloud Run.
 
 ```bash
-APP=https://trustmerge-app-587577989771.us-central1.run.app
-JOBS=https://trustmerge-ms4-jobs-587577989771.us-central1.run.app
+APP=https://app.136-81-200-17.sslip.io
+JOBS=https://jobs.136-81-200-17.sslip.io
 curl -s $APP/api/health    # reports API health, version and run count
 curl -s $APP/api/runs      # lists the saved runs
 curl -s "$APP/api/runs/20261109-2214_calibrated_validation_pipeline/cells?status=auto_accepted&limit=1"
@@ -35,11 +50,12 @@ curl -s $JOBS/api/capabilities  # shows the live job and method options
 curl -s $APP/api/metrics   # the API's request counters since its instance started
 ```
 
-The review app's first API call can take 10 to 15 seconds while Cloud Run starts its instances. Use the app's `/api/` path. Direct API calls require the server's `X-API-Key` header.
+Use the review app's `/api/` path. The review API is internal to the cluster. The earlier [MS4 Cloud Run review app](https://trustmerge-app-587577989771.us-central1.run.app) and [job form](https://trustmerge-ms4-jobs-587577989771.us-central1.run.app/jobs/new) are still available; the MS5 workflow does not update them.
 
 - The W&B run of the current model: [`m41d6019`](https://forge.coreweave.com/wandb/niloofar_karimi-harvard-university/trustmerge/runs/m41d6019). The W&B project is private to the team, so the link needs a sign-in; the screenshots show the runs: [training-wandb.png](docs/evidence/ms3-pipelines/training-wandb.png) for `m41d6019`, and the images in [docs/evidence/ms3-wandb](docs/evidence/ms3-wandb) for the earlier runs. The teaching staff can be added to the project on request.
 - The pipeline runs on Agent Platform, with screenshots: [docs/evidence/ms3-pipelines](docs/evidence/ms3-pipelines/README.md).
-- How production deploys after tests pass and how to manage each service. [Cloud Run release guide](infra/cloud-run/release/README.md) · [Review API](#deploy-the-api-to-cloud-run) · [Public job service](infra/cloud-run/public-jobs/README.md)
+- MS5 on GKE: [Cluster setup](infra/gke/cluster/README.md) · [Application deployment](infra/gke/apps/README.md) · [Release guide](infra/cloud-run/release/README.md)
+- MS4 on Cloud Run: [Review API](#deploy-the-api-to-cloud-run) · [Public job service](infra/cloud-run/public-jobs/README.md)
 
 ### Jev in the frontend
 
@@ -63,10 +79,14 @@ The MCP server offers the [company card](containers/mcp/src/trustmerge_mcp/widge
 
 ## Milestone 5 deliverables
 
-Milestone 5 asks for the application on Kubernetes with manual scaling, CI/CD that deploys to the cluster on merge,
-at least 70% test coverage with a list of what is untested, an ML workflow that retrains and only deploys models that
-meet a threshold, the final results, a video, a blog post and the showcase (due 15 December, 22:00 ET). This section
-grows as each part lands; the parts below are fusion, evaluation, the validation gate and the final test split.
+We tested how many company facts TrustMerge could accept without human review. On 100 held-out companies, the voting rule accepted 275 of 610 values and got 12 wrong. Its upper error bound was 7.0%, above our 5% target. The app’s calibrated model sent every value to review.
+
+| Deliverable | Evidence and status |
+|---|---|
+| Final comparison | [Test results](#final-results-on-the-test-split) and [reproduction details](docs/evidence/ms5-final/README.md) |
+| Kubernetes and CI/CD | [Live GKE demo](#try-it) and [scaling procedure](#milestone-5-kubernetes-deployment). Cluster and workloads are installed and HTTPS is verified. Automated release and scaling evidence are pending. |
+| Test coverage | [70% minimum per Python component](#coverage-floor-and-automatic-retraining) and [untested paths](docs/testing.md#what-has-no-tests) |
+| Model validation and retraining | [Validation gate](#validation-gate-only-models-that-meet-the-thresholds-are-deployed) and [retraining workflow](.github/workflows/retrain.yml). An end-to-end cloud retraining run is pending. |
 
 ### Final results on the test split
 
@@ -97,8 +117,10 @@ run, at the 5% promise. Full table, differences with intervals, costs and limits
 ### Validation gate: only models that meet the thresholds are deployed
 
 `fusion-gate` compares a newly trained confidence model with the deployed one, on the out-of-fold numbers each
-`fusion-train` writes to its `metrics.json`, and writes its decision to `gate.json` in the new model's folder (exit 0:
-deploy; 1: blocked, the current model stays; 2: a folder or metric is missing). Team decision (option A,
+`fusion-train` writes to its `metrics.json`, and writes its decision to `gate.json` in the new model's folder, or to
+the file given with `--out` (its folder is created). The file holds `decision` (`deploy` or `reject`, the field to
+read), `reason` (the first failed check) and every check under `checks`. Exit 0: deploy; 1: blocked, the current model
+stays; 2: a folder or metric is missing, or the decision cannot be written. Team decision (option A,
 [decisions](docs/decisions.md)): a new model may not make the confidence worse; a model with no 5% threshold may still
 deploy, because it then accepts nothing.
 
@@ -114,13 +136,21 @@ deploy, because it then accepts nothing.
 R=/data/runs/<validation run>
 containers/fusion/docker-shell.sh fusion-features --run $R
 containers/fusion/docker-shell.sh fusion-train --run $R --tolerance 0.05 --wandb
-containers/fusion/docker-shell.sh fusion-gate --candidate $R/model --current /data/models/<deployed model folder>
+containers/fusion/docker-shell.sh fusion-gate --candidate $R/model --current /data/models/<deployed model folder>  # writes $R/model/gate.json
 ```
 
 On 13 Dec 2026 the model trained on the clusters after PR #92 (`20261213-1910_tuned_validation_pipeline__logreg`,
 W&B `bs6wwpse`) passed every check against the deployed `20261111-051511_tuned_validation_pipeline__logreg`: ECE
 0.042, Brier 0.1146 against 0.1163, no 5% threshold for either. The automatic retraining step is to call `fusion-gate`
-after training and deploy only on exit 0.
+after training and deploy only on exit 0 (or when `decision` is `deploy`). The training pipeline's Gate and Promote steps do this
+([Automatic retraining](#automatic-retraining-ms5)).
+
+### Coverage floor and automatic retraining
+
+| Requirement | Status | Where |
+|---|---|---|
+| Test coverage of at least 70%, with the floor raised to 70 and the untested parts listed | Done: `COVERAGE_FLOOR=70` in `scripts/check.sh` fails any Python part below 70%, and every part passes it (ingestion 86%, matching 95%, fusion 83%, evaluation 72%, ml-workflow 88%, api 95%, worker 96%, mcp 93%). New tests: fusion's borrowed P1/P4 clusters and `fusion-clusters` CLI, its error-report helpers, matching's W&B tracking, the Gate and Promote steps, the worker's choice of model | [docs/testing.md](docs/testing.md#what-each-parts-tests-cover), [what has no tests](docs/testing.md#what-has-no-tests) |
+| Automatic retraining when data or code changes, deploying only a model the validation gate accepts | The [Retrain workflow](.github/workflows/retrain.yml) tests affected pipeline components. Cloud training requires GCP setup. **Gate** compares the candidate with the current model. **Promote** updates `gs://trustmerge-models/current.json` for the upload pipeline only if the candidate passes. Updating the worker requires copying the model and pointer to its data share separately. | [Automatic retraining](#automatic-retraining-ms5), [ml-workflow README](containers/ml-workflow/README.md#validation-gate-and-promote) |
 
 ### Jev and a general LLM in MS5
 
@@ -143,6 +173,11 @@ after training and deploy only on exit 0.
   evaluation tests of the benchmark's scoring rules for companies (evaluation coverage 62.4% to 72.3%; the untested
   parts are listed in [docs/testing.md](docs/testing.md#what-has-no-tests)).
 - Matching samples 5 million pairs for its u values, seeded, so an upload chunk fits the cloud worker's memory (PR #92).
+- The Python coverage floor is 70% (it was 50%), with the parts that have no tests listed in
+  [docs/testing.md](docs/testing.md#what-has-no-tests).
+- Automatic retraining: the [Retrain workflow](.github/workflows/retrain.yml) runs the training pipeline when its code
+  or data changes on `main`; the pipeline's Gate (`fusion-gate`) and Promote steps make a new model current only if it
+  is not worse than the one in use ([Automatic retraining](#automatic-retraining-ms5)).
 
 ### Limitations of Milestone 5
 
@@ -167,13 +202,13 @@ The full Compose system suite exercises the job queue, chunked uploads, matching
 | Documented local URLs | Done: the app at <http://localhost:3000>, the API's docs at <http://localhost:9000/docs> | [Run the app](#run-the-app) |
 | A screenshot or demo of the frontend calling the API | Done: the Sources, Review and Export screens with a real API, and the new job screens (New job, a running job, a failed job, the run a job made) | [Screenshots](#ms4-screenshots), [Application screenshots](#application-screenshots) |
 | Loading, error and empty states in the frontend | Done on the existing pages: "Loading the review queue…", "Could not load … Check that the API is running", "Nothing is waiting for review", "No values match these filters", "No runs available". The job pages have the same three states: "Loading the job…", "Could not load the job: …" and "This job does not exist", and a Recent jobs list says "No jobs yet" | `containers/frontend/src/pages/`, `containers/frontend/src/components/LoadError.tsx` |
-| CI that builds, lints and tests on every push and pull request | Done: PR #44 is merged (`9e76444`). PR updates run affected checks. Opening a ready PR or marking a draft ready starts pre-merge. After pushing to a ready PR, apply the `run pre-merge` label before merging. Pushes to `milestone4` and manual runs also run it | [CI/CD](#cicd-from-pull-request-to-cloud-run), [`tests.yml`](.github/workflows/tests.yml) |
+| CI that builds, lints and tests on every push and pull request | Done: PR #44 is merged (`9e76444`). PR updates run affected checks. Opening a ready PR or marking a draft ready starts pre-merge. After pushing to a ready PR, apply the `run pre-merge` label before merging. Pushes to `milestone4` and manual runs also run it | [CI/CD](#cicd-from-pull-request-to-production), [`tests.yml`](.github/workflows/tests.yml) |
 | Unit, integration and system tests, with their results reported | Done: the MS3 unit and integration tests, 14 API system tests over HTTP and 9 Playwright tests (the job flow among them, on real jobs in Compose, with a Redis restart and a worker killed mid-job), and the worker's own 326 tests with a check that runs all three stage tools in its image | [Tests](#tests), [docs/testing.md](docs/testing.md) |
 | Coverage of at least 50% for the API and backend code, in CI | Done in PR #44, and the worker's in PR #47: every Python part fails below 50% (measured 62% to 98%; the worker 97%) | [docs/testing.md](docs/testing.md#what-each-parts-tests-cover) |
 | Test documentation: the tools, and how to run the tests by hand | Done | [docs/testing.md](docs/testing.md) |
 | README with the components, setup and usage | This section and the sections below it | |
 | Presentation, with every member able to explain every part | Outline written: seven slides, a presenter for each, and a table of likely questions | [docs/ms4-presentation.md](docs/ms4-presentation.md) |
-| The `milestone4` branch and its full commit hash on Canvas | Done: `milestone4` points at the submitted commit, and its full hash is on Canvas. The push to `milestone4` runs the full system suite, so the submitted commit has a CI run of its own | [CI/CD](#cicd-from-pull-request-to-cloud-run) |
+| The `milestone4` branch and its full commit hash on Canvas | Done: `milestone4` points at the submitted commit, and its full hash is on Canvas. The push to `milestone4` runs the full system suite, so the submitted commit has a CI run of its own | [CI/CD](#cicd-from-pull-request-to-production) |
 
 ### Run the app
 
@@ -218,6 +253,8 @@ The design is in [docs/design.md](docs/design.md) (the [job queue](docs/design.m
 - No gold labels reach a job: matching gets an empty labels folder and fusion runs with `--split none`. The worker has no Google credentials, so a mapping that lacks a column fails the job instead of calling Gemini.
 - Jobs survive restarts. Redis keeps its data in an append-only file, and a worker that dies mid-job is found by the other workers: the job fails with `worker_lost` within about two minutes, and **Retry** works. The restart test in `scripts/check.sh e2e` runs this.
 
+The matching experiment compares four ways to process these chunks. It times a 20,000-row upload, traces where known company links disappear, and measures how a lower link cutoff changes accuracy. [Read the results and graphs](containers/matching/README.md#experiment-faster-matching-and-missed-links).
+
 **Scale the workers** (`scripts/app.sh up` starts one worker by default):
 
 ```bash
@@ -228,6 +265,8 @@ docker compose up -d --no-deps --scale worker=2 worker         # the same, witho
 Each worker's matching peaks at about 8 GiB on the full benchmark, so run N workers only when Docker has at least N × 8 GiB + 2 GiB. On a 16 GB laptop that is one worker. Matching also uses every CPU for part of its work, so N workers are less than N times faster.
 
 **Job times.** On the small benchmark copy that the system tests use (`containers/worker/tests/fixtures/baseline_small`, 1,200 Forbes rows) with one worker, a 30-row upload took about 20 s (preparing 8 s, matching 6 s, merging, fusing and publishing 4 s, from the worker's log) and a 450-row upload, in 3 chunks of 200 rows, took 38 s (from the job's own timestamps; it was the first job in a new stack, so it also trained the benchmark pairs' models). Both were measured on 2026-11-30 on a 6-CPU machine. On the full 10,069-row DBpedia upload, one worker processed six 2,000-row chunks in 4.3 minutes (2,324 rows/min) and used 8,081 MiB at peak. One 20,000-row chunk took 34.5 minutes (292 rows/min) and reached the worker's 10 GiB memory cap (10,240 MiB); four direct API status polls returned 503, but the job succeeded. This is a chunk-size comparison, not a 1-vs-2-worker speed test: only 11 GB was available, below the plan's 20 GB limit for two workers. See the [throughput results](docs/evidence/ms4-throughput/README.md) and the [chunk-size limitation](#limitations-of-milestone-4).
+
+The [shared-model experiment](containers/matching/README.md#experiment-sharing-models-across-chunks) compares matching time, correct links and wrong links when all chunks use one fit per source pair.
 
 **Without the app.** `docker compose exec worker tm-worker submit-local <csv> <mapping csv>` starts a job from the command line; see the [worker README](containers/worker/README.md#tm-worker-submit-local).
 
@@ -240,13 +279,13 @@ scripts/check.sh api frontend    # full component checks for these parts
 scripts/check.sh e2e             # system tests: start the app, call the API over HTTP, drive it in Chromium
 ```
 
-Python tests live under `containers/<part>/tests/`. Unit tests cover individual functions. Integration tests exercise boundaries such as FastAPI routes through `TestClient` and workers against Redis. System tests send real HTTP requests to Compose and drive the app in Chromium. The combined unit and integration suite must reach 50% line coverage in each Python component. [Testing guide](docs/testing.md)
+Python tests live under `containers/<part>/tests/`. Unit tests cover individual functions. Integration tests exercise boundaries such as FastAPI routes through `TestClient` and workers against Redis. System tests send real HTTP requests to Compose and drive the app in Chromium. The combined unit and integration suite must reach 70% line coverage in each Python component (50% at MS4). [Testing guide](docs/testing.md) · [What has no tests](docs/testing.md#what-has-no-tests)
 
 <a id="ci"></a>
 
-### CI/CD from pull request to Cloud Run
+### CI/CD from pull request to production
 
-Continuous integration (CI) checks a change before merge. Continuous deployment (CD) can send a tested merge to production. In TrustMerge, merging into `main` is the production release step.
+The diagrams below show the MS4 Cloud Run process. For MS5, [Deploy to production](.github/workflows/cloud-run-release.yml) targets [GKE](#milestone-5-kubernetes-deployment). After the checks on `main`, the release gate verifies approval and the tested merge. The workflow reuses four pre-merge images and [updates the GKE workloads and worker template by digest](scripts/cloud-release.sh). Merging alone does not confirm deployment.
 
 ![Pull-request workflow showing fast checks, review and pre-merge tests leading to four saved runtime images.](docs/screenshots/ci-pull-request.png)
 
@@ -261,11 +300,11 @@ Continuous integration (CI) checks a change before merge. Continuous deployment 
 
 [Downloadable HTML diagrams](docs/ci-cd.html) · Open the HTML file in a browser to view either diagram at any screen size.
 
-**Production release.** After a merge to `main`, **Tests** checks the workflow logic and infrastructure. **Deploy to Cloud Run** accepts a teammate’s approval of the final PR commit before merge. On PRs authored by `farzingkh`, Farzin can also approve the release by posting a new PR conversation comment containing only `/approve-release <full PR head SHA>`. This works before or after merge. Either approver must still have write access. An open pre-merge request for changes from a writer blocks release. A writer can also block author approval after merge. The gate checks earlier merges since the last verified release too. A later PR cannot carry an unapproved change into production. The merged files must also match what pre-merge tested. On the current private repo plan, GitHub allows a merge without approval, but the release stops there.
+**Release approval.** The gate checks the merged files against the pre-merge test run and checks approvals for earlier merges since the last verified release. A later PR cannot carry an unapproved change into production. See the [release guide](infra/cloud-run/release/README.md) for permissions and recovery.
 
 The workflow gets the four saved Docker images from that pre-merge run and checks their IDs. It deploys those images by digest to the review API and app, the private MCP service, and the public jobs service and worker. Image artifacts last seven days. Rerun pre-merge before merging if they have expired.
 
-**Checks and recovery.** The release tests preview revisions, updates the jobs service, and checks that its public form and job store respond when public access is enabled. A closed demo or spent job budget can still be healthy. It then switches traffic and checks the live review app. A failed release attempts to restore the previous traffic and job configuration. A rerun checks the live images, job configuration and service health. If they already match, it skips deployment.
+**MS4 checks and recovery.** The Cloud Run workflow tested preview revisions and the public form before switching traffic. On failure it attempted to restore the previous traffic and job configuration. The MS5 workflow updates Kubernetes resources instead.
 
 Open the PR's **Pre-merge tests** run for test counts, coverage and saved reports. The **Tests** badge shows the most recent push to `main`. Open the deployment run for the release result. [Test reports](docs/testing.md#how-ci-reports-results) · [Deployment runs](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/cloud-run-release.yml) · [Release and rollback guide](infra/cloud-run/release/README.md)
 
@@ -311,7 +350,7 @@ The screenshots of the review flow are still accurate: the UI changed only by li
   `gs://trustmerge-models/matching`) and reuses it while its inputs are unchanged, logs new models to W&B, and trains
   the pairs that need it at once on a 16-CPU, 32 GB pipeline step. A run with the models saved loads the three
   benchmark pairs instead of training them: [matching models write-up](docs/evidence/ms4-matching-saved-models/README.md).
-- PR updates run fast checks for the files that changed. Pre-merge runs all component and HTTP system tests, plus Chromium checks for CSV upload through export and Jev matching through fusion. Manual and milestone runs include all nine browser tests. Each Python part has a 50% coverage floor. [Testing guide](docs/testing.md) · [MS3 and MS4 test suites](#test-suite-ms3-and-ms4)
+- PR updates run fast checks for the files that changed. Pre-merge runs all component and HTTP system tests, plus Chromium checks for CSV upload through export and Jev matching through fusion. Manual and milestone runs include all nine browser tests. Each Python part had a 50% coverage floor at MS4 (70% from MS5). [Testing guide](docs/testing.md) · [MS3 and MS4 test suites](#test-suite-ms3-and-ms4)
 - Documents: the application [design document](docs/design.md) with the course's seven parts (mockups and user flows,
   solution and technical architecture, data flow, sequence diagrams, API contract, code organization), the decisions
   22 to 30 in the [decision log](docs/decisions.md), and the [presentation outline](docs/ms4-presentation.md).
@@ -390,7 +429,7 @@ TrustMerge works on tables, not text or images, so the course's track for vision
 | `infra/cloud-run/` | Pulumi programs for the [state bucket](infra/cloud-run/state/README.md), [demo data](infra/cloud-run/demo-data/README.md), [on-demand public jobs](infra/cloud-run/public-jobs/README.md) and [GitHub release identity](infra/cloud-run/release/README.md). The earlier always-on design has its own [Redis and Filestore foundation](infra/cloud-run/foundation/README.md) and [private workloads](infra/cloud-run/workloads/README.md). |
 | `data/raw/madi/` | Committed MaDI-Bench inputs at the team-pinned revision ([provenance](data/raw/madi/SOURCE.md)) |
 | `data/normalized/` | Committed source CSVs and the cached schema mapping |
-| `data/matching/` | Matching output: `candidates.csv`, `pairs.csv`, `membership.csv`, `metrics.json`, the stage reports `block.json` and `score.json`, the trained models, and a manifest; ignored by Git and versioned with DVC (`data/matching.dvc`) |
+| `data/matching/` | Matching output: `candidates.parquet`, `pairs.csv`, `membership.csv`, `metrics.json`, the stage reports `block.json` and `score.json`, the trained models, and a manifest; ignored by Git and versioned with DVC (`data/matching.dvc`) |
 | `data/eval/` | Evaluation results, one JSON file per graded run or membership; ignored by Git |
 | `data/runs/<run_id>/` | Runs read by the API: fusion runs from `scripts/pipeline.sh run` and imported runs such as `p1_stored`; versioned with DVC through `data/runs.dvc` ([Data versioning](#data-versioning)) |
 | `data/reviews/<run_id>.jsonl` | Append-only reviewer decision logs, in the team's review format; ignored by Git |
@@ -903,9 +942,9 @@ scripts/deploy.sh train            # the images of the current commit; about 25 
 
 - *The Fusion step* grades the fused values against the benchmark's gold answers with the benchmark's own comparator (MaDI-Bench's code, vendored unchanged) and writes the scores to the run's `scores.json`. `tm-eval` uses the same scoring code, and `containers/fusion/tests/integration/test_scoring_equivalence.py` checks that fusion's cell scoring reproduces the benchmark's `score_fusion`. `tm-eval` itself is not a pipeline step ([evaluation README](containers/evaluation/README.md)).
 - *The Training step* evaluates the confidence model out of fold (5 folds split by company, on the validation companies) and writes the results to `metrics.json` in the model folder: calibration (ECE, Brier score, log loss), accuracy with a bootstrap interval, how many values can be auto-accepted at 1%, 2% and 5% error (one-sided 95% upper bound) next to MS2's agreement confidence, and the threshold frozen for the 5% tolerance (`null` when none meets it). `reliability.csv`, `curve.csv` and `curve_rules_pick.csv` hold the reliability table and the accuracy-coverage curves. The main numbers and the charts are logged to W&B.
-- *No step decides whether a new model is used.* The upload pipeline keeps using the model named by `UPLOAD_MODEL` in [`containers/ml-workflow/cli.py`](containers/ml-workflow/cli.py) until someone changes that line.
+- *The Gate step decides whether a new model is used* (MS5): `fusion-gate` compares it with the current model on validation, and only a model it accepts reaches the Promote step ([Automatic retraining](#automatic-retraining-ms5)). Before MS5 no step decided this: the upload pipeline used the model named by `UPLOAD_MODEL` until someone changed that line.
 
-As in the course's pipeline, the training step is a small Python component that starts a Vertex AI custom training job and waits for it, so the training shows under **Agent Platform › Training** as a serverless run of its own. The job runs the fusion image itself rather than a separately packaged trainer, so the cloud trains with the same code as the container. It gets the W&B secret's name, never the key; fusion reads the key from Secret Manager when the job starts ([Credentials and secrets](#credentials-and-secrets)). A new model is not used by anything until someone points the upload pipeline at it (`UPLOAD_MODEL` in [`containers/ml-workflow/cli.py`](containers/ml-workflow/cli.py)).
+As in the course's pipeline, the training step is a small Python component that starts a Vertex AI custom training job and waits for it, so the training shows under **Agent Platform › Training** as a serverless run of its own. The job runs the fusion image itself rather than a separately packaged trainer, so the cloud trains with the same code as the container. It gets the W&B secret's name, never the key; fusion reads the key from Secret Manager when the job starts ([Credentials and secrets](#credentials-and-secrets)). A new model is used only after the Gate step accepts it and Promote names it in `gs://trustmerge-models/current.json` (MS5; `UPLOAD_MODEL` is now the model used while there is no `current.json`).
 
 The Vertex AI training job's configuration (`containers/ml-workflow/model.py`, with the machine, time limit and names set in `cli.py`):
 
@@ -936,9 +975,74 @@ A cause was found afterwards in matching's cluster step: at cutoff 0.001, weak l
 
 The first cloud run, `train-20261110-0242`, trained a model that matches the one trained locally from the same code: 992 labelled candidates, threshold 0.957, 135 values auto-accepted at 5% error, calibration error (ECE) 0.029 ([evidence](docs/evidence/ms3-pipelines/README.md)). These are out-of-fold scores on the benchmark's validation companies, the same companies the threshold was frozen and the rules tuned on, so they are validation results, not held-out ones (the test split is run once, at MS5).
 
+### Automatic retraining (MS5)
+
+The calibrated confidence model is retrained when what it is trained from changes, and a new model replaces the one in
+use only if a validation gate accepts it. As in the course's ML pipeline workflow (`cheese-app-v4`,
+`.github/workflows/ml-pipeline.yml` and `scripts/run-ml-pipeline.sh`, which train into `models/<run>/` and then point
+`models/latest` at it), the [Retrain workflow](.github/workflows/retrain.yml) does it on GitHub Actions:
+
+| When | What runs |
+|---|---|
+| A push to `main` that changes the code of ingestion, matching, fusion or ml-workflow (not only tests or Markdown) | The four parts' full checks (`scripts/check.sh --suite full`), then `scripts/deploy.sh pipelines` (images of this commit) and `scripts/deploy.sh train` |
+| A push to `main` that changes the benchmark inputs (`data/raw/madi/`, `data/normalized/schema_mapping.csv`) | The same, after `scripts/deploy.sh bench` uploads them to `gs://trustmerge-data/bench/` |
+| **Actions › Retrain › Run workflow** | The same, by hand; `compile_only` compiles the pipeline and stops; `upload_bench` uploads the benchmark first |
+
+`scripts/retrain_select.py` decides which pushes retrain, and `scripts/test_retrain_select.py` tests it (the Tests
+workflow runs it on every PR). The DVC pointers (`data/runs.dvc`, `data/matching.dvc`) record outputs of local runs,
+which the pipeline does not read, so they do not start a retrain. One retrain runs at a time; a later push waits
+instead of cancelling a pipeline that is already running.
+
+The training pipeline now has seven steps: Ingestion → Matching → Fusion → Features → Training → **Gate** → **Promote**.
+
+- **The current model** is the folder `gs://trustmerge-models/current.json` names; while there is none, the pinned
+  `UPLOAD_MODEL` (`20261111-051511_tuned_validation_pipeline__logreg`). Model folders are never changed after
+  training, and each step that uses the current model reads `current.json` when it starts, so nothing has to be seeded
+  and no step sees a half-copied model ([how](containers/ml-workflow/README.md#validation-gate-and-promote)).
+- **Gate** runs `fusion-gate` from the fusion image on the new model folder and the current one, and writes the
+  decision to `<new model>/gate.json` with `--out` (PR #98). The checks are the ones in
+  [Validation gate](#validation-gate-only-models-that-meet-the-thresholds-are-deployed). A model that fails one is
+  rejected: `fusion-gate` exits 1, the Gate step fails, and Promote does not run. A missing folder or metric exits 2
+  and fails the step the same way. A model with no 5% threshold can pass, but auto-accepts nothing. Until `main`'s
+  `fusion-gate` has `--out` and the `decision` field (PR #98), the workflow trains nothing and says why.
+- **Promote** runs only after Gate succeeded, and checks `gate.json` again: when the decision is `deploy`, it rewrites
+  `gs://trustmerge-models/current.json` in one write (the model, the gate's decision, the commit, the time, and the
+  model it replaced). It copies nothing.
+- What uses the current model: the upload pipeline's calibrated fusion, the next Gate, and the worker, which uses the
+  folder `/data/models/current.json` names when both are on its data share (copied by hand,
+  [worker README](containers/worker/README.md#the-calibrated-model)) and the pinned model otherwise
+  (`TM_CALIBRATED_MODEL_DIR` still overrides both).
+
+```bash
+scripts/deploy.sh current                 # which model is in use, and the gate decision that put it there
+scripts/deploy.sh promote <model folder>  # by hand, without the gate: a rollback to the "previous" model in current.json
+```
+
+The workflow's summary page shows the training run's model folder and `gate.json`, and the current model.
+
+**One-time setup** (someone with IAM rights in the `trustmerge` project; until it is done, a push only notes that
+retraining is not set up, and a manual run fails with that message):
+
+1. Optional: `scripts/deploy.sh promote 20261213-1910_tuned_validation_pipeline__logreg` makes the model that passed
+   the gate on 13 Dec the current one. Without it, the pinned `UPLOAD_MODEL` is current.
+2. Create a workload identity provider for GitHub in the pool `trustmerge-github`, limited to this repository's `main`
+   branch (attribute condition `assertion.repository == "Niloofark/AC215_TrustMerge" && assertion.ref == "refs/heads/main"`),
+   like the `production-release` provider the release workflow uses ([release identity](infra/cloud-run/release/README.md)).
+3. Create a service account for retraining (for example `tm-github-retrain`) that the provider may impersonate, with:
+   `roles/aiplatform.user` (submit pipeline and training jobs), `roles/iam.serviceAccountUser` on `tm-train` (run them
+   as `tm-train`), `roles/artifactregistry.writer` on the `trustmerge` repository (push the images),
+   `roles/storage.objectAdmin` on `trustmerge-models` and `roles/storage.objectUser` on `trustmerge-data` (compiled
+   templates, the benchmark, `current.json`).
+4. Set the repository variables `TRUSTMERGE_RETRAIN_WIF_PROVIDER` (the provider's full name,
+   `projects/<number>/locations/global/workloadIdentityPools/trustmerge-github/providers/<name>`) and
+   `TRUSTMERGE_RETRAIN_SA` (the account's email).
+
+To turn automatic retraining off, empty either variable or disable the workflow. Each run costs about one training
+pipeline run (about 25 minutes, mostly on the 16-CPU matching step; see [Cost](#cost)).
+
 ### The upload pipeline
 
-The upload pipeline adds a source of companies to the three benchmark sources and makes a new run to review: ingestion maps and normalizes all four, matching pairs the new source with each of the others, and calibrated fusion writes the run to `gs://trustmerge-data/runs/upload-<time>-<id>/`, where the deployed API lists it. From the terminal:
+The upload pipeline adds a source of companies to the three benchmark sources and makes a new run to review: ingestion maps and normalizes all four, matching pairs the new source with each of the others, and calibrated fusion, with the current model (the folder `gs://trustmerge-models/current.json` names), writes the run to `gs://trustmerge-data/runs/upload-<time>-<id>/`, where the deployed API lists it. From the terminal:
 
 ```bash
 scripts/deploy.sh upload <csv> <source> [<mapping.csv>]   # paths from the repo root
@@ -954,7 +1058,7 @@ The mapping file (ingestion's format) says which column is which attribute; with
 scripts/deploy.sh local-check <run_id>
 ```
 
-downloads a cloud upload run's inputs, the benchmark files and the model, reruns its three steps on this machine with the same images and arguments, and compares the two `fused.csv` files. For the first cloud upload run, `upload-20261110-024317-0d48`, they are identical (11,169 rows; [output](docs/evidence/ms3-pipelines/local-check.txt)).
+downloads a cloud upload run's inputs, the benchmark files and the current model, reruns its three steps on this machine with the same images and arguments, and compares the two `fused.csv` files. For the first cloud upload run, `upload-20261110-024317-0d48`, they are identical (11,169 rows; [output](docs/evidence/ms3-pipelines/local-check.txt)).
 
 ### Cost
 
@@ -1115,7 +1219,7 @@ scripts/data.sh push                          # upload before pushing the commit
 | Container | Reads | Version recorded in |
 |---|---|---|
 | ingestion | `data/raw/madi/use cases/companies/base/input/` and the cached `data/normalized/schema_mapping.csv` | `data/raw/madi/SOURCE.md` and `data/normalized/manifest.json` |
-| matching | `data/normalized/*.csv` and, from `data/raw/madi/`, the target schema | `data/matching/manifest.json`: library versions, settings (cutoff, minimum training pairs, borrowed cutoff, match share, seed, sample size), the Git commit (`GIT_SHA`, set by `scripts/pipeline.sh run` and `scripts/pipeline.sh match`), and the sha256 of every input and of `candidates.csv`, `pairs.csv`, `membership.csv`, `metrics.json`, `block.json`, and `score.json` (not the saved models). `metrics.json` records the blocking and how each pair of sources was trained. A fusion run on these clusters records the sha256 of the `membership.csv` and `pairs.csv` it read |
+| matching | `data/normalized/*.csv` and, from `data/raw/madi/`, the target schema | `data/matching/manifest.json`: library versions, settings (cutoff, minimum training pairs, borrowed cutoff, match share, seed, sample size), the Git commit (`GIT_SHA`, set by `scripts/pipeline.sh run` and `scripts/pipeline.sh match`), and the sha256 of every input and of `candidates.parquet`, `pairs.csv`, `membership.csv`, `metrics.json`, `block.json`, and `score.json` (not the saved models). `metrics.json` records the blocking and how each pair of sources was trained. A fusion run on these clusters records the sha256 of the `membership.csv` and `pairs.csv` it read |
 | fusion | `data/normalized/*.csv`, `sources.json`, and, from `data/raw/madi/`, the gold clusters, the gold labels, the GICS taxonomy, and the raw source tables (only to classify errors); with `--clusters pipeline` (as used by `scripts/pipeline.sh run`), matching's `data/matching/membership.csv` replaces the gold clusters | A `manifest.json` in each run folder ([team guide](docs/team_guide.md), section 5.6): code version, Git commit, MaDI-Bench commit and gold version, split, method, clusters, parameters, and the sha256 of every normalized input. The run folders are versioned through `data/runs.dvc` |
 | evaluation | A run folder (`fused.csv`, `membership.csv`) or a `membership.csv`, and the MaDI-Bench gold in `data/raw/madi/` | Each result in `data/eval/` records the evaluation version, the MaDI-Bench commit, the Git commit, and the sha256 of every input |
 | api | Stored fusion runs and its own reviewer decisions under `data/`, plus a bundled P1 sample run committed with its code; the [API README](containers/api/README.md) has the layout | Not recorded by the API itself: it serves whichever run folders exist. `data/runs/`, which holds the fusion and imported runs, is tracked by DVC; the decision logs are not yet. Its code, the sample, and its dependencies are fixed by the Git commit and `containers/api/uv.lock` |
