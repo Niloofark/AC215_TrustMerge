@@ -16,7 +16,7 @@ from google.auth.credentials import AnonymousCredentials
 from google.cloud import firestore, storage
 
 from trustmerge_api.jobs.browser import COOKIE_NAME
-from trustmerge_api.jobs.cloud import CloudHandles, CloudJobStore, submission_digest
+from trustmerge_api.jobs.cloud import CloudError, CloudHandles, CloudJobStore, submission_digest
 from trustmerge_api.main import create_app
 
 
@@ -75,6 +75,58 @@ def test_lost_upload_can_be_replayed_by_its_owner(settings, monkeypatch, emulato
     assert store.page(10, 0, None, "another-user").total == 0
     assert store.page(10, 0, None, "owner").total == 1
     assert handles.jobs.return_value.run_job.call_count == 1
+
+
+def test_kubernetes_outcomes_settle_the_firestore_budget(settings, emulators):
+    project, db, bucket = emulators
+    dispatcher = Mock()
+    handles = Mock(spec=CloudHandles)
+    handles.firestore.return_value = db
+    handles.bucket.return_value = bucket
+    handles.dispatcher.return_value = dispatcher
+    opts = replace(
+        settings,
+        cloud_project=project,
+        k8s_job_template="/config/job.json",
+        k8s_job_namespace="ms4-jobs",
+        demo_ends_at=(datetime.now(UTC) + timedelta(days=1)).isoformat(),
+    )
+    store = CloudJobStore(opts, handles)
+    quota = db.collection("quota").document("active")
+
+    def submit(key):
+        job_id = submission_digest("owner", key)[:16]
+        params = dict(subject="owner", key=key, job_id=job_id, spec={"n_rows": 1}, csv_bytes=b"id\n1\n")
+        return job_id, params
+
+    refused_id, refused = submit("k8s-refused")
+    dispatcher.dispatch.return_value = "refused"
+    with pytest.raises(CloudError, match="transient"):
+        store.create_job(**refused)
+    assert quota.get().to_dict()["dispatches"] == 0
+    assert db.collection("jobs").document(refused_id).get().to_dict()["dispatchConfirmed"] is False
+
+    uncertain_id, uncertain = submit("k8s-uncertain")
+    dispatcher.dispatch.return_value = "uncertain"
+    with pytest.raises(CloudError, match="transient"):
+        store.create_job(**uncertain)
+    assert quota.get().to_dict()["dispatches"] == 1
+    with pytest.raises(CloudError, match="dispatch_pending"):
+        store.create_job(**uncertain)
+
+    confirmed_id, confirmed = submit("k8s-confirmed")
+    dispatcher.dispatch.return_value = "confirmed"
+    status, created = store.create_job(**confirmed)
+    assert created and status.state == "queued"
+    row = db.collection("jobs").document(confirmed_id).get().to_dict()
+    assert (row["dispatchConfirmed"], row["dispatchCount"], row["inputsReady"]) == (True, 1, True)
+    assert quota.get().to_dict() == {"reserved": 3, "dispatches": 2}
+    assert [c.args for c in dispatcher.dispatch.call_args_list] == [
+        (refused_id, 1),
+        (uncertain_id, 1),
+        (confirmed_id, 1),
+    ]
+    handles.jobs.assert_not_called()
 
 
 def test_anonymous_browser_can_submit_review_and_export_only_its_job(settings, monkeypatch, emulators):

@@ -343,12 +343,25 @@ browser rollout is gated by the cloud settings below and the exact HTTPS origin 
 
 ### On-demand job submissions
 
-The public service selects Firestore, private Cloud Storage and Cloud Run Jobs
-by setting `TM_CLOUD_PROJECT`. Set `TM_JOBS_ENABLED=true`, `TM_CLOUD_DATABASE`,
-`TM_CLOUD_BUCKET`, `TM_CLOUD_JOB_NAME` (the full regional resource name) and
-`TM_CLOUD_JOB_REGION`. Set an explicit UTC `TM_DEMO_ENDS_AT` and the exact HTTPS form
+The public service selects Firestore and private Cloud Storage by setting
+`TM_CLOUD_PROJECT`. Set `TM_JOBS_ENABLED=true`, `TM_CLOUD_DATABASE` and
+`TM_CLOUD_BUCKET`. For dispatch, set either `TM_CLOUD_JOB_NAME` (the full regional
+Cloud Run resource name, matching `TM_CLOUD_JOB_REGION`) or `TM_K8S_JOB_TEMPLATE`.
+Set an explicit UTC `TM_DEMO_ENDS_AT` and the exact HTTPS form
 origin in `TM_CLOUD_TRUSTED_ORIGINS`. The public review service leaves the cloud-job
 settings unset.
+
+On GKE, set `TM_K8S_JOB_TEMPLATE` instead of `TM_CLOUD_JOB_NAME`. It is the path
+to a `batch/v1` Job manifest in JSON with an empty `metadata.name` and exactly one
+container. `TM_K8S_JOB_NAMESPACE` names the namespace the Jobs go to, such as
+`ms4-jobs`. The API checks the template at startup. For each launch it creates
+the Job `ms4-<job_id>-<attempt>` with in-cluster credentials. Setting both
+`TM_K8S_JOB_TEMPLATE` and `TM_CLOUD_JOB_NAME` is a configuration error. A 409
+`AlreadyExists` reply for that same attempt's Job counts as a confirmed launch. A
+400, 403, 404, 422 or 429 reply is a refusal: the launch is refunded once and the
+same request can be sent again at once. A 401, 5xx, timeout, TLS or connection
+error leaves the outcome unknown; the launch stays charged and the same request
+can start a new attempt after 12 minutes.
 
 One company and CSV submissions use the same job routes and idempotency keys as
 Compose. Only the browser that submitted a job can list or poll it. Splink and
