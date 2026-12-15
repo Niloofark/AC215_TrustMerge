@@ -105,13 +105,13 @@ jobs:
       - uses: google-github-actions/setup-gcloud@v3
         with:
           install_components: gke-gcloud-auth-plugin,kubectl
-      - uses: google-github-actions/get-gke-credentials@v3
-        with:
-          cluster_name: trustmerge
-          location: us-central1-a
-          project_id: trustmerge
-          context_name: gke_trustmerge_us-central1-a_trustmerge
-          use_auth_provider: true
+      - name: Configure GKE credentials with the exec plugin
+        run: |
+          set -euo pipefail
+          export KUBECONFIG="$RUNNER_TEMP/trustmerge-kubeconfig"
+          gcloud container clusters get-credentials trustmerge --zone us-central1-a --project trustmerge
+          [[ "$(kubectl config view --minify -o jsonpath='{.users[0].user.exec.command}')" == gke-gcloud-auth-plugin ]]
+          echo "KUBECONFIG=$KUBECONFIG" >> "$GITHUB_ENV"
       - name: Verify GKE bootstrap before publishing images
         run: |
           set -euo pipefail
