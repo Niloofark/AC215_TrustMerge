@@ -215,6 +215,9 @@ new k8s.rbac.v1.Role("release-rollout", {
         { apiGroups: ["cloud.google.com"], resources: ["backendconfigs"], verbs: rolloutVerbs },
         // The provider may use update; list and watch by name require a metadata.name field selector.
         { apiGroups: [""], resources: ["configmaps"], resourceNames: ["ms4-worker-job"], verbs: [...rolloutVerbs, "update"] },
+        // Pulumi observes rollout readiness without modifying these resources.
+        { apiGroups: [""], resources: ["pods", "events"], verbs: ["get", "list", "watch"] },
+        { apiGroups: ["apps"], resources: ["replicasets"], verbs: ["get", "list", "watch"] },
     ],
 }, k8sOpts);
 new k8s.rbac.v1.RoleBinding("release-rollout", {
