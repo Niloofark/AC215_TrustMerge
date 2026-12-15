@@ -23,9 +23,9 @@ class ReleaseIdentityTests(unittest.TestCase):
             ],
         )
 
-    def test_state_writes_are_limited_to_public_jobs_production(self):
+    def assert_state_writes_limited_to(self, resource, project):
         paths = "projects/_/buckets/trustmerge-pulumi-state-587577989771/objects/.pulumi"
-        stack_path = "trustmerge-ms4-public-jobs/production"
+        stack_path = f"{project}/production"
         checkpoint = f"{paths}/stacks/{stack_path}.json"
         # The DIY backend uses a fully qualified stack name for locks.
         prefixes = [
@@ -35,5 +35,23 @@ class ReleaseIdentityTests(unittest.TestCase):
         ]
         expected = [f"resource.name == '{checkpoint}'", f"resource.name == '{checkpoint}.bak'"]
         expected.extend(f"resource.name.startsWith('{prefix}')" for prefix in prefixes)
-        condition = self.resources["stateObjects"]["properties"]["condition"]["expression"]
-        self.assertCountEqual(condition.split(" || "), expected)
+        properties = self.resources[resource]["properties"]
+        self.assertEqual(properties["role"], "roles/storage.objectAdmin")
+        self.assertCountEqual(properties["condition"]["expression"].split(" || "), expected)
+
+    def test_state_writes_are_limited_to_public_jobs_production(self):
+        self.assert_state_writes_limited_to("stateObjects", "trustmerge-ms4-public-jobs")
+
+    def test_state_writes_are_limited_to_gke_apps_production(self):
+        self.assert_state_writes_limited_to("appsStateObjects", "trustmerge-gke-apps")
+
+    def test_no_access_to_the_cluster_stack_state(self):
+        for name, resource in self.resources.items():
+            condition = resource.get("properties", {}).get("condition", {}).get("expression", "")
+            self.assertNotIn("trustmerge-gke-cluster", condition, name)
+
+    def test_release_can_view_the_cluster(self):
+        viewer = self.resources["clusterViewer"]
+        self.assertEqual(viewer["type"], "gcp:projects:IAMMember")
+        self.assertEqual(viewer["properties"]["role"], "roles/container.clusterViewer")
+        self.assertEqual(viewer["properties"]["member"], "serviceAccount:${releaseAccount.email}")
