@@ -64,6 +64,19 @@ query($owner: String!, $repo: String!, $pr: Int!, $endCursor: String) {
 """
 
 
+def independent_writer(root: str, number: int, user_id: int) -> bool:
+    pages = api(f"{root}/pulls/{number}/commits?per_page=100", "--paginate", "--slurp")
+    commits = [commit for page in pages for commit in page]
+    # GitHub caps the PR commits endpoint at 250 entries.
+    if not commits or len(commits) >= 250:
+        return False
+    return all(
+        (commit.get(role) or {}).get("id") not in (None, user_id)
+        for commit in commits
+        for role in ("author", "committer")
+    )
+
+
 def comment_approved_release(
     root: str, pull: dict[str, Any], history_command: str | None
 ) -> bool:
@@ -96,8 +109,9 @@ def comment_approved_release(
             if (
                 author["id"] == user_id == SELF_APPROVER_ID
                 and body == f"/approve-release {pull['head']['sha']}"
+                and can_review(root, author["login"])
             ):
-                return can_review(root, author["login"])
+                return True
             if (
                 history_command
                 and body == history_command
@@ -105,6 +119,7 @@ def comment_approved_release(
                 and user_id != author["id"]
                 and comment["createdAt"] > pull["merged_at"]
                 and can_review(root, user["login"], user_id)
+                and independent_writer(root, pull["number"], user_id)
             ):
                 print(f"PR #{pull['number']} history approved by {user['login']}.")
                 return True
@@ -146,7 +161,7 @@ def require_approval(
     history_command = None
     if historical:
         history_command = f"/approve-release-history {pull['merge_commit_sha']}"
-        message += f" A non-author writer can comment on that PR: {history_command}"
+        message += f" A writer who neither opened nor committed to that PR can comment: {history_command}"
     if historical or pull["user"]["id"] == SELF_APPROVER_ID:
         for login, state in after_merge.items():
             if state == "CHANGES_REQUESTED" and can_review(root, login):
@@ -158,9 +173,9 @@ def require_approval(
     if pull["user"]["id"] == SELF_APPROVER_ID:
         command = f"/approve-release {pull['head']['sha']}"
         message += f" As the author, post a new PR comment containing only: {command}"
-    raise ValueError(
-        message + " A teammate with write access can approve before merge."
-    )
+    if not historical:
+        message += " A teammate with write access can approve before merge."
+    raise ValueError(message)
 
 
 # Production was verified at this commit before approval tracking began.

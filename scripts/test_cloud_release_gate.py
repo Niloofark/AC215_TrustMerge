@@ -31,6 +31,7 @@ class ReleaseGateTests(unittest.TestCase):
             )
         }
         self.proof = {"run": 9, "candidate": "a" * 40, "images": self.images}
+        self.commits = [[{"author": {"id": 100}, "committer": {"id": 456}}]]
         self.pull = {
             "number": 83,
             "user": {"id": 100},
@@ -129,9 +130,37 @@ class ReleaseGateTests(unittest.TestCase):
             "isMinimized": False,
         }
         writer = {"permission": "write", "user": {"id": 123}}
-        api.side_effect = [[[]], [comments(), comments(comment)], writer]
+        api.side_effect = [[[]], [comments(), comments(comment)], writer, self.commits]
         require_approval("repos/owner/repo", pull, historical=True)
-        api.assert_called_with("repos/owner/repo/collaborators/teammate/permission")
+        api.assert_any_call("repos/owner/repo/collaborators/teammate/permission")
+        for role in ("author", "committer"):
+            for identity in (None, {"id": 123}):
+                later = self.commits[0][0] | {role: identity}
+                api.side_effect = [
+                    [[]],
+                    [comments(comment)],
+                    writer,
+                    [*self.commits, [later]],
+                ]
+                with self.assertRaisesRegex(ValueError, "needs release approval"):
+                    require_approval("repos/owner/repo", pull, historical=True)
+        for commits in ([[]], [self.commits[0] * 250]):
+            api.side_effect = [[[]], [comments(comment)], writer, commits]
+            with self.assertRaisesRegex(ValueError, "needs release approval"):
+                require_approval("repos/owner/repo", pull, historical=True)
+        author = {"id": SELF_APPROVER_ID, "login": "farzingkh"}
+        old = comment | {
+            "author": {"databaseId": SELF_APPROVER_ID},
+            "body": "/approve-release pr-head",
+        }
+        api.side_effect = [
+            [[]],
+            [comments(old, comment)],
+            {"permission": "read"},
+            writer,
+            self.commits,
+        ]
+        require_approval("repos/owner/repo", dict(pull, user=author), historical=True)
         for changes, access in [
             (
                 {"author": {"databaseId": 100, "login": "author"}},
@@ -279,10 +308,12 @@ class ReleaseGateTests(unittest.TestCase):
                 [[]],
                 [comments(comment)],
                 writer,
+                self.commits,
                 [[dict(self.pull, number=84, merge_commit_sha=second)]],
                 [[]],
                 [comments(dict(comment, body=f"/approve-release-history {command}"))],
                 writer,
+                self.commits,
             ]
             if command == first:
                 with self.assertRaisesRegex(
