@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
+import * as fs from "node:fs";
+import * as path from "node:path";
 import test from "node:test";
 import * as pulumi from "@pulumi/pulumi";
+import { workerEnvAllowlist, workerJobValidations } from "../admission.js";
 
 const namespace = "trustmerge-gke-cluster";
 const envNames = ["TM_CLOUD_PROJECT", "TM_BENCH"];
@@ -55,6 +58,23 @@ test("rejects bad project and config with plain errors", () => {
     pulumi.runtime.setAllConfig(missing);
     assert.throws(() => require("../index.js"), /apiKeyVersion/);
     pulumi.runtime.setAllConfig(valid);
+});
+
+test("admission fixtures deny every policy rule by its message", () => {
+    const fixtures = path.join(__dirname, "..", "..", "admission-tests");
+    const script = fs.readFileSync(path.join(fixtures, "run.sh"), "utf8");
+    const block = script.match(/<<'CASES'\n([\s\S]*?)\nCASES\n/);
+    assert.ok(block, "run.sh must list its cases");
+    const cases = block[1].split("\n").map((line) => line.split("|") as [string, string]);
+    assert.deepEqual(cases.map(([fixture]) => `${fixture}.yaml`).sort(),
+        fs.readdirSync(fixtures).filter((file) => file.endsWith(".yaml") && file !== "valid.yaml").sort());
+    const messages = workerJobValidations(workerEnvAllowlist(envNames)).map((validation) => validation.message);
+    for (const [fixture, expected] of cases) {
+        assert.ok(expected && messages.some((message) => message.startsWith(expected)), `${fixture} expects an unknown message`);
+    }
+    for (const message of messages) {
+        assert.ok(cases.some(([, expected]) => message.startsWith(expected)), `no fixture for: ${message}`);
+    }
 });
 
 test("creates the cluster, its network and the Kubernetes guard rails", async () => {

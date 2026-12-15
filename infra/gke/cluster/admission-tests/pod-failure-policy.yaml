@@ -17,7 +17,7 @@ spec:
           operator: In
           values: [1]
   activeDeadlineSeconds: 900
-  ttlSecondsAfterFinished: 86400
+  ttlSecondsAfterFinished: 3600
   template:
     metadata:
       annotations:

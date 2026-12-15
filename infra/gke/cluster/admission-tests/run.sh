@@ -33,6 +33,18 @@ node-selector|Worker Jobs must select only the batch node pool.
 node-selector-general|Worker Jobs must select only the batch node pool.
 affinity|Worker Jobs must not set affinity.
 small-requests|Worker Jobs must request exactly 3 CPU and 14Gi memory.
+service-account|Worker Jobs must run as service account ms4-worker.
+two-containers|Worker Jobs must have exactly one container.
+backoff-limit|Worker Jobs must set backoffLimit 0.
+parallelism|Worker Jobs must run one completion at a time, with no other completions.
+indexed|Worker Jobs must not use indexed completions or per-index retries.
+manual-selector|Worker Jobs must not set a manual selector.
+active-deadline|Worker Jobs must set activeDeadlineSeconds to 900 or less.
+restart-policy|Worker Jobs must use restartPolicy Never.
+args|Worker Jobs must run tm-worker run-cloud without overrides.
+host-network|Worker Jobs must not use hostNetwork.
+env-from|Worker Jobs must not use envFrom.
+empty-env-value|Worker Jobs must use literal environment values, not valueFrom.
 CASES
 
 exit "$failed"
