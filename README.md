@@ -20,7 +20,7 @@ Ingestion (which also normalizes the source tables), matching, fusion, evaluatio
 
 TrustMerge separates interactive review from batch processing. On Google Kubernetes Engine (GKE), a reviewer can browse saved results while a worker processes an upload on a separate node pool.
 
-**Deployment status:** The `trustmerge` cluster is running in `us-central1-a` with two ready general-purpose nodes. The admission dry-run accepted the valid worker Job and denied all 32 invalid fixtures. The four application deployments and worker template are installed. External HTTPS verification, the first automated release and scaling measurements are pending. The Cloud Run links below are the MS4 demo. The MS5 workflow does not update those services.
+**Deployment status:** The `trustmerge` cluster is running in `us-central1-a` with two ready general-purpose nodes. The admission dry-run accepted the valid worker Job and denied all 32 invalid fixtures. The four application deployments and worker template are installed. External HTTPS checks passed for the review site, job form and MCP health endpoint; `/mcp` rejected an unauthenticated request. The first automated release and a real GKE job and scaling run are pending.
 
 | Workload | How it works on GKE |
 |---|---|
@@ -34,13 +34,13 @@ TrustMerge separates interactive review from batch processing. On Google Kuberne
 
 ## Try it
 
-The [MS4 Cloud Run review app](https://trustmerge-app-587577989771.us-central1.run.app) lets you inspect saved runs, review values and download a CSV. The server adds the API key for calls through `/api/`.
+The [MS5 GKE review app](https://app.136-81-200-17.sslip.io/) lets you inspect saved runs, review values and download a CSV. The server adds the API key for calls through `/api/`.
 
-Choose **Submit a job** or open the [public job form](https://trustmerge-ms4-jobs-587577989771.us-central1.run.app/jobs/new). You can upload a CSV or enter one company without signing in. Use the same browser to reopen the job, review its results and export a CSV.
+Choose **Submit a job** or open the [GKE public job form](https://jobs.136-81-200-17.sslip.io/jobs/new). You can upload a CSV or enter one company without signing in. Use the same browser to reopen the job, review its results and export a CSV. The GKE form is scheduled to close by **December 23, 2026 at 10 p.m. ET** and shares a 30-job budget with Cloud Run.
 
 ```bash
-APP=https://trustmerge-app-587577989771.us-central1.run.app
-JOBS=https://trustmerge-ms4-jobs-587577989771.us-central1.run.app
+APP=https://app.136-81-200-17.sslip.io
+JOBS=https://jobs.136-81-200-17.sslip.io
 curl -s $APP/api/health    # reports API health, version and run count
 curl -s $APP/api/runs      # lists the saved runs
 curl -s "$APP/api/runs/20261109-2214_calibrated_validation_pipeline/cells?status=auto_accepted&limit=1"
@@ -50,7 +50,7 @@ curl -s $JOBS/api/capabilities  # shows the live job and method options
 curl -s $APP/api/metrics   # the API's request counters since its instance started
 ```
 
-The review app's first API call can take 10 to 15 seconds while Cloud Run starts its instances. Use the app's `/api/` path. Direct API calls require the server's `X-API-Key` header.
+Use the review app's `/api/` path. The review API is internal to the cluster. The earlier [MS4 Cloud Run review app](https://trustmerge-app-587577989771.us-central1.run.app) and [job form](https://trustmerge-ms4-jobs-587577989771.us-central1.run.app/jobs/new) are still available; the MS5 workflow does not update them.
 
 - The W&B run of the current model: [`m41d6019`](https://forge.coreweave.com/wandb/niloofar_karimi-harvard-university/trustmerge/runs/m41d6019). The W&B project is private to the team, so the link needs a sign-in; the screenshots show the runs: [training-wandb.png](docs/evidence/ms3-pipelines/training-wandb.png) for `m41d6019`, and the images in [docs/evidence/ms3-wandb](docs/evidence/ms3-wandb) for the earlier runs. The teaching staff can be added to the project on request.
 - The pipeline runs on Agent Platform, with screenshots: [docs/evidence/ms3-pipelines](docs/evidence/ms3-pipelines/README.md).
@@ -84,7 +84,7 @@ We tested how many company facts TrustMerge could accept without human review. O
 | Deliverable | Evidence and status |
 |---|---|
 | Final comparison | [Test results](#final-results-on-the-test-split) and [reproduction details](docs/evidence/ms5-final/README.md) |
-| Kubernetes and CI/CD | [GKE setup and scaling procedure](#milestone-5-kubernetes-deployment). Cluster and workloads are installed; external HTTPS, automated release and scaling verification are pending. |
+| Kubernetes and CI/CD | [Live GKE demo](#try-it) and [scaling procedure](#milestone-5-kubernetes-deployment). Cluster and workloads are installed and HTTPS is verified. Automated release and scaling evidence are pending. |
 | Test coverage | [70% minimum per Python component](#coverage-floor-and-automatic-retraining) and [untested paths](docs/testing.md#what-has-no-tests) |
 | Model validation and retraining | [Validation gate](#validation-gate-only-models-that-meet-the-thresholds-are-deployed) and [retraining workflow](.github/workflows/retrain.yml). An end-to-end cloud retraining run is pending. |
 
