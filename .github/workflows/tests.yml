@@ -47,7 +47,6 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           git log -1 --format='Tested %H (parents: %P)' >> "$GITHUB_STEP_SUMMARY"
       - run: python3 -m unittest discover -s scripts -p 'test_ci_select.py'
-      - run: python3 -m unittest discover -s scripts -p 'test_retrain_select.py'
       - run: python3 -m unittest discover -s scripts -p 'test_cloud_release_gate.py'
       - run: bash scripts/test_cloud_release.sh
       - id: plan

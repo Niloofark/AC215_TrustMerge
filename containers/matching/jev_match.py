@@ -2,7 +2,7 @@
 
     python jev_match.py --chunk-dir <job>/chunks/000 --added-source acme --max-usd 0.1 --cache <file>
 
-Reads <chunk-dir>/normalized/*.csv and <chunk-dir>/matching/candidates.parquet and matching/pairs.csv (from `cli.py all`). Writes
+Reads <chunk-dir>/normalized/*.csv and <chunk-dir>/matching/{candidates,pairs}.csv (from `cli.py all`). Writes
 <chunk-dir>/matching/jev_pairs.csv (record_id_l, record_id_r, match_probability) and jev.json. Matching's `merge`
 stage turns the pairs into links and clusters. A pair Jev does not answer makes no link.
 Exit codes: 0 ok, 2 bad input, 3 budget used up, 4 key missing, 5 provider error after retries.
@@ -18,10 +18,9 @@ import sys
 from pathlib import Path
 from typing import Any
 
-import duckdb
 import pandas as pd
 
-from cli import candidate_path, read_candidates, read_json, words
+from cli import words
 from jev_client import WORKERS, JevClient, JevError, Transport
 
 log = logging.getLogger("jev_match")
@@ -181,14 +180,9 @@ def main(argv: list[str] | None = None, *, transport: Transport | None = None) -
     if args.added_source not in raw:
         raise InputError(f"{args.chunk_dir / 'normalized' / (args.added_source + '.csv')} not found")
     source = {rid: s for s, df in raw.items() for rid in df["record_id"]}
-    block = out_dir / "block.json"
-    try:
-        candidates = read_candidates(candidate_path(out_dir, read_json(block) if block.is_file() else None))
-    except (OSError, ValueError, KeyError, duckdb.Error) as exc:
-        raise InputError(str(exc)) from exc
     cands = pick_candidates(
         raw,
-        candidates,
+        read_pairs_file(out_dir / "candidates.csv"),
         read_pairs_file(out_dir / "pairs.csv"),
         args.added_source,
         args.max_candidates,

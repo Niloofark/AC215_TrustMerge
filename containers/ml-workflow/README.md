@@ -10,7 +10,6 @@ It is laid out like the course's [`ml-workflow`](https://github.com/dlops-io/ml-
 |---|---|
 | `cli.py` | The container components, the pipelines, and one flag per pipeline that compiles it to `compiled/<name>.yaml` and submits it as `tm-train`, with caching off |
 | `model.py` | The Python component that starts the training as a Vertex AI custom training job and waits for it |
-| `promote.py` | The Python component that makes a model the gate accepted the current one (rewrites `gs://trustmerge-models/current.json`) |
 | `Dockerfile`, `docker-shell.sh`, `docker-entrypoint.sh` | The image this runs in: Python 3.12, the Google Cloud CLI, `kfp` and `google-cloud-aiplatform` |
 | `tests/` | The pipelines compile to the shape Agent Platform runs |
 
@@ -19,9 +18,7 @@ What differs from the course, on purpose:
 - The step images are in the project's Artifact Registry (`us-central1-docker.pkg.dev/trustmerge/trustmerge`),
   not Docker Hub, and are named by commit tag, so a pipeline always runs the code of one commit.
   `scripts/deploy.sh` builds and pushes them, instead of a `docker-build-push.sh` in each container.
-- There is no step that deploys a model to a Vertex AI endpoint: the API serves the model from its folder. Promote
-  plays that part: like the course's cheese-app, which points `models/latest` at a new model, it points
-  `gs://trustmerge-models/current.json` at a model the gate accepted.
+- There is no step that deploys a model to a Vertex AI endpoint: the API serves the model from its folder.
 
 ## Open the shell
 
@@ -41,10 +38,10 @@ The permissions come from `scripts/owner-setup.sh`, run once by a project owner 
 
 | Flag | Pipeline |
 |---|---|
-| `--training_pipeline` | Ingestion → Matching → Fusion (`fusion-run --method tuned --split validation --clusters pipeline`) → Features (`fusion-features`) → Training: a Vertex AI custom training job on the fusion image (`fusion-train --bench <the bucket's benchmark> --wandb`), logged in W&B; the model folder includes `schema/`, so `fusion-serve` can serve it → Gate (`fusion-gate`) → Promote ([below](#validation-gate-and-promote)). Also writes `compiled/training_run.json`: the job ID and the gs:// URLs of the model folder, its `gate.json` and `current.json` |
-| `--upload_pipeline --csv FILE --source NAME [--mapping FILE]` | Ingestion → Matching → Fusion (`fusion-run --method calibrated` with the current model: the folder `current.json` names, else `UPLOAD_MODEL`) on the three benchmark sources plus a new one. Checks the name (letters, digits and single underscores, lowercased; not `schema_mapping`), writes the work folder, submits with the run ID `upload-<time>-<id>` (also the Vertex AI job ID), and the run lands in `runs/<run_id>/`. Without `--mapping`, Gemini maps the new source |
+| `--training_pipeline` | Ingestion → Matching → Fusion (`fusion-run --method tuned --split validation --clusters pipeline`) → Features (`fusion-features`) → Training: a Vertex AI custom training job on the fusion image (`fusion-train --bench <the bucket's benchmark> --wandb`), logged in W&B; the model folder includes `schema/`, so `fusion-serve` can serve it |
+| `--upload_pipeline --csv FILE --source NAME [--mapping FILE]` | Ingestion → Matching → Fusion (`fusion-run --method calibrated` with the model in `UPLOAD_MODEL`) on the three benchmark sources plus a new one. Checks the name (letters, digits and single underscores, lowercased; not `schema_mapping`), writes the work folder, submits with the run ID `upload-<time>-<id>` (also the Vertex AI job ID), and the run lands in `runs/<run_id>/`. Without `--mapping`, Gemini maps the new source |
 | `--local_commands --template FILE --run_id ID --source_name NAME [--started_from terminal]` | Prints the `docker run` commands that rerun a compiled upload pipeline's steps on this machine, with `$LOCAL_GCS` in place of the bucket mount (used by `scripts/deploy.sh local-check`) |
-| `--ingestion`, `--matching`, `--fusion`, `--features`, `--training`, `--gate`, `--promote` | One step of the training pipeline as a pipeline of its own, as in the course. Every step but `--ingestion` needs `--work_id train-<stamp>`, the work folder the earlier steps wrote (for `--gate` and `--promote`, the model of that run) |
+| `--ingestion`, `--matching`, `--fusion`, `--features`, `--training` | One step of the training pipeline as a pipeline of its own, as in the course. Every step but `--ingestion` needs `--work_id train-<stamp>`, the work folder the earlier steps wrote |
 | `--smoke --image <image>` | One step on an existing image: lists `runs/` and the model folders, and writes a file under `pipeline/smoke/` through the `/gcs/` mount. `scripts/deploy.sh pipeline-smoke` runs it on the deployed API image |
 
 Every flag takes `--compile_only` (write the YAML, submit nothing) and `--tag`, the tag of the team's images
@@ -73,9 +70,7 @@ gs://trustmerge-data/pipeline/train-<stamp>/
     normalized/                                   ingestion's output
     matching/                                     matching's output
     runs/<stamp>_tuned_validation_pipeline/       the tuned fusion run, with features.csv
-gs://trustmerge-models/<stamp>_tuned_validation_pipeline__logreg/   the trained model folder, with gate.json after Gate
-gs://trustmerge-models/current.json               the model in use, the gate's decision, the commit, the previous one
-                                                  (Promote; scripts/deploy.sh promote). None yet: UPLOAD_MODEL is used
+gs://trustmerge-models/<stamp>_tuned_validation_pipeline__logreg/   the trained model folder
 gs://trustmerge-models/matching/<a>__<b>/<key>/   matching's saved Splink model of each pair of sources
 gs://trustmerge-data/pipeline/upload-<time>-<id>/
     input/data/<source>.csv (+ <source>_metadata.json)   the new source and the benchmark sources it does not replace
@@ -98,65 +93,8 @@ Upload runs and their work folders (`runs/upload-*`, `pipeline/upload-*`) are de
 | `scripts/deploy.sh bench` | Uploads the benchmark files to `gs://trustmerge-data/bench/` (once) |
 | `scripts/deploy.sh pipelines` | Builds and pushes the three images tagged with the commit, and uploads the compiled upload pipeline |
 | `scripts/deploy.sh train` | `--training_pipeline` |
-| `scripts/deploy.sh current` | Prints `current.json` |
-| `scripts/deploy.sh promote <model>` | Makes a model current by hand, without the gate (rollback) |
 | `scripts/deploy.sh upload <csv> <source> [<mapping.csv>]` | `--upload_pipeline` |
 | `scripts/deploy.sh local-check <run_id>` | Reruns a cloud upload run's steps locally and compares `fused.csv` |
-
-### Validation gate and promote
-
-The training pipeline's last two steps decide whether the model it trained replaces the one in use. The
-[Retrain workflow](../../.github/workflows/retrain.yml) runs the pipeline when the code or data it uses changes
-([Automatic retraining](../../README.md#automatic-retraining-ms5)).
-
-**Which model is current.** Model folders are never changed after training. `gs://trustmerge-models/current.json`
-names the one in use; while there is none (before the first promotion), it is `UPLOAD_MODEL`
-(`20261111-051511_tuned_validation_pipeline__logreg`), the model the upload pipeline used before the gate. The steps
-that read the current model (the upload pipeline's calibrated fusion, and Gate) start with a short shell prelude,
-`RESOLVE_CURRENT` in `cli.py`, that reads `current.json` and puts `/gcs/trustmerge-models/<model>` where the command
-has `@CURRENT_MODEL@`. A `current.json` it cannot read, or one naming a folder without `model.json`, stops the step
-(exit 2) rather than falling back. So no seeding is needed, and a reader sees the old model or the new one, never a
-half-copied folder.
-
-**Gate** is a container step on the fusion image:
-
-```
-timeout 3600 fusion-gate --candidate /gcs/trustmerge-models/<stamp>_tuned_validation_pipeline__logreg \
-    --current /gcs/trustmerge-models/<current model> \
-    --out /gcs/trustmerge-models/<stamp>_tuned_validation_pipeline__logreg/gate.json
-```
-
-`fusion-gate` is Niloofar's (`containers/fusion/src/fusion_engine/gate.py`; the checks are in the root README,
-[Validation gate](../../README.md#validation-gate-only-models-that-meet-the-thresholds-are-deployed)). The pipeline
-uses it like this; `--out` and the `decision` and `reason` fields come with PR #98. Until a commit's `gate.py` has
-both, the Retrain workflow trains nothing (`gate_ready` in `scripts/retrain_select.py`), so no paid pipeline runs
-only to fail at Gate:
-
-| | |
-|---|---|
-| `--candidate DIR` | The new model folder from `fusion-train`; the gate reads its `metrics.json` |
-| `--current DIR` | The model in use (the folder `current.json` names, else `UPLOAD_MODEL`); the gate reads its `metrics.json` |
-| `--out FILE` | Where to write the decision (default `<candidate>/gate.json`), as JSON: `decision` (`"deploy"` or `"reject"`), `reason` (the first failed check, or "not worse than the current model"), `deploy`, `auto_accepts`, the numbers compared (`candidate`, `current`) and every check (`checks`) |
-| Rule | `deploy` when the new model passes every check: trained on validation with the same gold version and enough data, ECE at most 0.05, Brier at most the current model's + 0.005, at least as many values auto-accepted at 5%, and a threshold (if any) within the 5% bound. A model with no 5% threshold may deploy, but auto-accepts nothing |
-| Exit code | 0 for `deploy`; 1 for `reject` (the step fails and Promote does not run; `gate.json` is written); 2 when a folder or metric is missing (no `gate.json`; the step fails the same way) |
-
-**Promote** (`promote.py`) is a Python component on `python:3.12-slim` with only the standard library. It runs only
-after Gate succeeded, and reads `gate.json` again: unless the decision is `deploy` it changes nothing. Otherwise it
-rewrites `current.json` in one write, and copies nothing:
-
-```json
-{
-  "model": "<stamp>_tuned_validation_pipeline__logreg",
-  "path": "gs://trustmerge-models/<stamp>_tuned_validation_pipeline__logreg",
-  "gate": {"decision": "deploy", "reason": "..."},
-  "commit": "<image tag>",
-  "promoted_at": "2026-12-14T09:00:00Z",
-  "previous": "20261111-051511_tuned_validation_pipeline__logreg"
-}
-```
-
-A single object write replaces `current.json` as a whole, so a step that starts during a promotion reads the old
-pointer or the new one. A promotion that fails leaves the old pointer.
 
 ### Time limit
 

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import math
 import os
 import shlex
@@ -14,10 +13,6 @@ CHUNK_ROWS_MIN = 200
 CHUNK_ROWS_MAX = 20_000
 BENCH_INPUT_PARTS = ("use cases", "companies", "base", "input")
 
-# The calibrated model: the folder /data/models/current.json names (a copy of
-# gs://trustmerge-models/current.json, the model the training pipeline's gate last accepted) when it is on the
-# data share, else the model in use before the gate (train-20261111-051511)
-CURRENT_CALIBRATED_POINTER = "/data/models/current.json"
 DEFAULT_CALIBRATED_MODEL = "/data/models/20261111-051511_tuned_validation_pipeline__logreg"
 DEFAULT_COMMANDS = {
     "ingestion_cmd": "/opt/venvs/ingestion/bin/python /opt/ingestion/cli.py",
@@ -114,25 +109,6 @@ def _command(env: Mapping[str, str], key: str) -> tuple[str, ...]:
     return tuple(words)
 
 
-def default_calibrated_model(pointer: str | Path | None = None, fallback: str | Path | None = None) -> Path:
-    """The model current.json names, in the folder beside it, when that folder holds a model; else the pinned.
-
-    current.json is the training pipeline's pointer to the model its gate last accepted
-    (gs://trustmerge-models/current.json); model folders are never changed after training. A pointer that
-    cannot be read, or that names a folder that is not on the share, falls back to the pinned model.
-    """
-    pointer = Path(pointer or CURRENT_CALIBRATED_POINTER)
-    pinned = Path(fallback or DEFAULT_CALIBRATED_MODEL)
-    try:
-        model = json.loads(pointer.read_text(encoding="utf-8")).get("model")
-    except (OSError, ValueError, AttributeError):
-        return pinned
-    if not isinstance(model, str) or not model or "/" in model or model in {".", ".."}:
-        return pinned
-    folder = pointer.parent / model
-    return folder if (folder / "model.json").is_file() else pinned
-
-
 def load_settings(env: Mapping[str, str] | None = None) -> Settings:
     env = os.environ if env is None else env
     bench = Path(_text(env, "TM_BENCH", "/data/raw/madi"))
@@ -149,7 +125,7 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         ),
         baseline_mapping=Path(_text(env, "TM_BASELINE_MAPPING", "/data/normalized/schema_mapping.csv")),
         frozen_tuned_run=Path(_text(env, "TM_FROZEN_TUNED_RUN", "/opt/tm_worker/frozen/tuned_validation")),
-        calibrated_model_dir=Path(_text(env, "TM_CALIBRATED_MODEL_DIR", "") or default_calibrated_model()),
+        calibrated_model_dir=Path(_text(env, "TM_CALIBRATED_MODEL_DIR", DEFAULT_CALIBRATED_MODEL)),
         chunk_rows=_int(env, "TM_CHUNK_ROWS", 2000, CHUNK_ROWS_MIN, CHUNK_ROWS_MAX),
         jev_enabled=_flag(env, "TM_JEV_ENABLED"),
         jev_max_usd_per_run=_float(env, "TM_JEV_MAX_USD_PER_RUN", 1.0, above_zero=True),

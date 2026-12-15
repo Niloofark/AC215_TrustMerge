@@ -36,13 +36,10 @@ TM_EXTRACT_PER_MINUTE calls allowed per API process per minute (default 10)
 TM_EXTRACT_TIMEOUT_S  one Vertex call timeout in seconds (default 30)
 TM_EXTRACT_THINKING   LOW, MEDIUM, HIGH, or empty to omit thinking config (default LOW)
 TM_CLOUD_PROJECT      Google Cloud project id; set to turn on the on-demand cloud backend
-                      (Firestore + Cloud Storage + Cloud Run or Kubernetes Jobs) instead of Redis/RQ
+                      (Firestore + Cloud Storage + Cloud Run Jobs) instead of Redis/RQ
 TM_CLOUD_DATABASE     Firestore database id for the demo (default trustmerge-ms4-demo)
 TM_CLOUD_BUCKET       Cloud Storage bucket for jobs/{job_id}/ input and attempts
 TM_CLOUD_JOB_NAME     full regional Cloud Run Job resource name the API dispatches to
-TM_K8S_JOB_TEMPLATE   path to a batch/v1 Job manifest (JSON); set instead of TM_CLOUD_JOB_NAME to start each
-                      job as a Kubernetes Job with in-cluster credentials
-TM_K8S_JOB_NAMESPACE  namespace the Kubernetes Jobs are created in; required with TM_K8S_JOB_TEMPLATE
 TM_CLOUD_JOB_REGION   Cloud Run region for dispatch (default us-central1)
 TM_CLOUD_MAX_EXECUTIONS   cap on jobs accepted and on launches confirmed or unconfirmed (default and max 30)
 TM_DEMO_ENDS_AT       RFC3339 UTC wall time after which no new job is accepted
@@ -113,8 +110,6 @@ class Settings:
     cloud_bucket: str = ""
     cloud_job_name: str = ""
     cloud_job_region: str = "us-central1"
-    k8s_job_template: str = ""
-    k8s_job_namespace: str = ""
     cloud_jev_enabled: bool = False
     cloud_max_executions: int = 30
     demo_ends_at: str = ""
@@ -145,17 +140,6 @@ def load_settings() -> Settings:
     cloud_bucket = os.environ.get("TM_CLOUD_BUCKET", "").strip()
     cloud_job_name = os.environ.get("TM_CLOUD_JOB_NAME", "").strip()
     cloud_job_region = os.environ.get("TM_CLOUD_JOB_REGION", "us-central1").strip()
-    k8s_job_template = os.environ.get("TM_K8S_JOB_TEMPLATE", "").strip()
-    k8s_job_namespace = os.environ.get("TM_K8S_JOB_NAMESPACE", "").strip()
-    if k8s_job_template:
-        if cloud_job_name:
-            raise ValueError("Set TM_K8S_JOB_TEMPLATE or TM_CLOUD_JOB_NAME, not both")
-        if not cloud_project:
-            raise ValueError("TM_K8S_JOB_TEMPLATE needs the cloud backend (TM_CLOUD_PROJECT)")
-        if not re.fullmatch(r"[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?", k8s_job_namespace):
-            raise ValueError("TM_K8S_JOB_TEMPLATE needs TM_K8S_JOB_NAMESPACE, a valid namespace name")
-    elif k8s_job_namespace:
-        raise ValueError("TM_K8S_JOB_NAMESPACE is set without TM_K8S_JOB_TEMPLATE")
     cloud_max_executions = _positive_int("TM_CLOUD_MAX_EXECUTIONS", 30)
     demo_ends_at = os.environ.get("TM_DEMO_ENDS_AT", "").strip()
     jev_version = os.environ.get("TM_CLOUD_JEV_SECRET_VERSION", "").strip()
@@ -168,12 +152,12 @@ def load_settings() -> Settings:
         if (
             not cloud_bucket
             or not cloud_database
-            or not (cloud_job_name or k8s_job_template)
+            or not cloud_job_name
             or not _flag("TM_JOBS_ENABLED", "false")
         ):
             raise ValueError(
                 "The cloud backend needs TM_CLOUD_PROJECT, TM_CLOUD_BUCKET, TM_CLOUD_DATABASE, "
-                "TM_CLOUD_JOB_NAME or TM_K8S_JOB_TEMPLATE, and TM_JOBS_ENABLED=true"
+                "TM_CLOUD_JOB_NAME and TM_JOBS_ENABLED=true"
             )
         if not demo_ends_at:
             raise ValueError("TM_DEMO_ENDS_AT is required in cloud mode")
@@ -183,7 +167,7 @@ def load_settings() -> Settings:
             raise ValueError(
                 "Cloud jobs need an explicit browser origin and a limit of at most 30 executions"
             )
-        if cloud_job_name and not re.fullmatch(
+        if not re.fullmatch(
             rf"projects/{re.escape(cloud_project)}/locations/{re.escape(cloud_job_region)}/jobs/[a-z][a-z0-9-]*",
             cloud_job_name,
         ):
@@ -232,8 +216,6 @@ def load_settings() -> Settings:
         cloud_bucket=cloud_bucket,
         cloud_job_name=cloud_job_name,
         cloud_job_region=cloud_job_region,
-        k8s_job_template=k8s_job_template,
-        k8s_job_namespace=k8s_job_namespace,
         cloud_jev_enabled=bool(jev_version),
         cloud_max_executions=cloud_max_executions,
         demo_ends_at=demo_ends_at,

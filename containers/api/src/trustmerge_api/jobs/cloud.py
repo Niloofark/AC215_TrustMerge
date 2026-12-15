@@ -1,4 +1,4 @@
-"""Stage accepted inputs and reserve bounded Cloud Run or Kubernetes executions in Firestore."""
+"""Stage accepted inputs and reserve bounded Cloud Run executions in Firestore."""
 
 from __future__ import annotations
 
@@ -6,7 +6,6 @@ import hashlib
 import json
 import logging
 import threading
-from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -19,7 +18,6 @@ from google.cloud.run_v2 import JobsClient
 from google.cloud.run_v2.types import RunJobRequest
 
 from ..config import Settings
-from .k8s_dispatch import JobDispatcher, KubernetesDispatcher, job_name, load_job_template
 from .models import JobError, JobPage, JobState, JobStatus
 
 logger = logging.getLogger("trustmerge.api")
@@ -83,17 +81,12 @@ def _seconds(moment: datetime) -> int:
 class CloudHandles:
     """Creates the Google clients on first use, so the API still starts without credentials in Redis mode."""
 
-    def __init__(self, settings: Settings, dispatcher: JobDispatcher | None = None):
+    def __init__(self, settings: Settings):
         self.settings = settings
         self._firestore: FirestoreClient | None = None
         self._storage: storage.Client | None = None
         self._jobs: JobsClient | None = None
         self._lock = threading.Lock()
-        # The Job template is read and checked once, at startup.
-        if dispatcher is None and settings.k8s_job_template:
-            template = load_job_template(settings.k8s_job_template, settings.k8s_job_namespace)
-            dispatcher = KubernetesDispatcher(template, settings.k8s_job_namespace)
-        self._dispatcher = dispatcher
 
     def firestore(self) -> FirestoreClient:
         with self._lock:
@@ -115,11 +108,6 @@ class CloudHandles:
                 endpoint = f"{self.settings.cloud_job_region}-run.googleapis.com"
                 self._jobs = JobsClient(client_options={"api_endpoint": endpoint})
             return self._jobs
-
-    def dispatcher(self) -> JobDispatcher:
-        if self._dispatcher is None:
-            raise RuntimeError("TM_K8S_JOB_TEMPLATE is not set")
-        return self._dispatcher
 
     def bucket(self) -> storage.Bucket:
         return self.storage().bucket(self.settings.cloud_bucket)
@@ -301,8 +289,6 @@ class CloudJobStore:
             if used.get("dispatches", 0) >= self.settings.cloud_max_executions:
                 raise CloudError("quota_exceeded")
             attempt = doc.get("dispatchCount", 0) + 1
-            if self.settings.k8s_job_template:
-                job_name(job_id, attempt)  # raises before anything is charged
             tx.update(
                 ref,
                 {
@@ -318,43 +304,6 @@ class CloudJobStore:
         attempt = reserve_dispatch(self.handles.firestore().transaction())
         if attempt is None:
             return
-
-        @firestore.transactional
-        def record_response(tx: firestore.Transaction, confirmed: bool) -> None:
-            current = ref.get(transaction=tx).to_dict()
-            if current and current["state"] == "queued" and current["dispatchCount"] == attempt:
-                fields: dict[str, Any] = {"dispatchConfirmed": confirmed}
-                if not confirmed:
-                    # A refund sets nextDispatchAt to now, so a second one for this attempt is skipped.
-                    if (
-                        current.get("dispatchConfirmed") is not False
-                        or current["nextDispatchAt"] <= self._now()
-                    ):
-                        return
-                    fields["nextDispatchAt"] = self._now()
-                    tx.update(quota, {"dispatches": firestore.Increment(-1)})
-                tx.update(ref, fields)
-
-        if self.settings.k8s_job_template:
-            outcome = self.handles.dispatcher().dispatch(job_id, attempt)
-            if outcome == "refused":
-                # As with Cloud Run: refund the attempt; if this write fails it stays charged.
-                record_response(self.handles.firestore().transaction(), False)
-            if outcome != "confirmed":
-                # An uncertain create stays charged and unconfirmed until the grace period ends.
-                raise CloudError("transient")
-        else:
-            self._run_cloud_run_job(job_id, record_response)
-        try:
-            record_response(self.handles.firestore().transaction(), True)
-        except (gcp_exceptions.GoogleAPIError, GoogleAuthError) as exc:
-            logger.warning("Could not record the launch acknowledgment (%s)", type(exc).__name__)
-        except ValueError as exc:
-            if not isinstance(exc.__cause__, gcp_exceptions.Aborted):
-                raise
-            logger.warning("Could not record the launch acknowledgment after transaction retries")
-
-    def _run_cloud_run_job(self, job_id: str, record_response: Callable[[Any, bool], None]) -> None:
         request = RunJobRequest(
             name=self.settings.cloud_job_name,
             overrides={
@@ -362,6 +311,17 @@ class CloudJobStore:
                 "task_count": 1,
             },
         )
+
+        @firestore.transactional
+        def record_response(tx: firestore.Transaction, confirmed: bool) -> None:
+            current = ref.get(transaction=tx).to_dict()
+            if current and current["state"] == "queued" and current["dispatchCount"] == attempt:
+                fields: dict[str, Any] = {"dispatchConfirmed": confirmed}
+                if not confirmed:
+                    fields["nextDispatchAt"] = self._now()
+                    tx.update(quota, {"dispatches": firestore.Increment(-1)})
+                tx.update(ref, fields)
+
         try:
             self.handles.jobs().run_job(request=request, retry=None, timeout=15)
         except (
@@ -375,6 +335,14 @@ class CloudJobStore:
             logger.error("Cloud Run refused an execution (%s)", type(exc).__name__)
             record_response(self.handles.firestore().transaction(), False)
             raise
+        try:
+            record_response(self.handles.firestore().transaction(), True)
+        except (gcp_exceptions.GoogleAPIError, GoogleAuthError) as exc:
+            logger.warning("Could not record the launch acknowledgment (%s)", type(exc).__name__)
+        except ValueError as exc:
+            if not isinstance(exc.__cause__, gcp_exceptions.Aborted):
+                raise
+            logger.warning("Could not record the launch acknowledgment after transaction retries")
 
     # -- listing ------------------------------------------------------------
 

@@ -2,7 +2,6 @@
 
 import csv
 import io
-import json
 import re
 from datetime import datetime
 from pathlib import Path
@@ -87,14 +86,12 @@ def step_args(spec, display_name):
 def test_training_pipeline_runs_its_steps_in_order(tmp_path, monkeypatch):
     tasks = compiled(tmp_path, monkeypatch, cli.training_pipeline(TAG, STAMP), "t")["root"]["dag"]["tasks"]
     key = {t["taskInfo"]["name"]: k for k, t in tasks.items()}
-    assert set(key) == {"Ingestion", "Matching", "Fusion", "Features", "Training", "Gate", "Promote"}
+    assert set(key) == {"Ingestion", "Matching", "Fusion", "Features", "Training"}
     for before, after in [
         ("Ingestion", "Matching"),
         ("Matching", "Fusion"),
         ("Fusion", "Features"),
         ("Features", "Training"),
-        ("Training", "Gate"),
-        ("Gate", "Promote"),
     ]:
         assert tasks[key[after]]["dependentTasks"] == [key[before]]
 
@@ -118,13 +115,10 @@ def test_step_images_are_named_by_the_commit_tag(tmp_path, monkeypatch):
 def test_steps_keep_the_entrypoint_and_pass_each_argument_alone(tmp_path, monkeypatch):
     spec = compiled(tmp_path, monkeypatch, cli.training_pipeline(TAG, STAMP), "t")
     containers = container_executors(spec)
-    assert len(containers) == 5  # ingestion, matching, fusion, features, gate
+    assert len(containers) == 4
     for container in containers:
         assert not container.get("command")  # command=[]: the image's entrypoint runs the arguments
-        args = container["args"]
-        # The fusion steps that read the current model start by resolving it (RESOLVE_CURRENT)
-        start = 7 if args[:4] == RESOLVER else 0
-        assert args[start : start + 2] == ["timeout", "3600"]
+        assert container["args"][:2] == ["timeout", "3600"]
     args = step_args(spec, "Ingestion")
     assert args[args.index("--input-dir") + 1] == BENCH_INPUT
     assert args[args.index("--output-dir") + 1] == f"/gcs/trustmerge-data/pipeline/train-{STAMP}/normalized"
@@ -176,8 +170,7 @@ def rows(text):
 
 
 RID = "upload-20261111-153012-ab12"
-MODEL = "@CURRENT_MODEL@"  # resolved through current.json when the step starts (RESOLVE_CURRENT)
-RESOLVER = ["sh", "-c", cli.RESOLVE_CURRENT, "resolve-current"]
+MODEL = "/gcs/trustmerge-models/20261111-051511_tuned_validation_pipeline__logreg"
 
 
 def test_upload_pipeline_runs_ingestion_matching_fusion_in_order(tmp_path, monkeypatch):
@@ -197,18 +190,12 @@ def test_upload_pipeline_takes_only_the_run_id_source_and_origin(tmp_path, monke
     assert set(spec["root"]["inputDefinitions"]["parameters"]) == {"run_id", "source_name", "started_from"}
 
 
-def test_upload_fusion_uses_the_current_model_and_writes_to_the_runs_folder(tmp_path, monkeypatch):
+def test_upload_fusion_uses_the_settings_model_and_writes_to_the_runs_folder(tmp_path, monkeypatch):
     spec = compiled(tmp_path, monkeypatch, cli.upload_pipeline(TAG), "u")
     values = {"run_id": RID, "source_name": "acme", "started_from": "terminal"}
     commands = {name: args for name, _, args in cli.resolved_steps(spec, values)}
     args = commands["Fusion"]
     assert args[args.index("--model") + 1] == MODEL
-    assert args[:7] == [
-        *RESOLVER,
-        "/gcs/trustmerge-models/current.json",
-        "/gcs/trustmerge-models",
-        cli.UPLOAD_MODEL,
-    ]
     assert args[args.index("--out-root") + 1] == "/gcs/trustmerge-data/runs"
     assert args[args.index("--method") + 1] == "calibrated"
     assert [args[args.index(f) + 1] for f in ("--run-id", "--added-source", "--started-from")] == [
@@ -393,117 +380,3 @@ def test_matching_gets_16_cpus_and_32_gb_and_trains_its_pairs_at_once(tmp_path, 
         executor = spec["components"][task["componentRef"]["name"]]["executorLabel"]
         resources = spec["deploymentSpec"]["executors"][executor]["container"]["resources"]
         assert (resources["resourceCpuLimit"], resources["resourceMemoryLimit"]) == ("16", "32G")
-
-
-def test_the_gate_compares_the_new_model_with_the_current_one(tmp_path, monkeypatch):
-    spec = compiled(tmp_path, monkeypatch, cli.training_pipeline(TAG, STAMP), "t")
-    model_dir = cli.training_paths(STAMP)["model_dir"]
-    args = step_args(spec, "Gate")
-    assert args[:4] == RESOLVER
-    assert args[7:10] == ["timeout", "3600", "fusion-gate"]
-    assert args[args.index("--candidate") + 1] == model_dir
-    assert args[args.index("--current") + 1] == MODEL
-    assert args[args.index("--out") + 1] == f"{model_dir}/gate.json"
-    (gate,) = [
-        e["container"]
-        for e in spec["deploymentSpec"]["executors"].values()
-        if "fusion-gate" in e["container"].get("args", [])
-    ]
-    assert gate["image"] == f"{REG}/fusion:{TAG}"
-
-
-def test_promote_runs_only_after_the_gate_and_gets_the_new_model(tmp_path, monkeypatch):
-    spec = compiled(tmp_path, monkeypatch, cli.training_pipeline(TAG, STAMP), "t")
-    tasks = spec["root"]["dag"]["tasks"]
-    key = {t["taskInfo"]["name"]: k for k, t in tasks.items()}
-    promote = tasks[key["Promote"]]
-    # A failed Gate step (fusion-gate rejects the model) leaves Promote unrun: it depends on Gate alone
-    assert promote["dependentTasks"] == [key["Gate"]]
-    assert not promote.get("triggerPolicy")  # the default: run only if every dependency succeeded
-    params = {k: v["runtimeValue"]["constant"] for k, v in promote["inputs"]["parameters"].items()}
-    assert params == {
-        "model_dir": cli.training_paths(STAMP)["model_dir"],
-        "models_root": "/gcs/trustmerge-models",
-        "commit": TAG,
-    }
-
-
-def test_gate_and_promote_run_alone_on_an_earlier_training_run(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    cli.main(["--gate", "--promote", "--work_id", f"train-{STAMP}", "--tag", TAG, "--compile_only"])
-    for flag, name in (("gate", "Gate"), ("promote", "Promote")):
-        spec = yaml.safe_load((tmp_path / f"compiled/training_{flag}.yaml").read_text())
-        assert [t["taskInfo"]["name"] for t in spec["root"]["dag"]["tasks"].values()] == [name]
-
-
-def test_a_compiled_training_run_records_where_its_model_and_gate_decision_go(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(cli, "new_stamp", lambda: STAMP)
-    cli.main(["--training_pipeline", "--tag", TAG, "--compile_only"])
-    record = json.loads((tmp_path / "compiled/training_run.json").read_text())
-    assert record == {
-        "job_id": f"train-{STAMP}",
-        "model": f"gs://trustmerge-models/{STAMP}_tuned_validation_pipeline__logreg",
-        "gate": f"gs://trustmerge-models/{STAMP}_tuned_validation_pipeline__logreg/gate.json",
-        "current": "gs://trustmerge-models/current.json",
-    }
-
-
-def test_gs_urls_only_come_from_the_mount():
-    assert cli.gs_url("/gcs/trustmerge-models/current") == "gs://trustmerge-models/current"
-    with pytest.raises(ValueError, match="not under the /gcs/ mount"):
-        cli.gs_url("/data/models/current")
-
-
-def resolve(root: Path, *command: str):
-    """Run RESOLVE_CURRENT as a step would, with the models bucket at `root`; `command` is echoed back."""
-    import subprocess
-
-    return subprocess.run(
-        [
-            "sh",
-            "-c",
-            cli.RESOLVE_CURRENT,
-            "resolve-current",
-            str(root / "current.json"),
-            str(root),
-            "pinned",
-            "printf",
-            "%s|",
-            *command,
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-
-
-def model(root: Path, name: str) -> None:
-    (root / name).mkdir(parents=True)
-    (root / name / "model.json").write_text("{}")
-
-
-def test_the_current_model_is_the_folder_current_json_names(tmp_path):
-    model(tmp_path, "pinned")
-    model(tmp_path, "new")
-    (tmp_path / "current.json").write_text(json.dumps({"model": "new"}))
-    done = resolve(tmp_path, "--current", "@CURRENT_MODEL@", "a b", "--out")
-    assert done.returncode == 0, done.stderr
-    assert done.stdout == f"--current|{tmp_path}/new|a b|--out|"
-
-
-def test_without_current_json_the_pinned_model_is_current(tmp_path):
-    model(tmp_path, "pinned")
-    done = resolve(tmp_path, "--model", "@CURRENT_MODEL@")
-    assert done.stdout == f"--model|{tmp_path}/pinned|"
-
-
-@pytest.mark.parametrize(
-    "pointer", ['{"model": "../x"}', '{"model": ""}', "not json", '{"model": "missing"}']
-)
-def test_a_pointer_that_names_no_model_folder_stops_the_step(tmp_path, pointer):
-    model(tmp_path, "pinned")
-    (tmp_path / "current.json").write_text(pointer)
-    done = resolve(tmp_path, "@CURRENT_MODEL@")
-    assert done.returncode == 2
-    assert done.stdout == ""

@@ -3,11 +3,8 @@
     fusion-gate --candidate <new model folder> --current <deployed model folder>
 
 Reads the two folders' metrics.json (written by fusion-train: out-of-fold numbers on the validation companies) and
-writes <candidate>/gate.json (or --out, creating its folder) with the decision ("decision": "deploy" or "reject", and
-"reason") and every check; the training pipeline's Promote step reads "decision". "decision" is the field to read;
-"deploy" (true or false) is kept for older callers and always agrees with it. "reason" names only the first failed
-check; "checks" lists all of them. Exit 0: deploy; 1: blocked; 2: a folder or metric is missing, or the decision cannot
-be written. Team decision (MS5, option A): a model whose 5% threshold is null may still be deployed, because it then
+writes <candidate>/gate.json with the decision and every check. Exit 0: deploy; 1: blocked; 2: a folder or metric is
+missing. Team decision (MS5, option A): a model whose 5% threshold is null may still be deployed, because it then
 auto-accepts nothing and every value goes to review; what it may not do is make the confidence worse.
 
 The checks and their thresholds:
@@ -107,14 +104,8 @@ def check(candidate: dict[str, Any], current: dict[str, Any]) -> dict[str, Any]:
         ),
     ]
     rows = [{"check": name, "passed": bool(ok), "value": value} for name, ok, value in checks]
-    deploy = all(r["passed"] for r in rows)
-    first_failed = next((r for r in rows if not r["passed"]), None)
     return {
-        "deploy": deploy,
-        "decision": "deploy" if deploy else "reject",
-        "reason": "not worse than the current model"
-        if deploy
-        else f"failed: {first_failed['check']} ({first_failed['value']})",
+        "deploy": all(r["passed"] for r in rows),
         "auto_accepts": new["threshold"] is not None,
         "candidate": new,
         "current": old,
@@ -127,20 +118,13 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--candidate", required=True, help="the newly trained model folder (fusion-train output)")
     ap.add_argument("--current", required=True, help="the deployed model folder")
-    ap.add_argument("--out", default=None, help="where to write the decision (default <candidate>/gate.json)")
     args = ap.parse_args(argv)
     try:
         decision = check(read_metrics(args.candidate), read_metrics(args.current))
     except GateInputError as exc:
         print(f"fusion-gate: {exc}", file=sys.stderr)
         return EXIT_BAD_INPUT
-    out = Path(args.out) if args.out else Path(args.candidate) / "gate.json"
-    try:
-        out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(json.dumps(decision, indent=2), encoding="utf-8")
-    except OSError as exc:
-        print(f"fusion-gate: cannot write {out}: {exc}", file=sys.stderr)
-        return EXIT_BAD_INPUT
+    (Path(args.candidate) / "gate.json").write_text(json.dumps(decision, indent=2), encoding="utf-8")
     for row in decision["checks"]:
         print(f"{'PASS' if row['passed'] else 'FAIL'}  {row['check']}: {row['value']}")
     print("deploy" if decision["deploy"] else "blocked: the current model stays")

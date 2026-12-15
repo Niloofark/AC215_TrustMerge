@@ -11,7 +11,7 @@ from test_run import _match, normalized, restore_logging, run  # noqa: F401 (the
 import cli
 
 PAIRS = ("dbpedia__forbes", "dbpedia__fullcontact", "forbes__fullcontact")
-SAME = ("candidates.parquet", "pairs.csv", "membership.csv", "metrics.json")
+SAME = ("candidates.csv", "pairs.csv", "membership.csv", "metrics.json")
 
 
 def _store_report(out: Path) -> dict:

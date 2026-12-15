@@ -20,12 +20,8 @@ from mcp.server.fastmcp import FastMCP
 from mcp.server.fastmcp.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
 from pydantic import Field
-from starlette.applications import Starlette
-from starlette.requests import Request
-from starlette.responses import PlainTextResponse
 
 from .api_client import ApiClient, ApiProblem, CloudRunIdentityToken
-from .auth import HEALTH_PATH, GoogleIdTokenAuth, HttpAuth, TokenVerifier, google_verifier
 from .models import (
     JOB_ID,
     SOURCE_NAME,
@@ -39,7 +35,7 @@ from .models import (
     UpdateStarted,
     UpdateStatus,
 )
-from .settings import Settings, check_http, load_settings
+from .settings import Settings, load_settings
 
 CARD_URI = "ui://trustmerge/company-card.html"
 FIELDS: tuple[ExtractField, ...] = (
@@ -89,33 +85,12 @@ def _ui_meta() -> dict[str, object]:
     return {"ui": {"resourceUri": CARD_URI}, "ui/resourceUri": CARD_URI}
 
 
-class TrustMergeMCP(FastMCP):
-    """FastMCP whose HTTP app checks its settings, then each caller when auth is on; stdio is unaffected."""
-
-    http_settings: Settings = Settings()
-    verify_token: TokenVerifier | None = None
-
-    def streamable_http_app(self) -> Starlette:
-        settings = self.http_settings
-        check_http(settings)
-        app = super().streamable_http_app()
-        if settings.mcp_auth == "google":
-            auth: HttpAuth = {
-                "verify": self.verify_token or google_verifier(settings.mcp_audiences),
-                "audiences": settings.mcp_audiences,
-                "principals": settings.mcp_allowed_principals,
-            }
-            app.add_middleware(GoogleIdTokenAuth, **auth)
-        return app
-
-
 def build_server(
     settings: Settings,
     transport: httpx.AsyncBaseTransport | None = None,
     clock: Callable[[], float] = time.monotonic,
-    verify_token: TokenVerifier | None = None,
 ) -> FastMCP:
-    mcp = TrustMergeMCP(
+    mcp = FastMCP(
         "TrustMerge",
         log_level="INFO",
         stateless_http=True,
@@ -125,12 +100,6 @@ def build_server(
             allowed_origins=["http://127.0.0.1:*", "http://localhost:*", *settings.http_allowed_origins],
         ),
     )
-    mcp.http_settings, mcp.verify_token = settings, verify_token
-
-    @mcp.custom_route(HEALTH_PATH, methods=["GET"])
-    async def healthz(request: Request) -> PlainTextResponse:
-        return PlainTextResponse("ok")
-
     timestamps: deque[float] = deque()
     lock = threading.Lock()
 
@@ -350,18 +319,11 @@ def build_server(
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--transport", choices=("stdio", "streamable-http"), default="stdio")
-    # On GKE, TM_MCP_HOST comes from the pod IP (status.podIP).
-    parser.add_argument("--host", default=os.getenv("TM_MCP_HOST", "").strip() or "127.0.0.1")
+    parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=os.getenv("PORT", "8765"))
     args = parser.parse_args()
     configure_logging()
-    try:
-        settings = load_settings()
-        if args.transport == "streamable-http":
-            check_http(settings, args.host)
-    except ValueError as exc:
-        parser.error(str(exc))
-    server = build_server(settings)
+    server = build_server(load_settings())
     server.settings.host = args.host
     server.settings.port = args.port
     if args.transport == "stdio":
