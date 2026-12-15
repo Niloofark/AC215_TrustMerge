@@ -18,6 +18,10 @@ from cloud_release_gate import (
 )
 
 
+def comments(*nodes):
+    return {"data": {"repository": {"pullRequest": {"comments": {"nodes": nodes}}}}}
+
+
 class ReleaseGateTests(unittest.TestCase):
     def setUp(self):
         self.images = {
@@ -114,6 +118,52 @@ class ReleaseGateTests(unittest.TestCase):
                         require_approval("repos/owner/repo", pull)
 
     @patch("cloud_release_gate.api")
+    def test_history_comment_is_for_one_prior_merge_only(self, api):
+        merge = "b" * 40
+        pull = dict(self.pull, merge_commit_sha=merge)
+        comment = {
+            "author": {"databaseId": 123, "login": "teammate"},
+            "body": f"/approve-release-history {merge}",
+            "createdAt": "2026-12-03T00:00:00Z",
+            "lastEditedAt": None,
+            "isMinimized": False,
+        }
+        writer = {"permission": "write", "user": {"id": 123}}
+        api.side_effect = [[[]], [comments(), comments(comment)], writer]
+        require_approval("repos/owner/repo", pull, historical=True)
+        api.assert_called_with("repos/owner/repo/collaborators/teammate/permission")
+        for changes, access in [
+            (
+                {"author": {"databaseId": 100, "login": "author"}},
+                {"permission": "admin", "user": {"id": 100}},
+            ),
+            ({"author": None}, writer),
+            ({"author": {}}, writer),
+            ({"body": "/approve-release-history " + "a" * 40}, writer),
+            ({"body": comment["body"] + " yes"}, writer),
+            ({"createdAt": pull["merged_at"]}, writer),
+            ({"lastEditedAt": "2026-12-03T01:00:00Z"}, writer),
+            ({"isMinimized": True}, writer),
+            ({}, dict(writer, permission="read")),
+            ({}, dict(writer, user={"id": 999})),
+        ]:
+            with self.subTest(changes=changes, access=access):
+                api.side_effect = [[[]], [comments(comment | changes)], access]
+                with self.assertRaisesRegex(ValueError, "needs release approval"):
+                    require_approval("repos/owner/repo", pull, historical=True)
+        api.side_effect = [[[]], [comments(comment)], writer]
+        with self.assertRaisesRegex(ValueError, "needs release approval"):
+            require_approval("repos/owner/repo", pull)
+
+    @patch("cloud_release_gate.api")
+    def test_history_comment_cannot_override_a_request_for_changes(self, api):
+        for time in ["2026-12-02T19:59:00Z", "2026-12-02T21:00:00Z"]:
+            request = dict(self.review, state="CHANGES_REQUESTED", submitted_at=time)
+            api.side_effect = [[[request]], {"permission": "write"}]
+            with self.assertRaisesRegex(ValueError, "request for changes"):
+                require_approval("repos/owner/repo", self.pull, historical=True)
+
+    @patch("cloud_release_gate.api")
     def test_other_pr_authors_cannot_use_comment_approval(self, api):
         api.return_value = [[]]
         with self.assertRaisesRegex(ValueError, "teammate"):
@@ -206,6 +256,44 @@ class ReleaseGateTests(unittest.TestCase):
 
     @patch("cloud_release_gate.api")
     @patch("cloud_release_gate.git")
+    def test_history_checks_each_merge_independently(self, git, api):
+        first, second = "a" * 40, "b" * 40
+        comment = {
+            "author": {"databaseId": 123, "login": "teammate"},
+            "body": f"/approve-release-history {first}",
+            "createdAt": "2026-12-03T00:00:00Z",
+            "lastEditedAt": None,
+            "isMinimized": False,
+        }
+        writer = {"permission": "admin", "user": {"id": 123}}
+        for command in [first, second]:
+            git.side_effect = [
+                f"{second}\n{first}\n{APPROVAL_BASE}",
+                "base-tree",
+                "first-tree",
+                "second-tree",
+            ]
+            api.side_effect = [
+                {"artifacts": []},
+                [[dict(self.pull, merge_commit_sha=first)]],
+                [[]],
+                [comments(comment)],
+                writer,
+                [[dict(self.pull, number=84, merge_commit_sha=second)]],
+                [[]],
+                [comments(dict(comment, body=f"/approve-release-history {command}"))],
+                writer,
+            ]
+            if command == first:
+                with self.assertRaisesRegex(
+                    ValueError, "PR #84 needs release approval"
+                ):
+                    require_reviewed_history("repos/owner/repo", "release", "new-tree")
+            else:
+                require_reviewed_history("repos/owner/repo", "release", "new-tree")
+
+    @patch("cloud_release_gate.api")
+    @patch("cloud_release_gate.git")
     def test_unapproved_ancestor_blocks_later_approved_changes(self, git, api):
         git.side_effect = [
             f"between\n{APPROVAL_BASE}",
@@ -216,9 +304,10 @@ class ReleaseGateTests(unittest.TestCase):
             {"artifacts": []},
             [[dict(self.pull, merge_commit_sha="between")]],
             [[]],
+            [comments()],
         ]
         with self.assertRaisesRegex(ValueError, "Unreviewed change on main at between"):
-            require_reviewed_history("repos/r", "release", "changed-tree")
+            require_reviewed_history("repos/owner/repo", "release", "changed-tree")
 
     @patch("cloud_release_gate.api")
     @patch("cloud_release_gate.git")
@@ -230,12 +319,13 @@ class ReleaseGateTests(unittest.TestCase):
             {"artifacts": []},
             [[dict(self.pull, merge_commit_sha="A")]],
             [[]],
+            [comments()],
             [[dict(self.pull, merge_commit_sha="B")]],
             [[self.review]],
             {"permission": "write"},
         ]
         with self.assertRaisesRegex(ValueError, "Unreviewed change on main at A"):
-            require_reviewed_history("repos/r", "release-C", "C-tree")
+            require_reviewed_history("repos/owner/repo", "release-C", "C-tree")
 
     @patch("cloud_release_gate.api")
     @patch("cloud_release_gate.git")
@@ -260,12 +350,13 @@ class ReleaseGateTests(unittest.TestCase):
             {"artifacts": []},
             [[dict(self.pull, merge_commit_sha="between")]],
             [[]],
+            [comments()],
             [[dict(self.pull, merge_commit_sha="revert")]],
             [[self.review]],
             {"permission": "write"},
         ]
-        require_reviewed_history("repos/r", "release", "new-tree")
-        api.assert_called_with("repos/r/collaborators/teammate/permission")
+        require_reviewed_history("repos/owner/repo", "release", "new-tree")
+        api.assert_called_with("repos/owner/repo/collaborators/teammate/permission")
 
     @patch("cloud_release_gate.api")
     @patch("cloud_release_gate.git")
