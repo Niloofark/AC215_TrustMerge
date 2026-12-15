@@ -4,8 +4,8 @@ Pulumi project `trustmerge-gke-apps`, stack `production`. It deploys the TrustMe
 
 - `review-app`: the review site, 2 pods. nginx adds the API key and forwards `/api/` to `review-api`.
 - `review-api`: 1 pod. It reads runs from bucket `trustmerge-data` through a read-only GCS FUSE mount at `/data/gcs`. Only `review-app` pods can reach it, on port 9000.
-- `jobs-web`: the public job form, 2 pods. Each pod runs nginx and the API. The API creates one worker Job per submission in `ms4-jobs` from ConfigMap `ms4-worker-job`. Kubernetes deletes each finished Job an hour after it ends (`ttlSecondsAfterFinished: 3600`). A change to the template, including `demoEndsAt`, rolls `jobs-web`.
-- `mcp`: the MCP server at `https://mcp.<domain>/mcp`, 1 pod. It binds the pod IP through `TM_MCP_HOST` (`status.podIP`), checks Google ID tokens itself and calls the API through `review-app`. `/healthz` answers without a token for the health checks.
+- `jobs-web`: the public job form, 2 pods. Each pod runs nginx and the API. The API creates one worker Job per submission in `ms4-jobs` from ConfigMap `ms4-worker-job`. Kubernetes deletes each finished Job an hour after it ends (`ttlSecondsAfterFinished: 3600`). A change to the template, including `demoEndsAt`, rolls `jobs-web`. No pod automounts a service account token. Only the `jobs-web` `api` container gets one, read-only at `/var/run/secrets/kubernetes.io/serviceaccount`: a projected token for the default API audience that expires after 3600 s, `ca.crt` from ConfigMap `kube-root-ca.crt`, and the namespace. The `frontend` container has no credentials.
+- `mcp`: the MCP server at `https://mcp.<domain>/mcp`, 1 pod. It binds the pod IP through `TM_MCP_HOST` (`status.podIP`), checks Google ID tokens itself and calls the API through `review-app`. `/healthz` answers without a token for the health checks. Because it listens only on the pod IP, `kubectl port-forward` to the pod may not reach it, since port-forward connects on the pod's loopback. Test through `https://mcp.<domain>` instead.
 - One Ingress on the static IP `trustmerge-gke`, with an HTTPS redirect and a ManagedCertificate for `app`, `jobs` and `mcp`. The certificate always lists all three hosts, so opening or closing the form does not reissue it.
 
 The cluster stack (`infra/gke/cluster`) creates the namespaces, service accounts, Secret `api-key` and the release Role, and exports the `sslip.io` hostname for the static IP. No purchased domain or separately managed DNS records are needed. This stack does not read the cluster stack's state. Its Kubernetes provider uses your current kubeconfig context, and it stops unless that context is `gke_trustmerge_<clusterLocation>_trustmerge`.
@@ -79,3 +79,10 @@ kubectl -n trustmerge scale deployment/jobs-web --replicas=0
 ```
 
 Verify from outside that the form and submission endpoint are unavailable. Let running Jobs finish. Set `publicAccess` to `false` and `demoEndsAt` to a past time before the next `pulumi up` restores the pods. Verify both endpoints again after the rollout.
+
+## Plan the real test window
+
+Farzin runs the approved real test. This README lists no live steps for it.
+
+- **Cold start.** A worker Job has 900 s (`activeDeadlineSeconds`). A run needs up to 570 s, so starting the pod, including a cold batch node, must take 330 s or less. For each job, record when it was submitted, when the Job was created, when the pod was scheduled, when the container started, and when it finished. If a start takes more than 330 s, stop the test and report it. Do not raise the 900 s.
+- **Deadline.** `demoEndsAt` is a hard stop for both the API and the worker, and nothing extends it. Accept no public submissions in the last 900 s before it. Close the public form by `demoEndsAt` minus 900 s with the separately approved close (`publicAccess` to `false`, then `pulumi up`). A job accepted just before the close still has its full 900 s before the hard stop. Pick `demoEndsAt` so the test, plus that 900 s margin, fits before it.

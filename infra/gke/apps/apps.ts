@@ -32,6 +32,19 @@ function readiness(path: string, port: number) {
 
 const apiKey = { secretKeyRef: { name: "api-key", key: "value" } };
 
+// The in-cluster credentials automount would add, for one container only.
+const serviceAccountDir = "/var/run/secrets/kubernetes.io/serviceaccount";
+const kubeApiAccess: k8s.types.input.core.v1.Volume = {
+    name: "kube-api-access",
+    projected: {
+        sources: [
+            { serviceAccountToken: { path: "token", expirationSeconds: 3600 } },
+            { configMap: { name: "kube-root-ca.crt", items: [{ key: "ca.crt", path: "ca.crt" }] } },
+            { downwardAPI: { items: [{ path: "namespace", fieldRef: { apiVersion: "v1", fieldPath: "metadata.namespace" } }] } },
+        ],
+    },
+};
+
 // Deployment with the shared rollout, labels and node pool.
 function deployment(name: string, replicas: number, pod: Partial<k8s.types.input.core.v1.PodSpec>
     & { containers: k8s.types.input.core.v1.Container[] }, opts: pulumi.CustomResourceOptions, annotations?: Record<string, string>) {
@@ -214,8 +227,9 @@ export function createApps(settings: Settings, provider: k8s.Provider) {
     }, opts);
 
     // Job form: nginx plus the API sidecar on 127.0.0.1:9000, which creates worker Jobs.
+    // Only the api container gets Kubernetes credentials, through the projected volume below.
     deployment("jobs-web", 2, {
-        automountServiceAccountToken: true,
+        automountServiceAccountToken: false,
         containers: [
             {
                 name: "frontend",
@@ -244,10 +258,16 @@ export function createApps(settings: Settings, provider: k8s.Provider) {
                 ],
                 readinessProbe: readiness("/api/health", 9000),
                 resources: resources("250m", "512Mi", "1", "2Gi"),
-                volumeMounts: [{ name: "ms4-worker-job", mountPath: workerTemplateDir, readOnly: true }],
+                volumeMounts: [
+                    { name: "ms4-worker-job", mountPath: workerTemplateDir, readOnly: true },
+                    { name: "kube-api-access", mountPath: serviceAccountDir, readOnly: true },
+                ],
             },
         ],
-        volumes: [{ name: "ms4-worker-job", configMap: { name: "ms4-worker-job" } }],
+        volumes: [
+            { name: "ms4-worker-job", configMap: { name: "ms4-worker-job" } },
+            kubeApiAccess,
+        ],
     }, { ...opts, dependsOn: [workerJob] }, {
         "trustmerge.dev/worker-job-sha256": createHash("sha256").update(jobJson).digest("hex"),
     });

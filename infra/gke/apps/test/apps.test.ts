@@ -155,18 +155,34 @@ test("jobs-web dispatches Kubernetes Jobs from the mounted template", async () =
     const pod = deployment.spec.template.spec;
     assert.equal(pod.serviceAccountName, "jobs-web");
     assert.deepEqual(pod.nodeSelector, { "trustmerge.dev/pool": "general" });
-    assert.deepEqual(pod.volumes, [{ name: "ms4-worker-job", configMap: { name: "ms4-worker-job" } }]);
+    assert.deepEqual(pod.volumes, [
+        { name: "ms4-worker-job", configMap: { name: "ms4-worker-job" } },
+        {
+            name: "kube-api-access",
+            projected: {
+                sources: [
+                    { serviceAccountToken: { path: "token", expirationSeconds: 3600 } },
+                    { configMap: { name: "kube-root-ca.crt", items: [{ key: "ca.crt", path: "ca.crt" }] } },
+                    { downwardAPI: { items: [{ path: "namespace", fieldRef: { apiVersion: "v1", fieldPath: "metadata.namespace" } }] } },
+                ],
+            },
+        },
+    ]);
     const [frontend, api] = pod.containers;
     assert.equal(frontend.name, "frontend");
     assert.equal(frontend.image, `${registry}/frontend@sha256:${"b".repeat(64)}`);
     assert.deepEqual(env(frontend), { API_UPSTREAM: "http://127.0.0.1:9000" });
     assert.deepEqual(frontend.resources, { requests: { cpu: "100m", memory: "128Mi" }, limits: { cpu: "1", memory: "512Mi" } });
     assert.equal(frontend.readinessProbe, undefined);
+    assert.equal(frontend.volumeMounts, undefined);
     assert.equal(api.name, "api");
     assert.equal(api.image, `${registry}/api@sha256:${"a".repeat(64)}`);
     assert.deepEqual(api.readinessProbe.httpGet, { path: "/api/health", port: 9000 });
     assert.deepEqual(api.resources, { requests: { cpu: "250m", memory: "512Mi" }, limits: { cpu: "1", memory: "2Gi" } });
-    assert.deepEqual(api.volumeMounts, [{ name: "ms4-worker-job", mountPath: "/etc/trustmerge/ms4-worker-job", readOnly: true }]);
+    assert.deepEqual(api.volumeMounts, [
+        { name: "ms4-worker-job", mountPath: "/etc/trustmerge/ms4-worker-job", readOnly: true },
+        { name: "kube-api-access", mountPath: "/var/run/secrets/kubernetes.io/serviceaccount", readOnly: true },
+    ]);
     assert.deepEqual(env(api), {
         TM_CLOUD_TRUSTED_ORIGINS: "https://jobs.34-1-2-3.sslip.io",
         TM_JOBS_ENABLED: "true",
@@ -185,11 +201,18 @@ test("jobs-web dispatches Kubernetes Jobs from the mounted template", async () =
     assert.deepEqual(find("kubernetes:policy/v1:PodDisruptionBudget", "jobs-web").spec.minAvailable, 1);
 });
 
-test("only jobs-web mounts a Kubernetes API token", async () => {
-    const { find } = await build();
+test("no pod automounts a token; only the jobs-web api container mounts the projected one", async () => {
+    const { all, find } = await build();
     for (const name of ["review-app", "review-api", "mcp", "jobs-web"]) {
-        assert.equal(find(deploymentType, name).spec.template.spec.automountServiceAccountToken, name === "jobs-web", name);
+        assert.equal(find(deploymentType, name).spec.template.spec.automountServiceAccountToken, false, name);
     }
+    const mounts = all.filter((r) => r.type === deploymentType).flatMap((r) =>
+        r.inputs.spec.template.spec.containers.flatMap((c: { name: string; volumeMounts?: { name: string }[] }) =>
+            (c.volumeMounts ?? []).filter((m) => m.name === "kube-api-access").map(() => `${r.name}/${c.name}`)));
+    assert.deepEqual(mounts, ["jobs-web/api"]);
+    const projected = all.filter((r) => r.type === deploymentType && r.name !== "jobs-web").flatMap((r) =>
+        (r.inputs.spec.template.spec.volumes ?? []).filter((v: { projected?: unknown }) => v.projected));
+    assert.deepEqual(projected, []);
 });
 
 test("jobs-web rolls when the exact worker Job template changes", async () => {
