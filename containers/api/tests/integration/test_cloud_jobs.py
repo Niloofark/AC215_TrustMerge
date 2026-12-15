@@ -20,6 +20,7 @@ from trustmerge_api.jobs.cloud import CloudHandles, CloudJobStore, submission_di
 from trustmerge_api.main import create_app
 
 ORIGIN = "https://jobs.example.org"
+RENDERED_JOB = Path(__file__).resolve().parents[1] / "fixtures" / "k8s" / "worker-job.json"
 
 
 def _token() -> str:
@@ -658,15 +659,10 @@ def _k8s_store(on_gke, monkeypatch, failure):
     """A store whose dispatcher is the real KubernetesDispatcher over a mocked BatchV1Api."""
     from kubernetes import client
 
-    from trustmerge_api.jobs.k8s_dispatch import KubernetesDispatcher
+    from trustmerge_api.jobs.k8s_dispatch import KubernetesDispatcher, load_job_template
 
     store, rows, handles = _fake_firestore(monkeypatch, on_gke)
-    template = {
-        "apiVersion": "batch/v1",
-        "kind": "Job",
-        "metadata": {},
-        "spec": {"template": {"spec": {"containers": [{"name": "worker", "image": "worker:1"}]}}},
-    }
+    template = load_job_template(RENDERED_JOB)
     api = Mock(spec=client.BatchV1Api)
     api.create_namespaced_job.side_effect = failure
     handles.dispatcher.return_value = KubernetesDispatcher(template, "ms4-jobs", api=api)
@@ -679,7 +675,7 @@ def test_a_kubernetes_refusal_refunds_one_dispatch_and_allows_an_immediate_repla
 ):
     from trustmerge_api.jobs.cloud import CloudError
 
-    store, rows, api = _k8s_store(on_gke, monkeypatch, [ApiException(status=status, reason=reason), None])
+    store, rows, api = _k8s_store(on_gke, monkeypatch, [ApiException(status=status, reason=reason), Mock()])
     with pytest.raises(CloudError, match="transient"):
         store.create_job(**K8S_PARAMS)
     row = rows["d" * 16]
@@ -802,12 +798,7 @@ def test_no_kubernetes_job_is_created_after_the_demo_cutoff(on_gke, monkeypatch)
 def test_handles_load_the_job_template_once_at_startup(on_gke, tmp_path):
     from trustmerge_api.jobs.k8s_dispatch import KubernetesDispatcher
 
-    template = {
-        "apiVersion": "batch/v1",
-        "kind": "Job",
-        "metadata": {},
-        "spec": {"template": {"spec": {"containers": [{"name": "worker", "image": "worker:1"}]}}},
-    }
+    template = json.loads(RENDERED_JOB.read_text())
     path = tmp_path / "job.json"
     path.write_text(json.dumps(template))
     handles = CloudHandles(replace(on_gke, k8s_job_template=str(path)))

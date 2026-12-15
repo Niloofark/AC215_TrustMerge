@@ -1,9 +1,13 @@
 """Kubernetes Job dispatch: template checks, the Job body, response mapping and dispatcher selection."""
 
 import copy
+import io
 import json
 import logging
-from unittest.mock import Mock, patch
+import subprocess
+import sys
+from pathlib import Path
+from unittest.mock import Mock, call, patch
 
 import pytest
 from kubernetes import client, config
@@ -15,6 +19,7 @@ from trustmerge_api.config import load_settings
 from trustmerge_api.jobs.k8s_dispatch import KubernetesDispatcher, build_job, load_job_template
 
 JOB_ID = "0123456789abcdef"
+RENDERED = Path(__file__).resolve().parents[1] / "fixtures" / "k8s" / "worker-job.json"
 
 
 def _template() -> dict:
@@ -44,6 +49,23 @@ def _write(tmp_path, body) -> str:
 
 def test_a_valid_template_loads(tmp_path):
     assert load_job_template(_write(tmp_path, _template())) == _template()
+    one = _template()
+    one["spec"].update(parallelism=1, completions=1)
+    assert load_job_template(_write(tmp_path, one)) == one
+
+
+def test_the_rendered_worker_template_loads_and_builds_a_valid_job():
+    """The fixture is infra/gke/apps workerJobTemplate rendered with the admission sample's values."""
+    template = load_job_template(RENDERED)
+    spec = template["spec"]
+    assert (spec["backoffLimit"], spec["parallelism"], spec["completions"]) == (0, 1, 1)
+    assert spec["ttlSecondsAfterFinished"] == 3600
+    assert spec["template"]["spec"]["restartPolicy"] == "Never"
+    job = client.V1Job.model_validate(build_job(template, JOB_ID, 2))
+    assert job.metadata.name == f"ms4-{JOB_ID}-2"
+    assert job.spec.backoff_limit == 0 and job.spec.ttl_seconds_after_finished == 3600
+    last = job.spec.template.spec.containers[0].env[-1]
+    assert (last.name, last.value) == ("TM_CLOUD_JOB_ID", JOB_ID)
 
 
 @pytest.mark.parametrize(
@@ -63,6 +85,41 @@ def test_a_valid_template_loads(tmp_path):
             ),
             "TM_CLOUD_JOB_ID",
         ),
+        (lambda t: t.pop("spec"), "spec.template.spec"),
+        (lambda t: t["spec"].pop("template"), "spec.template.spec"),
+        (lambda t: t["spec"]["template"].pop("spec"), "spec.template.spec"),
+        (lambda t: t["spec"].update(template=[]), "spec.template.spec"),
+        (lambda t: t["spec"].pop("backoffLimit"), "backoffLimit"),
+        (lambda t: t["spec"].update(backoffLimit=1), "backoffLimit"),
+        (lambda t: t["spec"].update(backoffLimit=False), "backoffLimit"),
+        (lambda t: t["spec"].update(backoffLimit="0"), "backoffLimit"),
+        (lambda t: t["spec"].update(backoffLimit=0.0), "backoffLimit"),
+        (lambda t: t["spec"].update(backoffLimit=None), "backoffLimit"),
+        (lambda t: t["spec"]["template"]["spec"].pop("restartPolicy"), "restartPolicy"),
+        (lambda t: t["spec"]["template"]["spec"].update(restartPolicy="OnFailure"), "restartPolicy"),
+        (lambda t: t["spec"].update(parallelism=2), "parallelism"),
+        (lambda t: t["spec"].update(parallelism=True), "parallelism"),
+        (lambda t: t["spec"].update(parallelism=None), "parallelism"),
+        (lambda t: t["spec"].update(completions=2), "completions"),
+        (lambda t: t["spec"].update(completions="1"), "completions"),
+        # Shapes the SDK's V1Job model rejects before any request is sent.
+        (lambda t: t["spec"].update(bogus=1), r"not a valid V1Job \(spec\.bogus\)"),
+        (lambda t: t["spec"].update(activeDeadlineSeconds="900"), "spec.activeDeadlineSeconds"),
+        (
+            lambda t: t["spec"]["template"]["spec"]["containers"][0].pop("name"),
+            r"spec\.template\.spec\.containers\.0\.name",
+        ),
+        (
+            lambda t: t["spec"]["template"]["spec"]["containers"][0].update(
+                resources={"requests": {"cpu": 3}}
+            ),
+            "containers.0.resources.requests.cpu",
+        ),
+        (
+            lambda t: t["spec"]["template"]["spec"]["containers"][0]["env"].append({"name": "N", "value": 1}),
+            "containers.0.env.1.value",
+        ),
+        (lambda t: t["metadata"].update(labels={"a": 1}), "metadata.labels.a"),
     ],
 )
 def test_a_bad_template_is_refused(tmp_path, change, message):
@@ -118,8 +175,43 @@ def test_a_created_job_is_confirmed():
     assert kwargs["body"]["metadata"]["name"] == f"ms4-{JOB_ID}-3"
     assert kwargs["_request_timeout"] == 15
     assert kwargs["_preload_content"] is False
-    api.create_namespaced_job.return_value.release_conn.assert_called_once()
+    reply = api.create_namespaced_job.return_value
+    assert reply.method_calls == [call.close(), call.release_conn()]  # closed, never read or drained
     assert dispatcher.template == _template()
+
+
+class _CountingBody(io.BytesIO):
+    reads = 0
+
+    def read(self, *args):
+        self.reads += 1
+        return super().read(*args)
+
+
+def test_an_unread_reply_is_closed_before_its_connection_is_released():
+    pool, connection = Mock(), Mock()
+    body = _CountingBody(b'{"kind": "Job"}' + b" " * 1_000_000)
+    reply = HTTPResponse(
+        body=body, status=201, preload_content=False, pool=pool, connection=connection, decode_content=False
+    )
+    with client.ApiClient(_wire_configuration()) as api_client:
+        dispatcher = KubernetesDispatcher(_template(), "ms4-jobs", api=client.BatchV1Api(api_client))
+        with patch.object(PoolManager, "request", autospec=True, return_value=reply):
+            assert dispatcher.dispatch(JOB_ID, 1) == "confirmed"
+    assert body.reads == 0 and body.closed
+    connection.close.assert_called_once()
+    pool._put_conn.assert_called_once_with(connection)  # the pool slot comes back
+    assert reply.connection is None
+
+
+def test_a_body_the_sdk_rejects_is_refused_before_any_request():
+    template = _template()
+    template["spec"]["backoffLimit"] = "abc"  # skips load_job_template, as a stale in-memory copy would
+    with client.ApiClient(_wire_configuration()) as api_client:
+        dispatcher = KubernetesDispatcher(template, "ms4-jobs", api=client.BatchV1Api(api_client))
+        with patch.object(PoolManager, "request", autospec=True) as request:
+            assert dispatcher.dispatch(JOB_ID, 1) == "refused"
+        request.assert_not_called()
 
 
 def _conflict(name, reason="AlreadyExists", kind="jobs"):
@@ -155,6 +247,13 @@ def test_each_reply_maps_to_one_outcome(failure, outcome):
     dispatcher, api = _dispatcher(failure)
     assert dispatcher.dispatch(JOB_ID, 1) == outcome
     assert api.create_namespaced_job.call_count == 1  # never retried here
+
+
+def test_the_api_starts_without_loading_the_kubernetes_sdk():
+    code = (
+        "import sys, trustmerge_api.main; sys.exit(any(m.split('.')[0] == 'kubernetes' for m in sys.modules))"
+    )
+    assert subprocess.run([sys.executable, "-c", code], check=False).returncode == 0
 
 
 def test_the_in_cluster_client_is_made_once_without_retries(monkeypatch):

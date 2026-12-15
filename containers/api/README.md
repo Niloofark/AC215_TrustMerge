@@ -352,16 +352,58 @@ origin in `TM_CLOUD_TRUSTED_ORIGINS`. The public review service leaves the cloud
 settings unset.
 
 On GKE, set `TM_K8S_JOB_TEMPLATE` instead of `TM_CLOUD_JOB_NAME`. It is the path
-to a `batch/v1` Job manifest in JSON with an empty `metadata.name` and exactly one
-container. `TM_K8S_JOB_NAMESPACE` names the namespace the Jobs go to, such as
-`ms4-jobs`. The API checks the template at startup. For each launch it creates
-the Job `ms4-<job_id>-<attempt>` with in-cluster credentials. Setting both
-`TM_K8S_JOB_TEMPLATE` and `TM_CLOUD_JOB_NAME` is a configuration error. A 409
-`AlreadyExists` reply for that same attempt's Job counts as a confirmed launch. A
-400, 403, 404, 422 or 429 reply is a refusal: the launch is refunded once and the
-same request can be sent again at once. A 401, 5xx, timeout, TLS or connection
-error leaves the outcome unknown; the launch stays charged and the same request
-can start a new attempt after 12 minutes.
+to a `batch/v1` Job manifest in JSON. The apps stack renders it into the
+`ms4-worker-job` ConfigMap. `TM_K8S_JOB_NAMESPACE` names the namespace the Jobs
+go to, such as `ms4-jobs`. Setting both `TM_K8S_JOB_TEMPLATE` and
+`TM_CLOUD_JOB_NAME` is a configuration error.
+
+The API checks the template at startup and refuses to start if it is wrong. The
+template needs:
+
+- an empty `metadata.name`;
+- `spec.backoffLimit` set to the integer `0`;
+- `spec.parallelism` and `spec.completions` either unset or the integer `1`;
+- `spec.template.spec.restartPolicy` set to `Never`;
+- exactly one container, without `TM_CLOUD_JOB_ID` in its env.
+
+A rendered sample Job must also pass the Kubernetes SDK's `V1Job` model check. The
+SDK runs the same check before every create, after the launch is charged. The
+deployed template sets `ttlSecondsAfterFinished: 3600`, so finished Jobs leave
+the namespace's 30-Job quota within an hour. Their logs stay in Cloud Logging.
+`tests/fixtures/k8s/worker-job.json` is a rendered copy for the tests.
+
+For each launch the API creates the Job `ms4-<job_id>-<attempt>` with the pod's
+in-cluster credentials. The `jobs-web` service account needs only the
+`job-dispatcher` Role in the Jobs namespace, which grants `create` and `get` on
+`batch/jobs`. That Role comes from the cluster stack (PR #102).
+
+The API loads the Kubernetes client on the first launch, not at startup. Redis
+and Cloud Run modes, local runs and tests never import the SDK or need cluster
+credentials. A missing in-cluster config therefore shows up on the first
+submission, not when the pod starts.
+
+| Reply | Outcome | Launch budget |
+|---|---|---|
+| 201, or 409 `AlreadyExists` for this attempt's Job | confirmed | stays charged |
+| 400, 403, 404, 422, 429; no in-cluster config; a body the SDK model rejects | refused | refunded once |
+| 401, 5xx, timeout, TLS or connection error; other 409s | unknown | charged until the 12-minute check |
+
+A refusal still answers the browser with 503 `queue_unavailable`, the same as
+any backend outage. Then the same request can be sent again at once.
+
+Troubleshooting:
+
+- **Every submission answers 503, and the log says "Kubernetes refused a Job
+  (HTTP 403)".** `jobs-web` lacks `create` on Jobs in the namespace. Check the
+  RoleBinding and `TM_K8S_JOB_NAMESPACE`, then run
+  `kubectl auth can-i create jobs.batch -n ms4-jobs --as system:serviceaccount:trustmerge:jobs-web`.
+- **Every submission answers 503, and the log says "in-cluster credentials are
+  not available".** The pod has no service-account token. This is a
+  `ConfigException`; check `automountServiceAccountToken` on `jobs-web` and the
+  `KUBERNETES_SERVICE_HOST` env.
+
+In both cases each attempt is refunded, so the retries use no launch budget. The
+503s continue until the cluster setting is fixed.
 
 One company and CSV submissions use the same job routes and idempotency keys as
 Compose. Only the browser that submitted a job can list or poll it. Splink and
@@ -382,4 +424,5 @@ To test recovery after a lost upload response, start the local Firestore and
 Storage emulators. Set `FIRESTORE_EMULATOR_HOST` and `STORAGE_EMULATOR_HOST` to
 their loopback addresses. In the API container environment run
 `pytest tests/integration/test_cloud_submissions_emulators.py`. This test uses
-anonymous emulator credentials and a fake dispatcher.
+anonymous emulator credentials and a fake dispatcher. The Firestore emulator
+1.23.0 from the Cloud SDK needs Java 25.
