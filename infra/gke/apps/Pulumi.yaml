@@ -1,0 +1,30 @@
+name: trustmerge-gke-apps
+runtime: nodejs
+description: TrustMerge workloads on the GKE cluster trustmerge (review site, job form, MCP and the worker Job template).
+config:
+  clusterName:
+    type: string
+  clusterLocation:
+    type: string
+  staticIpName:
+    type: string
+  domain:
+    type: string
+  apiDigest:
+    type: string
+  frontendDigest:
+    type: string
+  mcpDigest:
+    type: string
+  workerDigest:
+    type: string
+  jevSecretVersion:
+    type: string
+    default: ""
+  demoEndsAt:
+    type: string
+  publicAccess:
+    type: boolean
+    default: false
+  mcpPrincipals:
+    type: string
