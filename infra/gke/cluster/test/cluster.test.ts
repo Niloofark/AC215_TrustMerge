@@ -230,6 +230,8 @@ test("creates the cluster, its network and the Kubernetes guard rails", async ()
         { apiGroups: ["networking.gke.io"], resources: ["managedcertificates", "frontendconfigs"], verbs },
         { apiGroups: ["cloud.google.com"], resources: ["backendconfigs"], verbs },
         { apiGroups: [""], resources: ["configmaps"], resourceNames: ["ms4-worker-job"], verbs: [...verbs, "update"] },
+        { apiGroups: [""], resources: ["pods", "events"], verbs: ["get", "list", "watch"] },
+        { apiGroups: ["apps"], resources: ["replicasets"], verbs: ["get", "list", "watch"] },
     ]);
     const rolloutBinding = find("kubernetes:rbac.authorization.k8s.io/v1:RoleBinding", "release-rollout");
     assert.deepEqual(rolloutBinding.inputs.subjects, [{

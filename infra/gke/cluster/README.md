@@ -11,7 +11,7 @@ Pulumi project `trustmerge-gke-cluster`, stack `production`. It creates the clus
 - Cluster `trustmerge` in `us-central1-a`: Regular channel, Dataplane V2, Workload Identity, the GCS FUSE CSI add-on, private nodes with a public endpoint, deletion protection, and a daily maintenance window at 03:00 UTC.
 - Node pool `general` (e2-standard-2, 2 to 4 nodes) and node pool `batch` (e2-highmem-4, 0 to 3 nodes, taint `trustmerge.dev/batch=true:NoSchedule`, no Spot).
 - Global static IP `trustmerge-gke`. No domain is bought: output `domain` is the IP with dashes plus `.sslip.io` (for example `34-1-2-3.sslip.io`), and sslip.io resolves `app.`, `jobs.` and `mcp.` under it to the IP.
-- Namespace `trustmerge` with service accounts `review-app`, `review-api`, `jobs-web` and `mcp`, Secret `api-key`, and Role `release-rollout` bound to `tm-github-release@`.
+- Namespace `trustmerge` with service accounts `review-app`, `review-api`, `jobs-web` and `mcp`, Secret `api-key`, and Role `release-rollout` bound to `tm-github-release@`. For rollout monitoring, the role can get, list and watch Pods, core Events and ReplicaSets in this namespace.
 - Namespace `ms4-jobs` (Pod Security `baseline` enforced) with service account `ms4-worker`, Role `job-dispatcher` bound to `trustmerge/jobs-web`, a ResourceQuota (30 Jobs, 3 pods), and a ValidatingAdmissionPolicy that limits the Jobs `jobs-web` may create.
 - Workload Identity bindings for `review-api`, `jobs-web` and `ms4-worker`.
 
