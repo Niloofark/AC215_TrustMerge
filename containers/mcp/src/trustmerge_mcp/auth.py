@@ -47,9 +47,22 @@ def google_verifier(
     fresh_until = stale_until = retry_at = force_at = 0.0
     fetching = False
 
-    def fetch() -> None:
+    # Ends a refresh: stores new certificates, or starts the backoff when there are none.
+    def finish(fresh: dict[str, str] | None, lifetime: int = 0) -> None:
         nonlocal certs, fresh_until, stale_until, retry_at, force_at, fetching
+        with done:
+            now = time.monotonic()
+            if fresh is None:
+                retry_at = now + RETRY_AFTER
+                force_at = max(force_at, retry_at)
+            else:
+                certs, fresh_until, stale_until = fresh, now + lifetime, now + lifetime + STALE_GRACE
+            fetching = False
+            done.notify_all()
+
+    def fetch() -> None:
         fresh: dict[str, str] | None = None
+        lifetime = 0
         try:
             response = request(GOOGLE_CERTS_URL, method="GET", timeout=10)
             if response.status != 200:
@@ -68,15 +81,7 @@ def google_verifier(
             fresh = None
             logger.warning("Google certificate refresh failed; retrying after backoff")
         finally:
-            with done:
-                now = time.monotonic()
-                if fresh is None:
-                    retry_at = now + RETRY_AFTER
-                    force_at = max(force_at, retry_at)
-                else:
-                    certs, fresh_until, stale_until = fresh, now + lifetime, now + lifetime + STALE_GRACE
-                fetching = False
-                done.notify_all()
+            finish(fresh, lifetime)
 
     def usable() -> dict[str, str]:
         return certs if time.monotonic() < stale_until else {}
@@ -101,8 +106,13 @@ def google_verifier(
                 return cached
             fetching = True
         if not wait:
-            start(fetch)
-            return cached
+            try:
+                start(fetch)
+            except Exception:
+                logger.warning("Google certificate refresh could not start; retrying after backoff")
+                finish(None)
+            with done:
+                return usable()
         fetch()
         with done:
             return usable()

@@ -258,6 +258,84 @@ def test_google_verifier_refreshes_without_blocking_a_warm_cache(monkeypatch, si
         release.set()
 
 
+def test_google_verifier_recovers_when_the_refresh_thread_cannot_start(monkeypatch, signed_tokens, caplog):
+    certs, tokens = signed_tokens
+    good = SimpleNamespace(data=certs, status=200, headers={"Cache-Control": "max-age=60"})
+    calls = _mock_certs(monkeypatch, certs, {}, [good])
+    starts = []
+    broken = True
+
+    def start(fetch):
+        starts.append(fetch)
+        if broken:
+            raise RuntimeError("can't start new thread")
+        fetch()
+
+    now = 1000
+    monkeypatch.setattr(auth, "time", SimpleNamespace(monotonic=lambda: now))
+    verify = auth.google_verifier((AUDIENCE,), start=start)
+    header = f"Bearer {tokens['valid']}"
+    assert _request(header, verify=verify).status_code == 200
+    now += 60
+    assert _request(header, verify=verify).status_code == 200
+    assert "refresh could not start" in caplog.text
+    now += auth.RETRY_AFTER - 1
+    assert _request(header, verify=verify).status_code == 200
+    assert len(starts) == 1
+    now += 1
+    assert _request(header, verify=verify).status_code == 200
+    assert len(starts) == 2
+    now = 1000 + 60 + auth.STALE_GRACE - 1
+    assert _request(header, verify=verify).status_code == 200
+    now += 1
+    assert _request(header, verify=verify).status_code == 401
+    assert (len(starts), len(calls)) == (3, 1)
+    broken = False
+    now += auth.RETRY_AFTER
+    assert _request(header, verify=verify).status_code == 200
+    assert len(calls) == 2
+    now += 300
+    assert _request(header, verify=verify).status_code == 200
+    assert (len(starts), len(calls)) == (4, 3)
+
+
+def test_google_verifier_wakes_waiters_when_the_refresh_thread_cannot_start(monkeypatch, signed_tokens):
+    certs, tokens = signed_tokens
+    good = SimpleNamespace(data=certs, status=200, headers={"Cache-Control": "max-age=60"})
+    _mock_certs(monkeypatch, certs, {}, [good])
+    entered, result = threading.Event(), []
+    now = 1000
+
+    def monotonic():
+        if threading.current_thread().name == "waiter":
+            entered.set()
+        return now
+
+    def wait():
+        try:
+            verify(tokens["valid"])
+        except ValueError as exc:
+            result.append(str(exc))
+
+    def start(fetch):
+        nonlocal now
+        now = 1000 + 60 + auth.STALE_GRACE
+        waiter.start()
+        assert entered.wait(5)
+        raise RuntimeError("can't start new thread")
+
+    monkeypatch.setattr(auth, "time", SimpleNamespace(monotonic=monotonic))
+    verify = auth.google_verifier((AUDIENCE,), start=start)
+    waiter = threading.Thread(target=wait, name="waiter", daemon=True)
+    verify(tokens["valid"])
+    now += 60
+    with pytest.raises(ValueError, match="certificates unavailable"):
+        verify(tokens["valid"])
+    waiter.join(5)
+    assert not waiter.is_alive()
+    assert result == ["Google certificates unavailable"]
+
+
 def test_malformed_token_does_not_fetch_certs(monkeypatch, signed_tokens):
     certs, _ = signed_tokens
     calls = _mock_certs(monkeypatch, certs, {})
