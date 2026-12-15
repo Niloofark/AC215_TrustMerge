@@ -74,7 +74,7 @@ IdempotencyKeyHeader = Header(
     ),
 )
 STATUS_TEXT = {
-    401: "Google sign-in is required.",
+    401: "Open the job form in a browser with cookies enabled.",
     403: "The request origin is not allowed.",
     400: "The Idempotency-Key header is missing or malformed.",
     404: "No such job.",
