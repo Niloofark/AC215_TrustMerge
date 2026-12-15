@@ -1,0 +1,16 @@
+name: trustmerge-gke-cluster
+runtime: nodejs
+description: GKE cluster, network and cluster-level Kubernetes setup for TrustMerge production.
+config:
+  gcp:project:
+    value: trustmerge
+  trustmerge-gke-cluster:workerEnvNames:
+    value:
+      - TM_CLOUD_PROJECT
+      - TM_CLOUD_DATABASE
+      - TM_CLOUD_BUCKET
+      - TM_DEMO_ENDS_AT
+      - TM_CLOUD_JEV_SECRET_VERSION
+      - TM_BENCH
+      - TM_BASELINE_DATA_DIR
+      - TM_BASELINE_MAPPING

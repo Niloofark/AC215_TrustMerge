@@ -1,0 +1,59 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ms4-admission-indexed
+  namespace: ms4-jobs
+  labels:
+    trustmerge.dev/job-id: "0000000000000000"
+spec:
+  completions: 1
+  parallelism: 1
+  completionMode: Indexed
+  backoffLimit: 0
+  activeDeadlineSeconds: 900
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      annotations:
+        cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
+    spec:
+      serviceAccountName: ms4-worker
+      restartPolicy: Never
+      nodeSelector:
+        trustmerge.dev/pool: batch
+      tolerations:
+        - key: trustmerge.dev/batch
+          operator: Equal
+          value: "true"
+          effect: NoSchedule
+      containers:
+        - name: worker
+          image: us-central1-docker.pkg.dev/trustmerge/trustmerge/ms4-worker@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          command: [tm-worker]
+          args: [run-cloud]
+          resources:
+            requests:
+              cpu: "3"
+              memory: 14Gi
+            limits:
+              cpu: "4"
+              memory: 16Gi
+          env:
+            - name: TM_CLOUD_PROJECT
+              value: trustmerge
+            - name: TM_CLOUD_DATABASE
+              value: trustmerge-ms4-demo
+            - name: TM_CLOUD_BUCKET
+              value: trustmerge-ms4-demo-587577989771
+            - name: TM_DEMO_ENDS_AT
+              value: "2026-12-14T00:00:00Z"
+            - name: TM_CLOUD_JEV_SECRET_VERSION
+              value: "1"
+            - name: TM_BENCH
+              value: /data/raw/madi
+            - name: TM_BASELINE_DATA_DIR
+              value: /fixtures/baseline_small/data
+            - name: TM_BASELINE_MAPPING
+              value: /fixtures/baseline_small/schema_mapping.csv
+            - name: TM_CLOUD_JOB_ID
+              value: "0000000000000000"
