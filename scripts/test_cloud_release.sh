@@ -227,6 +227,31 @@ check_rollout_timeouts() {
 
 fail() { cat "$fixture/log" "$fixture/writes" >&2; echo "$scenario failed" >&2; exit 1; }
 
+# The deploy job installs Node 22 and the apps stack before credentials and the release, in that order.
+check_workflow() {
+    awk '
+        /^  deploy:$/ { job = 1; next }
+        job && /^  [^ ]/ { job = 0 }
+        !job { next }
+        { n++ }
+        /^    timeout-minutes: 60$/ { timeout = 1 }
+        /^      - uses: actions\/checkout@/ { checkout = n }
+        /^      - uses: actions\/setup-node@/ { node = n }
+        /^          node-version: .22.$/ { version = n }
+        /^        run: npm --prefix infra\/gke\/apps ci --ignore-scripts --no-audit$/ { install = n; installs++ }
+        /^      - uses: google-github-actions\/auth@/ { auth = n }
+        /^      - name: Release and verify on GKE$/ { release = n }
+        /^          TM_RELEASE_TARGETED_UP: \$\{\{ vars\.TM_RELEASE_TARGETED_UP \}\}$/ { targeted = n; targets++ }
+        /^        run: bash scripts\/cloud-release\.sh deploy$/ { deploy = n }
+        END {
+            exit !(timeout && installs == 1 && targets == 1 && checkout && checkout < node && node < version &&
+                version < install && install < auth && auth < release && release < targeted && targeted < deploy)
+        }
+    ' .github/workflows/cloud-run-release.yml
+}
+check_workflow || { echo 'Release workflow order or settings changed' >&2; exit 1; }
+echo 'Release test passed: workflow'
+
 export -f gh gcloud docker kubectl pulumi curl unexpected image_ref registry_digest resource_list
 for scenario in healthy index-live index-drift jev-ready jev-unavailable wrong-image outage old-revision worker-drift \
     jobs-drift config-change unpublished failed-rollout failed-preview rbac-denied failed-up disallowed-create \
