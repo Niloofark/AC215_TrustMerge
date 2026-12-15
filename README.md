@@ -30,7 +30,7 @@ TrustMerge separates interactive review from batch processing. On Google Kuberne
 
 **First deployment.** Apply the [cluster stack](infra/gke/cluster/README.md) first. Its static IP determines `<domain>`. Then follow the [apps guide](infra/gke/apps/README.md) to install the workloads and worker template with `publicAccess=false`. Verify HTTPS, Job admission and access controls before opening the form. These stacks must exist before the first automated GKE release.
 
-**Scaling demonstration.** On 15 December, we manually scaled `review-app` and `jobs-web` from two ready replicas each to four and back to two. Both endpoints returned HTTP 200 at four replicas. A separate browser submission triggered GKE to add a batch node. The Job finished in 181 seconds, and we opened the review screen and exported 1,999 rows with provenance. The batch pool returned to zero without manual intervention. [Timing, quota and scaling evidence](docs/evidence/ms5-final/gke.md).
+**Scaling demonstration.** On 15 December, we manually scaled `review-app` and `jobs-web` from two ready replicas each to four and back to two. Both endpoints returned HTTP 200 at four replicas. A separate browser submission triggered GKE to add a batch node. The Job took 181 seconds from creation to completion, including 69 seconds of worker runtime. We opened the review screen and exported 1,999 rows with provenance. The batch pool returned to zero without manual intervention. [Timing, quota and scaling evidence](docs/evidence/ms5-final/gke.md).
 
 **Demo closure.** Close the form at least 15 minutes before `demoEndsAt` and verify from outside the cluster that submissions are blocked.
 
@@ -147,7 +147,7 @@ W&B `bs6wwpse`) passed every check against the deployed `20261111-051511_tuned_v
 after training and deploy only on exit 0 (or when `decision` is `deploy`). The training pipeline's Gate and Promote steps do this
 ([Automatic retraining](#automatic-retraining-ms5)).
 
-On 15 Dec 2026 we also tested the rejection path using the stored `metrics.json` files for `20261110-190909_tuned_validation_pipeline__logreg` and the same deployed baseline. The [gate result](docs/evidence/ms5-final/gate.json) rejected the candidate (exit 1): it covered 92 companies instead of the required 100, and its Brier score of 0.1231 exceeded the baseline of 0.1163 by more than 0.005. Neither model automatically accepted any values. This was a comparison of existing models, not a new training run.
+On 15 Dec 2026 we also tested the rejection path using the stored `metrics.json` files for `20261110-190909_tuned_validation_pipeline__logreg` and the same deployed baseline. The [gate result](docs/evidence/ms5-final/gate.json) rejected the candidate (exit 1): it had 92 distinct clusters instead of the required 100, and its Brier score of 0.1231 exceeded the baseline of 0.1163 by more than 0.005. Neither model automatically accepted any values. [Reproduce the comparison](docs/evidence/ms5-final/gke.md#reproduce-the-pinned-rejection).
 
 ### Coverage floor and automatic retraining
 

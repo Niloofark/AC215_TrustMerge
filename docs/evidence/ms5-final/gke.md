@@ -42,6 +42,23 @@ Firestore `reserved` and `dispatches` each rose from 4 to 5 of 30. The namespace
 
 The initial browser check expected a local `upload-` URL. We reopened the same completed `job-` run with the original browser session, loaded the review screen and downloaded the CSV with provenance. It contained 1,999 data rows, including the submitted company and `ms5_demo` source (1,043,335 bytes, SHA-256 prefix `377f757631d9`). No second submission was needed.
 
+## Reproduce the pinned rejection
+
+Run from the repository root with the fusion CLI from commit `770e7b1a35ed28a2b60e8e3a20523b1e53c86a7e` on `PATH` and read access to the models bucket. The gate reads only the two metrics files. Expected exit: **1** (reject), not 2 (invalid input).
+
+```bash
+work=$(mktemp -d)
+candidate=20261110-190909_tuned_validation_pipeline__logreg
+current=20261111-051511_tuned_validation_pipeline__logreg
+for model in "$candidate" "$current"; do
+  mkdir -p "$work/$model"
+  gcloud storage cp "gs://trustmerge-models/$model/metrics.json" "$work/$model/metrics.json"
+done
+fusion-gate --candidate "$work/$candidate" --current "$work/$current" --out docs/evidence/ms5-final/gate.json
+```
+
+Both models' `oof_cells.csv` files contain 614 rows and 100 distinct gold IDs. The [training code](../../../containers/fusion/src/fusion_engine/train.py#L366-L367) counts distinct candidate cluster IDs for `n_companies`, not gold IDs. We checked `oof_candidates.csv` for both models: 92 clusters for the candidate and 100 for the baseline. The candidate also exceeded the permitted Brier increase (0.0068 versus 0.005).
+
 ## Separate retraining workflow
 
 [Manual run 49647697888](https://github.com/Niloofark/AC215_TrustMerge/actions/runs/49647697888) passed the ingestion, matching, fusion and ML workflow tests and authenticated to Google Cloud. [Artifact Registry denied the image upload](https://github.com/Niloofark/AC215_TrustMerge/actions/runs/49647697888/job/152915849805) (`artifactregistry.repositories.uploadArtifacts`). The pipeline step was skipped. No new cloud model was trained or promoted. The two GitHub variables were removed and the retraining provider was disabled. The [separate validation result](gate.json) compares two existing models.
