@@ -343,12 +343,74 @@ browser rollout is gated by the cloud settings below and the exact HTTPS origin 
 
 ### On-demand job submissions
 
-The public service selects Firestore, private Cloud Storage and Cloud Run Jobs
-by setting `TM_CLOUD_PROJECT`. Set `TM_JOBS_ENABLED=true`, `TM_CLOUD_DATABASE`,
-`TM_CLOUD_BUCKET`, `TM_CLOUD_JOB_NAME` (the full regional resource name) and
-`TM_CLOUD_JOB_REGION`. Set an explicit UTC `TM_DEMO_ENDS_AT` and the exact HTTPS form
+The public service selects Firestore and private Cloud Storage by setting
+`TM_CLOUD_PROJECT`. Set `TM_JOBS_ENABLED=true`, `TM_CLOUD_DATABASE` and
+`TM_CLOUD_BUCKET`. For dispatch, set either `TM_CLOUD_JOB_NAME` (the full regional
+Cloud Run resource name, matching `TM_CLOUD_JOB_REGION`) or `TM_K8S_JOB_TEMPLATE`.
+Set an explicit UTC `TM_DEMO_ENDS_AT` and the exact HTTPS form
 origin in `TM_CLOUD_TRUSTED_ORIGINS`. The public review service leaves the cloud-job
 settings unset.
+
+On GKE, set `TM_K8S_JOB_TEMPLATE` instead of `TM_CLOUD_JOB_NAME`. It is the path
+to a `batch/v1` Job manifest in JSON. The apps stack renders it into the
+`ms4-worker-job` ConfigMap. `TM_K8S_JOB_NAMESPACE` names the namespace the Jobs
+go to, such as `ms4-jobs`. Setting both `TM_K8S_JOB_TEMPLATE` and
+`TM_CLOUD_JOB_NAME` is a configuration error.
+
+The API checks the template at startup and refuses to start if it is wrong. The
+template needs:
+
+- an empty `metadata.name`;
+- `metadata.namespace` either unset or equal to `TM_K8S_JOB_NAMESPACE`;
+- `spec.backoffLimit` set to the integer `0`;
+- `spec.parallelism` and `spec.completions` either unset or the integer `1`;
+- `spec.template.spec.restartPolicy` set to `Never`;
+- exactly one container, without `TM_CLOUD_JOB_ID` in its env.
+
+A rendered sample Job must also pass the Kubernetes SDK's `V1Job` model check. The
+SDK runs the same check before every create, after the launch is charged. The
+deployed template sets `ttlSecondsAfterFinished: 3600`, so finished Jobs leave
+the namespace's 30-Job quota within an hour. Their logs stay in Cloud Logging.
+`tests/fixtures/k8s/worker-job.json` is a rendered copy for the tests.
+
+For each launch the API creates the Job `ms4-<job_id>-<attempt>` with the pod's
+in-cluster credentials. The `jobs-web` service account needs only the
+`job-dispatcher` Role in the Jobs namespace, which grants `create` and `get` on
+`batch/jobs`. That Role comes from the cluster stack (PR #102).
+
+The API imports the Kubernetes SDK only in Kubernetes mode, at startup, when it
+checks the template. Redis and Cloud Run modes never import it. The API loads
+the in-cluster credentials and builds the client on the first launch, so the
+template check runs without a cluster. The unit tests import the SDK directly. A
+missing in-cluster config therefore shows up on the first submission, not when
+the pod starts.
+
+| Reply | Outcome | Launch budget |
+|---|---|---|
+| 201, or 409 `AlreadyExists` for this attempt's Job | confirmed | stays charged |
+| 400, 403, 404, 422, 429; no in-cluster config; a body the SDK model rejects | refused | refunded once |
+| 401, 5xx, timeout, TLS or connection error; other 409s | unknown | charged until the 12-minute check |
+
+A refusal still answers the browser with 503 `queue_unavailable`, the same as
+any backend outage. Then the same request can be sent again at once.
+
+Troubleshooting:
+
+- **Every submission answers 503, and the log says "Kubernetes refused a Job
+  (HTTP 403)".** Either `jobs-web` lacks `create` on Jobs in the namespace, or
+  the namespace's ResourceQuota is used up. Kubernetes answers 403 `exceeded
+  quota` even when RBAC is valid, for example when 30 Jobs exist and none has
+  reached its TTL yet. Check RBAC with
+  `kubectl auth can-i create jobs.batch -n ms4-jobs --as system:serviceaccount:trustmerge:jobs-web`.
+  Also check the RoleBinding and `TM_K8S_JOB_NAMESPACE`. Check the quota with
+  `kubectl describe quota -n ms4-jobs`.
+- **Every submission answers 503, and the log says "in-cluster credentials are
+  not available".** The pod has no service-account token. This is a
+  `ConfigException`; check `automountServiceAccountToken` on `jobs-web` and the
+  `KUBERNETES_SERVICE_HOST` env.
+
+In both cases each attempt is refunded, so the retries use no launch budget. The
+503s continue until the cluster setting is fixed or finished Jobs free quota.
 
 One company and CSV submissions use the same job routes and idempotency keys as
 Compose. Only the browser that submitted a job can list or poll it. Splink and
@@ -369,4 +431,5 @@ To test recovery after a lost upload response, start the local Firestore and
 Storage emulators. Set `FIRESTORE_EMULATOR_HOST` and `STORAGE_EMULATOR_HOST` to
 their loopback addresses. In the API container environment run
 `pytest tests/integration/test_cloud_submissions_emulators.py`. This test uses
-anonymous emulator credentials and a fake dispatcher.
+anonymous emulator credentials and a fake dispatcher. The Firestore emulator
+1.23.0 from the Cloud SDK needs Java 25.

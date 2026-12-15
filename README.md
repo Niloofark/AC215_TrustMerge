@@ -3,10 +3,9 @@
 [![Tests on main](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/tests.yml/badge.svg?branch=main&event=push)](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/tests.yml?query=branch%3Amain+event%3Apush)
 [![Claude PR Reviewer (latest PR run)](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/pr-reviewer.yml/badge.svg?event=pull_request)](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/pr-reviewer.yml?query=event%3Apull_request)
 [![Pulumi infrastructure checks](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/pulumi.yml/badge.svg?event=pull_request)](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/pulumi.yml?query=event%3Apull_request)
-[![Deploy to Cloud Run from main](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/cloud-run-release.yml/badge.svg?branch=main&event=workflow_run)](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/cloud-run-release.yml?query=branch%3Amain+event%3Aworkflow_run)
+[![Deploy to production](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/cloud-run-release.yml/badge.svg?branch=main&event=workflow_run)](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/cloud-run-release.yml?query=branch%3Amain+event%3Aworkflow_run)
 [![Python coverage floor of 70%](https://img.shields.io/badge/Python_coverage_floor-70%25-blue)](scripts/check.sh)
-[![Open the review app](https://img.shields.io/badge/Open-review_app-blue)](https://trustmerge-app-587577989771.us-central1.run.app)
-[![Open the public job form](https://img.shields.io/badge/Open-job_form-blue)](https://trustmerge-ms4-jobs-587577989771.us-central1.run.app/jobs/new)
+[![MS5 Kubernetes deployment](https://img.shields.io/badge/MS5-Kubernetes-blue)](#milestone-5-kubernetes-deployment)
 [![MCP server setup for Claude Desktop](https://img.shields.io/badge/MCP-Claude_Desktop-blue)](containers/mcp/README.md)
 [![Company card for MCP Apps](https://img.shields.io/badge/Company_card-MCP_Apps-blue)](#mcp-server-and-company-card)
 [![Jev company jobs](https://img.shields.io/badge/Jev-company_jobs-blue)](#jev-in-the-frontend)
@@ -17,15 +16,31 @@ Organizations hold the same company under different names across systems, and th
 
 Ingestion (which also normalizes the source tables), matching, fusion, evaluation, the API, and the review app are implemented. `scripts/pipeline.sh run` runs ingestion, matching, fusion, the API, and the app end to end; `scripts/pipeline.sh fusion` measures fusion alone with the benchmark's gold clusters ([Run the whole pipeline](#run-the-whole-pipeline)). Evaluation grades runs and matching output with the benchmark's own scorer (`scripts/pipeline.sh eval`). Each value's confidence comes from the run: the calibrated model's score when fusion wrote one (MS3), otherwise the share of sources that agree, which the API computes with the same formula as fusion (the [API README](containers/api/README.md) has the scoring rules). For MS3, the API and the review app run on Cloud Run, the model is trained on Vertex AI and tracked in W&B, and two pipelines run the containers on Agent Platform (Vertex AI) Pipelines ([Milestone 3 deliverables](#milestone-3-deliverables)).
 
+## Milestone 5: Kubernetes deployment
+
+TrustMerge separates interactive review from batch processing. On Google Kubernetes Engine (GKE), a reviewer can browse saved results while a worker processes an upload on a separate node pool.
+
+**Deployment status:** The `trustmerge` cluster is running in `us-central1-a` with two ready general-purpose nodes. The admission dry-run accepted the valid worker Job and denied all 32 invalid fixtures. The four application deployments and worker template are installed. External HTTPS checks passed for the review site, job form and MCP health endpoint; `/mcp` rejected an unauthenticated request. The first automated release and a real GKE job and scaling run are pending.
+
+| Workload | How it works on GKE |
+|---|---|
+| Review app and API | `app.<domain>` serves the review site without Google sign-in. Two `review-app` pods forward requests to one internal `review-api` pod. Export decisions before a restart: the review log is local to that API pod. |
+| Job form and workers | `jobs.<domain>` is closed by default. When enabled, a browser cookie identifies the visitor’s jobs. `jobs-web` submits a Kubernetes Job to the `ms4-jobs` namespace. Finished Jobs are removed after an hour. |
+| MCP | `mcp.<domain>/mcp` requires a Google ID token from an allowed caller. The public `/healthz` endpoint checks availability without granting access to MCP. |
+
+**First deployment.** Apply the [cluster stack](infra/gke/cluster/README.md) first. Its static IP determines `<domain>`. Then follow the [apps guide](infra/gke/apps/README.md) to install the workloads and worker template with `publicAccess=false`. Verify HTTPS, Job admission and access controls before opening the form. These stacks must exist before the first automated GKE release.
+
+**Scaling demonstration.** During an approved test window, scale `review-app` and `jobs-web` from two replicas to four and back to two. Submit one job and record the batch pool growing from zero nodes to one and returning to zero. Capture the replica counts, Job events, quota use and exported CSV. Close the form at least 15 minutes before `demoEndsAt` and verify from outside the cluster that submissions are blocked.
+
 ## Try it
 
-The [public MS4 review app](https://trustmerge-app-587577989771.us-central1.run.app) lets you inspect saved runs, review values and download a CSV. The server adds the API key for calls through `/api/`.
+The [MS5 GKE review app](https://app.136-81-200-17.sslip.io/) lets you inspect saved runs, review values and download a CSV. The server adds the API key for calls through `/api/`.
 
-Choose **Submit a job** or open the [public job form](https://trustmerge-ms4-jobs-587577989771.us-central1.run.app/jobs/new). You can upload a CSV or enter one company without signing in. Use the same browser to reopen the job, review its results and export a CSV.
+Choose **Submit a job** or open the [GKE public job form](https://jobs.136-81-200-17.sslip.io/jobs/new). You can upload a CSV or enter one company without signing in. Use the same browser to reopen the job, review its results and export a CSV. The GKE form is scheduled to close by **December 23, 2026 at 10 p.m. ET** and shares a 30-job budget with Cloud Run.
 
 ```bash
-APP=https://trustmerge-app-587577989771.us-central1.run.app
-JOBS=https://trustmerge-ms4-jobs-587577989771.us-central1.run.app
+APP=https://app.136-81-200-17.sslip.io
+JOBS=https://jobs.136-81-200-17.sslip.io
 curl -s $APP/api/health    # reports API health, version and run count
 curl -s $APP/api/runs      # lists the saved runs
 curl -s "$APP/api/runs/20261109-2214_calibrated_validation_pipeline/cells?status=auto_accepted&limit=1"
@@ -35,11 +50,12 @@ curl -s $JOBS/api/capabilities  # shows the live job and method options
 curl -s $APP/api/metrics   # the API's request counters since its instance started
 ```
 
-The review app's first API call can take 10 to 15 seconds while Cloud Run starts its instances. Use the app's `/api/` path. Direct API calls require the server's `X-API-Key` header.
+Use the review app's `/api/` path. The review API is internal to the cluster. The earlier [MS4 Cloud Run review app](https://trustmerge-app-587577989771.us-central1.run.app) and [job form](https://trustmerge-ms4-jobs-587577989771.us-central1.run.app/jobs/new) are still available; the MS5 workflow does not update them.
 
 - The W&B run of the current model: [`m41d6019`](https://forge.coreweave.com/wandb/niloofar_karimi-harvard-university/trustmerge/runs/m41d6019). The W&B project is private to the team, so the link needs a sign-in; the screenshots show the runs: [training-wandb.png](docs/evidence/ms3-pipelines/training-wandb.png) for `m41d6019`, and the images in [docs/evidence/ms3-wandb](docs/evidence/ms3-wandb) for the earlier runs. The teaching staff can be added to the project on request.
 - The pipeline runs on Agent Platform, with screenshots: [docs/evidence/ms3-pipelines](docs/evidence/ms3-pipelines/README.md).
-- How production deploys after tests pass and how to manage each service. [Cloud Run release guide](infra/cloud-run/release/README.md) · [Review API](#deploy-the-api-to-cloud-run) · [Public job service](infra/cloud-run/public-jobs/README.md)
+- MS5 on GKE: [Cluster setup](infra/gke/cluster/README.md) · [Application deployment](infra/gke/apps/README.md) · [Release guide](infra/cloud-run/release/README.md)
+- MS4 on Cloud Run: [Review API](#deploy-the-api-to-cloud-run) · [Public job service](infra/cloud-run/public-jobs/README.md)
 
 ### Jev in the frontend
 
@@ -63,10 +79,14 @@ The MCP server offers the [company card](containers/mcp/src/trustmerge_mcp/widge
 
 ## Milestone 5 deliverables
 
-Milestone 5 asks for the application on Kubernetes with manual scaling, CI/CD that deploys to the cluster on merge,
-at least 70% test coverage with a list of what is untested, an ML workflow that retrains and only deploys models that
-meet a threshold, the final results, a video, a blog post and the showcase (due 15 December, 22:00 ET). This section
-grows as each part lands; the parts below are fusion, evaluation, the validation gate, the final test split, the 70% coverage floor and automatic retraining.
+We tested how many company facts TrustMerge could accept without human review. On 100 held-out companies, the voting rule accepted 275 of 610 values and got 12 wrong. Its upper error bound was 7.0%, above our 5% target. The app’s calibrated model sent every value to review.
+
+| Deliverable | Evidence and status |
+|---|---|
+| Final comparison | [Test results](#final-results-on-the-test-split) and [reproduction details](docs/evidence/ms5-final/README.md) |
+| Kubernetes and CI/CD | [Live GKE demo](#try-it) and [scaling procedure](#milestone-5-kubernetes-deployment). Cluster and workloads are installed and HTTPS is verified. Automated release and scaling evidence are pending. |
+| Test coverage | [70% minimum per Python component](#coverage-floor-and-automatic-retraining) and [untested paths](docs/testing.md#what-has-no-tests) |
+| Model validation and retraining | [Validation gate](#validation-gate-only-models-that-meet-the-thresholds-are-deployed) and [retraining workflow](.github/workflows/retrain.yml). An end-to-end cloud retraining run is pending. |
 
 ### Final results on the test split
 
@@ -130,7 +150,7 @@ after training and deploy only on exit 0 (or when `decision` is `deploy`). The t
 | Requirement | Status | Where |
 |---|---|---|
 | Test coverage of at least 70%, with the floor raised to 70 and the untested parts listed | Done: `COVERAGE_FLOOR=70` in `scripts/check.sh` fails any Python part below 70%, and every part passes it (ingestion 86%, matching 95%, fusion 83%, evaluation 72%, ml-workflow 88%, api 95%, worker 96%, mcp 93%). New tests: fusion's borrowed P1/P4 clusters and `fusion-clusters` CLI, its error-report helpers, matching's W&B tracking, the Gate and Promote steps, the worker's choice of model | [docs/testing.md](docs/testing.md#what-each-parts-tests-cover), [what has no tests](docs/testing.md#what-has-no-tests) |
-| Automatic retraining when data or code changes, deploying only a model the validation gate accepts | Built; needs the one-time GCP setup. A push to `main` that changes ingestion, matching, fusion or ml-workflow code, or the benchmark inputs, runs the [Retrain workflow](.github/workflows/retrain.yml): the pipeline parts' tests, then the training pipeline on Agent Platform, which now ends with **Gate** (`fusion-gate` against the current model) and **Promote** (points `gs://trustmerge-models/current.json` at an accepted model, which the upload pipeline and the worker use) | [Automatic retraining](#automatic-retraining-ms5), [ml-workflow README](containers/ml-workflow/README.md#validation-gate-and-promote) |
+| Automatic retraining when data or code changes, deploying only a model the validation gate accepts | The [Retrain workflow](.github/workflows/retrain.yml) tests affected pipeline components. Cloud training requires GCP setup. **Gate** compares the candidate with the current model. **Promote** updates `gs://trustmerge-models/current.json` for the upload pipeline only if the candidate passes. Updating the worker requires copying the model and pointer to its data share separately. | [Automatic retraining](#automatic-retraining-ms5), [ml-workflow README](containers/ml-workflow/README.md#validation-gate-and-promote) |
 
 ### Jev and a general LLM in MS5
 
@@ -182,13 +202,13 @@ The full Compose system suite exercises the job queue, chunked uploads, matching
 | Documented local URLs | Done: the app at <http://localhost:3000>, the API's docs at <http://localhost:9000/docs> | [Run the app](#run-the-app) |
 | A screenshot or demo of the frontend calling the API | Done: the Sources, Review and Export screens with a real API, and the new job screens (New job, a running job, a failed job, the run a job made) | [Screenshots](#ms4-screenshots), [Application screenshots](#application-screenshots) |
 | Loading, error and empty states in the frontend | Done on the existing pages: "Loading the review queue…", "Could not load … Check that the API is running", "Nothing is waiting for review", "No values match these filters", "No runs available". The job pages have the same three states: "Loading the job…", "Could not load the job: …" and "This job does not exist", and a Recent jobs list says "No jobs yet" | `containers/frontend/src/pages/`, `containers/frontend/src/components/LoadError.tsx` |
-| CI that builds, lints and tests on every push and pull request | Done: PR #44 is merged (`9e76444`). PR updates run affected checks. Opening a ready PR or marking a draft ready starts pre-merge. After pushing to a ready PR, apply the `run pre-merge` label before merging. Pushes to `milestone4` and manual runs also run it | [CI/CD](#cicd-from-pull-request-to-cloud-run), [`tests.yml`](.github/workflows/tests.yml) |
+| CI that builds, lints and tests on every push and pull request | Done: PR #44 is merged (`9e76444`). PR updates run affected checks. Opening a ready PR or marking a draft ready starts pre-merge. After pushing to a ready PR, apply the `run pre-merge` label before merging. Pushes to `milestone4` and manual runs also run it | [CI/CD](#cicd-from-pull-request-to-production), [`tests.yml`](.github/workflows/tests.yml) |
 | Unit, integration and system tests, with their results reported | Done: the MS3 unit and integration tests, 14 API system tests over HTTP and 9 Playwright tests (the job flow among them, on real jobs in Compose, with a Redis restart and a worker killed mid-job), and the worker's own 326 tests with a check that runs all three stage tools in its image | [Tests](#tests), [docs/testing.md](docs/testing.md) |
 | Coverage of at least 50% for the API and backend code, in CI | Done in PR #44, and the worker's in PR #47: every Python part fails below 50% (measured 62% to 98%; the worker 97%) | [docs/testing.md](docs/testing.md#what-each-parts-tests-cover) |
 | Test documentation: the tools, and how to run the tests by hand | Done | [docs/testing.md](docs/testing.md) |
 | README with the components, setup and usage | This section and the sections below it | |
 | Presentation, with every member able to explain every part | Outline written: seven slides, a presenter for each, and a table of likely questions | [docs/ms4-presentation.md](docs/ms4-presentation.md) |
-| The `milestone4` branch and its full commit hash on Canvas | Done: `milestone4` points at the submitted commit, and its full hash is on Canvas. The push to `milestone4` runs the full system suite, so the submitted commit has a CI run of its own | [CI/CD](#cicd-from-pull-request-to-cloud-run) |
+| The `milestone4` branch and its full commit hash on Canvas | Done: `milestone4` points at the submitted commit, and its full hash is on Canvas. The push to `milestone4` runs the full system suite, so the submitted commit has a CI run of its own | [CI/CD](#cicd-from-pull-request-to-production) |
 
 ### Run the app
 
@@ -263,9 +283,9 @@ Python tests live under `containers/<part>/tests/`. Unit tests cover individual 
 
 <a id="ci"></a>
 
-### CI/CD from pull request to Cloud Run
+### CI/CD from pull request to production
 
-Continuous integration (CI) checks a change before merge. Continuous deployment (CD) can send a tested merge to production. In TrustMerge, merging into `main` is the production release step.
+The diagrams below show the MS4 Cloud Run process. For MS5, [Deploy to production](.github/workflows/cloud-run-release.yml) targets [GKE](#milestone-5-kubernetes-deployment). After the checks on `main`, the release gate verifies approval and the tested merge. The workflow reuses four pre-merge images and [updates the GKE workloads and worker template by digest](scripts/cloud-release.sh). Merging alone does not confirm deployment.
 
 ![Pull-request workflow showing fast checks, review and pre-merge tests leading to four saved runtime images.](docs/screenshots/ci-pull-request.png)
 
@@ -280,11 +300,11 @@ Continuous integration (CI) checks a change before merge. Continuous deployment 
 
 [Downloadable HTML diagrams](docs/ci-cd.html) · Open the HTML file in a browser to view either diagram at any screen size.
 
-**Production release.** After a merge to `main`, **Tests** checks the workflow logic and infrastructure. **Deploy to Cloud Run** accepts a teammate’s approval of the final PR commit before merge. On PRs authored by `farzingkh`, Farzin can also approve the release by posting a new PR conversation comment containing only `/approve-release <full PR head SHA>`. This works before or after merge. Either approver must still have write access. An open pre-merge request for changes from a writer blocks release. A writer can also block author approval after merge. The gate checks earlier merges since the last verified release too. A later PR cannot carry an unapproved change into production. The merged files must also match what pre-merge tested. On the current private repo plan, GitHub allows a merge without approval, but the release stops there.
+**Release approval.** The gate checks the merged files against the pre-merge test run and checks approvals for earlier merges since the last verified release. A later PR cannot carry an unapproved change into production. See the [release guide](infra/cloud-run/release/README.md) for permissions and recovery.
 
 The workflow gets the four saved Docker images from that pre-merge run and checks their IDs. It deploys those images by digest to the review API and app, the private MCP service, and the public jobs service and worker. Image artifacts last seven days. Rerun pre-merge before merging if they have expired.
 
-**Checks and recovery.** The release tests preview revisions, updates the jobs service, and checks that its public form and job store respond when public access is enabled. A closed demo or spent job budget can still be healthy. It then switches traffic and checks the live review app. A failed release attempts to restore the previous traffic and job configuration. A rerun checks the live images, job configuration and service health. If they already match, it skips deployment.
+**MS4 checks and recovery.** The Cloud Run workflow tested preview revisions and the public form before switching traffic. On failure it attempted to restore the previous traffic and job configuration. The MS5 workflow updates Kubernetes resources instead.
 
 Open the PR's **Pre-merge tests** run for test counts, coverage and saved reports. The **Tests** badge shows the most recent push to `main`. Open the deployment run for the release result. [Test reports](docs/testing.md#how-ci-reports-results) · [Deployment runs](https://github.com/Niloofark/AC215_TrustMerge/actions/workflows/cloud-run-release.yml) · [Release and rollback guide](infra/cloud-run/release/README.md)
 

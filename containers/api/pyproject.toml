@@ -15,6 +15,7 @@ dependencies = [
     "google-cloud-firestore>=2.15",
     "google-cloud-storage>=2.16",
     "google-cloud-run>=0.10",
+    "kubernetes>=37.0.3",
 ]
 
 [dependency-groups]

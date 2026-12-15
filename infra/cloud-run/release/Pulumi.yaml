@@ -1,6 +1,6 @@
 name: trustmerge-cloud-run-release
 runtime: yaml
-description: Keyless GitHub identity for production Cloud Run releases.
+description: Keyless GitHub identity for production releases.
 resources:
   course:
     type: pulumi:providers:gcp
@@ -27,7 +27,7 @@ resources:
     properties:
       project: trustmerge
       accountId: tm-github-release
-      displayName: TrustMerge GitHub Cloud Run release
+      displayName: TrustMerge GitHub production release
   pool:
     type: gcp:iam:WorkloadIdentityPool
     properties:
@@ -76,6 +76,12 @@ resources:
     properties:
       project: trustmerge
       role: roles/run.viewer
+      member: serviceAccount:${releaseAccount.email}
+  clusterViewer:
+    type: gcp:projects:IAMMember
+    properties:
+      project: trustmerge
+      role: roles/container.clusterViewer
       member: serviceAccount:${releaseAccount.email}
   reviewApiDeploy:
     type: gcp:cloudrunv2:ServiceIamMember
@@ -155,6 +161,20 @@ resources:
           resource.name.startsWith('projects/_/buckets/trustmerge-pulumi-state-587577989771/objects/.pulumi/history/trustmerge-ms4-public-jobs/production/') ||
           resource.name.startsWith('projects/_/buckets/trustmerge-pulumi-state-587577989771/objects/.pulumi/backups/trustmerge-ms4-public-jobs/production/') ||
           resource.name.startsWith('projects/_/buckets/trustmerge-pulumi-state-587577989771/objects/.pulumi/locks/organization/trustmerge-ms4-public-jobs/production/')
+  appsStateObjects:
+    type: gcp:storage:BucketIAMMember
+    properties:
+      bucket: trustmerge-pulumi-state-587577989771
+      role: roles/storage.objectAdmin
+      member: serviceAccount:${releaseAccount.email}
+      condition:
+        title: gke-apps-production-state
+        expression: >-
+          resource.name == 'projects/_/buckets/trustmerge-pulumi-state-587577989771/objects/.pulumi/stacks/trustmerge-gke-apps/production.json' ||
+          resource.name == 'projects/_/buckets/trustmerge-pulumi-state-587577989771/objects/.pulumi/stacks/trustmerge-gke-apps/production.json.bak' ||
+          resource.name.startsWith('projects/_/buckets/trustmerge-pulumi-state-587577989771/objects/.pulumi/history/trustmerge-gke-apps/production/') ||
+          resource.name.startsWith('projects/_/buckets/trustmerge-pulumi-state-587577989771/objects/.pulumi/backups/trustmerge-gke-apps/production/') ||
+          resource.name.startsWith('projects/_/buckets/trustmerge-pulumi-state-587577989771/objects/.pulumi/locks/organization/trustmerge-gke-apps/production/')
   stateMetadata:
     type: gcp:storage:BucketIAMMember
     properties:

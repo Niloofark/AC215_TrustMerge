@@ -5,6 +5,7 @@ on:
   pull_request:
     paths:
       - infra/cloud-run/**
+      - infra/gke/**
       - .github/workflows/pulumi.yml
 
 permissions:
@@ -16,9 +17,9 @@ concurrency:
 
 jobs:
   check:
-    name: Cloud Run infrastructure
+    name: Pulumi infrastructure
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -41,4 +42,12 @@ jobs:
           if [[ -d infra/cloud-run/workloads ]]; then
             npm --prefix infra/cloud-run/workloads ci --ignore-scripts --no-audit
             npm --prefix infra/cloud-run/workloads test
+          fi
+          if [[ -d infra/gke/cluster ]]; then
+            npm --prefix infra/gke/cluster ci --ignore-scripts --no-audit
+            npm --prefix infra/gke/cluster test
+          fi
+          if [[ -d infra/gke/apps ]]; then
+            npm --prefix infra/gke/apps ci --ignore-scripts --no-audit
+            npm --prefix infra/gke/apps test
           fi
