@@ -233,6 +233,8 @@ The design is in [docs/design.md](docs/design.md) (the [job queue](docs/design.m
 - No gold labels reach a job: matching gets an empty labels folder and fusion runs with `--split none`. The worker has no Google credentials, so a mapping that lacks a column fails the job instead of calling Gemini.
 - Jobs survive restarts. Redis keeps its data in an append-only file, and a worker that dies mid-job is found by the other workers: the job fails with `worker_lost` within about two minutes, and **Retry** works. The restart test in `scripts/check.sh e2e` runs this.
 
+The matching experiment compares four ways to process these chunks. It times a 20,000-row upload, traces where known company links disappear, and measures how a lower link cutoff changes accuracy. [Read the results and graphs](containers/matching/README.md#experiment-faster-matching-and-missed-links).
+
 **Scale the workers** (`scripts/app.sh up` starts one worker by default):
 
 ```bash
