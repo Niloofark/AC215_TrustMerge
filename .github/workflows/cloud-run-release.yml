@@ -54,7 +54,7 @@ jobs:
           overwrite: true
 
   deploy:
-    name: Publish and deploy the tested images
+    name: Publish tested images and roll out to GKE
     needs: verify
     if: needs.verify.outputs.release == 'true'
     runs-on: ubuntu-latest
@@ -102,14 +102,22 @@ jobs:
         with:
           workload_identity_provider: projects/587577989771/locations/global/workloadIdentityPools/trustmerge-github/providers/production-release
           service_account: tm-github-release@trustmerge.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@v3
+        with:
+          install_components: gke-gcloud-auth-plugin,kubectl
       - uses: google-github-actions/get-gke-credentials@v3
         with:
           cluster_name: trustmerge
           location: us-central1-a
           project_id: trustmerge
-      - uses: google-github-actions/setup-gcloud@v3
-        with:
-          install_components: gke-gcloud-auth-plugin
+          context_name: gke_trustmerge_us-central1-a_trustmerge
+          use_auth_provider: true
+      - name: Verify GKE bootstrap before publishing images
+        run: |
+          set -euo pipefail
+          [[ "$(kubectl config current-context)" == gke_trustmerge_us-central1-a_trustmerge ]]
+          kubectl -n trustmerge get deployment/review-app deployment/review-api deployment/jobs-web deployment/mcp -o name
+          kubectl -n trustmerge get configmap/ms4-worker-job -o name
       - uses: pulumi/actions@v6
         with:
           pulumi-version: '3.277.0'

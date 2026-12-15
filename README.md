@@ -54,7 +54,8 @@ The review app's first API call can take 10 to 15 seconds while Cloud Run starts
 
 - The W&B run of the current model: [`m41d6019`](https://forge.coreweave.com/wandb/niloofar_karimi-harvard-university/trustmerge/runs/m41d6019). The W&B project is private to the team, so the link needs a sign-in; the screenshots show the runs: [training-wandb.png](docs/evidence/ms3-pipelines/training-wandb.png) for `m41d6019`, and the images in [docs/evidence/ms3-wandb](docs/evidence/ms3-wandb) for the earlier runs. The teaching staff can be added to the project on request.
 - The pipeline runs on Agent Platform, with screenshots: [docs/evidence/ms3-pipelines](docs/evidence/ms3-pipelines/README.md).
-- How production deploys after tests pass and how to manage each service. [Cloud Run release guide](infra/cloud-run/release/README.md) · [Review API](#deploy-the-api-to-cloud-run) · [Public job service](infra/cloud-run/public-jobs/README.md)
+- MS5 on GKE: [Cluster setup](infra/gke/cluster/README.md) · [Application deployment](infra/gke/apps/README.md) · [Release guide](infra/cloud-run/release/README.md)
+- MS4 on Cloud Run: [Review API](#deploy-the-api-to-cloud-run) · [Public job service](infra/cloud-run/public-jobs/README.md)
 
 ### Jev in the frontend
 

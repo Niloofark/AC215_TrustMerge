@@ -9,7 +9,6 @@ if [[ ! "$revision" =~ ^[0-9a-f]{40}$ || "$(git rev-parse HEAD)" != "$revision" 
 fi
 
 registry=us-central1-docker.pkg.dev/trustmerge/trustmerge
-services=(trustmerge-api trustmerge-app trustmerge-mcp-staging)
 
 if [[ ${1:-} != deploy || -z ${TESTED_IMAGES:-} ]]; then
     echo "Deploy requires the image IDs from the tested pre-merge run." >&2
@@ -23,10 +22,6 @@ check_main() {
         echo "::notice::A newer commit is on main. $1"
         exit 0
     fi
-}
-
-cloud_run() {
-    gcloud run "$@" --project trustmerge --region us-central1 --quiet
 }
 
 get() {
@@ -67,7 +62,6 @@ for image in api frontend mcp ms4-worker; do
     digests[$image]=$digest
     platform_digests[$image]=$platform
 done
-# The unused Cloud Run lines above stay until the phase 2 cleanup.
 
 scratch=$(mktemp -d)
 stack=(--cwd infra/gke/apps --stack production --non-interactive)

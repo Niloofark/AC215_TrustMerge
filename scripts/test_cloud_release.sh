@@ -240,12 +240,16 @@ check_workflow() {
         /^          node-version: .22.$/ { version = n }
         /^        run: npm --prefix infra\/gke\/apps ci --ignore-scripts --no-audit$/ { install = n; installs++ }
         /^      - uses: google-github-actions\/auth@/ { auth = n }
+        /^      - uses: google-github-actions\/get-gke-credentials@/ { credentials = n }
+        /kubectl -n trustmerge get deployment\/review-app deployment\/review-api deployment\/jobs-web deployment\/mcp -o name/ { apps = n }
+        /kubectl -n trustmerge get configmap\/ms4-worker-job -o name/ { worker = n }
         /^      - name: Release and verify on GKE$/ { release = n }
         /^          TM_RELEASE_TARGETED_UP: \$\{\{ vars\.TM_RELEASE_TARGETED_UP \}\}$/ { targeted = n; targets++ }
         /^        run: bash scripts\/cloud-release\.sh deploy$/ { deploy = n }
         END {
             exit !(timeout && installs == 1 && targets == 1 && checkout && checkout < node && node < version &&
-                version < install && install < auth && auth < release && release < targeted && targeted < deploy)
+                version < install && install < auth && auth < credentials && credentials < apps && apps < worker &&
+                worker < release && release < targeted && targeted < deploy)
         }
     ' .github/workflows/cloud-run-release.yml
 }
