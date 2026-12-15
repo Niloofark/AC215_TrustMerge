@@ -7,7 +7,7 @@ import re
 import threading
 import time
 from collections.abc import Callable, Mapping
-from typing import Any
+from typing import Any, TypedDict
 
 from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
@@ -23,6 +23,12 @@ MAX_AGE = re.compile(r'(?:^|,)\s*max-age\s*=\s*"?([0-9]+)"?\s*(?:,|$)', re.IGNOR
 
 # Returns the token's claims, or raises when its signature, expiry or audience is not valid.
 TokenVerifier = Callable[[str], Mapping[str, Any]]
+
+
+class HttpAuth(TypedDict):
+    verify: TokenVerifier
+    audiences: tuple[str, ...]
+    principals: tuple[str, ...]
 
 
 RETRY_AFTER = 30
@@ -123,13 +129,15 @@ def google_verifier(
         certs = get_certs(key_id if isinstance(key_id, str) else None)
         if not certs:
             raise ValueError("Google certificates unavailable")
+        # Checks signature, audience, iat and exp with no clock-skew allowance.
         return jwt.decode(token, certs=certs, audience=list(audiences))
 
     return verify
 
 
+# The verifier is injectable, so the issuer and audience are checked here too rather than trusted.
 def rejection(
-    claims: Mapping[str, Any], audiences: tuple[str, ...], principals: tuple[str, ...]
+    claims: Mapping[str, Any], audiences: tuple[str, ...], principals: frozenset[str]
 ) -> str | None:
     if claims.get("iss") not in GOOGLE_ISSUERS:
         return "issuer not allowed"
@@ -138,7 +146,7 @@ def rejection(
     if claims.get("email_verified") is not True:
         return "email not verified"
     email = claims.get("email")
-    if not isinstance(email, str) or email.lower() not in {p.lower() for p in principals}:
+    if not isinstance(email, str) or email.lower() not in principals:
         return "principal not allowed"
     return None
 
@@ -153,7 +161,8 @@ class GoogleIdTokenAuth:
         audiences: tuple[str, ...],
         principals: tuple[str, ...],
     ) -> None:
-        self.app, self.verify, self.audiences, self.principals = app, verify, audiences, principals
+        self.app, self.verify, self.audiences = app, verify, audiences
+        self.principals = frozenset(p.lower() for p in principals)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "lifespan" or (

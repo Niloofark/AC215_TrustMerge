@@ -44,9 +44,17 @@ The check sends the Air Canada fixture to Gemini. It starts one update if the co
 
 ## Caller checks on GKE
 
-MCP runs on GKE, where the HTTP transport checks callers itself at `/mcp`. Local stdio is unaffected.
-The old Cloud Run staging deployment without `TM_MCP_AUTH` no longer starts with this image.
-The migration's join step retargets `scripts/deploy.sh` to GKE.
+MCP runs on GKE, where the HTTP transport checks callers itself at `/mcp`. Local stdio is unaffected: it ignores
+every HTTP-only setting below.
+
+The two Cloud Run deployments cannot run this image. Both bind `0.0.0.0` and list a `run.app` host without
+`TM_MCP_AUTH`, so the server refuses to start:
+
+- the `trustmerge-mcp` service in `infra/cloud-run/workloads`, created when `enableRuntime` is on;
+- `trustmerge-mcp-staging` from `scripts/deploy.sh mcp`.
+
+Leave both on the image they run now, and do not redeploy either with this image before the GKE cutover. The
+migration's join step reconciles them: it removes `deploy.sh mcp` and moves MCP to GKE.
 
 | Setting | Meaning |
 | --- | --- |
@@ -56,7 +64,7 @@ The migration's join step retargets `scripts/deploy.sh` to GKE.
 
 A client sends `Authorization: Bearer <Google ID token>`. The server checks the signature, expiry and Google
 issuer, then the audience, a verified email and the allowlist. Anything else gets 401. `GET /healthz` returns
-200 without a token, for the load balancer. Service-account callers must request an ID token with the email
+200 without a token, for the load balancer; other methods on `/healthz` need a token like `/mcp`. Service-account callers must request an ID token with the email
 claim (`gcloud auth print-identity-token --include-email` or `format=full` on the metadata server); otherwise they get 401.
 
 Google's signing certificates are cached for their `max-age` (300 s if absent, at least 60 s). Once that ends, requests
@@ -66,6 +74,7 @@ succeeds. A token with an unknown key ID waits for a refresh, at most once a min
 
 Set `TM_MCP_ALLOWED_HOSTS` to a comma-separated list of accepted hosts and `TM_MCP_ALLOWED_ORIGINS` for browser
 origins that need access. `--host` sets the bind address; it defaults to `TM_MCP_HOST`, then `127.0.0.1`. On GKE,
-set `TM_MCP_HOST` from the pod IP (`fieldRef: status.podIP`). The server does not start when it binds to a
-non-loopback address or lists a non-local host without `TM_MCP_AUTH=google`, or when `google` is set with either
-list empty.
+set `TM_MCP_HOST` from the pod IP (`fieldRef: status.podIP`). Loopback means `localhost` or a loopback IP
+(`127.0.0.0/8`, `::1`). Without `TM_MCP_AUTH=google`, the HTTP server does not start when it binds to any other
+address or lists any other host. It also does not start when `google` is set with either list empty. These
+errors print a usage message and exit with status 2.

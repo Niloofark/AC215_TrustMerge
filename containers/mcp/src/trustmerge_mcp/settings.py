@@ -3,8 +3,6 @@ import os
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
-LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
-
 
 @dataclass(frozen=True)
 class Settings:
@@ -18,36 +16,45 @@ class Settings:
     mcp_audiences: tuple[str, ...] = ()
     mcp_allowed_principals: tuple[str, ...] = ()
 
-    def __post_init__(self) -> None:
-        if self.mcp_auth not in (None, "google"):
-            raise ValueError("TM_MCP_AUTH must be google or none")
-        if self.mcp_auth == "google" and not (self.mcp_audiences and self.mcp_allowed_principals):
-            raise ValueError("TM_MCP_AUTH=google needs TM_MCP_AUDIENCES and TM_MCP_ALLOWED_PRINCIPALS")
-        if any(
-            p.lower().startswith(("user:", "serviceaccount:", "group:")) for p in self.mcp_allowed_principals
-        ):
-            raise ValueError("TM_MCP_ALLOWED_PRINCIPALS must use bare emails without IAM prefixes")
-        if self.mcp_auth != "google" and not all(_is_local_host(host) for host in self.http_allowed_hosts):
-            raise ValueError("TM_MCP_ALLOWED_HOSTS names a non-local host, so TM_MCP_AUTH must be google")
 
-
-def _is_local_host(entry: str) -> bool:
-    host = entry.strip().lower()
-    if host.startswith("["):
-        host = host[1:].partition("]")[0]
-    elif host.count(":") == 1:
-        host = host.partition(":")[0]
-    return host in LOCAL_HOSTS
-
-
-def is_loopback_bind(host: str) -> bool:
-    host = host.strip().strip("[]").lower()
+def is_loopback_host(host: str) -> bool:
+    """True for localhost or a loopback IP, with or without brackets; ports are not accepted."""
+    host = host.strip().lower()
+    if host.startswith("[") and host.endswith("]"):
+        host = host[1:-1]
     if host == "localhost":
         return True
     try:
         return ipaddress.ip_address(host).is_loopback
     except ValueError:
         return False
+
+
+def _is_local_host(entry: str) -> bool:
+    host = entry.strip()
+    if host.startswith("["):
+        host = host.partition("]")[0] + "]"
+    elif host.count(":") == 1:
+        host = host.partition(":")[0]
+    return is_loopback_host(host)
+
+
+def check_http(settings: Settings, bind_host: str | None = None) -> None:
+    """Raise ValueError unless the HTTP transport's settings are complete and safe; stdio never calls this."""
+    if settings.mcp_auth not in (None, "google"):
+        raise ValueError("TM_MCP_AUTH must be google or none")
+    if settings.mcp_auth == "google" and not (settings.mcp_audiences and settings.mcp_allowed_principals):
+        raise ValueError("TM_MCP_AUTH=google needs TM_MCP_AUDIENCES and TM_MCP_ALLOWED_PRINCIPALS")
+    if any(
+        p.lower().startswith(("user:", "serviceaccount:", "group:")) for p in settings.mcp_allowed_principals
+    ):
+        raise ValueError("TM_MCP_ALLOWED_PRINCIPALS must use bare emails without IAM prefixes")
+    if settings.mcp_auth == "google":
+        return
+    if not all(_is_local_host(host) for host in settings.http_allowed_hosts):
+        raise ValueError("TM_MCP_ALLOWED_HOSTS names a non-local host, so TM_MCP_AUTH must be google")
+    if bind_host is not None and not is_loopback_host(bind_host):
+        raise ValueError(f"binding to {bind_host} needs TM_MCP_AUTH=google")
 
 
 def _comma_list(name: str) -> tuple[str, ...]:

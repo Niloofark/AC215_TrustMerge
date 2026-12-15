@@ -15,7 +15,7 @@ from starlette.responses import PlainTextResponse
 
 from trustmerge_mcp import auth
 from trustmerge_mcp.auth import GoogleIdTokenAuth
-from trustmerge_mcp.settings import Settings, load_settings
+from trustmerge_mcp.settings import Settings, check_http, is_loopback_host, load_settings
 
 AUDIENCE = "https://mcp.example.com"
 CLAIMS = {
@@ -84,6 +84,11 @@ def test_valid_token_reaches_the_app_with_any_email_case():
 
 def test_healthz_needs_no_token():
     assert _request(method="GET", path="/healthz").text == "reached"
+
+
+@pytest.mark.parametrize("method", ["HEAD", "POST", "PUT", "DELETE"])
+def test_only_get_healthz_skips_the_token(method):
+    assert _request(method=method, path="/healthz").status_code == 401
 
 
 @pytest.fixture(scope="module")
@@ -357,12 +362,45 @@ def test_google_verifier_rejects_invalid_signed_tokens(monkeypatch, signed_token
 
 @pytest.mark.parametrize(
     "hosts",
-    ["", "localhost:*,127.0.0.1:*", "[::1]:*", "::1", "LOCALHOST", "127.0.0.1:8765"],
+    ["", "localhost:*,127.0.0.1:*", "[::1]:*", "::1", "LOCALHOST", "127.0.0.1:8765", "127.0.0.2:*"],
 )
 def test_local_hosts_run_without_auth(monkeypatch, hosts):
     monkeypatch.setenv("TM_MCP_ALLOWED_HOSTS", hosts)
     monkeypatch.setenv("TM_MCP_AUTH", "none")
-    assert load_settings().mcp_auth is None
+    settings = load_settings()
+    check_http(settings, "127.0.0.1")
+    assert settings.mcp_auth is None
+
+
+@pytest.mark.parametrize(
+    ("host", "loopback"),
+    [
+        ("localhost", True),
+        (" LOCALHOST ", True),
+        ("127.0.0.1", True),
+        ("127.8.9.10", True),
+        ("::1", True),
+        ("[::1]", True),
+        ("0.0.0.0", False),
+        ("::", False),
+        ("10.78.0.5", False),
+        ("", False),
+        ("localhost.example.com", False),
+        ("127.0.0.1.example.com", False),
+        ("127.0.0.1:8765", False),
+        ("[::1", False),
+    ],
+)
+def test_loopback_hosts(host, loopback):
+    assert is_loopback_host(host) is loopback
+
+
+@pytest.mark.parametrize(
+    "entry", ["127.0.0.1.example.com:*", "localhost.example.com", "[::2]:*", "0.0.0.0:*"]
+)
+def test_lookalike_hosts_need_google_auth(entry):
+    with pytest.raises(ValueError, match="TM_MCP_AUTH must be google"):
+        check_http(Settings(http_allowed_hosts=(entry,)))
 
 
 @pytest.mark.parametrize("value", [None, "", "none"])
@@ -373,7 +411,7 @@ def test_non_local_host_needs_google_auth(monkeypatch, value):
     else:
         monkeypatch.setenv("TM_MCP_AUTH", value)
     with pytest.raises(ValueError, match="TM_MCP_AUTH must be google"):
-        load_settings()
+        check_http(load_settings())
 
 
 @pytest.mark.parametrize(
@@ -385,7 +423,7 @@ def test_google_auth_needs_both_lists(monkeypatch, audiences, principals):
     monkeypatch.setenv("TM_MCP_AUDIENCES", audiences)
     monkeypatch.setenv("TM_MCP_ALLOWED_PRINCIPALS", principals)
     with pytest.raises(ValueError, match="needs TM_MCP_AUDIENCES and TM_MCP_ALLOWED_PRINCIPALS"):
-        load_settings()
+        check_http(load_settings())
 
 
 def test_google_auth_settings_load(monkeypatch):
@@ -394,13 +432,14 @@ def test_google_auth_settings_load(monkeypatch):
     monkeypatch.setenv("TM_MCP_AUDIENCES", f"{AUDIENCE}, client-id")
     monkeypatch.setenv("TM_MCP_ALLOWED_PRINCIPALS", "ada@example.com")
     settings = load_settings()
+    check_http(settings, "0.0.0.0")
     assert (settings.mcp_auth, settings.mcp_audiences) == ("google", (AUDIENCE, "client-id"))
     assert settings.mcp_allowed_principals == ("ada@example.com",)
 
 
 def test_unknown_auth_mode_fails():
     with pytest.raises(ValueError, match="google or none"):
-        Settings(mcp_auth="iap")
+        check_http(Settings(mcp_auth="iap"))
 
 
 @pytest.mark.parametrize("prefix", ["user:", "serviceAccount:", "group:"])
@@ -409,4 +448,4 @@ def test_iam_principal_prefixes_fail(monkeypatch, prefix):
     monkeypatch.setenv("TM_MCP_AUDIENCES", AUDIENCE)
     monkeypatch.setenv("TM_MCP_ALLOWED_PRINCIPALS", f"ada@example.com, {prefix}grace@example.com")
     with pytest.raises(ValueError, match="TM_MCP_ALLOWED_PRINCIPALS must use bare emails"):
-        load_settings()
+        check_http(load_settings())

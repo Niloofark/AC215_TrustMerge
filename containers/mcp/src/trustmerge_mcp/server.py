@@ -25,7 +25,7 @@ from starlette.requests import Request
 from starlette.responses import PlainTextResponse
 
 from .api_client import ApiClient, ApiProblem, CloudRunIdentityToken
-from .auth import HEALTH_PATH, GoogleIdTokenAuth, TokenVerifier, google_verifier
+from .auth import HEALTH_PATH, GoogleIdTokenAuth, HttpAuth, TokenVerifier, google_verifier
 from .models import (
     JOB_ID,
     SOURCE_NAME,
@@ -39,7 +39,7 @@ from .models import (
     UpdateStarted,
     UpdateStatus,
 )
-from .settings import Settings, is_loopback_bind, load_settings
+from .settings import Settings, check_http, load_settings
 
 CARD_URI = "ui://trustmerge/company-card.html"
 FIELDS: tuple[ExtractField, ...] = (
@@ -90,14 +90,22 @@ def _ui_meta() -> dict[str, object]:
 
 
 class TrustMergeMCP(FastMCP):
-    """FastMCP whose HTTP app checks the caller first when auth is on; stdio is unaffected."""
+    """FastMCP whose HTTP app checks its settings, then each caller when auth is on; stdio is unaffected."""
 
-    http_auth: dict[str, object] | None = None
+    http_settings: Settings = Settings()
+    verify_token: TokenVerifier | None = None
 
     def streamable_http_app(self) -> Starlette:
+        settings = self.http_settings
+        check_http(settings)
         app = super().streamable_http_app()
-        if self.http_auth is not None:
-            app.add_middleware(GoogleIdTokenAuth, **self.http_auth)
+        if settings.mcp_auth == "google":
+            auth: HttpAuth = {
+                "verify": self.verify_token or google_verifier(settings.mcp_audiences),
+                "audiences": settings.mcp_audiences,
+                "principals": settings.mcp_allowed_principals,
+            }
+            app.add_middleware(GoogleIdTokenAuth, **auth)
         return app
 
 
@@ -117,12 +125,7 @@ def build_server(
             allowed_origins=["http://127.0.0.1:*", "http://localhost:*", *settings.http_allowed_origins],
         ),
     )
-    if settings.mcp_auth == "google":
-        mcp.http_auth = {
-            "verify": verify_token or google_verifier(settings.mcp_audiences),
-            "audiences": settings.mcp_audiences,
-            "principals": settings.mcp_allowed_principals,
-        }
+    mcp.http_settings, mcp.verify_token = settings, verify_token
 
     @mcp.custom_route(HEALTH_PATH, methods=["GET"])
     async def healthz(request: Request) -> PlainTextResponse:
@@ -352,10 +355,12 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=os.getenv("PORT", "8765"))
     args = parser.parse_args()
     configure_logging()
-    settings = load_settings()
-    public = args.transport == "streamable-http" and not is_loopback_bind(args.host)
-    if public and settings.mcp_auth != "google":
-        parser.error(f"binding to {args.host} needs TM_MCP_AUTH=google")
+    try:
+        settings = load_settings()
+        if args.transport == "streamable-http":
+            check_http(settings, args.host)
+    except ValueError as exc:
+        parser.error(str(exc))
     server = build_server(settings)
     server.settings.host = args.host
     server.settings.port = args.port

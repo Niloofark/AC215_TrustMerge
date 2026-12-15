@@ -274,3 +274,59 @@ def test_http_main_allows_a_loopback_bind_without_auth(monkeypatch, transport, h
     monkeypatch.setattr(sys, "argv", ["trustmerge-mcp", "--transport", transport, "--host", host])
     main()
     assert calls == [transport]
+
+
+@pytest.mark.parametrize(
+    "env",
+    [
+        {"TM_MCP_AUTH": "iap"},
+        {"TM_MCP_AUTH": "google"},
+        {"TM_MCP_ALLOWED_HOSTS": "mcp.example.com"},
+        {
+            "TM_MCP_AUTH": "google",
+            "TM_MCP_AUDIENCES": "a",
+            "TM_MCP_ALLOWED_PRINCIPALS": "user:ada@example.com",
+        },
+    ],
+    ids=["unknown-mode", "google-without-lists", "public-host", "iam-prefix"],
+)
+def test_stdio_ignores_http_only_settings(monkeypatch, env, capsys):
+    calls = []
+    monkeypatch.setattr(type(build_server(Settings())), "run", lambda s, transport: calls.append(transport))
+    for name in ("TM_MCP_AUTH", "TM_MCP_AUDIENCES", "TM_MCP_ALLOWED_PRINCIPALS", "TM_MCP_ALLOWED_HOSTS"):
+        monkeypatch.delenv(name, raising=False)
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setattr(sys, "argv", ["trustmerge-mcp"])
+    main()
+    assert calls == ["stdio"]
+    monkeypatch.setattr(sys, "argv", ["trustmerge-mcp", "--transport", "streamable-http"])
+    with pytest.raises(SystemExit) as exit_info:
+        main()
+    assert exit_info.value.code == 2
+    assert "Traceback" not in capsys.readouterr().err
+
+
+def test_settings_errors_exit_cleanly(monkeypatch, capsys):
+    monkeypatch.setenv("TM_API_CLOUD_RUN_AUDIENCE", "http://api.example.com")
+    monkeypatch.setattr(sys, "argv", ["trustmerge-mcp"])
+    with pytest.raises(SystemExit) as exit_info:
+        main()
+    assert exit_info.value.code == 2
+    err = capsys.readouterr().err
+    assert "error: TM_API_CLOUD_RUN_AUDIENCE must be an HTTPS service origin" in err
+    assert "Traceback" not in err
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [
+        Settings(mcp_auth="iap"),
+        Settings(http_allowed_hosts=("mcp.example.com",)),
+        Settings(mcp_auth="google"),
+    ],
+    ids=["unknown-mode", "public-host", "google-without-lists"],
+)
+def test_http_app_refuses_unsafe_settings(settings):
+    with pytest.raises(ValueError):
+        build_server(settings).streamable_http_app()
