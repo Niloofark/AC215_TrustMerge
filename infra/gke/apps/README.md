@@ -78,4 +78,4 @@ If that cannot run (a failing check, a preview error, a broken image), stop new 
 kubectl -n trustmerge scale deployment/jobs-web --replicas=0
 ```
 
-With no `jobs-web` pods the load balancer answers 502 on the `jobs` host. Running worker Jobs finish on their own; `kubectl -n ms4-jobs delete jobs --all` stops them too. Then set `publicAccess` to `false` and `demoEndsAt` to a past time in the stack config, so the next `pulumi up` keeps the form closed.
+Verify from outside that the form and submission endpoint are unavailable. Let running Jobs finish. Set `publicAccess` to `false` and `demoEndsAt` to a past time before the next `pulumi up` restores the pods. Verify both endpoints again after the rollout.
