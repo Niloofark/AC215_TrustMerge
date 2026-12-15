@@ -19,10 +19,13 @@ from fusion_engine.config import ATTRIBUTES
 from fusion_engine.decision import decide
 from fusion_engine.jev_client import DEFAULT_RESPONSE_MODEL, JevBudgetExceeded, JevClient, request_key
 from fusion_engine.jev_fusion import (
+    DISAGREE,
+    JEV_PICK_ATTRIBUTES,
     NONE_JUDGED,
     NONE_OPTION,
     NONE_TEXT,
     NOT_ANSWERED,
+    RULES_NO_VALUE,
     SCORE_CAP,
     apply_picks,
     build_request,
@@ -373,6 +376,120 @@ def test_weak_only_winner_gets_zero_confidence_and_is_never_accepted(tmp_path):
     )
 
 
+def prefer(attribute, value, p=0.9):
+    """Wraps a FakeJev so that Jev chooses the option showing `value`, with probability p."""
+
+    def transport_for(fake):
+        real = fake.__call__
+
+        def call(url, body, headers, timeout):
+            status, h, raw = real(url, body, headers, timeout)
+            request, reply = json.loads(body), json.loads(raw)
+            criteria = request["questions"][attribute]["criteria"]
+            key = next(k for k, v in criteria.items() if v == value)
+            rest = (1 - p) / (len(criteria) - 1)
+            reply["answers"][attribute] = {
+                "choice": key,
+                "probabilities": {k: (p if k == key else rest) for k in criteria},
+            }
+            return status, h, json.dumps(reply).encode()
+
+        return call
+
+    return transport_for
+
+
+def name_cands():
+    return frame(
+        [
+            row("c1", "name", "a", "forbes", "Acme"),
+            row("c1", "name", "b", "dbpedia", "Acme"),
+            row("c1", "name", "c", "fullcontact", "Acme Holdings"),
+        ]
+    )
+
+
+def test_jev_picks_only_where_it_beat_the_rules_on_validation():
+    assert JEV_PICK_ATTRIBUTES == {"city", "founded", "industry"}
+
+
+def test_when_jev_and_the_rules_agree_the_confidence_is_jevs(tmp_path):
+    cands = founded_cands()
+    rules_value = fuse_all(group_candidates(cands), choices(), "run")[("c1", "founded")].chosen_value
+    transport = prefer("founded", rules_value)(FakeJev())
+    decisions, _, _ = run_on(cands, choices(), tmp_path, transport=transport)
+    d = decisions[("c1", "founded")]
+    assert values_agree("founded", d.chosen_value, rules_value) and d.confidence == 0.9
+    assert d.method.startswith("jev:") and d.reason != DISAGREE
+
+
+def test_when_jev_disagrees_on_a_jev_attribute_its_value_is_kept_with_confidence_zero(tmp_path):
+    cands = founded_cands()
+    rules_value = fuse_all(group_candidates(cands), choices(), "run")[("c1", "founded")].chosen_value
+    other = next(v for v in cands["value"] if not values_agree("founded", v, rules_value))
+    transport = prefer("founded", other)(FakeJev())
+    decisions, _, _ = run_on(cands, choices(), tmp_path, transport=transport)
+    d = decisions[("c1", "founded")]
+    assert d.chosen_value == other and d.method.startswith("jev:")
+    assert d.confidence == 0.0 and d.reason == DISAGREE
+    assert decide(d.confidence, d.chosen_value, 0.0001) == "review"
+    # the app recomputes the confidence from candidates.csv: it must also be 0 there
+    assert (cands["score"] == 0.0).all() and all(v.score == 0.0 for v in d.candidates)
+
+
+def test_when_jev_disagrees_on_a_name_the_rules_value_stays_with_confidence_zero(tmp_path):
+    cands = name_cands()
+    rules_value = fuse_all(group_candidates(cands), choices(), "run")[("c1", "name")].chosen_value
+    assert rules_value == "Acme"
+    transport = prefer("name", "Acme Holdings")(FakeJev())
+    decisions, result, _ = run_on(cands, choices(), tmp_path, transport=transport)
+    d = decisions[("c1", "name")]
+    assert result.picks[("c1", "name")] == "Acme Holdings"  # Jev's answer is kept in the result
+    assert d.chosen_value == "Acme" and d.method.startswith("rule:")
+    assert d.confidence == 0.0 and d.reason == DISAGREE
+
+
+def test_raw_mode_keeps_the_ms4_behaviour_for_comparison(tmp_path):
+    cands = name_cands()
+    rules = choices()
+    client = client_for(tmp_path, prefer("name", "Acme Holdings")(FakeJev()))
+    decisions = fuse_all(group_candidates(cands), rules, "run")
+    result = score_with_jev(cands, rules, client, ["c1"])
+    cands["score"] = result.scores
+    apply_picks(decisions, cands, result, client.expected_model, ms5_rules=False, label_prefix="llm")
+    d = decisions[("c1", "name")]
+    assert d.chosen_value == "Acme Holdings" and d.confidence == 0.9 and d.reason != DISAGREE
+    assert d.method == "llm:" + DEFAULT_RESPONSE_MODEL.split("/")[-1]
+
+
+def test_when_the_rules_gave_no_value_the_reason_says_so(tmp_path):
+    cands = founded_cands()
+    rules = choices()
+    client = client_for(tmp_path, FakeJev())
+    decisions = fuse_all(group_candidates(cands), rules, "run")
+    decisions[("c1", "founded")].chosen_value = None  # the tuned rules made no pick
+    result = score_with_jev(cands, rules, client, ["c1"])
+    cands["score"] = result.scores
+    apply_picks(decisions, cands, result, client.expected_model)
+    d = decisions[("c1", "founded")]
+    assert d.chosen_value == result.picks[("c1", "founded")] and d.confidence == 0.0
+    assert d.reason == RULES_NO_VALUE
+
+
+def test_a_disagreement_in_one_attribute_leaves_the_others_scores_alone(tmp_path):
+    cands = founded_cands(
+        [row("c1", "name", "a", "forbes", "Acme"), row("c1", "name", "b", "dbpedia", "Acme")]
+    )
+    rules_value = fuse_all(group_candidates(cands), choices(), "run")[("c1", "founded")].chosen_value
+    founded = cands.loc[cands["attribute"] == "founded", "value"]
+    other = next(v for v in founded if not values_agree("founded", v, rules_value))
+    transport = prefer("founded", other)(FakeJev(noul_p=0.8))
+    decisions, _, _ = run_on(cands, choices(), tmp_path, transport=transport)
+    assert decisions[("c1", "founded")].confidence == 0.0
+    assert decisions[("c1", "name")].confidence == 0.8
+    assert (cands.loc[cands["attribute"] == "name", "score"] == 0.8).all()
+
+
 def test_an_answer_that_is_not_usable_keeps_the_tuned_pick_with_confidence_zero(tmp_path):
     def spoil(reply):
         reply["answers"]["founded"] = {"choice": "q", "probabilities": {"a": "high"}}
@@ -601,7 +718,7 @@ def test_a_provider_that_keeps_failing_exits_5(tmp_path, monkeypatch, capsys):
     "argv",
     [
         ["--method", "jev", "--split", "none", "--clusters", "pipeline"],
-        ["--method", "jev", "--split", "test", "--final", "--from-run", "x"],
+        ["--method", "jev", "--split", "test", "--from-run", "x"],  # the test split needs --final
         ["--method", "tuned", "--limit", "5", "--split", "validation"],
         ["--method", "tuned", "--jev-max-usd", "1", "--split", "validation"],
         ["--method", "jev", "--model", "m", "--from-run", "x"],
@@ -777,6 +894,60 @@ def test_a_gold_trial_run_says_how_many_graded_companies_got_a_jev_pick(tmp_path
     assert "mix Jev picks and tuned picks" in info["description"]
     assert json.loads((out / "metrics.json").read_text())["jev"] == jev
     assert info["threshold"] is None
+
+
+def jev_validation_run(tmp_path, threshold):
+    """A Jev validation run whose 5% threshold is set to `threshold`, as the test split will read it."""
+    args = gold_args(tmp_path, "20261212-1200_jev_validation_gold", "--limit", "5")
+    out = run_baseline.main(args, jev_transport=FakeJev())
+    metrics = json.loads((out / "metrics.json").read_text())
+    for t in metrics["thresholds"]["ucb"]:
+        t["threshold"] = threshold if t["tolerance"] == 0.05 else None
+    (out / "metrics.json").write_text(json.dumps(metrics))
+    return out
+
+
+def final_test_args(tmp_path, from_run, run_id):
+    args = gold_args(tmp_path, run_id, "--limit", "5", "--final", "--tolerance", "0.05")
+    args[args.index("validation")] = "test"
+    args[args.index(str(FIXTURES / "validation_run"))] = str(from_run)
+    return args
+
+
+def test_the_test_split_uses_the_threshold_frozen_on_the_jev_validation_run(tmp_path):
+    prior = jev_validation_run(tmp_path, 0.85)
+    fake = FakeJev()
+    out = run_baseline.main(
+        final_test_args(tmp_path, prior, "20261212-1300_jev_test_gold"), jev_transport=fake
+    )
+    info = json.loads((out / "run.json").read_text())
+    metrics = json.loads((out / "metrics.json").read_text())
+    cells = pd.read_csv(out / "cells.csv")
+    assert info["threshold"] == 0.85 and metrics["split"] == "test" and fake.calls == 5
+    frozen = metrics["test_at_validation_threshold"]
+    assert frozen["accepted"] == int((cells["confidence"].fillna(-1) >= 0.85).sum())
+    assert set(cells.loc[cells["confidence"].fillna(-1) >= 0.85, "decision"]) <= {"accept"}
+
+
+def test_the_test_split_refuses_rules_from_a_run_that_is_not_jev(tmp_path):
+    with pytest.raises(SystemExit, match="Jev validation run"):
+        run_baseline.main(final_test_args(tmp_path, FIXTURES / "validation_run", "20261212-1300_jev_test"))
+
+
+def test_the_test_split_refuses_a_jev_run_made_before_ms5(tmp_path):
+    prior = jev_validation_run(tmp_path, 0.85)
+    metrics = json.loads((prior / "metrics.json").read_text())
+    del metrics["jev"]["raw"]  # MS4 runs did not record it: their thresholds used the MS4 confidence
+    (prior / "metrics.json").write_text(json.dumps(metrics))
+    with pytest.raises(SystemExit, match="same --jev-raw"):
+        run_baseline.main(final_test_args(tmp_path, prior, "20261213-1300_jev_test"), jev_transport=FakeJev())
+
+
+def test_the_test_split_refuses_a_threshold_frozen_with_the_other_rules(tmp_path):
+    prior = jev_validation_run(tmp_path, 0.85)  # made with the MS5 rules
+    args = [*final_test_args(tmp_path, prior, "20261213-1300_jev_test"), "--jev-raw"]
+    with pytest.raises(SystemExit, match="same --jev-raw"):
+        run_baseline.main(args, jev_transport=FakeJev())
 
 
 def test_a_gold_run_that_asked_about_every_graded_company_needs_no_such_warning(tmp_path):
