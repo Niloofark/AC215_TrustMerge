@@ -20,7 +20,7 @@ Ingestion (which also normalizes the source tables), matching, fusion, evaluatio
 
 TrustMerge separates interactive review from batch processing. On Google Kubernetes Engine (GKE), a reviewer can browse saved results while a worker processes an upload on a separate node pool.
 
-**Deployment status:** The infrastructure and release workflow are implemented. Live GKE endpoints, a successful release and scaling measurements are still pending. The Cloud Run links below are the MS4 demo. The MS5 workflow does not update those services.
+**Deployment status:** The `trustmerge` cluster is running in `us-central1-a` with two ready general-purpose nodes. The admission dry-run accepted the valid worker Job and denied all 32 invalid fixtures. The four application deployments and worker template are installed. External HTTPS verification, the first automated release and scaling measurements are pending. The Cloud Run links below are the MS4 demo. The MS5 workflow does not update those services.
 
 | Workload | How it works on GKE |
 |---|---|
@@ -84,7 +84,7 @@ We tested how many company facts TrustMerge could accept without human review. O
 | Deliverable | Evidence and status |
 |---|---|
 | Final comparison | [Test results](#final-results-on-the-test-split) and [reproduction details](docs/evidence/ms5-final/README.md) |
-| Kubernetes and CI/CD | [GKE setup and scaling procedure](#milestone-5-kubernetes-deployment). Live deployment and scaling evidence are pending. |
+| Kubernetes and CI/CD | [GKE setup and scaling procedure](#milestone-5-kubernetes-deployment). Cluster and workloads are installed; external HTTPS, automated release and scaling verification are pending. |
 | Test coverage | [70% minimum per Python component](#coverage-floor-and-automatic-retraining) and [untested paths](docs/testing.md#what-has-no-tests) |
 | Model validation and retraining | [Validation gate](#validation-gate-only-models-that-meet-the-thresholds-are-deployed) and [retraining workflow](.github/workflows/retrain.yml). An end-to-end cloud retraining run is pending. |
 

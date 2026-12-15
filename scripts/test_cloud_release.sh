@@ -240,7 +240,11 @@ check_workflow() {
         /^          node-version: .22.$/ { version = n }
         /^        run: npm --prefix infra\/gke\/apps ci --ignore-scripts --no-audit$/ { install = n; installs++ }
         /^      - uses: google-github-actions\/auth@/ { auth = n }
+        /^      - uses: google-github-actions\/setup-gcloud@/ { setup = n }
+        /^          install_components: gke-gcloud-auth-plugin,kubectl$/ { plugin = n }
         /^      - uses: google-github-actions\/get-gke-credentials@/ { credentials = n }
+        /^          context_name: gke_trustmerge_us-central1-a_trustmerge$/ { context = n }
+        /^          use_auth_provider: true$/ { auth_provider = n }
         /kubectl -n trustmerge get deployment\/review-app deployment\/review-api deployment\/jobs-web deployment\/mcp -o name/ { apps = n }
         /kubectl -n trustmerge get configmap\/ms4-worker-job -o name/ { worker = n }
         /^      - name: Release and verify on GKE$/ { release = n }
@@ -248,7 +252,8 @@ check_workflow() {
         /^        run: bash scripts\/cloud-release\.sh deploy$/ { deploy = n }
         END {
             exit !(timeout && installs == 1 && targets == 1 && checkout && checkout < node && node < version &&
-                version < install && install < auth && auth < credentials && credentials < apps && apps < worker &&
+                version < install && install < auth && auth < setup && setup < plugin && plugin < credentials &&
+                credentials < context && context < auth_provider && auth_provider < apps && apps < worker &&
                 worker < release && release < targeted && targeted < deploy)
         }
     ' .github/workflows/cloud-run-release.yml
