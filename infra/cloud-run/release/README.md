@@ -10,7 +10,7 @@ After `pulumi up --plan`, the release waits for each Deployment rollout. New pod
 
 If `pulumi up --plan` rejects Kubernetes plans, set the repository variable `TM_RELEASE_TARGETED_UP` to `1`; the release step reads it. The release then keeps the same plan check, runs `pulumi up --target` on the five allowed resources, and fails if a second preview still shows changes.
 
-For the live test, use the kubeconfig from `get-gke-credentials`, not `~/.kube/config`, and run `pulumi preview --refresh --save-plan` with the release config. Record the step for `pulumi:providers:kubernetes::gke`. If it shows `update`, stop and tell the lead: `TM_RELEASE_TARGETED_UP` does not fix a provider update.
+For the live test, use a temporary `KUBECONFIG` and run `gcloud container clusters get-credentials trustmerge --zone us-central1-a --project trustmerge`. Verify that the active user runs `gke-gcloud-auth-plugin` and keep the same `KUBECONFIG` for `pulumi preview --refresh --save-plan` with the release config. Record the step for `pulumi:providers:kubernetes::gke`. If it shows `update`, stop and tell the lead: `TM_RELEASE_TARGETED_UP` does not fix a provider update.
 
 ## Approve a release
 

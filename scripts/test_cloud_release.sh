@@ -242,9 +242,12 @@ check_workflow() {
         /^      - uses: google-github-actions\/auth@/ { auth = n }
         /^      - uses: google-github-actions\/setup-gcloud@/ { setup = n }
         /^          install_components: gke-gcloud-auth-plugin,kubectl$/ { plugin = n }
-        /^      - uses: google-github-actions\/get-gke-credentials@/ { credentials = n }
-        /^          context_name: gke_trustmerge_us-central1-a_trustmerge$/ { context = n }
-        /^          use_auth_provider: true$/ { auth_provider = n }
+        /^          export KUBECONFIG="\$RUNNER_TEMP\/trustmerge-kubeconfig"$/ { isolated = n }
+        /^          gcloud container clusters get-credentials trustmerge --zone us-central1-a --project trustmerge$/ { credentials = n }
+        /^          \[\[ "\$\(kubectl config view --minify .*exec\.command.* == gke-gcloud-auth-plugin \]\]$/ { exec_check = n }
+        /^          echo "KUBECONFIG=\$KUBECONFIG" >> "\$GITHUB_ENV"$/ { persist = n }
+        /^          \[\[ "\$\(kubectl config current-context\)" == gke_trustmerge_us-central1-a_trustmerge \]\]$/ { context = n }
+        /use_auth_provider: true|google-github-actions\/get-gke-credentials@/ { legacy = 1 }
         /kubectl -n trustmerge get deployment\/review-app deployment\/review-api deployment\/jobs-web deployment\/mcp -o name/ { apps = n }
         /kubectl -n trustmerge get configmap\/ms4-worker-job -o name/ { worker = n }
         /^      - name: Release and verify on GKE$/ { release = n }
@@ -252,8 +255,9 @@ check_workflow() {
         /^        run: bash scripts\/cloud-release\.sh deploy$/ { deploy = n }
         END {
             exit !(timeout && installs == 1 && targets == 1 && checkout && checkout < node && node < version &&
-                version < install && install < auth && auth < setup && setup < plugin && plugin < credentials &&
-                credentials < context && context < auth_provider && auth_provider < apps && apps < worker &&
+                version < install && install < auth && auth < setup && setup < plugin && plugin < isolated &&
+                isolated < credentials && credentials < exec_check && exec_check < persist && !legacy &&
+                persist < context && context < apps && apps < worker &&
                 worker < release && release < targeted && targeted < deploy)
         }
     ' .github/workflows/cloud-run-release.yml
