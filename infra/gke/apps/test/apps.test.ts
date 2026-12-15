@@ -72,6 +72,7 @@ test("the provider pins the context and updates ConfigMaps in place", async () =
     const { all } = await build();
     const provider = all.find((r) => r.type === "pulumi:providers:kubernetes");
     assert.equal(provider?.inputs.context, "gke_trustmerge_us-central1-a_trustmerge");
+    assert.equal(provider?.inputs.kubeconfig, "");
     assert.equal(String(provider?.inputs.enableConfigMapMutable), "true");
 });
 
