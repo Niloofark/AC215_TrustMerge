@@ -45,6 +45,12 @@ args|Worker Jobs must run tm-worker run-cloud without overrides.
 host-network|Worker Jobs must not use hostNetwork.
 env-from|Worker Jobs must not use envFrom.
 empty-env-value|Worker Jobs must use literal environment values, not valueFrom.
+ttl-missing|Worker Jobs must set ttlSecondsAfterFinished to 3600 or less.
+ttl-long|Worker Jobs must set ttlSecondsAfterFinished to 3600 or less.
+lifecycle|Worker Jobs must not set lifecycle hooks or probes.
+startup-probe|Worker Jobs must not set lifecycle hooks or probes.
+liveness-probe|Worker Jobs must not set lifecycle hooks or probes.
+readiness-probe|Worker Jobs must not set lifecycle hooks or probes.
 CASES
 
 exit "$failed"

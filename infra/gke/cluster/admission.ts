@@ -59,6 +59,10 @@ export function workerJobValidations(envNames: string[]): { expression: string; 
             message: "Worker Jobs must set activeDeadlineSeconds to 900 or less.",
         },
         {
+            expression: "has(object.spec.ttlSecondsAfterFinished) && object.spec.ttlSecondsAfterFinished <= 3600",
+            message: "Worker Jobs must set ttlSecondsAfterFinished to 3600 or less.",
+        },
+        {
             expression: "variables.pod.restartPolicy == 'Never'",
             message: "Worker Jobs must use restartPolicy Never.",
         },
@@ -91,6 +95,11 @@ export function workerJobValidations(envNames: string[]): { expression: string; 
             expression: "variables.pod.containers.all(c, !has(c.securityContext)"
                 + " || !has(c.securityContext.privileged) || !c.securityContext.privileged)",
             message: "Worker Jobs must not run privileged containers.",
+        },
+        {
+            expression: "variables.pod.containers.all(c, !has(c.lifecycle) && !has(c.startupProbe)"
+                + " && !has(c.livenessProbe) && !has(c.readinessProbe))",
+            message: "Worker Jobs must not set lifecycle hooks or probes.",
         },
         {
             expression: "variables.pod.containers.all(c, !has(c.envFrom) || size(c.envFrom) == 0)",

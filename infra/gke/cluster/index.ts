@@ -101,15 +101,7 @@ const cluster = new gcp.container.Cluster("trustmerge", {
         clusterSecondaryRangeName: "gke-pods",
         servicesSecondaryRangeName: "gke-services",
     },
-    maintenancePolicy: {
-        dailyMaintenanceWindow: { startTime: "03:00" },
-        maintenanceExclusions: [{
-            exclusionName: "showcase-freeze",
-            startTime: "2026-12-13T00:00:00Z",
-            endTime: "2027-01-11T00:00:00Z",
-            exclusionOptions: { scope: "NO_UPGRADES" },
-        }],
-    },
+    maintenancePolicy: { dailyMaintenanceWindow: { startTime: "03:00" } },
 }, { ...protect, dependsOn: [...apis, ...nodeRoles], ignoreChanges: ["nodeConfig"] });
 
 function nodePool(name: string, machineType: string, minNodeCount: number, maxNodeCount: number,

@@ -153,12 +153,7 @@ test("creates the cluster, its network and the Kubernetes guard rails", async ()
         clusterSecondaryRangeName: "gke-pods", servicesSecondaryRangeName: "gke-services",
     });
     assert.equal(cluster.inputs.nodeConfig.serviceAccount, "tm-gke-nodes@trustmerge.iam.gserviceaccount.com");
-    assert.deepEqual(cluster.inputs.maintenancePolicy.maintenanceExclusions, [{
-        exclusionName: "showcase-freeze",
-        startTime: "2026-12-13T00:00:00Z",
-        endTime: "2027-01-11T00:00:00Z",
-        exclusionOptions: { scope: "NO_UPGRADES" },
-    }]);
+    assert.deepEqual(cluster.inputs.maintenancePolicy, { dailyMaintenanceWindow: { startTime: "03:00" } });
 
     const nodeAccount = "tm-gke-nodes@trustmerge.iam.gserviceaccount.com";
     const general = find("gcp:container/nodePool:NodePool", "general");
@@ -273,6 +268,7 @@ test("creates the cluster, its network and the Kubernetes guard rails", async ()
         "(!has(object.spec.completionMode) || object.spec.completionMode == 'NonIndexed') && !has(object.spec.backoffLimitPerIndex)",
         "!has(object.spec.manualSelector) || !object.spec.manualSelector",
         "has(object.spec.activeDeadlineSeconds) && object.spec.activeDeadlineSeconds <= 900",
+        "has(object.spec.ttlSecondsAfterFinished) && object.spec.ttlSecondsAfterFinished <= 3600",
         "variables.pod.restartPolicy == 'Never'",
         "variables.pod.containers.all(c, has(c.command) && c.command == ['tm-worker'] && has(c.args) && c.args == ['run-cloud'])",
         "!has(variables.pod.nodeName)",
@@ -281,6 +277,7 @@ test("creates the cluster, its network and the Kubernetes guard rails", async ()
         "!has(variables.pod.volumes) || size(variables.pod.volumes) == 0",
         "!has(variables.pod.hostNetwork) || !variables.pod.hostNetwork",
         "variables.pod.containers.all(c, !has(c.securityContext) || !has(c.securityContext.privileged) || !c.securityContext.privileged)",
+        "variables.pod.containers.all(c, !has(c.lifecycle) && !has(c.startupProbe) && !has(c.livenessProbe) && !has(c.readinessProbe))",
         "variables.pod.containers.all(c, !has(c.envFrom) || size(c.envFrom) == 0)",
         "variables.pod.containers.all(c, !has(c.env) || c.env.all(e, e.name in ['TM_BENCH', 'TM_CLOUD_JOB_ID', 'TM_CLOUD_PROJECT']))",
         "variables.pod.containers.all(c, !has(c.env) || c.env.all(e, has(e.value) && !has(e.valueFrom)))",
