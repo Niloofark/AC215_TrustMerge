@@ -31,7 +31,7 @@ def merged_pull_request(
     return matches[0]
 
 
-def can_review(root: str, login: str) -> bool:
+def can_review(root: str, login: str, user_id: int | None = None) -> bool:
     try:
         access = api(f"{root}/collaborators/{login}/permission")
     except subprocess.CalledProcessError as error:
@@ -42,7 +42,9 @@ def can_review(root: str, login: str) -> bool:
         if isinstance(response, dict) and str(response.get("status")) == "404":
             return False
         raise
-    return access["permission"] in {"write", "admin"}
+    return access["permission"] in {"write", "admin"} and (
+        user_id is None or access["user"]["id"] == user_id
+    )
 
 
 # GitHub account ID for farzingkh. A login can be renamed or reused.
@@ -53,7 +55,7 @@ query($owner: String!, $repo: String!, $pr: Int!, $endCursor: String) {
   repository(owner: $owner, name: $repo) {
     pullRequest(number: $pr) {
       comments(first: 100, after: $endCursor) {
-        nodes { author { ... on User { databaseId } } body lastEditedAt isMinimized }
+        nodes { author { ... on User { databaseId login } } body createdAt lastEditedAt isMinimized }
         pageInfo { hasNextPage endCursor }
       }
     }
@@ -62,7 +64,22 @@ query($owner: String!, $repo: String!, $pr: Int!, $endCursor: String) {
 """
 
 
-def author_approved_release(root: str, pull: dict[str, Any], command: str) -> bool:
+def independent_writer(root: str, number: int, user_id: int) -> bool:
+    pages = api(f"{root}/pulls/{number}/commits?per_page=100", "--paginate", "--slurp")
+    commits = [commit for page in pages for commit in page]
+    # GitHub caps the PR commits endpoint at 250 entries.
+    if not commits or len(commits) >= 250:
+        return False
+    return all(
+        (commit.get(role) or {}).get("id") not in (None, user_id)
+        for commit in commits
+        for role in ("author", "committer")
+    )
+
+
+def comment_approved_release(
+    root: str, pull: dict[str, Any], history_command: str | None
+) -> bool:
     author = pull["user"]
     owner, repo = root.removeprefix("repos/").split("/")
     pages = api(
@@ -82,16 +99,36 @@ def author_approved_release(root: str, pull: dict[str, Any], command: str) -> bo
         comments = page["data"]["repository"]["pullRequest"]["comments"]["nodes"]
         for comment in comments:
             if (
-                (comment["author"] or {}).get("databaseId") == SELF_APPROVER_ID
-                and comment["lastEditedAt"] is None
-                and comment["isMinimized"] is False
-                and comment["body"].strip() == command
+                comment["lastEditedAt"] is not None
+                or comment["isMinimized"] is not False
             ):
-                return can_review(root, author["login"])
+                continue
+            user = comment["author"] or {}
+            user_id = user.get("databaseId")
+            body = comment["body"].strip()
+            if (
+                author["id"] == user_id == SELF_APPROVER_ID
+                and body == f"/approve-release {pull['head']['sha']}"
+                and can_review(root, author["login"])
+            ):
+                return True
+            if (
+                history_command
+                and body == history_command
+                and user_id
+                and user_id != author["id"]
+                and comment["createdAt"] > pull["merged_at"]
+                and can_review(root, user["login"], user_id)
+                and independent_writer(root, pull["number"], user_id)
+            ):
+                print(f"PR #{pull['number']} history approved by {user['login']}.")
+                return True
     return False
 
 
-def require_approval(root: str, pull: dict[str, Any]) -> None:
+def require_approval(
+    root: str, pull: dict[str, Any], *, historical: bool = False
+) -> None:
     pages = api(f"{root}/pulls/{pull['number']}/reviews", "--paginate", "--slurp")
     opinions: dict[str, dict[str, Any]] = {}
     after_merge: dict[str, str] = {}
@@ -121,19 +158,24 @@ def require_approval(root: str, pull: dict[str, Any]) -> None:
     if approved:
         return
     message = f"PR #{pull['number']} needs release approval for {pull['head']['sha']}."
-    if pull["user"]["id"] == SELF_APPROVER_ID:
+    history_command = None
+    if historical:
+        history_command = f"/approve-release-history {pull['merge_commit_sha']}"
+        message += f" A writer who neither opened nor committed to that PR can comment: {history_command}"
+    if historical or pull["user"]["id"] == SELF_APPROVER_ID:
         for login, state in after_merge.items():
             if state == "CHANGES_REQUESTED" and can_review(root, login):
                 raise ValueError(
                     "A teammate's post-merge request for changes is still open."
                 )
-        command = f"/approve-release {pull['head']['sha']}"
-        if author_approved_release(root, pull, command):
+        if comment_approved_release(root, pull, history_command):
             return
+    if pull["user"]["id"] == SELF_APPROVER_ID:
+        command = f"/approve-release {pull['head']['sha']}"
         message += f" As the author, post a new PR comment containing only: {command}"
-    raise ValueError(
-        message + " A teammate with write access can approve before merge."
-    )
+    if not historical:
+        message += " A teammate with write access can approve before merge."
+    raise ValueError(message)
 
 
 # Production was verified at this commit before approval tracking began.
@@ -205,7 +247,7 @@ def require_reviewed_history(root: str, commit: str, tree: str) -> None:
             pull = pull_for_commit(root, sha, later_main)
             if pull["merge_commit_sha"] != sha:
                 continue  # The approval check belongs to this PR's final commit.
-            require_approval(root, pull)
+            require_approval(root, pull, historical=True)
         except ValueError as error:
             if blocked is None:
                 blocked = f"Unreviewed change on main at {sha}: {error}"
