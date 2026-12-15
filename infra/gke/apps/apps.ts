@@ -346,5 +346,6 @@ export function createApps(settings: Settings, provider: k8s.Provider) {
 
 // Pins the context and lets ConfigMap data change in place, so a release updates ms4-worker-job instead of replacing it.
 export function providerArgs(context: string): k8s.ProviderArgs {
-    return { context, enableConfigMapMutable: true };
+    // Use ambient credentials without persisting the SDK's machine-specific KUBECONFIG path.
+    return { context, kubeconfig: "", enableConfigMapMutable: true };
 }

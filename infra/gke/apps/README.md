@@ -10,6 +10,8 @@ Pulumi project `trustmerge-gke-apps`, stack `production`. It deploys the TrustMe
 
 The cluster stack (`infra/gke/cluster`) creates the namespaces, service accounts, Secret `api-key` and the release Role, and exports the `sslip.io` hostname for the static IP. No purchased domain or separately managed DNS records are needed. This stack does not read the cluster stack's state. Its Kubernetes provider uses your current kubeconfig context, and it stops unless that context is `gke_trustmerge_<clusterLocation>_trustmerge`.
 
+The provider passes `kubeconfig: ""` so the Pulumi SDK does not save the invoking machine's `KUBECONFIG` path in stack state. Keep `KUBECONFIG` set to the current runner's file for the entire preview and update. The provider reads that file at runtime and still pins the expected GKE context.
+
 ## Config
 
 | Key | Value |
