@@ -25,6 +25,9 @@ if (Path(__file__).resolve().parents[1] / "containers" / "mcp").is_dir():
 CONTAINERS = CHECKS.keys() - {"compose"}
 STAGES = {"ingestion", "matching", "fusion"}
 SystemSuite = Literal["none", "full"]
+ComponentSuite = Literal["unit", "full"]
+# Every PR update runs these parts' full suites, so the exposed API gets integration tests.
+PR_FULL = frozenset({"api"})
 
 
 class Check(TypedDict):
@@ -33,23 +36,29 @@ class Check(TypedDict):
     timeout: int
     image: str
     coverage: bool
+    suite: ComponentSuite
 
 
 class Plan(TypedDict):
     runtime: list[Check]
     components: list[Check]
-    component_suite: Literal["unit", "full"]
+    component_suite: ComponentSuite
     system: SystemSuite
 
 
 def select(paths: list[str]) -> Plan:
+    """Parts a diff touches; for_event adds PR_FULL on PR updates."""
+    return plan(changed_parts(paths), "none")
+
+
+def changed_parts(paths: list[str]) -> set[str]:
     parts: set[str] = set()
     for path in paths:
         p = PurePosixPath(path)
         if path.startswith("docs/shared_formats/"):
             parts.update(CHECKS)
         elif (
-            path.startswith("infra/cloud-run/")
+            path.startswith(("infra/cloud-run/", "infra/gke/"))
             or path == ".github/workflows/pulumi.yml"
         ):
             # The Pulumi workflow checks these paths.
@@ -80,7 +89,7 @@ def select(paths: list[str]) -> Plan:
         else:
             # Shared scripts, Compose, data, new components and unrecognized files.
             parts.update(CHECKS)
-    return plan(parts, "none")
+    return parts
 
 
 RUNTIME_IMAGES = {
@@ -91,7 +100,10 @@ RUNTIME_IMAGES = {
 }
 
 
-def plan(parts: set[str], system: SystemSuite) -> Plan:
+def plan(
+    parts: set[str], system: SystemSuite, full: frozenset[str] = frozenset()
+) -> Plan:
+    component_suite: ComponentSuite = "full" if system == "full" else "unit"
     matrix: list[Check] = [
         {
             "part": part,
@@ -101,6 +113,7 @@ def plan(parts: set[str], system: SystemSuite) -> Plan:
             if part in RUNTIME_IMAGES
             else ("" if part == "compose" else f"dev-{part}"),
             "coverage": part not in {"frontend", "compose"},
+            "suite": "full" if part in full else component_suite,
         }
         for part, (name, timeout) in CHECKS.items()
         if part in parts
@@ -108,7 +121,7 @@ def plan(parts: set[str], system: SystemSuite) -> Plan:
     return {
         "runtime": [row for row in matrix if row["part"] in RUNTIME_IMAGES],
         "components": [row for row in matrix if row["part"] not in RUNTIME_IMAGES],
-        "component_suite": "full" if system == "full" else "unit",
+        "component_suite": component_suite,
         "system": system,
     }
 
@@ -125,9 +138,10 @@ def for_event(name: str, ref: str, *, pre_merge: bool = False) -> Plan:
         check=False,
     )
     if diff.returncode:
-        # If the base is unavailable, run unit checks for every part.
-        return plan(set(CHECKS), "none")
-    return select([os.fsdecode(p) for p in diff.stdout.split(b"\0") if p])
+        # If the base is unavailable, run every part, with the PR_FULL parts in full.
+        return plan(set(CHECKS), "none", PR_FULL)
+    paths = [os.fsdecode(p) for p in diff.stdout.split(b"\0") if p]
+    return plan(changed_parts(paths) | PR_FULL, "none", PR_FULL)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,415 @@
+{
+  "baseline": {
+    "seconds": 279.1332,
+    "steps": {
+      "000": 37.0978,
+      "001": 24.0038,
+      "002": 25.8829,
+      "003": 25.8405,
+      "004": 27.7327,
+      "005": 26.9305,
+      "006": 26.3959,
+      "007": 25.8685,
+      "008": 25.5026,
+      "009": 26.7382,
+      "merge": 7.1377
+    },
+    "upload": {
+      "all": {
+        "rows": 20000,
+        "with_counterpart": 18798,
+        "correct": 7676,
+        "wrong": 632,
+        "no_counterpart_linked": 91
+      },
+      "chunk-000": {
+        "rows": 2000,
+        "with_counterpart": 1881,
+        "correct": 1507,
+        "wrong": 27,
+        "no_counterpart_linked": 19
+      },
+      "outside-sample": {
+        "rows": 12868,
+        "with_counterpart": 12127,
+        "correct": 4973,
+        "wrong": 393,
+        "no_counterpart_linked": 61
+      },
+      "sampled-identity": {
+        "rows": 7132,
+        "with_counterpart": 6671,
+        "correct": 2703,
+        "wrong": 239,
+        "no_counterpart_linked": 30
+      },
+      "chunk-001": {
+        "rows": 2000,
+        "with_counterpart": 1884,
+        "correct": 1523,
+        "wrong": 28,
+        "no_counterpart_linked": 18
+      },
+      "chunk-002": {
+        "rows": 2000,
+        "with_counterpart": 1875,
+        "correct": 1531,
+        "wrong": 31,
+        "no_counterpart_linked": 17
+      },
+      "chunk-003": {
+        "rows": 2000,
+        "with_counterpart": 1882,
+        "correct": 1523,
+        "wrong": 19,
+        "no_counterpart_linked": 10
+      },
+      "chunk-004": {
+        "rows": 2000,
+        "with_counterpart": 1878,
+        "correct": 1533,
+        "wrong": 31,
+        "no_counterpart_linked": 18
+      },
+      "chunk-005": {
+        "rows": 2000,
+        "with_counterpart": 1883,
+        "correct": 52,
+        "wrong": 111,
+        "no_counterpart_linked": 3
+      },
+      "chunk-006": {
+        "rows": 2000,
+        "with_counterpart": 1886,
+        "correct": 1,
+        "wrong": 98,
+        "no_counterpart_linked": 3
+      },
+      "chunk-007": {
+        "rows": 2000,
+        "with_counterpart": 1870,
+        "correct": 2,
+        "wrong": 103,
+        "no_counterpart_linked": 1
+      },
+      "chunk-008": {
+        "rows": 2000,
+        "with_counterpart": 1883,
+        "correct": 2,
+        "wrong": 78,
+        "no_counterpart_linked": 0
+      },
+      "chunk-009": {
+        "rows": 2000,
+        "with_counterpart": 1876,
+        "correct": 2,
+        "wrong": 106,
+        "no_counterpart_linked": 2
+      }
+    },
+    "benchmark": {
+      "positive": 335,
+      "negative": 613,
+      "correct_links": 291,
+      "wrong_links": 7
+    },
+    "model_modes": {
+      "000": {
+        "dbpedia__dbpedia_hard": "borrowed",
+        "dbpedia__forbes": "trained",
+        "dbpedia__fullcontact": "trained",
+        "dbpedia_hard__forbes": "borrowed",
+        "dbpedia_hard__fullcontact": "borrowed",
+        "forbes__fullcontact": "trained"
+      },
+      "001": {
+        "dbpedia__dbpedia_hard": "borrowed",
+        "dbpedia__forbes": "trained",
+        "dbpedia__fullcontact": "trained",
+        "dbpedia_hard__forbes": "borrowed",
+        "dbpedia_hard__fullcontact": "borrowed",
+        "forbes__fullcontact": "trained"
+      },
+      "002": {
+        "dbpedia__dbpedia_hard": "borrowed",
+        "dbpedia__forbes": "trained",
+        "dbpedia__fullcontact": "trained",
+        "dbpedia_hard__forbes": "borrowed",
+        "dbpedia_hard__fullcontact": "borrowed",
+        "forbes__fullcontact": "trained"
+      },
+      "003": {
+        "dbpedia__dbpedia_hard": "borrowed",
+        "dbpedia__forbes": "trained",
+        "dbpedia__fullcontact": "trained",
+        "dbpedia_hard__forbes": "borrowed",
+        "dbpedia_hard__fullcontact": "borrowed",
+        "forbes__fullcontact": "trained"
+      },
+      "004": {
+        "dbpedia__dbpedia_hard": "borrowed",
+        "dbpedia__forbes": "trained",
+        "dbpedia__fullcontact": "trained",
+        "dbpedia_hard__forbes": "borrowed",
+        "dbpedia_hard__fullcontact": "borrowed",
+        "forbes__fullcontact": "trained"
+      },
+      "005": {
+        "dbpedia__dbpedia_hard": "borrowed",
+        "dbpedia__forbes": "trained",
+        "dbpedia__fullcontact": "trained",
+        "dbpedia_hard__forbes": "borrowed",
+        "dbpedia_hard__fullcontact": "borrowed",
+        "forbes__fullcontact": "trained"
+      },
+      "006": {
+        "dbpedia__dbpedia_hard": "borrowed",
+        "dbpedia__forbes": "trained",
+        "dbpedia__fullcontact": "trained",
+        "dbpedia_hard__forbes": "borrowed",
+        "dbpedia_hard__fullcontact": "borrowed",
+        "forbes__fullcontact": "trained"
+      },
+      "007": {
+        "dbpedia__dbpedia_hard": "borrowed",
+        "dbpedia__forbes": "trained",
+        "dbpedia__fullcontact": "trained",
+        "dbpedia_hard__forbes": "borrowed",
+        "dbpedia_hard__fullcontact": "borrowed",
+        "forbes__fullcontact": "trained"
+      },
+      "008": {
+        "dbpedia__dbpedia_hard": "borrowed",
+        "dbpedia__forbes": "trained",
+        "dbpedia__fullcontact": "trained",
+        "dbpedia_hard__forbes": "borrowed",
+        "dbpedia_hard__fullcontact": "borrowed",
+        "forbes__fullcontact": "trained"
+      },
+      "009": {
+        "dbpedia__dbpedia_hard": "borrowed",
+        "dbpedia__forbes": "trained",
+        "dbpedia__fullcontact": "trained",
+        "dbpedia_hard__forbes": "borrowed",
+        "dbpedia_hard__fullcontact": "borrowed",
+        "forbes__fullcontact": "trained"
+      }
+    }
+  },
+  "shared": {
+    "seconds": 137.9077,
+    "steps": {
+      "fit-block": 1.5963,
+      "fit-score": 44.2177,
+      "000": 9.2881,
+      "001": 8.0075,
+      "002": 8.647,
+      "003": 8.2742,
+      "004": 8.6813,
+      "005": 8.7864,
+      "006": 8.149,
+      "007": 8.5306,
+      "008": 8.3675,
+      "009": 8.5124,
+      "merge": 6.8077
+    },
+    "upload": {
+      "all": {
+        "rows": 20000,
+        "with_counterpart": 18798,
+        "correct": 7676,
+        "wrong": 632,
+        "no_counterpart_linked": 91
+      },
+      "chunk-000": {
+        "rows": 2000,
+        "with_counterpart": 1881,
+        "correct": 1507,
+        "wrong": 27,
+        "no_counterpart_linked": 19
+      },
+      "outside-sample": {
+        "rows": 12868,
+        "with_counterpart": 12127,
+        "correct": 4973,
+        "wrong": 393,
+        "no_counterpart_linked": 61
+      },
+      "sampled-identity": {
+        "rows": 7132,
+        "with_counterpart": 6671,
+        "correct": 2703,
+        "wrong": 239,
+        "no_counterpart_linked": 30
+      },
+      "chunk-001": {
+        "rows": 2000,
+        "with_counterpart": 1884,
+        "correct": 1523,
+        "wrong": 28,
+        "no_counterpart_linked": 18
+      },
+      "chunk-002": {
+        "rows": 2000,
+        "with_counterpart": 1875,
+        "correct": 1531,
+        "wrong": 31,
+        "no_counterpart_linked": 17
+      },
+      "chunk-003": {
+        "rows": 2000,
+        "with_counterpart": 1882,
+        "correct": 1523,
+        "wrong": 19,
+        "no_counterpart_linked": 10
+      },
+      "chunk-004": {
+        "rows": 2000,
+        "with_counterpart": 1878,
+        "correct": 1533,
+        "wrong": 31,
+        "no_counterpart_linked": 18
+      },
+      "chunk-005": {
+        "rows": 2000,
+        "with_counterpart": 1883,
+        "correct": 52,
+        "wrong": 111,
+        "no_counterpart_linked": 3
+      },
+      "chunk-006": {
+        "rows": 2000,
+        "with_counterpart": 1886,
+        "correct": 1,
+        "wrong": 98,
+        "no_counterpart_linked": 3
+      },
+      "chunk-007": {
+        "rows": 2000,
+        "with_counterpart": 1870,
+        "correct": 2,
+        "wrong": 103,
+        "no_counterpart_linked": 1
+      },
+      "chunk-008": {
+        "rows": 2000,
+        "with_counterpart": 1883,
+        "correct": 2,
+        "wrong": 78,
+        "no_counterpart_linked": 0
+      },
+      "chunk-009": {
+        "rows": 2000,
+        "with_counterpart": 1876,
+        "correct": 2,
+        "wrong": 106,
+        "no_counterpart_linked": 2
+      }
+    },
+    "benchmark": {
+      "positive": 335,
+      "negative": 613,
+      "correct_links": 291,
+      "wrong_links": 7
+    },
+    "model_modes": {
+      "000": {
+        "dbpedia__dbpedia_hard": "borrowed",
+        "dbpedia__forbes": "trained",
+        "dbpedia__fullcontact": "trained",
+        "dbpedia_hard__forbes": "borrowed",
+        "dbpedia_hard__fullcontact": "borrowed",
+        "forbes__fullcontact": "trained"
+      },
+      "001": {
+        "dbpedia__dbpedia_hard": "borrowed",
+        "dbpedia__forbes": "trained",
+        "dbpedia__fullcontact": "trained",
+        "dbpedia_hard__forbes": "borrowed",
+        "dbpedia_hard__fullcontact": "borrowed",
+        "forbes__fullcontact": "trained"
+      },
+      "002": {
+        "dbpedia__dbpedia_hard": "borrowed",
+        "dbpedia__forbes": "trained",
+        "dbpedia__fullcontact": "trained",
+        "dbpedia_hard__forbes": "borrowed",
+        "dbpedia_hard__fullcontact": "borrowed",
+        "forbes__fullcontact": "trained"
+      },
+      "003": {
+        "dbpedia__dbpedia_hard": "borrowed",
+        "dbpedia__forbes": "trained",
+        "dbpedia__fullcontact": "trained",
+        "dbpedia_hard__forbes": "borrowed",
+        "dbpedia_hard__fullcontact": "borrowed",
+        "forbes__fullcontact": "trained"
+      },
+      "004": {
+        "dbpedia__dbpedia_hard": "borrowed",
+        "dbpedia__forbes": "trained",
+        "dbpedia__fullcontact": "trained",
+        "dbpedia_hard__forbes": "borrowed",
+        "dbpedia_hard__fullcontact": "borrowed",
+        "forbes__fullcontact": "trained"
+      },
+      "005": {
+        "dbpedia__dbpedia_hard": "borrowed",
+        "dbpedia__forbes": "trained",
+        "dbpedia__fullcontact": "trained",
+        "dbpedia_hard__forbes": "borrowed",
+        "dbpedia_hard__fullcontact": "borrowed",
+        "forbes__fullcontact": "trained"
+      },
+      "006": {
+        "dbpedia__dbpedia_hard": "borrowed",
+        "dbpedia__forbes": "trained",
+        "dbpedia__fullcontact": "trained",
+        "dbpedia_hard__forbes": "borrowed",
+        "dbpedia_hard__fullcontact": "borrowed",
+        "forbes__fullcontact": "trained"
+      },
+      "007": {
+        "dbpedia__dbpedia_hard": "borrowed",
+        "dbpedia__forbes": "trained",
+        "dbpedia__fullcontact": "trained",
+        "dbpedia_hard__forbes": "borrowed",
+        "dbpedia_hard__fullcontact": "borrowed",
+        "forbes__fullcontact": "trained"
+      },
+      "008": {
+        "dbpedia__dbpedia_hard": "borrowed",
+        "dbpedia__forbes": "trained",
+        "dbpedia__fullcontact": "trained",
+        "dbpedia_hard__forbes": "borrowed",
+        "dbpedia_hard__fullcontact": "borrowed",
+        "forbes__fullcontact": "trained"
+      },
+      "009": {
+        "dbpedia__dbpedia_hard": "borrowed",
+        "dbpedia__forbes": "trained",
+        "dbpedia__fullcontact": "trained",
+        "dbpedia_hard__forbes": "borrowed",
+        "dbpedia_hard__fullcontact": "borrowed",
+        "forbes__fullcontact": "trained"
+      },
+      "fit": {
+        "dbpedia__dbpedia_hard": "borrowed",
+        "dbpedia__forbes": "trained",
+        "dbpedia__fullcontact": "trained",
+        "dbpedia_hard__forbes": "borrowed",
+        "dbpedia_hard__fullcontact": "borrowed",
+        "forbes__fullcontact": "trained"
+      }
+    }
+  },
+  "upload_sha256": "b7725892412a5d14a3790ff9309ab7a61c0631e5d20b0ccb7b54bf1327c0b38b",
+  "sample_sha256": "98a244273861bbd443abdc716a00f7d98d16e770df7e8d4a1baeb6d3a5e08798",
+  "audit": {
+    "upload_rows": 20000,
+    "changed_dbpedia_assignment": 0,
+    "fitted_pair_models": 6,
+    "chunks": 10,
+    "chunk_models_verified": 60
+  }
+}

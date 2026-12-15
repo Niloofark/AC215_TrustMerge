@@ -1,0 +1,25 @@
+{
+  "run_id": "20261213-1919_jev_validation_pipeline",
+  "split": "validation",
+  "method": "jev",
+  "threshold": 0.93,
+  "tolerance": 0.05,
+  "jev": {
+    "model": "typesafe/jev-1.13-20260917",
+    "requests": 159,
+    "cached": 59,
+    "cost_usd": 0.006308,
+    "spent_usd": 0.003846,
+    "input_tokens": 150189,
+    "output_tokens": 23823,
+    "latency_p50_s": 0.2289,
+    "latency_p95_s": 0.7988,
+    "limit": 100,
+    "clusters_sent": 159,
+    "llm": null,
+    "raw": false,
+    "graded_clusters": 100,
+    "graded_clusters_sent": 100,
+    "graded_clusters_answered": 100
+  }
+}

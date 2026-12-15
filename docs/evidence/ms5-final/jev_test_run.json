@@ -1,0 +1,25 @@
+{
+  "run_id": "20261213-2115_jev_test_pipeline",
+  "split": "test",
+  "method": "jev",
+  "threshold": 0.93,
+  "tolerance": 0.05,
+  "jev": {
+    "model": "typesafe/jev-1.13-20260917",
+    "requests": 359,
+    "cached": 259,
+    "cost_usd": 0.013847,
+    "spent_usd": 0.004217,
+    "input_tokens": 329681,
+    "output_tokens": 50989,
+    "latency_p50_s": 0.2267,
+    "latency_p95_s": 0.4478,
+    "limit": 100,
+    "clusters_sent": 359,
+    "llm": null,
+    "raw": false,
+    "graded_clusters": 100,
+    "graded_clusters_sent": 100,
+    "graded_clusters_answered": 100
+  }
+}

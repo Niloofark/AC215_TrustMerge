@@ -3,7 +3,8 @@
 # in the README).
 # Runs from any folder.
 # Needs Docker and a service-account key in GOOGLE_APPLICATION_CREDENTIALS: gcloud runs in Google's container
-# image with the key mounted read-only, so nothing else is installed on your computer.
+# image with the key mounted read-only, so nothing else is installed on your computer. In GitHub Actions the file is
+# the workload identity credential google-github-actions/auth writes (no key), which gcloud accepts the same way.
 if [ -z "$BASH_VERSION" ]; then exec bash "$0" "$@"; fi  # started as `sh deploy.sh`
 set -eo pipefail
 
@@ -14,6 +15,7 @@ APP_SERVICE="${TM_APP_SERVICE:-trustmerge-app}"
 MCP_SERVICE=trustmerge-mcp-staging
 REPOSITORY="${TM_REGISTRY_REPO:-trustmerge}"
 RUNS_BUCKET="${TM_RUNS_BUCKET:-trustmerge-data}"
+MODELS_BUCKET="${TM_MODELS_BUCKET:-trustmerge-models}"
 RUNTIME_SA="${TM_RUNTIME_SA:-tm-run@${PROJECT}.iam.gserviceaccount.com}"
 # The review app is public and reads no data, so it runs as an account of its own with no project roles, only access to
 # the API key's secret (scripts/owner-setup.sh).
@@ -70,10 +72,16 @@ Usage: scripts/deploy.sh <command>   (-h for this help)
                            rerun a cloud upload run's three steps on this machine with the same images and
                            inputs, and compare its fused.csv with the cloud one
   train                    run the training pipeline on Agent Platform with the images of this commit
-                           (ingestion, matching, fusion, features, then a Vertex AI training job logged in W&B)
+                           (ingestion, matching, fusion, features, a Vertex AI training job logged in W&B, then the
+                           validation gate, and promote if the gate accepts the new model); writes
+                           containers/ml-workflow/compiled/training_run.json (the model and gate.json it will write)
+  current                  print gs://trustmerge-models/current.json: the confidence model in use and its gate decision
+  promote <model>          make gs://trustmerge-models/<model>/ the current model by hand, without the gate: rewrite
+                           current.json to name it. For a rollback (current.json names the previous model). Without
+                           a current.json, the pipelines use the model in UPLOAD_MODEL
 
 Settings (environment): TM_GCP_PROJECT (trustmerge), TM_GCP_REGION (us-central1), TM_SERVICE (trustmerge-api),
-TM_APP_SERVICE (trustmerge-app), TM_REGISTRY_REPO (trustmerge), TM_RUNS_BUCKET (trustmerge-data),
+TM_APP_SERVICE (trustmerge-app), TM_REGISTRY_REPO (trustmerge), TM_RUNS_BUCKET (trustmerge-data), TM_MODELS_BUCKET (trustmerge-models),
 TM_RUNTIME_SA (tm-run@<project>...), TM_APP_SA (tm-app@<project>...), TM_API_KEY_SECRET (trustmerge-api-key).
 EOF
 }
@@ -113,7 +121,12 @@ gcloud_run() {
         -e CLOUDSDK_CORE_PROJECT="$PROJECT" \
         -e CLOUDSDK_CORE_DISABLE_PROMPTS=1 \
         "$GCLOUD_IMAGE" bash -c \
-        'if ! out="$(gcloud auth activate-service-account --key-file=/secrets/gcp-key.json --quiet 2>&1)"; then
+        'if grep -q "\"external_account\"" /secrets/gcp-key.json; then
+             signin=(gcloud auth login --cred-file=/secrets/gcp-key.json --quiet)  # workload identity (CI)
+         else
+             signin=(gcloud auth activate-service-account --key-file=/secrets/gcp-key.json --quiet)
+         fi
+         if ! out="$("${signin[@]}" 2>&1)"; then
              # gcloud says why (unreadable file, revoked key, ...) without printing the key itself.
              echo "$out" >&2
              echo "gcloud could not sign in with the key in GOOGLE_APPLICATION_CREDENTIALS" >&2
@@ -467,7 +480,19 @@ case "$command" in
     local-check)
         if [ "$#" -ne 1 ]; then usage; exit 2; fi
         run_id="$1"; tag="$(image_tag)"
-        model="$(sed -n 's/^UPLOAD_MODEL = "\(.*\)"$/\1/p' containers/ml-workflow/cli.py)"
+        # The upload pipeline's fusion uses the model current.json names, or UPLOAD_MODEL while there is none
+        # (RESOLVE_CURRENT in containers/ml-workflow/cli.py), so the same pointer and folder are copied here. If a
+        # model was promoted after the cloud run, the comparison can differ
+        pointer="$(gcloud_run gcloud storage cat "gs://$MODELS_BUCKET/current.json" 2>/dev/null || true)"
+        if [ -n "$pointer" ]; then
+            model="$(python3 -c 'import json, sys; print(json.loads(sys.argv[1])["model"])' "$pointer")"
+        else
+            model="$(sed -n 's/^UPLOAD_MODEL = "\(.*\)"$/\1/p' containers/ml-workflow/cli.py)"
+        fi
+        if [[ ! "$model" =~ ^[A-Za-z0-9_-][A-Za-z0-9._-]*$ ]]; then
+            echo "local-check: current.json names no model folder" >&2
+            exit 1
+        fi
         work="$(mktemp -d)"
         gcs="$work/gcs"
         mkdir -p "$gcs/trustmerge-data/pipeline/$run_id" "$gcs/trustmerge-data/runs" "$gcs/trustmerge-models" "$work/cloud"
@@ -475,7 +500,8 @@ case "$command" in
         export GCLOUD_OUT_DIR="$work"
         gcloud_run gcloud storage cp -r "gs://$RUNS_BUCKET/pipeline/$run_id/input" "/out/gcs/trustmerge-data/pipeline/$run_id/"
         gcloud_run gcloud storage cp -r "gs://$RUNS_BUCKET/bench" /out/gcs/trustmerge-data/
-        gcloud_run gcloud storage cp -r "gs://trustmerge-models/$model" /out/gcs/trustmerge-models/
+        gcloud_run gcloud storage cp -r "gs://$MODELS_BUCKET/$model" /out/gcs/trustmerge-models/
+        if [ -n "$pointer" ]; then printf '%s\n' "$pointer" > "$gcs/trustmerge-models/current.json"; fi
         gcloud_run gcloud storage cp "gs://$RUNS_BUCKET/runs/$run_id/fused.csv" "gs://$RUNS_BUCKET/runs/$run_id/run.json" \
             "gs://$RUNS_BUCKET/pipeline/$run_id/matching/metrics.json" /out/cloud/
         unset GCLOUD_OUT_DIR
@@ -518,6 +544,33 @@ PY
     train)
         if [ "$#" -gt 0 ]; then usage; exit 2; fi
         ml_workflow python cli.py --training_pipeline ;;
+    current)
+        if [ "$#" -gt 0 ]; then usage; exit 2; fi
+        gcloud_run gcloud storage cat "gs://$MODELS_BUCKET/current.json" ;;
+    promote)
+        if [ "$#" -ne 1 ]; then usage; exit 2; fi
+        model="$1"
+        if [[ ! "$model" =~ ^[A-Za-z0-9._-]+$ ]] || [ "$model" = current ]; then
+            echo "promote: give a model folder name in gs://$MODELS_BUCKET/, e.g. $(sed -n 's/^UPLOAD_MODEL = "\(.*\)"$/\1/p' containers/ml-workflow/cli.py)" >&2
+            exit 2
+        fi
+        # Same as the pipeline's Promote step (containers/ml-workflow/promote.py): only current.json changes, in one
+        # object write; the model folder is never copied or changed. The values are arguments of bash -c, never part
+        # of its script
+        gcloud_run bash -ec '
+            bucket=$1 model=$2 commit=$3
+            gcloud storage ls "gs://$bucket/$model/model.json" >/dev/null
+            previous=$(gcloud storage cat "gs://$bucket/current.json" 2>/dev/null \
+                | python3 -c "import json, sys; print(json.load(sys.stdin).get(\"model\") or \"\")" 2>/dev/null || true)
+            python3 -c "import json, sys
+from datetime import UTC, datetime
+bucket, model, commit, previous = sys.argv[1:5]
+print(json.dumps({\"model\": model, \"path\": f\"gs://{bucket}/{model}\",
+    \"gate\": {\"decision\": \"manual\", \"reason\": \"scripts/deploy.sh promote\"}, \"commit\": commit,
+    \"promoted_at\": datetime.now(UTC).strftime(\"%Y-%m-%dT%H:%M:%SZ\"), \"previous\": previous or None}, indent=2))
+" "$bucket" "$model" "$commit" "$previous" | gcloud storage cp - "gs://$bucket/current.json"
+            echo "gs://$bucket/current.json now names $model (previous: ${previous:-none})"
+        ' _ "$MODELS_BUCKET" "$model" "$(git rev-parse --short=12 HEAD)" ;;
     url)
         case "${1:-}" in
             "") if [ "$#" -gt 0 ]; then usage; exit 2; fi

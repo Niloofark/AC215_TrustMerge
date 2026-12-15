@@ -22,7 +22,7 @@ only the part you change, inside the container, with the code and data live-moun
 
 | Command | Steps | Writes | Prints (check against MaDI's validation labels) |
 |---|---|---|---|
-| `python cli.py block` | 1-3: load sources, list candidate pairs | `candidates.csv`, `block.json` | candidates per pair of sources; true pairs kept by blocking |
+| `python cli.py block` | 1-3: load sources, list candidate pairs | `candidates.parquet`, `block.json` | candidates per pair of sources; true pairs kept by blocking |
 | `python cli.py score` | 4: train Splink, score the candidates | `pairs.csv`, `models/`, `score.json` | each pair's category weights; true pairs scored at or above `--cutoff` |
 | `python cli.py cluster` | 5-7: one-to-one links, clusters | `membership.csv`, `metrics.json`, `manifest.json` | links per pair; true pairs in the same cluster, and labelled non-matches that are |
 | `python cli.py` or `python cli.py all` | 1-7 | everything | all of the above |
@@ -69,7 +69,7 @@ Options (each has a default that works inside the container):
 |---|---|
 | 1. Read the schema | Reads `target_schema.json` and labels each column by type: text (name, city), category (country, industry), date (founded), number (assets, revenue) or list (keypeople). |
 | 2. Load sources | Loads every `*.csv` in `data/normalized/` except `schema_mapping.csv`. Each file is a source named after the file, and its `record_id` must be unique. Makes the cleaned columns Splink compares: lowercase text and its word list, lowercase categories, the year of each date, numbers, and parsed lists. |
-| 3. Candidate pairs (`block`) | 3 sources give 3 pairs. For each pair, lists every two records whose names share a word of 2+ letters (MaDI P1's `TokenBlocker`) in `candidates.csv`. Only these pairs are scored. |
+| 3. Candidate pairs (`block`) | 3 sources give 3 pairs. For each pair, lists every two records whose names share a word of 2+ letters (MaDI P1's `TokenBlocker`) in `candidates.parquet`. Only these pairs are scored. |
 | 4. Train and score (`score`) | For each pair of sources, compares only the columns both sources fill in. Each column gets similarity levels from its type:<br>**text**: exact, word overlap ≥ 0.6, Jaro-Winkler ≥ 0.88, any shared word<br>**category**: same<br>**date**: same year, within 2 years<br>**number**: within 1%, 5%, 10%<br>**list**: at least one item shared<br>Every column also has "missing" (no evidence either way) and "else" (evidence against).<br>One Splink model per pair, with no labels. The share of matches is estimated from identical names; u values (how often non-matches agree by chance) from all possible pairs; m values (how often matches agree) by EM, run twice, on identical names and then on the same category plus the same first 3 letters of the name. **Categories (country, industry) are the exception:** their m values are measured, not learned: the share of identical-name pairs that disagree on them (at least 30 such pairs, kept between 1% and 99%), fixed before EM. See "Why categories are measured" below. Every candidate pair gets a match probability; `pairs.csv` keeps those at or above `--cutoff`.<br>A pair counts as **trained** only if Splink raised no error, both training passes saw at least `--min-training-pairs` pairs (Splink asks for "at least a few hundred"; the benchmark's pairs see 312 to 7,750), and no similarity level was left untrained; a pair whose source has no names is **skipped**. A pair that is not trained **borrows** a trained pair's model (below). When no pair can be trained, matching stops and says why. |
 | 5. Cutoff and one-to-one (`cluster`) | Keeps pairs at or above `--cutoff` (a borrowed pair: `--borrowed-cutoff`), then the greedy one-to-one step of PyDI's `GreedyOneToOneMatchingAlgorithm`: strongest pair first, and each record keeps only its best link to the other source. Tied scores go by record ID; PyDI's own sort left their order to the machine, so a Mac and the cloud could cluster the same pairs differently. |
 | 6. Clusters | A cluster holds at most one record per source. The links are added strongest first (ties by record ID), those of trained pairs before borrowed ones, and a link that would put two records of one source into one cluster is dropped; `metrics.json` counts them per pair. Without that rule, weak links chained different companies together: at cutoff 0.001, Forbes's Linde and Principal Financial Group shared a cluster of seven records. Records joined by the links that remain share a cluster (connected components). Unlinked records are clusters of one. Cluster IDs (`c00000`…) are numbered by each cluster's smallest `record_id`, so reruns give the same IDs. |
@@ -80,12 +80,16 @@ Options (each has a default that works inside the container):
 | File | Contents |
 |---|---|
 | `membership.csv` | `record_id, source, cluster_id`: every record exactly once. Fusion merges each cluster into one company. |
-| `candidates.csv` | `record_id_l, record_id_r`: every pair whose names share a word (step 3). |
+| `candidates.parquet` | `record_id_l, record_id_r`: every pair whose names share a word (step 3). |
 | `pairs.csv` | `record_id_l, record_id_r, match_probability`: every candidate scored at or above `--cutoff`, linked or not. Fusion gives each record its highest probability within its cluster. |
 | `metrics.json` | Per pair of sources: the columns compared, candidates, category mismatch rates, pairs at or above the cutoff, the cutoff and the links kept, and how the pair was trained: `mode` (`trained`, `borrowed` or `skipped`), for a borrowed pair `borrowed_from` and `borrowed_links_dropped`, for a trained pair `links_dropped_same_source` (links step 6 dropped), `training_pairs` (pairs each training pass saw), `untrained_levels`, `prior` (the chance that two random records match) and `reason` (why it is not trained, else null). Plus `validation_checks` from all three stages. |
 | `block.json`, `score.json` | Each stage's own report, with the sha256 of the schema and every source it read; `cluster` gathers them into `metrics.json`. If a source or the schema changed since, `score` and `cluster` stop and say which stage to rerun, so a single-stage rerun never mixes old pairs with new records. |
 | `models/` | The Splink model that scored each pair, with its weights. For a borrowed pair, the donor's model with the borrowed starting chance. |
-| `manifest.json` | Library versions, settings and the sha256 of every file read and of `candidates.csv`, `pairs.csv`, `membership.csv`, `metrics.json`, `block.json` and `score.json` (not `models/`). |
+| `manifest.json` | Library versions, settings and the sha256 of every file read and of `candidates.parquet`, `pairs.csv`, `membership.csv`, `metrics.json`, `block.json` and `score.json` (not `models/`). |
+
+Blocking writes the two record IDs as strings in Snappy-compressed Parquet using DuckDB.
+Scoring, clustering and Jev can resume older chunks that have `candidates.csv`.
+Re-running blocking replaces that file with `candidates.parquet`. Uploads and the files fusion reads still use CSV.
 
 Record IDs are copied unchanged from the normalized files. For example, Exelon's three records share a cluster:
 
@@ -107,7 +111,7 @@ trains on noise. Such a pair borrows a model trained in the same run (in `score`
 - **Its weights as they are,** both the m values (how often matches agree, including the measured category ones)
   and the u values (how often non-matches agree by chance). Re-learning u values on a tiny table would count the
   true matches among the "random" pairs and squeeze the scores of right and wrong links together.
-- **The same candidates:** the donor's model scores the new pair's own rows of `candidates.csv`.
+- **The same candidates:** the donor's model scores the new pair's own rows of `candidates.parquet`.
 - **Its starting chance** (how likely two random records match) is `--match-share / max(n_left, n_right)`: with
   the default share of 1, every record of the smaller source is expected to be in the other one. That is an upper
   bound, so:
@@ -167,6 +171,68 @@ u-value sample: a DBpedia pair now peaks at about 2.3 GiB, but the 8 GiB budget 
 pipelines run the Matching step with `--workers 0` on 16 CPUs and 32 GB. Compose keeps the default, so Docker
 Desktop's 12 GB is still enough.
 
+## Experiment: faster matching and missed links
+
+**Check the training data before fitting a model.** On the 20,000-row batch, this cut matching and merge time from **268.2 to 201.2 seconds** on average. It saved 67.0 seconds (25.0%). On the original 10,069-row upload it saved 51.1 seconds (31.4%). Every upload row kept the same DBpedia assignment in all four methods and both trials.
+
+### Matching and merge time
+
+| Method | 10,069 rows · runs 1 / 2 (s) | Mean (s) | 20,000 rows · runs 1 / 2 (s) | Mean (s) |
+|---|---:|---:|---:|---:|
+| Current matcher | 175.1 / 150.3 | 162.7 | 266.3 / 270.1 | 268.2 |
+| Early training check | 113.5 / 109.7 | 111.6 | 198.7 / 203.8 | 201.2 |
+| Reuse reference candidates and scores | 181.1 / 133.8 | 157.4 | 309.3 / 254.6 | 282.0 |
+| Both changes | 119.3 / 107.9 | 113.6 | 206.1 / 180.7 | 193.4 |
+
+![Matching and merge time for the four methods on both uploads](../../docs/evidence/matching-efficiency/matching-time.png)
+
+We processed 2,000-row chunks in sequence on four cores with a 10 GiB memory limit, no swap and RAM-backed storage. Each method started with an empty model store and reference cache. The two trials ran in opposite orders. Times include the first model fit, chunk matches, cache reads and writes, and the final merge. Ingestion and fusion are outside this timer. Two measurements per method show the observed spread on this machine.
+
+**Why the early check helps.** The current matcher can fit a model, then discard it because the first training pass had fewer than 100 example pairs. Counting those pairs first avoided 11 of 18 possible upload fits on the original and 16 of 30 on the replay. Those pairs still went through the usual fallback, which scores the chunk using a model trained on other sources.
+
+**The reference cache had mixed timing.** On the 20,000-row replay it reused all three fixed reference comparisons across the last nine chunks, avoiding 2,298,915 candidate scores per run. By itself it was 43.0 seconds slower than baseline in one trial and 15.5 seconds faster in the other. Adding it to the early check averaged 7.9 seconds faster on the replay and 2.0 seconds slower on the original. Start with the early check. The benefit of a separate cache needs more runs on the target worker and storage.
+
+**Accuracy and output checks.** The 16 runs covered 128 chunks. Every chunk's candidate, score and membership file matched its baseline byte for byte. So did the final scores and memberships. Of 768 saved models checked against the first baseline, 644 had small differences in the fitted agreement probabilities, including repeated baseline runs. The largest absolute change was 9.9e-15. Every starting probability, donor, training-pair count and model choice agreed. A skipped fit leaves the count of untrained comparison levels blank. [Reproduction steps and audit data](../../docs/evidence/matching-efficiency/README.md).
+
+### Where correct links were lost
+
+On the **original upload**, 9,465 rows had a known DBpedia counterpart. The baseline linked 7,934 correctly, leaving 1,531 misses. The borrowed-model link cutoff accounted for 1,008 of those misses (65.8%). The 20,000-row replay repeated 9,931 company rows. Only one copy can join a given DBpedia record, and one-to-one selection accounted for 73.8% of misses there. Use the original upload to judge accuracy.
+
+| First stage that lost the direct link, among final misses | Original · 10,069 rows | Replay · 20,000 rows |
+|---|---:|---:|
+| Names never formed a candidate pair | 406 | 805 |
+| Below the 0.001 score output cutoff | 0 | 0 |
+| Below the link cutoff | 1,008 | 2,051 |
+| Lost one-to-one selection | 68 | 8,210 |
+| Would put two records from one source in a cluster | 49 | 56 |
+| **Missed known counterparts** | **1,531** | **11,122** |
+
+Each missed row is counted once. A correct pair can lose its direct link but still join through a third source. This recovered 39 original rows and 49 replay rows. The table counts only the remaining misses. The [raw results](../../docs/evidence/matching-efficiency/results.json) separate these recoveries, wrong links and unmatched rows at every stage.
+
+![Where known DBpedia counterparts were lost on the original and replay uploads](../../docs/evidence/matching-efficiency/missed-counterparts.png)
+
+### What a lower link cutoff changed
+
+Some source pairs have too little training data and borrow a model trained on other sources. We re-ran the final merge with three link cutoffs for these borrowed models. The scores, candidates, trained-model cutoff and cluster rules stayed fixed.
+
+| Borrowed-model cutoff | Original correct links | Original wrong links | Replay correct links | Replay wrong links |
+|---:|---:|---:|---:|---:|
+| 0.25 | 8,419 | 151 | 8,109 | 671 |
+| **0.50 · current** | **7,934** | **138** | **7,676** | **632** |
+| 0.75 | 7,519 | 119 | 7,297 | 494 |
+
+On the original upload, 0.25 raised recall from **83.8% to 88.9%**. That gave 485 more correct links and 13 more wrong links overall. On the replay it added 433 correct links and 39 wrong ones. Wrong links count every uploaded row assigned to the wrong DBpedia record, including rows without a known counterpart.
+
+All three cutoffs linked 291 of 335 positive benchmark validation pairs and 7 of 613 negative pairs on both uploads. Those benchmark checks alone would miss the difference. Test 0.25 on a separate, labeled company upload before choosing a new default.
+
+![Changes in correct and wrong links as the borrowed-model cutoff moves](../../docs/evidence/matching-efficiency/cutoff-accuracy.png)
+
+### How this fits the earlier experiments
+
+- **Sampling.** A grid of seven sample caps and five seeds tested how often two unrelated records agree by chance. The 5-million cap and seed 1 completed a 2,000-row reference-plus-upload chunk within the worker's memory budget. All methods here use those settings. [Sampling grid and results](https://github.com/Niloofark/AC215_TrustMerge/blob/54f2802c56f6e6feddbd21b18c4d485c984febd7/docs/evidence/ms4-u-sample-grid/README.md).
+- **Sharing upload models.** One model fitted on 4,000 upload rows saved 48 seconds on the original upload, but lost 660 correct links and added 564 wrong links. The early check here still lets each chunk choose its own model. [Shared-model report and accuracy graphs](https://github.com/Niloofark/AC215_TrustMerge/blob/76fa2637f1d4925bb95eca32c2e28e4c1ecc7e06/containers/matching/README.md#experiment-sharing-models-across-chunks).
+- **CSV and Parquet.** The earlier 20,000-row format test timed the full local job, including ingestion and fusion. It averaged 427.8 seconds with CSV candidates and 406.4 seconds with Parquet candidates. Both formats produced the same matches. The ten chunks' candidate files shrank from 372.22 MiB to 7.65 MiB. All methods in the new experiment use Parquet for candidates. [Format comparison and checks](https://github.com/Niloofark/AC215_TrustMerge/pull/94).
+
 ## Sampling the u values
 
 Splink estimates the u values (how often two different companies agree by chance) from at most `U_SAMPLE_PAIRS`
@@ -192,6 +258,50 @@ peaks at 4.1 GiB, finishes in 34 s instead of 70, and fits those limits.
   (only 2,000-row chunks were measured).
 - **The result moves a little:** with seed 1 the benchmark keeps 291 of 335 true pairs instead of 292, with the same
   7 labelled non-matches. A seed is not a setting to tune: across seeds 5 million gives 291 or 292.
+
+## Experiment: sharing models across chunks
+
+**Keep per-chunk training as the default.** On the original 10,069-row upload, the shared run was 48 seconds
+faster but had 660 fewer correct DBpedia links and 564 more wrong ones. All six chunks had fewer correct links.
+The shared fit used trained models for two upload pairs at a 0.001 cutoff; the per-chunk runs borrowed models
+for those pairs at 0.5. The comparison does not isolate the effect of sharing weights across chunks.
+
+We compared the standard matcher with an experimental scorer that fits once on 4,000 randomly selected upload rows
+(seed 1) plus the three benchmark sources. Each chunk then uses the selected weights and the usual cutoff for that
+model. Both arms start cold, score the same 2,000-row chunks and use the same final merge. Time covers matching from
+the first operation through that merge, including the shared fit. The local limit was four CPU cores and 10 GiB
+of memory with swap disabled. Each arm ran once per upload on December 8, 2026.
+
+| Upload | Method | Matching + merge | Correct DBpedia links | Wrong DBpedia links |
+|---|---|---:|---:|---:|
+| Original hard DBpedia · 10,069 rows | Per chunk | 158.3 s | 7,934 | 138 |
+| | Shared | 110.0 s | 7,274 | 702 |
+| Replay stress test · 20,000 rows | Per chunk | 279.1 s | 7,676 | 632 |
+| | Shared | 137.9 s | 7,676 | 632 |
+
+![Correct-link recall and wrong-link rate for each upload and training method](../../docs/evidence/shared-chunk-models/upload-accuracy.png)
+
+**Original upload.** Of the 9,465 rows with a known DBpedia counterpart, the share linked to the right record fell
+from **83.8% to 76.9%**. The wrong-link rate across all 10,069 rows rose from **1.37% to 6.97%**.
+The decline also reached records outside the fit sample. Among those 6,069 upload rows, correct links fell
+from 4,777 to 4,352 and wrong links rose from 80 to 427. Across the entire upload, 881 DBpedia assignments changed.
+
+The per-chunk fits borrowed models for all three upload comparisons. Forbes and FullContact were the two
+sources for which the shared fit accepted upload-specific models, changing both weights and cutoffs.
+On the benchmark validation labels, correct links went from 291 to 292 of 335 and wrong links from 7 to 9.
+Those benchmark counts alone would hide the loss on the upload.
+
+**Replay stress test.** The shared run took **50.6% less matching time**. On this fixture both arms borrowed models
+for all three upload comparisons, and every uploaded row kept the same DBpedia assignment. Both arms kept
+291 of 335 true benchmark pairs and linked 7 labeled non-matches. The fixture repeats 9,931 company rows with
+new upload IDs. Two copies compete for one benchmark record under the one-record-per-source rule, which limits
+recall here. The original upload gives the more useful quality comparison.
+
+![Change in the counts of correct and wrong DBpedia links for each chunk, measured after merging](../../docs/evidence/shared-chunk-models/chunk-changes.png)
+
+The two fixtures come from one company dataset. The experiment measures final matching clusters with one sample
+seed. Fusion quality and end-to-end job time would need their own measurements.
+[Reproduction instructions, raw results and verification](../../docs/evidence/shared-chunk-models/README.md).
 
 ## Merging the chunks of one upload
 
