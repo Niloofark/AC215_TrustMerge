@@ -32,8 +32,11 @@ Each Python check reports line coverage. The full unit and integration run must 
 
 ## What each part's tests cover
 
-Counts and coverage as measured with `scripts/check.sh --suite full <part>` on 2026-12-13, on `main` (935b520) plus
-the MS5 coverage and retraining changes (line coverage of the part's own code, tests excluded). The floor is 70%.
+The table below is a **13 December baseline**, measured with `scripts/check.sh --suite full <part>` on `935b520` plus
+the MS5 coverage and retraining changes. Coverage measures each part's own lines, excluding tests. The floor is 70%.
+For the **15 December results** on `770e7b1a`, see the [release coverage table](../README.md#coverage-floor-and-automatic-retraining).
+In that [CI run](https://github.com/Niloofark/AC215_TrustMerge/actions/runs/49625847835), MCP passed 121 pytest
+and 10 Node tests with 95.20% Python coverage, up from the 93% baseline below.
 
 | Part | Tests | Coverage | What they cover |
 |---|---:|---:|---|

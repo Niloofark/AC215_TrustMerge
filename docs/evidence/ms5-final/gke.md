@@ -33,7 +33,7 @@ One browser submitted a synthetic company, Zeta Quokka Holdings, with source `ms
 | 21:03:57 | Image pulled and worker started |
 | 21:05:06 | Worker exited with code 0 |
 | 21:05:09 | Job completed successfully |
-| 21:08:44 | General pool back at two nodes; one batch node still ready |
+| 21:08:44 | General pool at two nodes; one batch node still ready |
 | 21:16:58 | Batch pool back at zero nodes, with two general nodes remaining |
 
 The worker started 109 seconds after Job creation (110 seconds from submission), within the 330-second cold-start allowance. The container ran for 69 seconds. Creation to Job completion took 181 seconds against a 900-second limit.
@@ -44,7 +44,7 @@ The initial browser check expected a local `upload-` URL. We reopened the same c
 
 ## Reproduce the pinned rejection
 
-Run from the repository root with the fusion CLI from commit `770e7b1a35ed28a2b60e8e3a20523b1e53c86a7e` on `PATH` and read access to the models bucket. The gate reads only the two metrics files. Expected exit: **1** (reject), not 2 (invalid input).
+Run in Bash from the repository root with `jq`, the fusion CLI from commit `770e7b1a35ed28a2b60e8e3a20523b1e53c86a7e` on `PATH` and read access to the models bucket. The gate reads only the two metrics files. Expected exit: **1** (reject), not 2 (invalid input). Compare the JSON without overwriting the committed evidence.
 
 ```bash
 work=$(mktemp -d)
@@ -54,7 +54,10 @@ for model in "$candidate" "$current"; do
   mkdir -p "$work/$model"
   gcloud storage cp "gs://trustmerge-models/$model/metrics.json" "$work/$model/metrics.json"
 done
-fusion-gate --candidate "$work/$candidate" --current "$work/$current" --out docs/evidence/ms5-final/gate.json
+status=0
+fusion-gate --candidate "$work/$candidate" --current "$work/$current" --out "$work/gate.json" || status=$?
+test "$status" -eq 1 && test -s "$work/gate.json" &&
+  diff -u <(jq -S . "$work/gate.json") <(jq -S . docs/evidence/ms5-final/gate.json)
 ```
 
 Both models' `oof_cells.csv` files contain 614 rows and 100 distinct gold IDs. The [training code](../../../containers/fusion/src/fusion_engine/train.py#L366-L367) counts distinct candidate cluster IDs for `n_companies`, not gold IDs. We checked `oof_candidates.csv` for both models: 92 clusters for the candidate and 100 for the baseline. The candidate also exceeded the permitted Brier increase (0.0068 versus 0.005).
