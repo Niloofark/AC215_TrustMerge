@@ -42,18 +42,30 @@ docker compose stop
 
 The check sends the Air Canada fixture to Gemini. It starts one update if the company and revenue match and the result leaves out the planted text. It waits up to 15 minutes for the record. `docker compose stop` keeps the record for follow-up checks.
 
-## Private Cloud Run staging
+## Caller checks on GKE
 
-Use the course project's deploy credential, with `GOOGLE_APPLICATION_CREDENTIALS` pointing to its key file outside
-this repository. From the root, run `scripts/deploy.sh mcp`. It builds an x64 image and deploys
-`trustmerge-mcp-staging`. The service uses Cloud Run IAM, starts on demand, and has a one-instance limit.
+MCP runs on GKE, where the HTTP transport checks callers itself at `/mcp`. Local stdio is unaffected.
+The old Cloud Run staging deployment without `TM_MCP_AUTH` no longer starts with this image.
+The migration's join step retargets `scripts/deploy.sh` to GKE.
 
-Use the `/mcp` URL printed by the script. An HTTP client needs Cloud Run Invoker access and a Google ID token
-for the service URL. Local Claude Desktop continues to use the stdio setup above. A remote Claude connector
-needs an authentication method that its client can use.
+| Setting | Meaning |
+| --- | --- |
+| `TM_MCP_AUTH` | `google` checks a Google ID token on every request; unset or `none` turns the check off |
+| `TM_MCP_AUDIENCES` | comma-separated `aud` values to accept, such as `https://mcp.<domain>` |
+| `TM_MCP_ALLOWED_PRINCIPALS` | comma-separated bare caller emails, compared without case; omit `user:` and `serviceAccount:` and list people individually rather than using `group:` |
 
-Cloud Run starts the image in Streamable HTTP mode and sets `PORT`. The deploy script allows the service's
-printed hostname through `TM_MCP_ALLOWED_HOSTS`. For other HTTP deployments, this variable takes a
-comma-separated list of allowed hosts. Set `TM_MCP_ALLOWED_ORIGINS` for browser origins that need access.
+A client sends `Authorization: Bearer <Google ID token>`. The server checks the signature, expiry and Google
+issuer, then the audience, a verified email and the allowlist. Anything else gets 401. `GET /healthz` returns
+200 without a token, for the load balancer. Service-account callers must request an ID token with the email
+claim (`gcloud auth print-identity-token --include-email` or `format=full` on the metadata server); otherwise they get 401.
 
-The staging MCP server can initialize and list its tools. The existing Cloud Run API lacks the extraction and background-job routes. A real MCP update needs an API with Gemini extraction, Redis, a worker, and shared job storage.
+Google's signing certificates are cached for their `max-age` (300 s if absent, at least 60 s). Once that ends, requests
+keep using the cached certificates while one background refresh runs. A failed refresh waits 30 s before the next
+try, and expired certificates stay usable for at most 1 hour; after that every request gets 401 until a refresh
+succeeds. A token with an unknown key ID waits for a refresh, at most once a minute.
+
+Set `TM_MCP_ALLOWED_HOSTS` to a comma-separated list of accepted hosts and `TM_MCP_ALLOWED_ORIGINS` for browser
+origins that need access. `--host` sets the bind address; it defaults to `TM_MCP_HOST`, then `127.0.0.1`. On GKE,
+set `TM_MCP_HOST` from the pod IP (`fieldRef: status.podIP`). The server does not start when it binds to a
+non-loopback address or lists a non-local host without `TM_MCP_AUTH=google`, or when `google` is set with either
+list empty.
