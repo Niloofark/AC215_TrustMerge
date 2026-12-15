@@ -20,7 +20,7 @@ Ingestion (which also normalizes the source tables), matching, fusion, evaluatio
 
 TrustMerge separates interactive review from batch processing. On Google Kubernetes Engine (GKE), a reviewer can browse saved results while a worker processes an upload on a separate node pool.
 
-**Deployment status:** The `trustmerge` cluster is running in `us-central1-a` with two ready general-purpose nodes. The admission dry-run accepted the valid worker Job and denied all 32 invalid fixtures. The four application deployments and worker template are installed. External HTTPS checks passed for the review site, job form and MCP health endpoint; `/mcp` rejected an unauthenticated request. The first automated release and a real GKE job and scaling run are pending.
+**Deployment status:** The `trustmerge` cluster runs in `us-central1-a` with two general-purpose nodes at baseline. The admission dry-run accepted the valid worker Job and denied all 32 invalid fixtures. The [production workflow for `770e7b1a`](https://github.com/Niloofark/AC215_TrustMerge/actions/runs/49643769093) updated the worker template and all four Deployments on its first attempt. During this run we granted the release identity read-only access to PersistentVolumeClaims so Pulumi could observe the rollout. External HTTPS checks passed for the review site, job form and MCP health endpoint; `/mcp` rejected an unauthenticated request.
 
 | Workload | How it works on GKE |
 |---|---|
@@ -30,7 +30,9 @@ TrustMerge separates interactive review from batch processing. On Google Kuberne
 
 **First deployment.** Apply the [cluster stack](infra/gke/cluster/README.md) first. Its static IP determines `<domain>`. Then follow the [apps guide](infra/gke/apps/README.md) to install the workloads and worker template with `publicAccess=false`. Verify HTTPS, Job admission and access controls before opening the form. These stacks must exist before the first automated GKE release.
 
-**Scaling demonstration.** During an approved test window, scale `review-app` and `jobs-web` from two replicas to four and back to two. Submit one job and record the batch pool growing from zero nodes to one and returning to zero. Capture the replica counts, Job events, quota use and exported CSV. Close the form at least 15 minutes before `demoEndsAt` and verify from outside the cluster that submissions are blocked.
+**Scaling demonstration.** On 15 December, we manually scaled `review-app` and `jobs-web` from two ready replicas each to four and back to two. Both endpoints returned HTTP 200 at four replicas. A separate browser submission triggered GKE to add a batch node. The Job took 181 seconds from creation to completion, including 69 seconds of worker runtime. We opened the review screen and exported 1,999 rows with provenance. The batch pool returned to zero without manual intervention. [Timing, quota and scaling evidence](docs/evidence/ms5-final/gke.md).
+
+**Demo closure.** Close the form at least 15 minutes before `demoEndsAt` and verify from outside the cluster that submissions are blocked.
 
 ## Try it
 
@@ -52,7 +54,7 @@ curl -s $APP/api/metrics   # the API's request counters since its instance start
 
 Use the review app's `/api/` path. The review API is internal to the cluster. The earlier [MS4 Cloud Run review app](https://trustmerge-app-587577989771.us-central1.run.app) and [job form](https://trustmerge-ms4-jobs-587577989771.us-central1.run.app/jobs/new) are still available; the MS5 workflow does not update them.
 
-- The W&B run of the current model: [`m41d6019`](https://forge.coreweave.com/wandb/niloofar_karimi-harvard-university/trustmerge/runs/m41d6019). The W&B project is private to the team, so the link needs a sign-in; the screenshots show the runs: [training-wandb.png](docs/evidence/ms3-pipelines/training-wandb.png) for `m41d6019`, and the images in [docs/evidence/ms3-wandb](docs/evidence/ms3-wandb) for the earlier runs. The teaching staff can be added to the project on request.
+- The November baseline's W&B run: [`m41d6019`](https://forge.coreweave.com/wandb/niloofar_karimi-harvard-university/trustmerge/runs/m41d6019). The W&B project is private to the team, so the link needs a sign-in; the screenshots show the runs: [training-wandb.png](docs/evidence/ms3-pipelines/training-wandb.png) for `m41d6019`, and the images in [docs/evidence/ms3-wandb](docs/evidence/ms3-wandb) for the earlier runs. The teaching staff can be added to the project on request.
 - The pipeline runs on Agent Platform, with screenshots: [docs/evidence/ms3-pipelines](docs/evidence/ms3-pipelines/README.md).
 - MS5 on GKE: [Cluster setup](infra/gke/cluster/README.md) · [Application deployment](infra/gke/apps/README.md) · [Release guide](infra/cloud-run/release/README.md)
 - MS4 on Cloud Run: [Review API](#deploy-the-api-to-cloud-run) · [Public job service](infra/cloud-run/public-jobs/README.md)
@@ -84,9 +86,9 @@ We tested how many company facts TrustMerge could accept without human review. O
 | Deliverable | Evidence and status |
 |---|---|
 | Final comparison | [Test results](#final-results-on-the-test-split) and [reproduction details](docs/evidence/ms5-final/README.md) |
-| Kubernetes and CI/CD | [Live GKE demo](#try-it) and [scaling procedure](#milestone-5-kubernetes-deployment). Cluster and workloads are installed and HTTPS is verified. Automated release and scaling evidence are pending. |
+| Kubernetes and CI/CD | [Live GKE demo](#try-it), [successful release](https://github.com/Niloofark/AC215_TrustMerge/actions/runs/49643769093) and [scaling demonstration](#milestone-5-kubernetes-deployment). |
 | Test coverage | [70% minimum per Python component](#coverage-floor-and-automatic-retraining) and [untested paths](docs/testing.md#what-has-no-tests) |
-| Model validation and retraining | [Validation gate](#validation-gate-only-models-that-meet-the-thresholds-are-deployed) and [retraining workflow](.github/workflows/retrain.yml). An end-to-end cloud retraining run is pending. |
+| Model validation and retraining | The [manual retry](https://github.com/Niloofark/AC215_TrustMerge/actions/runs/49652175592) trained and promoted a model for the upload pipeline. [Evidence for both attempts](docs/evidence/ms5-final/gke.md#separate-retraining-workflow) and [validation checks](docs/evidence/ms5-final/retrain-gate.json). |
 
 ### Final results on the test split
 
@@ -140,16 +142,18 @@ containers/fusion/docker-shell.sh fusion-gate --candidate $R/model --current /da
 ```
 
 On 13 Dec 2026 the model trained on the clusters after PR #92 (`20261213-1910_tuned_validation_pipeline__logreg`,
-W&B `bs6wwpse`) passed every check against the deployed `20261111-051511_tuned_validation_pipeline__logreg`: ECE
+W&B `bs6wwpse`) passed every check against the then-current `20261111-051511_tuned_validation_pipeline__logreg`: ECE
 0.042, Brier 0.1146 against 0.1163, no 5% threshold for either. The automatic retraining step is to call `fusion-gate`
 after training and deploy only on exit 0 (or when `decision` is `deploy`). The training pipeline's Gate and Promote steps do this
 ([Automatic retraining](#automatic-retraining-ms5)).
+
+On 15 Dec 2026 we also tested the rejection path using the stored `metrics.json` files for `20261110-190909_tuned_validation_pipeline__logreg` and the November baseline (`20261111-051511`). The [gate result](docs/evidence/ms5-final/gate.json) rejected the candidate (exit 1): it had 92 distinct clusters instead of the required 100, and its Brier score of 0.1231 exceeded the baseline of 0.1163 by more than 0.005. Neither model automatically accepted any values. [Reproduce the comparison](docs/evidence/ms5-final/gke.md#reproduce-the-pinned-rejection).
 
 ### Coverage floor and automatic retraining
 
 | Requirement | Status | Where |
 |---|---|---|
-| Test coverage of at least 70%, with the floor raised to 70 and the untested parts listed | Done: `COVERAGE_FLOOR=70` in `scripts/check.sh` fails any Python part below 70%, and every part passes it (ingestion 86%, matching 95%, fusion 83%, evaluation 72%, ml-workflow 88%, api 95%, worker 96%, mcp 93%). New tests: fusion's borrowed P1/P4 clusters and `fusion-clusters` CLI, its error-report helpers, matching's W&B tracking, the Gate and Promote steps, the worker's choice of model | [docs/testing.md](docs/testing.md#what-each-parts-tests-cover), [what has no tests](docs/testing.md#what-has-no-tests) |
+| Test coverage of at least 70% per Python component | `COVERAGE_FLOOR=70` in `scripts/check.sh` fails any Python part below 70%. The [pre-merge run](https://github.com/Niloofark/AC215_TrustMerge/actions/runs/49625847835) tested the same Git tree as `770e7b1a`: ingestion 85.55%, matching 95.17%, fusion 83.38%, evaluation 72.27%, ML workflow 87.50%, API 95.61%, worker 95.82%, MCP 95.20%. | [Test scope](docs/testing.md#what-each-parts-tests-cover), [untested paths](docs/testing.md#what-has-no-tests) |
 | Automatic retraining when data or code changes, deploying only a model the validation gate accepts | The [Retrain workflow](.github/workflows/retrain.yml) tests affected pipeline components. Cloud training requires GCP setup. **Gate** compares the candidate with the current model. **Promote** updates `gs://trustmerge-models/current.json` for the upload pipeline only if the candidate passes. Updating the worker requires copying the model and pointer to its data share separately. | [Automatic retraining](#automatic-retraining-ms5), [ml-workflow README](containers/ml-workflow/README.md#validation-gate-and-promote) |
 
 ### Jev and a general LLM in MS5
@@ -367,7 +371,7 @@ The [Milestone 3 page](https://harvard-iacs.github.io/2026-AC215/milestone3/) as
 | Requirement | Status | Where |
 |---|---|---|
 | Experiment tracking with W&B or an equivalent | Done: `fusion-train --wandb` logs settings, out-of-fold scores, the reliability diagram, accuracy-coverage curves, model weights and the model files (versioned artifact) to the W&B project `trustmerge`. The project is private to the team, so the screenshots show the runs; the teaching staff can be added to it on request | [Train the confidence model](#train-the-confidence-model), [W&B screenshots](docs/evidence/ms3-wandb), [`m41d6019`](docs/evidence/ms3-pipelines/training-wandb.png) |
-| A serverless training run on Vertex AI, logged and reproducible | Done: the training pipeline's last step trains the confidence model as a Vertex AI custom training job on the fusion image (`fusion-train --wandb`), logged in W&B with the key read from Secret Manager. The cloud-trained model (`train-20261110-0242`, W&B `97tplyki`) reproduces the local one: the same 992 candidates, threshold 0.957 and 135 values auto-accepted at 5% error (out-of-fold on the validation companies). **The 5% promise is not met yet on the current clusters:** retrained on them (`train-20261111-051511`, W&B `m41d6019`), the model's best is 108 values accepted with 2 wrong (1.9%), an upper bound of 5.7%, so upload runs made with the current model send every value to review. The app shows 2,819 values auto-accepted for the calibrated run because that run fuses all 11,166 entities; only the 614 values of the 100 validation companies have gold answers, so only they are graded, and the counts above come from them | [The training pipeline](#the-training-pipeline), [The 5% promise](#the-5-promise), [pipelines evidence](docs/evidence/ms3-pipelines/README.md) |
+| A serverless training run on Vertex AI, logged and reproducible | The MS3 training pipeline ran `fusion-train --wandb` as a Vertex AI custom job with the key from Secret Manager. The cloud-trained model (`train-20261110-0242`, W&B `97tplyki`) reproduced the local one: 992 candidates, threshold 0.957 and 135 values auto-accepted at 5% error (out-of-fold on validation companies). The November baseline (`train-20261111-051511`, W&B `m41d6019`) missed the target: 108 values accepted at its best point with 2 wrong (1.9%), an upper bound of 5.7%. The app shows 2,819 values auto-accepted for the earlier calibrated run because it fuses all 11,166 entities; only the 614 values of the 100 validation companies have gold answers. | [The training pipeline](#the-training-pipeline), [The 5% promise](#the-5-promise), [pipelines evidence](docs/evidence/ms3-pipelines/README.md) |
 | Multi-GPU or distributed training, if applicable | Not planned: Splink runs on DuckDB on the CPU, and the confidence model is a logistic regression on about 1,000 candidate values (992; 1,113 on the three-stage matcher's clusters, and 1,076 since they keep one record per source), trained on one CPU machine (`n1-standard-4`) ([plan](docs/plan.md#7-roadmap-after-ms2)) | |
 | An automated ML pipeline on Vertex AI Pipelines or an equivalent, covering preprocessing, training, or evaluation | Done: two Kubeflow pipelines on Agent Platform (Vertex AI) Pipelines run the team's containers. The training pipeline: ingestion (preprocessing), matching (trains its pair models), fusion with benchmark scores (evaluation), features, then training. The upload pipeline adds a company source and produces a new run that the deployed API serves; a local rerun of a cloud run gives an identical result | [Run the pipelines on Agent Platform](#run-the-pipelines-on-agent-platform), [evidence and screenshots](docs/evidence/ms3-pipelines/README.md) |
 | The model or API deployed on Cloud Run or Cloud Functions, reachable by the teaching staff, with how to redeploy | Done: the API runs on Cloud Run at <https://trustmerge-api-587577989771.us-central1.run.app>, protected by an API key: a direct call to `trustmerge-api` needs the header `X-API-Key`, except `/api/health` and the docs pages (`/docs`, `/redoc`, `/openapi.json`). The key stays with the app's server and the team and is not shared with the graders. The review app runs on Cloud Run too, at <https://trustmerge-app-587577989771.us-central1.run.app>: nginx serves it, adds the key on the server so the browser never holds it, and forwards its `/api/` calls to the API. Graders use the app, or call the API through the app's address, with no key: `curl https://trustmerge-app-587577989771.us-central1.run.app/api/runs`. `scripts/deploy.sh api` builds the image, pushes it to Artifact Registry, and redeploys the API, and `scripts/deploy.sh app --public` builds, pushes, and deploys the app | [Try it](#try-it), [Deploy the API to Cloud Run](#deploy-the-api-to-cloud-run), [The review app](#the-review-app) |
@@ -651,18 +655,18 @@ A value is auto-accepted only while we are 95% sure that at most 5% of the accep
 | Model, trained on the clusters of | Accepted | Wrong | Upper bound on the error | Meets 5% |
 |---|---|---|---|---|
 | The MS2 matcher (`20261026-2241_tuned_validation_pipeline`, cloud run `train-20261110-0242`; used by the demo run below) | 135 | 2 (1.5%) | 4.6% | Yes, threshold 0.957 |
-| The current matcher, one record per source (`train-20261111-051511`, W&B `m41d6019`; used by the upload pipeline) | 108 at its best | 2 (1.9%) | 5.7% | Not yet |
+| November baseline, one record per source (`train-20261111-051511`, W&B `m41d6019`; upload model until 15 December) | 108 at its best | 2 (1.9%) | 5.7% | Not yet |
 | MS5: the matcher after PR #92 (`20261213-1910_tuned_validation_pipeline__logreg`, W&B `bs6wwpse`; passed `fusion-gate`) | 180 at its best | 6 (3.3%) | 6.5% | Not yet; on the test split it accepts nothing |
 
-- The current model's two wrong values among its 108 most confident are values every source agrees on and the benchmark's answer differs from (Steinhoff International's country, Dish Network's revenue), so better matching can't remove them; only a model that scores them lower can.
+- The November baseline's two wrong values among its 108 most confident are values every source agrees on and the benchmark's answer differs from (Steinhoff International's country, Dish Network's revenue), so better matching can't remove them; only a model that scores them lower can.
 - It would take 124 accepted values with only 2 wrong among them to bring the bound under 5%. More labelled validation companies, or fewer wrong values near the top, is the way there, not a looser limit.
-- The bound treats the accepted values (135 or 108) as independent draws, but values cluster within the 100 companies. Here the two wrong values are in different companies, and a bootstrap that resamples whole companies gives a lower 95th percentile: 3.3% for the MS2 model (`train-20261110-0242`) at 135 accepted and 4.1% for the current model (`train-20261111-051511`) at 108 (fusion's `bootstrap_ratio(cells, accepted & ~correct, accepted, n_boot=10000, level=0.90)` on each model's 614 out-of-fold cells, `oof_cells.csv` in its model folder). With only two errors that bootstrap is less reliable than the exact bound, so the exact bound stays the measure.
+- The bound treats the accepted values (135 or 108) as independent draws, but values cluster within the 100 companies. Here the two wrong values are in different companies, and a bootstrap that resamples whole companies gives a lower 95th percentile: 3.3% for the MS2 model (`train-20261110-0242`) at 135 accepted and 4.1% for the November baseline (`train-20261111-051511`) at 108 (fusion's `bootstrap_ratio(cells, accepted & ~correct, accepted, n_boot=10000, level=0.90)` on each model's 614 out-of-fold cells, `oof_cells.csv` in its model folder). With only two errors that bootstrap is less reliable than the exact bound, so the exact bound stays the measure.
 - The threshold is the best of many on the same validation companies, which makes its bound optimistic: the MS2 model's 0.957 sits just above a wrong value, and one step lower (136 accepted, 3 wrong) the bound is 5.6%. So even a bound under 5% is a validation result. The MS5 test-split run, with the rules, the model and the threshold fixed, is the check of the promise.
-- Until a model meets 5% on the current clusters, runs on them (new upload runs, made with the model of `train-20261111-051511`) accept nothing, and every value goes to review. The deployed upload run `upload-20261110-024317-0d48` predates the retrain and still uses threshold 0.957, so it does accept values.
+- The [15 December promotion](#automatic-retraining-ms5) selected `train-20261215-214306` for the upload pipeline. Like the November baseline, it has no qualifying 5% threshold, so calibrated uploads send every value to review. The older saved run `upload-20261110-024317-0d48` still uses threshold 0.957 and does accept values.
 
-![Upper bound on the error of auto-accepted values against how many are accepted, for the MS2 model and the current model, with the 5% promise as a line](docs/evidence/ms3-accuracy-coverage/accuracy_coverage.png)
+![Upper bound on the error of auto-accepted values against how many are accepted, for the MS2 model and November baseline, with the 5% promise as a line](docs/evidence/ms3-accuracy-coverage/accuracy_coverage.png)
 
-For information only, the current model (`train-20261111-051511`) would accept 224 values if the bound could reach 8% (11 wrong), and 242 at 10% (16 wrong). Those are looser tolerances read off the curve after the fact, not targets ([evidence and the script that draws the figure](docs/evidence/ms3-accuracy-coverage/README.md)).
+For information only, the November baseline (`train-20261111-051511`) would accept 224 values if the bound could reach 8% (11 wrong), and 242 at 10% (16 wrong). Those are looser tolerances read off the curve after the fact, not targets ([evidence and the script that draws the figure](docs/evidence/ms3-accuracy-coverage/README.md)).
 
 **Demo.** To show both outcomes, accepted values and values sent to review, use the calibrated run `20261109-2214_calibrated_validation_pipeline`: the MS2 matcher's clusters with the model that meets 5% (threshold 0.957). The deployed API serves it ([Deploy the API to Cloud Run](#deploy-the-api-to-cloud-run)), and the app opens the newest team run, which after `scripts/data.sh pull` is this one (upload runs are never the default). Its model was trained on these same companies, so its accepted values are in-sample: the demo shows how accepting and reviewing look, not evidence of the promise. The app shows 2,819 of its 89,328 values auto-accepted (at threshold 0.957) because the run fuses all 11,166 entities; only the 614 values of the 100 validation companies have gold answers, so only they are graded.
 
@@ -676,7 +680,7 @@ WANDB_ENTITY=niloofar_karimi-harvard-university
 WANDB_PROJECT=trustmerge
 ```
 
-Runs: [trustmerge project](https://forge.coreweave.com/wandb/niloofar_karimi-harvard-university/trustmerge) (W&B is now hosted by CoreWeave Forge). The project is private to the team, so its links need a sign-in; the screenshots show the runs: [`m41d6019`, the current model's](docs/evidence/ms3-pipelines/training-wandb.png), and the ones below. The teaching staff can be added to the project on request. Without `--wandb`, nothing goes online; tests use offline mode.
+Runs: [trustmerge project](https://forge.coreweave.com/wandb/niloofar_karimi-harvard-university/trustmerge) (W&B is now hosted by CoreWeave Forge). The project is private to the team, so its links need a sign-in; the screenshots show the runs: [`m41d6019`, the November baseline](docs/evidence/ms3-pipelines/training-wandb.png), and the ones below. The teaching staff can be added to the project on request. Without `--wandb`, nothing goes online; tests use offline mode.
 
 ![W&B workspace: seven training runs, local and on Vertex AI, with model weights and reliability diagram](docs/evidence/ms3-wandb/wandb-workspace-all-runs.png)
 
@@ -961,7 +965,7 @@ The Vertex AI training job's configuration (`containers/ml-workflow/model.py`, w
 | Environment | `WANDB_ENTITY`, `WANDB_PROJECT`, and `WANDB_API_KEY_SECRET`, which holds the name of the Secret Manager secret (`projects/trustmerge/secrets/wandb-api-key/versions/latest`), not the key |
 | Storage | The buckets `trustmerge-data` and `trustmerge-models` are mounted at `/gcs/<bucket>`, as for every step |
 
-`UPLOAD_MODEL` is the model of `train-20261111-051511`, the training pipeline rerun on Andrew's three-stage matcher with one record per source in a cluster (images of commit `644d79b40a3e`; W&B run [`m41d6019`](https://forge.coreweave.com/wandb/niloofar_karimi-harvard-university/trustmerge/runs/m41d6019); the project is private to the team, and [the screenshot](docs/evidence/ms3-pipelines/training-wandb.png) shows the run). No threshold of this model meets any tolerance, so its `model.json` records none, upload runs write `"threshold": null` to `run.json`, and the API and the app accept nothing in them by default: every value of an upload run goes to review. The one deployed upload run, `upload-20261110-024317-0d48`, predates this model and its `run.json` still has threshold 0.957, so the app does accept values in it. The model reads matching's probabilities and cluster sizes, so it has to be trained on the clusters of the matcher the upload pipeline runs:
+`UPLOAD_MODEL` pins the November fallback `train-20261111-051511`, trained on Andrew's three-stage matcher with one record per source in a cluster (images of commit `644d79b40a3e`; W&B run [`m41d6019`](https://forge.coreweave.com/wandb/niloofar_karimi-harvard-university/trustmerge/runs/m41d6019); [screenshot](docs/evidence/ms3-pipelines/training-wandb.png)). The [December model](#automatic-retraining-ms5) takes precedence through `current.json`. Neither has a qualifying 5% threshold. The model reads matching's probabilities and cluster sizes, so it has to be trained on the clusters of the matcher the upload pipeline runs:
 
 | Matcher the model was trained on | Labelled candidates | Fusion accuracy | Lowest error bound | Threshold at 5% |
 |---|---|---|---|---|
@@ -976,6 +980,8 @@ A cause was found afterwards in matching's cluster step: at cutoff 0.001, weak l
 The first cloud run, `train-20261110-0242`, trained a model that matches the one trained locally from the same code: 992 labelled candidates, threshold 0.957, 135 values auto-accepted at 5% error, calibration error (ECE) 0.029 ([evidence](docs/evidence/ms3-pipelines/README.md)). These are out-of-fold scores on the benchmark's validation companies, the same companies the threshold was frozen and the rules tuned on, so they are validation results, not held-out ones (the test split is run once, at MS5).
 
 ### Automatic retraining (MS5)
+
+**15 December result:** The [cloud run](https://github.com/Niloofark/AC215_TrustMerge/actions/runs/49652175592) promoted `20261215-214306_tuned_validation_pipeline__logreg` for the upload pipeline and future validation gates. The worker's separate model copy was not updated. Neither model found a threshold that met the 5% error limit, so the calibrated method still sends every value to review. After the run we cleared the two GitHub variables and disabled the retraining provider. Future paid runs require reconfiguration.
 
 The calibrated confidence model is retrained when what it is trained from changes, and a new model replaces the one in
 use only if a validation gate accepts it. As in the course's ML pipeline workflow (`cheese-app-v4`,
@@ -1023,8 +1029,7 @@ The workflow's summary page shows the training run's model folder and `gate.json
 **One-time setup** (someone with IAM rights in the `trustmerge` project; until it is done, a push only notes that
 retraining is not set up, and a manual run fails with that message):
 
-1. Optional: `scripts/deploy.sh promote 20261213-1910_tuned_validation_pipeline__logreg` makes the model that passed
-   the gate on 13 Dec the current one. Without it, the pinned `UPLOAD_MODEL` is current.
+1. Check `scripts/deploy.sh current` before starting. The pinned `UPLOAD_MODEL` is the fallback only when there is no `current.json`.
 2. Create a workload identity provider for GitHub in the pool `trustmerge-github`, limited to this repository's `main`
    branch (attribute condition `assertion.repository == "Niloofark/AC215_TrustMerge" && assertion.ref == "refs/heads/main"`),
    like the `production-release` provider the release workflow uses ([release identity](infra/cloud-run/release/README.md)).

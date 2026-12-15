@@ -218,6 +218,8 @@ new k8s.rbac.v1.Role("release-rollout", {
         // Pulumi observes rollout readiness without modifying these resources.
         { apiGroups: [""], resources: ["pods", "events"], verbs: ["get", "list", "watch"] },
         { apiGroups: ["apps"], resources: ["replicasets"], verbs: ["get", "list", "watch"] },
+        // The deployment awaiter subscribes even when no pod mounts a claim.
+        { apiGroups: [""], resources: ["persistentvolumeclaims"], verbs: ["get", "list", "watch"] },
     ],
 }, k8sOpts);
 new k8s.rbac.v1.RoleBinding("release-rollout", {

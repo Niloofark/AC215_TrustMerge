@@ -1,0 +1,70 @@
+{
+  "deploy": true,
+  "decision": "deploy",
+  "reason": "not worse than the current model",
+  "auto_accepts": false,
+  "candidate": {
+    "model_version": "20261215-214306_tuned_validation_pipeline__logreg",
+    "split": "validation",
+    "gold_version": "v2",
+    "n_companies": 100,
+    "n_cells": 614,
+    "ece": 0.042152264690063994,
+    "brier": 0.11459085871511053,
+    "tolerance": 0.05,
+    "threshold": null,
+    "accepted": 0,
+    "error_ucb": null
+  },
+  "current": {
+    "model_version": "20261111-051511_tuned_validation_pipeline__logreg",
+    "split": "validation",
+    "gold_version": "v2",
+    "n_companies": 100,
+    "n_cells": 614,
+    "ece": 0.04136111978512385,
+    "brier": 0.11634992671098017,
+    "tolerance": 0.05,
+    "threshold": null,
+    "accepted": 0,
+    "error_ucb": null
+  },
+  "checks": [
+    {
+      "check": "trained on the validation split",
+      "passed": true,
+      "value": "split validation"
+    },
+    {
+      "check": "same gold version as the current model",
+      "passed": true,
+      "value": "v2 (current v2)"
+    },
+    {
+      "check": "at least 100 companies and 600 graded values",
+      "passed": true,
+      "value": "100 companies, 614 values"
+    },
+    {
+      "check": "ECE at most 0.05",
+      "passed": true,
+      "value": "ECE 0.0422"
+    },
+    {
+      "check": "Brier at most the current model's + 0.005",
+      "passed": true,
+      "value": "Brier 0.1146 (current 0.1163)"
+    },
+    {
+      "check": "auto-accepts at least as many values at 5% as the current model",
+      "passed": true,
+      "value": "0 (current 0)"
+    },
+    {
+      "check": "a threshold keeps the error bound within the tolerance",
+      "passed": true,
+      "value": "no threshold: accepts nothing"
+    }
+  ],
+  "rule": "MS5 option A: not worse than the current model; a model with no threshold accepts nothing"
+}
