@@ -30,7 +30,7 @@ TrustMerge separates interactive review from batch processing. On Google Kuberne
 
 **First deployment.** Apply the [cluster stack](infra/gke/cluster/README.md) first. Its static IP determines `<domain>`. Then follow the [apps guide](infra/gke/apps/README.md) to install the workloads and worker template with `publicAccess=false`. Verify HTTPS, Job admission and access controls before opening the form. These stacks must exist before the first automated GKE release.
 
-**Scaling demonstration.** On 15 December, we manually scaled `review-app` and `jobs-web` from two ready replicas each to four and back to two. Both endpoints returned HTTP 200 at four replicas. A separate browser submission triggered GKE to add a batch node. The Job finished in 181 seconds, and we opened the review screen and exported 1,999 rows with provenance. [Timing, quota and scaling evidence](docs/evidence/ms5-final/gke.md).
+**Scaling demonstration.** On 15 December, we manually scaled `review-app` and `jobs-web` from two ready replicas each to four and back to two. Both endpoints returned HTTP 200 at four replicas. A separate browser submission triggered GKE to add a batch node. The Job finished in 181 seconds, and we opened the review screen and exported 1,999 rows with provenance. The batch pool returned to zero without manual intervention. [Timing, quota and scaling evidence](docs/evidence/ms5-final/gke.md).
 
 **Demo closure.** Close the form at least 15 minutes before `demoEndsAt` and verify from outside the cluster that submissions are blocked.
 
@@ -88,7 +88,7 @@ We tested how many company facts TrustMerge could accept without human review. O
 | Final comparison | [Test results](#final-results-on-the-test-split) and [reproduction details](docs/evidence/ms5-final/README.md) |
 | Kubernetes and CI/CD | [Live GKE demo](#try-it), [successful release](https://github.com/Niloofark/AC215_TrustMerge/actions/runs/49643769093) and [scaling demonstration](#milestone-5-kubernetes-deployment). |
 | Test coverage | [70% minimum per Python component](#coverage-floor-and-automatic-retraining) and [untested paths](docs/testing.md#what-has-no-tests) |
-| Model validation and retraining | [Validation gate](#validation-gate-only-models-that-meet-the-thresholds-are-deployed) and [retraining workflow](.github/workflows/retrain.yml). An end-to-end cloud retraining run is pending. |
+| Model validation and retraining | [Validation gate](#validation-gate-only-models-that-meet-the-thresholds-are-deployed) and [retraining workflow](.github/workflows/retrain.yml). The [manual run](docs/evidence/ms5-final/gke.md#separate-retraining-workflow) stopped at image upload before cloud training. |
 
 ### Final results on the test split
 

@@ -33,9 +33,15 @@ One browser submitted a synthetic company, Zeta Quokka Holdings, with source `ms
 | 21:03:57 | Image pulled and worker started |
 | 21:05:06 | Worker exited with code 0 |
 | 21:05:09 | Job completed successfully |
+| 21:08:44 | General pool back at two nodes; one batch node still ready |
+| 21:16:58 | Batch pool back at zero nodes, with two general nodes remaining |
 
 The worker started 109 seconds after Job creation (110 seconds from submission), within the 330-second cold-start allowance. The container ran for 69 seconds. Creation to Job completion took 181 seconds against a 900-second limit.
 
 Firestore `reserved` and `dispatches` each rose from 4 to 5 of 30. The namespace quota went from zero Jobs and pods to one Job and one pod. After completion the retained Job counted against the 30-Job limit, with zero active pods against the three-pod limit.
 
 The initial browser check expected a local `upload-` URL. We reopened the same completed `job-` run with the original browser session, loaded the review screen and downloaded the CSV with provenance. It contained 1,999 data rows, including the submitted company and `ms5_demo` source (1,043,335 bytes, SHA-256 prefix `377f757631d9`). No second submission was needed.
+
+## Separate retraining workflow
+
+[Manual run 49647697888](https://github.com/Niloofark/AC215_TrustMerge/actions/runs/49647697888) passed the ingestion, matching, fusion and ML workflow tests and authenticated to Google Cloud. [Artifact Registry denied the image upload](https://github.com/Niloofark/AC215_TrustMerge/actions/runs/49647697888/job/152915849805) (`artifactregistry.repositories.uploadArtifacts`). The pipeline step was skipped. No new cloud model was trained or promoted. The two GitHub variables were removed and the retraining provider was disabled. The [separate validation result](gate.json) compares two existing models.
