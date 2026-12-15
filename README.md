@@ -20,7 +20,7 @@ Ingestion (which also normalizes the source tables), matching, fusion, evaluatio
 
 TrustMerge separates interactive review from batch processing. On Google Kubernetes Engine (GKE), a reviewer can browse saved results while a worker processes an upload on a separate node pool.
 
-**Deployment status:** The `trustmerge` cluster is running in `us-central1-a` with two ready general-purpose nodes. The admission dry-run accepted the valid worker Job and denied all 32 invalid fixtures. The four application deployments and worker template are installed. External HTTPS checks passed for the review site, job form and MCP health endpoint; `/mcp` rejected an unauthenticated request. The first automated release and a real GKE job and scaling run are pending.
+**Deployment status:** The `trustmerge` cluster is running in `us-central1-a` with two ready general-purpose nodes. The admission dry-run accepted the valid worker Job and denied all 32 invalid fixtures. The [production workflow for `9c55c57`](https://github.com/Niloofark/AC215_TrustMerge/actions/runs/49616774237/attempts/2) verified all four rollouts on retry after a timeout and a manual Pulumi state refresh. External HTTPS checks passed for the review site, job form and MCP health endpoint; `/mcp` rejected an unauthenticated request. A real worker Job and scaling demonstration are pending.
 
 | Workload | How it works on GKE |
 |---|---|
@@ -84,7 +84,7 @@ We tested how many company facts TrustMerge could accept without human review. O
 | Deliverable | Evidence and status |
 |---|---|
 | Final comparison | [Test results](#final-results-on-the-test-split) and [reproduction details](docs/evidence/ms5-final/README.md) |
-| Kubernetes and CI/CD | [Live GKE demo](#try-it) and [scaling procedure](#milestone-5-kubernetes-deployment). Cluster and workloads are installed and HTTPS is verified. Automated release and scaling evidence are pending. |
+| Kubernetes and CI/CD | [Live GKE demo](#try-it), [successful release](https://github.com/Niloofark/AC215_TrustMerge/actions/runs/49616774237/attempts/2) and [scaling procedure](#milestone-5-kubernetes-deployment). Scaling evidence is pending. |
 | Test coverage | [70% minimum per Python component](#coverage-floor-and-automatic-retraining) and [untested paths](docs/testing.md#what-has-no-tests) |
 | Model validation and retraining | [Validation gate](#validation-gate-only-models-that-meet-the-thresholds-are-deployed) and [retraining workflow](.github/workflows/retrain.yml). An end-to-end cloud retraining run is pending. |
 
@@ -145,11 +145,13 @@ W&B `bs6wwpse`) passed every check against the deployed `20261111-051511_tuned_v
 after training and deploy only on exit 0 (or when `decision` is `deploy`). The training pipeline's Gate and Promote steps do this
 ([Automatic retraining](#automatic-retraining-ms5)).
 
+On 15 Dec 2026 we also tested the rejection path using the stored `metrics.json` files for `20261110-190909_tuned_validation_pipeline__logreg` and the same deployed baseline. The [gate result](docs/evidence/ms5-final/gate.json) rejected the candidate (exit 1): it covered 92 companies instead of the required 100, and its Brier score of 0.1231 exceeded the baseline of 0.1163 by more than 0.005. Neither model automatically accepted any values. This was a comparison of existing models, not a new training run.
+
 ### Coverage floor and automatic retraining
 
 | Requirement | Status | Where |
 |---|---|---|
-| Test coverage of at least 70%, with the floor raised to 70 and the untested parts listed | Done: `COVERAGE_FLOOR=70` in `scripts/check.sh` fails any Python part below 70%, and every part passes it (ingestion 86%, matching 95%, fusion 83%, evaluation 72%, ml-workflow 88%, api 95%, worker 96%, mcp 93%). New tests: fusion's borrowed P1/P4 clusters and `fusion-clusters` CLI, its error-report helpers, matching's W&B tracking, the Gate and Promote steps, the worker's choice of model | [docs/testing.md](docs/testing.md#what-each-parts-tests-cover), [what has no tests](docs/testing.md#what-has-no-tests) |
+| Test coverage of at least 70% per Python component | `COVERAGE_FLOOR=70` in `scripts/check.sh` fails any Python part below 70%. The [pre-merge run](https://github.com/Niloofark/AC215_TrustMerge/actions/runs/49625847835) tested the same Git tree as `770e7b1a`: ingestion 85.55%, matching 95.17%, fusion 83.38%, evaluation 72.27%, ML workflow 87.50%, API 95.61%, worker 95.82%, MCP 95.20%. | [Test scope](docs/testing.md#what-each-parts-tests-cover), [untested paths](docs/testing.md#what-has-no-tests) |
 | Automatic retraining when data or code changes, deploying only a model the validation gate accepts | The [Retrain workflow](.github/workflows/retrain.yml) tests affected pipeline components. Cloud training requires GCP setup. **Gate** compares the candidate with the current model. **Promote** updates `gs://trustmerge-models/current.json` for the upload pipeline only if the candidate passes. Updating the worker requires copying the model and pointer to its data share separately. | [Automatic retraining](#automatic-retraining-ms5), [ml-workflow README](containers/ml-workflow/README.md#validation-gate-and-promote) |
 
 ### Jev and a general LLM in MS5
