@@ -1,0 +1,41 @@
+# GKE release and scaling evidence
+
+15 December 2026, UTC. Cluster `trustmerge`, zone `us-central1-a`, release `770e7b1a`.
+
+## Release
+
+[GitHub Actions run 49643769093](https://github.com/Niloofark/AC215_TrustMerge/actions/runs/49643769093) passed on attempt one. During the rollout we granted the release account read-only access to PersistentVolumeClaims in `trustmerge`. Pulumi finished updating the four Deployments at 20:58:49, and `kubectl` confirmed the rollouts by 20:58:56. The release script reported success at 20:59:35.
+
+## Manual replica scaling
+
+We changed the desired replica count for the two web Deployments, waited for both to reach four available replicas, checked the public endpoints, then restored the baseline. These are available replicas, not only requests to scale.
+
+| Time | review-app | jobs-web | Observation |
+|---|---:|---:|---|
+| 21:00:40 | 2 | 2 | Baseline |
+| 21:00:43 | 2 | 2 | Four requested for each |
+| 21:00:56 | 4 | 2 | Review app ready |
+| 21:01:21 | 4 | 3 | Third jobs replica ready |
+| 21:01:28 | 4 | 4 | Review `/api/health` and jobs `/api/capabilities` both returned 200 |
+| 21:01:30 | 2 | 2 | Baseline restored |
+
+## Automatic batch scaling
+
+One browser submitted a synthetic company, Zeta Quokka Holdings, with source `ms5_demo`, Splink matching and tuned fusion. The batch pool had zero nodes before submission. No manual node scaling was used.
+
+| Time | Observation |
+|---|---|
+| 21:02:07 | Browser submitted the company |
+| 21:02:08 | Job created in `ms4-jobs`; no batch node was available |
+| 21:02:11 | Kubernetes recorded `TriggeredScaleUp` |
+| 21:02:59 | First observed one batch node |
+| 21:03:11 | Pod scheduled |
+| 21:03:57 | Image pulled and worker started |
+| 21:05:06 | Worker exited with code 0 |
+| 21:05:09 | Job completed successfully |
+
+The worker started 109 seconds after Job creation (110 seconds from submission), within the 330-second cold-start allowance. The container ran for 69 seconds. Creation to Job completion took 181 seconds against a 900-second limit.
+
+Firestore `reserved` and `dispatches` each rose from 4 to 5 of 30. The namespace quota went from zero Jobs and pods to one Job and one pod. After completion the retained Job counted against the 30-Job limit, with zero active pods against the three-pod limit.
+
+The initial browser check expected a local `upload-` URL. We reopened the same completed `job-` run with the original browser session, loaded the review screen and downloaded the CSV with provenance. It contained 1,999 data rows, including the submitted company and `ms5_demo` source (1,043,335 bytes, SHA-256 prefix `377f757631d9`). No second submission was needed.

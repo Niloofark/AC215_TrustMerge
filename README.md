@@ -20,7 +20,7 @@ Ingestion (which also normalizes the source tables), matching, fusion, evaluatio
 
 TrustMerge separates interactive review from batch processing. On Google Kubernetes Engine (GKE), a reviewer can browse saved results while a worker processes an upload on a separate node pool.
 
-**Deployment status:** The `trustmerge` cluster is running in `us-central1-a` with two ready general-purpose nodes. The admission dry-run accepted the valid worker Job and denied all 32 invalid fixtures. The [production workflow for `9c55c57`](https://github.com/Niloofark/AC215_TrustMerge/actions/runs/49616774237/attempts/2) verified all four rollouts on retry after a timeout and a manual Pulumi state refresh. External HTTPS checks passed for the review site, job form and MCP health endpoint; `/mcp` rejected an unauthenticated request. A real worker Job and scaling demonstration are pending.
+**Deployment status:** The `trustmerge` cluster runs in `us-central1-a` with two general-purpose nodes at baseline. The admission dry-run accepted the valid worker Job and denied all 32 invalid fixtures. The [production workflow for `770e7b1a`](https://github.com/Niloofark/AC215_TrustMerge/actions/runs/49643769093) updated the worker template and all four Deployments on its first attempt. During this run we granted the release identity read-only access to PersistentVolumeClaims so Pulumi could observe the rollout. External HTTPS checks passed for the review site, job form and MCP health endpoint; `/mcp` rejected an unauthenticated request.
 
 | Workload | How it works on GKE |
 |---|---|
@@ -30,7 +30,9 @@ TrustMerge separates interactive review from batch processing. On Google Kuberne
 
 **First deployment.** Apply the [cluster stack](infra/gke/cluster/README.md) first. Its static IP determines `<domain>`. Then follow the [apps guide](infra/gke/apps/README.md) to install the workloads and worker template with `publicAccess=false`. Verify HTTPS, Job admission and access controls before opening the form. These stacks must exist before the first automated GKE release.
 
-**Scaling demonstration.** During an approved test window, scale `review-app` and `jobs-web` from two replicas to four and back to two. Submit one job and record the batch pool growing from zero nodes to one and returning to zero. Capture the replica counts, Job events, quota use and exported CSV. Close the form at least 15 minutes before `demoEndsAt` and verify from outside the cluster that submissions are blocked.
+**Scaling demonstration.** On 15 December, we manually scaled `review-app` and `jobs-web` from two ready replicas each to four and back to two. Both endpoints returned HTTP 200 at four replicas. A separate browser submission triggered GKE to add a batch node. The Job finished in 181 seconds, and we opened the review screen and exported 1,999 rows with provenance. [Timing, quota and scaling evidence](docs/evidence/ms5-final/gke.md).
+
+**Demo closure.** Close the form at least 15 minutes before `demoEndsAt` and verify from outside the cluster that submissions are blocked.
 
 ## Try it
 
@@ -84,7 +86,7 @@ We tested how many company facts TrustMerge could accept without human review. O
 | Deliverable | Evidence and status |
 |---|---|
 | Final comparison | [Test results](#final-results-on-the-test-split) and [reproduction details](docs/evidence/ms5-final/README.md) |
-| Kubernetes and CI/CD | [Live GKE demo](#try-it), [successful release](https://github.com/Niloofark/AC215_TrustMerge/actions/runs/49616774237/attempts/2) and [scaling procedure](#milestone-5-kubernetes-deployment). Scaling evidence is pending. |
+| Kubernetes and CI/CD | [Live GKE demo](#try-it), [successful release](https://github.com/Niloofark/AC215_TrustMerge/actions/runs/49643769093) and [scaling demonstration](#milestone-5-kubernetes-deployment). |
 | Test coverage | [70% minimum per Python component](#coverage-floor-and-automatic-retraining) and [untested paths](docs/testing.md#what-has-no-tests) |
 | Model validation and retraining | [Validation gate](#validation-gate-only-models-that-meet-the-thresholds-are-deployed) and [retraining workflow](.github/workflows/retrain.yml). An end-to-end cloud retraining run is pending. |
 
