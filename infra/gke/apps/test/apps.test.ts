@@ -205,6 +205,17 @@ test("jobs-web rolls when the exact worker Job template changes", async () => {
     assert.equal(await workerJobHash(), original);
     assert.notEqual(await workerJobHash({ workerDigest: "e".repeat(64) }), original);
     assert.notEqual(await workerJobHash({ jevSecretVersion: "4" }), original);
+    assert.notEqual(await workerJobHash({ demoEndsAt: "2027-02-28T23:59:59Z" }), original);
+});
+
+test("demoEndsAt reaches the jobs-web API and the worker unchanged, including an offset or a past time", async () => {
+    for (const demoEndsAt of ["2027-01-31T18:59:59-05:00", "2020-01-01T00:00:00Z"]) {
+        const { find } = await build({ demoEndsAt });
+        const [, api] = find(deploymentType, "jobs-web").spec.template.spec.containers;
+        assert.equal(env(api).TM_DEMO_ENDS_AT, demoEndsAt);
+        const job = JSON.parse(find("kubernetes:core/v1:ConfigMap", "ms4-worker-job").data["job.json"]);
+        assert.equal(env(job.spec.template.spec.containers[0]).TM_DEMO_ENDS_AT, demoEndsAt);
+    }
 });
 
 test("the ms4-worker-job template matches the admission contract", async () => {
@@ -217,7 +228,7 @@ test("the ms4-worker-job template matches the admission contract", async () => {
     assert.equal(job.spec.parallelism, 1);
     assert.equal(job.spec.backoffLimit, 0);
     assert.equal(job.spec.activeDeadlineSeconds, 900);
-    assert.equal(job.spec.ttlSecondsAfterFinished, 86400);
+    assert.equal(job.spec.ttlSecondsAfterFinished, 3600);
     assert.deepEqual(job.spec.template.metadata.annotations, { "cluster-autoscaler.kubernetes.io/safe-to-evict": "false" });
     const pod = job.spec.template.spec;
     assert.equal(pod.serviceAccountName, "ms4-worker");
@@ -270,10 +281,11 @@ test("mcp checks Google ID tokens and calls the API through review-app", async (
     assert.deepEqual(pod.nodeSelector, { "trustmerge.dev/pool": "general" });
     const [mcp] = pod.containers;
     assert.equal(mcp.image, `${registry}/mcp@sha256:${"c".repeat(64)}`);
-    assert.deepEqual(mcp.args, ["--transport", "streamable-http", "--host", "0.0.0.0"]);
+    assert.deepEqual(mcp.args, ["--transport", "streamable-http"]);
     assert.deepEqual(mcp.readinessProbe.httpGet, { path: "/healthz", port: 8080 });
     assert.deepEqual(mcp.resources, { requests: { cpu: "100m", memory: "256Mi" }, limits: { cpu: "1", memory: "512Mi" } });
     assert.deepEqual(env(mcp), {
+        TM_MCP_HOST: { fieldRef: { fieldPath: "status.podIP" } },
         PORT: "8080",
         TM_API_URL: "http://review-app.trustmerge.svc.cluster.local",
         TM_APP_URL: "https://app.34-1-2-3.sslip.io",

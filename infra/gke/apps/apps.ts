@@ -107,7 +107,7 @@ export function workerJobTemplate(settings: Settings) {
             parallelism: 1,
             backoffLimit: 0,
             activeDeadlineSeconds: 900,
-            ttlSecondsAfterFinished: 86400,
+            ttlSecondsAfterFinished: 3600,
             template: {
                 metadata: { annotations: { "cluster-autoscaler.kubernetes.io/safe-to-evict": "false" } },
                 spec: {
@@ -260,9 +260,11 @@ export function createApps(settings: Settings, provider: k8s.Provider) {
         containers: [{
             name: "mcp",
             image: image("mcp", settings.mcpDigest),
-            args: ["--transport", "streamable-http", "--host", "0.0.0.0"],
+            args: ["--transport", "streamable-http"],
             ports: [{ name: "http", containerPort: 8080 }],
             env: [
+                // Binds the pod IP, where the kubelet and load balancer health checks arrive.
+                { name: "TM_MCP_HOST", valueFrom: { fieldRef: { fieldPath: "status.podIP" } } },
                 { name: "PORT", value: "8080" },
                 { name: "TM_API_URL", value: `http://review-app.${namespace}.svc.cluster.local` },
                 { name: "TM_APP_URL", value: `https://${appHost}` },

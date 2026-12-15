@@ -4,9 +4,9 @@ Pulumi project `trustmerge-gke-apps`, stack `production`. It deploys the TrustMe
 
 - `review-app`: the review site, 2 pods. nginx adds the API key and forwards `/api/` to `review-api`.
 - `review-api`: 1 pod. It reads runs from bucket `trustmerge-data` through a read-only GCS FUSE mount at `/data/gcs`. Only `review-app` pods can reach it, on port 9000.
-- `jobs-web`: the public job form, 2 pods. Each pod runs nginx and the API. The API creates one worker Job per submission in `ms4-jobs` from ConfigMap `ms4-worker-job`.
-- `mcp`: the MCP server at `https://mcp.<domain>/mcp`, 1 pod. It checks Google ID tokens itself and calls the API through `review-app`.
-- One Ingress on the static IP `trustmerge-gke`, with an HTTPS redirect and a ManagedCertificate for `app`, `jobs` and `mcp`.
+- `jobs-web`: the public job form, 2 pods. Each pod runs nginx and the API. The API creates one worker Job per submission in `ms4-jobs` from ConfigMap `ms4-worker-job`. Kubernetes deletes each finished Job an hour after it ends (`ttlSecondsAfterFinished: 3600`). A change to the template, including `demoEndsAt`, rolls `jobs-web`.
+- `mcp`: the MCP server at `https://mcp.<domain>/mcp`, 1 pod. It binds the pod IP through `TM_MCP_HOST` (`status.podIP`), checks Google ID tokens itself and calls the API through `review-app`. `/healthz` answers without a token for the health checks.
+- One Ingress on the static IP `trustmerge-gke`, with an HTTPS redirect and a ManagedCertificate for `app`, `jobs` and `mcp`. The certificate always lists all three hosts, so opening or closing the form does not reissue it.
 
 The cluster stack (`infra/gke/cluster`) creates the namespaces, service accounts, Secret `api-key` and the release Role, and exports the `sslip.io` hostname for the static IP. No purchased domain or separately managed DNS records are needed. This stack does not read the cluster stack's state. Its Kubernetes provider uses your current kubeconfig context, and it stops unless that context is `gke_trustmerge_<clusterLocation>_trustmerge`.
 
@@ -20,8 +20,8 @@ The cluster stack (`infra/gke/cluster`) creates the namespaces, service accounts
 | `domain` | The cluster stack's `domain` output: `<static-ip-with-dashes>.sslip.io`, e.g. `34-1-2-3.sslip.io`. Use the bare hostname without a scheme, path, or trailing dot. The Ingress adds the `app.`, `jobs.`, and `mcp.` prefixes. |
 | `apiDigest`, `frontendDigest`, `mcpDigest`, `workerDigest` | 64 hex characters of each image's registry digest, without `sha256:` |
 | `jevSecretVersion` | Empty, or the number of the `trustmerge-ms4-jev` secret version. When empty, `TM_CLOUD_JEV_SECRET_VERSION` is omitted from both the worker Job template and the `jobs-web` API environment. |
-| `demoEndsAt` | ISO time with a timezone, the same value as the public-jobs stack |
-| `publicAccess` | `true` adds the `jobs` host and the review site's Submit a job link |
+| `demoEndsAt` | ISO time with a timezone (`Z` or `±HH:MM`), the same value as the public-jobs stack. It goes to the `jobs-web` API and the worker Job template. A past time is allowed; the API then refuses new jobs. |
+| `publicAccess` | Defaults to `false`: no `jobs` host on the Ingress and no Submit a job link on the review site. `true` adds both. |
 | `mcpPrincipals` | Comma list of the emails that may call MCP, without `user:` |
 
 The release sets only the four digests and `jevSecretVersion`. It may only update the Deployments `review-app`, `review-api`, `jobs-web` and `mcp`, and ConfigMap `ms4-worker-job`.
@@ -67,3 +67,15 @@ Farzin approves each step. Use a separate gcloud configuration so your own login
 4. Wait until `kubectl get managedcertificate trustmerge -n trustmerge` shows `Active`. This can take up to an hour after DNS resolves.
 5. Check the hosts: `curl -fsS https://app.<domain>/api/health` and, with `publicAccess`, `curl -fsS https://jobs.<domain>/api/health`. Check that `curl -fsS https://mcp.<domain>/healthz` returns 200 and that `curl -s -o /dev/null -w '%{http_code}' https://mcp.<domain>/mcp` returns 401 without a token.
 6. Check the release rights: `kubectl auth can-i --list --as=tm-github-release@trustmerge.iam.gserviceaccount.com -n trustmerge`.
+
+## Close the public form
+
+The usual way is `pulumi config set publicAccess false`, then `pulumi up`. It removes the `jobs` host and the review site's link.
+
+If that cannot run (a failing check, a preview error, a broken image), stop new submissions directly. You need cluster admin rights; the release account cannot do this.
+
+```bash
+kubectl -n trustmerge scale deployment/jobs-web --replicas=0
+```
+
+With no `jobs-web` pods the load balancer answers 502 on the `jobs` host. Running worker Jobs finish on their own; `kubectl -n ms4-jobs delete jobs --all` stops them too. Then set `publicAccess` to `false` and `demoEndsAt` to a past time in the stack config, so the next `pulumi up` keeps the form closed.

@@ -15,6 +15,20 @@ test("reads the config with plain email principals", () => {
     assert.equal(readSettings(source({ ...valid, jevSecretVersion: "" })).jevSecretVersion, "");
 });
 
+test("publicAccess defaults to closed", () => {
+    const { publicAccess: _, ...unset } = valid;
+    assert.equal(readSettings(source(unset)).publicAccess, false);
+});
+
+test("demoEndsAt needs a timezone and may already be past", () => {
+    for (const demoEndsAt of ["2027-01-31T18:59:59-05:00", "2027-01-31T23:59:59.5Z", "2020-01-01T00:00:00Z"]) {
+        assert.equal(readSettings(source({ ...valid, demoEndsAt })).demoEndsAt, demoEndsAt);
+    }
+    for (const demoEndsAt of ["2027-01-31", "2027-01-31T23:59:59", "soon+01:00"]) {
+        assert.throws(() => readSettings(source({ ...valid, demoEndsAt })), /demoEndsAt must be an ISO time/, demoEndsAt);
+    }
+});
+
 test("rejects bad digests and values", () => {
     for (const key of ["apiDigest", "frontendDigest", "mcpDigest", "workerDigest"]) {
         assert.throws(() => readSettings(source({ ...valid, [key]: "A".repeat(64) })), new RegExp(key));
