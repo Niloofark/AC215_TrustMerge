@@ -89,6 +89,7 @@ We tested how many company facts TrustMerge could accept without human review. O
 | Kubernetes and CI/CD | [Live GKE demo](#try-it), [successful release](https://github.com/Niloofark/AC215_TrustMerge/actions/runs/49643769093) and [scaling demonstration](#milestone-5-kubernetes-deployment). |
 | Test coverage | [70% minimum per Python component](#coverage-floor-and-automatic-retraining) and [untested paths](docs/testing.md#what-has-no-tests) |
 | Model validation and retraining | The [manual retry](https://github.com/Niloofark/AC215_TrustMerge/actions/runs/49652175592) trained and promoted a model for the upload pipeline. [Evidence for both attempts](docs/evidence/ms5-final/gke.md#separate-retraining-workflow) and [validation checks](docs/evidence/ms5-final/retrain-gate.json). |
+| Video and blog post | [Video on YouTube](https://youtu.be/KsXu1Z13-4U) and [blog post on the AC215 Projects site](https://harvard-iacs.github.io/AC215-Projects/projects/ac215-fall-2026/trustmerge/) |
 
 ### Final results on the test split
 
